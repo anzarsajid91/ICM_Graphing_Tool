@@ -81,11 +81,11 @@ for(const name of browsers){
    await nav('spills/assessment');await page.locator('#addExclusionBtn').click();
    await page.locator('.ex-row [data-field="start"]').fill('2026-01-01T00:07');await page.locator('.ex-row [data-field="end"]').fill('2026-01-01T00:08');await page.locator('.ex-row [data-field="reason"]').fill('Synthetic keyboard exclusion');await page.locator('.ex-row [data-field="reason"]').press('Tab');
    await nav('data/time-series');
+   const observedKey=await page.inputValue('#observedSelect');
    await trace.selectOption({label:(await trace.locator('option').allTextContents()).find(x=>x.includes('Keyboard-observed.csv'))});
-   await page.waitForFunction(()=>window.__ICM_WORKBENCH__.lastExactPoint?.timestamp==='2026-01-01T00:07:00'&&window.__ICM_WORKBENCH__.lastExactPoint?.excluded===true,null,{timeout:120000});
+   await page.waitForFunction(key=>window.__ICM_WORKBENCH__.lastExactPoint?.key===key&&window.__ICM_WORKBENCH__.lastExactPoint?.timestamp==='2026-01-01T00:07:00'&&window.__ICM_WORKBENCH__.lastExactPoint?.excluded===true,observedKey,{timeout:120000});
    assert.match(await readout.innerText(),/Missing mm/);assert.match(await page.locator('#v2PointCohort').innerText(),/Excluded from assessment; raw recorded value retained/);
    const exclusion=await page.locator('#v2PointCohort').innerText();
-   const observedKey=await page.inputValue('#observedSelect');
    const unitIndex=await page.locator('select[data-series-unit-key]').evaluateAll((options,key)=>options.findIndex(o=>o.dataset.seriesUnitKey===key),observedKey);assert.ok(unitIndex>=0);
    await page.locator('select[data-series-unit-key]').nth(unitIndex).selectOption('m');await page.waitForFunction(key=>!state.seriesSemanticsPending.has(key)&&state.seriesUnitOverrides.get(key)==='m',observedKey);await page.click('#applyMappingBtn');
    await page.waitForFunction(()=>!document.querySelector('#applyMappingBtn').disabled&&document.querySelector('#mappingStatus').textContent.startsWith('Observed:')&&window.__ICM_WORKBENCH__.uiV2.graphRefreshing===false,null,{timeout:120000});
@@ -120,7 +120,7 @@ for(const name of browsers){
    await panel.getByRole('button',{name:'Previous sample',exact:true}).click();await page.waitForFunction(()=>document.querySelector('#hbResultTime').getAttribute('aria-valuetext')?.includes('Missing'));
    const before=await panel.locator('#hbResultSampleAnnouncement').innerText();await panel.getByRole('button',{name:'Play',exact:true}).click();await page.waitForFunction(()=>document.querySelector('#hbResultTime').value==='2');assert.equal(await panel.locator('#hbResultSampleAnnouncement').innerText(),before,'Automatic playback must not repeatedly announce samples');
    await slider.focus();await slider.press('Home');await page.waitForFunction(()=>document.querySelector('#hbResultTime').value==='0');await panel.getByRole('button',{name:'Play',exact:true}).click();await panel.getByRole('button',{name:'Pause',exact:true}).click();assert.match(await panel.locator('#hbResultSampleAnnouncement').innerText(),/^Paused\./);
-   await panel.getByLabel('Result series',{exact:true}).selectOption('1');await page.waitForFunction(()=>document.querySelector('#hbResultTime').getAttribute('aria-valuetext')?.includes('00129.C'));assert.match(await accessible(),/00:00:00.000.*1.2 m³\/s/);
+   await panel.locator('#hbResultSeries').selectOption('1');await page.waitForFunction(()=>document.querySelector('#hbResultTime').getAttribute('aria-valuetext')?.includes('00129.C'));assert.match(await accessible(),/00:00:00.000.*1.2 m³\/s/);
    const switched=await accessible();await panel.getByText('Sample window',{exact:true}).click();await panel.getByLabel('Window start (project clock)',{exact:true}).fill('2025-01-01T00:06:01');await panel.getByLabel('Window end (project clock)',{exact:true}).fill('2025-01-01T00:15');await panel.getByRole('button',{name:'Apply sample window',exact:true}).click();
    await page.waitForFunction(()=>document.querySelector('#hbResultTime').getAttribute('aria-valuetext')?.includes('00:07:00.000'));assert.equal(await slider.getAttribute('min'),'1');assert.equal(await slider.getAttribute('max'),'2');assert.match(await accessible(),/0.5 m³\/s/);
    return {samples,switched,bounded:await accessible(),announcement:await panel.locator('#hbResultSampleAnnouncement').innerText(),speech:'NOT TESTED',screenshot:await shot('simulation-accessible-value')};

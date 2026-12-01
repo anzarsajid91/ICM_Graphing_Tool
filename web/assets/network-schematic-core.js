@@ -638,7 +638,11 @@ function applyContextRevision(current,imported,format){
       if(JSON.stringify(old.bends||[])!==JSON.stringify(old.sourceBends||[]))next.bends=old.bends||[];
       if(old.name!==(old.sourceName??edge.name))next.name=old.name;
       if(!changedEdges.has(edge.id)&&old.detrimentLinks!==undefined)next.detrimentLinks=old.detrimentLinks;
-      if(!changedEdges.has(edge.id)&&old.icm?.table===edge.icm?.table&&old.direction!==undefined)next.direction=old.direction;
+      if(old.icm?.table===edge.icm?.table&&old.direction!==undefined){
+        // A reviewed uncertainty belongs to the same typed endpoints. A
+        // revised diameter or level cannot supply direction evidence.
+        if(old.direction==='unknown'||!changedEdges.has(edge.id))next.direction=old.direction;
+      }
       for(const key of ['labelOffset','review','arrow','customProperties','seriesLinks','colour','monitorId'])
         if(old[key]!==undefined)next[key]=old[key];
     }

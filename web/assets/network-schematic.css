@@ -240,7 +240,7 @@
 #nsWorkbench #nsSvg [data-ns-recorded-direction]{fill:var(--ns-sample-ink);stroke:#fff;stroke-width:1.6;paint-order:stroke;pointer-events:none}
 #nsWorkbench #nsRoute,#nsWorkbench #nsProfilePlot{scroll-margin-top:92px}
 #nsWorkbench .ns-popup-body .ns-property-list{row-gap:8px}
-#nsWorkbench #nsSvg[data-ns-labels-hidden] :is([data-ns-label],[data-ns-node-leader],[data-ns-edge-label]){display:none}
+#nsWorkbench #nsSvg[data-ns-labels-hidden] :is([data-ns-label],[data-ns-node-leader],[data-ns-edge-label],[data-ns-reach-count]){display:none}
 #nsWorkbench .ns-export-menu summary,#nsWorkbench #nsReviewTools>summary{padding:8px 10px}
 
 #nsRevisionComparison{margin-block:12px;border:1px solid var(--hb-border);padding:12px;border-radius:var(--hb-radius-control)}

@@ -137,13 +137,15 @@ function project(network,mode,settings={},showMonitors=true){
   function makeReach(sourceNodes,members,key){
     const first=sourceEdges.get(members[0]),single=members.length===1;
     const descriptionsInOrder=members.map(id=>descriptions.get(id));
-    const description=descriptionsInOrder.find(item=>!['ordinary','gravity'].includes(item.kind))||descriptionsInOrder[0];
+    const memberKinds=descriptionsInOrder.map(item=>item.kind);
+    const routeKinds=[...new Set(memberKinds)];
+    const classifiedKinds=routeKinds.filter(kind=>kind!=='ordinary');
+    const routeKind=classifiedKinds.length>1?'mixed':classifiedKinds[0]||'ordinary';
     const structures=members.flatMap((id,index)=>{const edge=sourceEdges.get(id);return descriptions.get(id).structure?[{id,table:edge.icm.table,index,from:edge.from,to:edge.to}]:[];});
     return {...(single?first:{id:first.id,colour:'blue',contextSource:true}),
       from:sourceNodes[0],to:sourceNodes.at(-1),sourceNodes,sourceEdges:members,key,
       name:single?first.name||first.id:members.length+' source links',bends:[],labelOffset:undefined,
-      structures,routeKinds:[...new Set(descriptionsInOrder.map(item=>item.kind))],
-      routeKind:description.kind,direction:descriptionsInOrder.some(item=>item.uncertain)?'unknown':'nominal',arrow:first.arrow!==false};
+      structures,memberKinds,routeKinds,routeKind,direction:descriptionsInOrder.some(item=>item.uncertain)?'unknown':'nominal',arrow:first.arrow!==false};
   }
   const exposed=new Set();
   for(const start of retain)for(const first of graph.down.get(start)){

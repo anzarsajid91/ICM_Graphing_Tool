@@ -40,4 +40,22 @@ assert.equal(method.obstructions,0);assert.equal(method.overlaps,0);
 for(const route of layout.routes.values())for(let index=1;index<route.length;index++)assert.ok(route[index].x===route[index-1].x||route[index].y===route[index-1].y);
 assert.notDeepEqual(layout.routes.get('edge10'),layout.routes.get('edge11'),'parallel bypasses have distinct routes');
 assert.deepEqual(D.layout(diagram),layout);
+const mixed=C.importNativeContext([{name:'synthetic-mixed-route.csv',text:`**** hw_node
+node_id,node_type,x,y
+A,Pumping station,0,0
+B,Manhole,100,0
+C,Manhole,200,0
+D,Outfall,300,0
+**** hw_pump
+us_node_id,ds_node_id,link_suffix
+A,B,1
+**** hw_conduit
+us_node_id,ds_node_id,link_suffix,route_type
+B,C,1,Gravity
+C,D,1,Overflow
+`}]).network;
+const mixedReach=D.project(mixed,'strategic').edges.find(edge=>edge.from==='A'&&edge.to==='D');
+assert.equal(mixedReach.routeKind,'mixed');
+assert.deepEqual(mixedReach.memberKinds,['pumped','gravity','overflow']);
+assert.equal(mixedReach.sourceEdges.length,3);
 console.log('NETWORK_PROJECTION_CONTRACT_PASS: matched101-node ownership, monitor retention, controls-in-reaches, nominal reachability and crossing-reducing hierarchy');

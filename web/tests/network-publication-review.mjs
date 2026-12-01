@@ -98,12 +98,34 @@ try{
   await page.locator('#nsStrategic').click();await page.locator('#nsAssetSearch').fill('CSO-01');await page.locator('#nsAssetSearch').press('Enter');
   const tools=page.locator('#nsReviewTools');if(!await tools.evaluate(el=>el.open))await tools.locator(':scope > summary').click();
   await page.locator('[data-ns-trace="down"]').click();
-  const trace=await page.evaluate(()=>ICMNetworkReviewCore.trace(ICMNetworkSchematic.snapshot().nodes,ICMNetworkSchematic.snapshot().edges,'CSO-01'));
   await openMenu();await page.locator('#nsPublicationScope').selectOption('branch');await download('#nsSvgExport','strategic-branch.svg');
   const branch=await readFile(directory+'/strategic-branch.svg','utf8');
   assert.ok(!branch.includes('N-08 → SPLIT'));assert.ok(!branch.includes('W-05 → W-06'));
   evidence.branchExport={bytes:Buffer.byteLength(branch),unrelatedFeederLabelsExcluded:true};
   await page.locator('#nsClearTrace').click();assert.equal(await page.locator('#nsIsolateBranch').getAttribute('aria-pressed'),'false');assert.match(await page.locator('#nsStatus').innerText(),/Trace cleared/);
+  // A trace starting inside an aggregated reach must neither lose its
+  // downstream members nor acquire any links from upstream of the start.
+  const interiorLinks=await page.evaluate(()=>{
+    const {nodes,edges}=ICMNetworkSchematic.snapshot();
+    return [...ICMNetworkReviewCore.trace(nodes,edges,'N-04').wires].sort();
+  });
+  assert.equal(interiorLinks.length,84);
+  evidence.interiorTrace={};
+  for(const [mode,selector] of [['detailed','#nsDetailed'],['engineering','#nsOverview'],['strategic','#nsStrategic']]){
+    await page.locator(selector).click();
+    await page.locator('#nsAssetSearch').fill('N-04');
+    await page.locator('#nsAssetSearch').press('Enter');
+    await page.locator('[data-ns-trace="down"]').click();
+    await page.locator('#nsIsolateBranch').click();
+    await openMenu();await page.locator('#nsPublicationScope').selectOption('branch');
+    const file=mode+'-interior-trace.svg';
+    await download('#nsSvgExport',file);
+    const xml=await readFile(directory+'/'+file,'utf8');
+    const metadata=await page.evaluate(xml=>JSON.parse(new DOMParser().parseFromString(xml,'image/svg+xml').querySelector('metadata').textContent),xml);
+    assert.deepEqual(metadata.sourceEdges.sort(),interiorLinks,'Trace membership is exact in '+mode);
+    evidence.interiorTrace[mode]=metadata.sourceEdges.length;
+    await page.locator('#nsClearTrace').click();
+  }
   const after=await page.evaluate(()=>{const {nodes,edges}=ICMNetworkSchematic.snapshot();return {nodes,edges};});assert.deepEqual(after,source);
   assert.deepEqual(errors,[]);privacy.assertClean();evidence.sourcePreserved=true;
   console.log('NETWORK_PUBLICATION_REVIEW_PASS',engine,directory);
