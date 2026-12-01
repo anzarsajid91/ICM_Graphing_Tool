@@ -856,7 +856,7 @@ function renderSourceSeriesUnits(){
   const channels=all.filter(series=>series.item.id===select.value),page=Math.max(0,Math.min(Number(panel.dataset.page||0),Math.max(0,Math.ceil(channels.length/25)-1)));
   panel.dataset.page=String(page);
   const visible=channels.slice(page*25,page*25+25),rows=seriesSemanticsRowsFor(visible.map(series=>series.key),()=> 'Source channel');
-  const target=$('sourceSeriesUnitRows');target.innerHTML=seriesSemanticsMarkup(rows).replaceAll('data-series-','data-source-').replaceAll('data-rainfall-semantics-key','data-source-rainfall-semantics-key');
+  const target=$('sourceSeriesUnitRows');target.innerHTML=seriesSemanticsMarkup(rows).replaceAll('data-series-','data-source-').replaceAll('data-rainfall-semantics-key','data-source-rainfall-semantics-key').replaceAll('aria-label="Unit —','aria-label="Source channel unit —').replaceAll('aria-label="Interpret Value as —','aria-label="Source channel quantity —');
   bindSeriesSemanticsControls(target,'source');
   $('sourceUnitsPrevious').disabled=page===0;$('sourceUnitsNext').disabled=(page+1)*25>=channels.length;
   $('sourceUnitsPage').textContent=channels.length?'Channels '+(page*25+1)+'–'+Math.min(channels.length,(page+1)*25)+' of '+channels.length:'No numeric channels';
@@ -864,12 +864,13 @@ function renderSourceSeriesUnits(){
 
 async function applySeriesSemanticsChange(key,quantity,options={}){
   if(state.seriesSemanticsPending.has(key))return;
+  const focused=document.activeElement,focusAttr=['data-series-quantity-key','data-series-unit-key','data-source-quantity-key','data-source-unit-key'].find(attr=>focused?.getAttribute?.(attr)===key);
   state.seriesSemanticsPending.add(key);
   document.querySelectorAll('#seriesSemanticsRows [data-series-quantity-key],#seriesSemanticsRows [data-series-unit-key],#sourceSeriesUnitRows [data-source-quantity-key],#sourceSeriesUnitRows [data-source-unit-key]').forEach(select=>{
     if((select.dataset.seriesQuantityKey||select.dataset.seriesUnitKey||select.dataset.sourceQuantityKey||select.dataset.sourceUnitKey)===key)select.disabled=true;
   });
   try{return await guarded('mappingStatus',()=>applySeriesQuantityOverride(key,quantity,options));}
-  finally{state.seriesSemanticsPending.delete(key);renderSeriesSemanticsOverrides();}
+  finally{state.seriesSemanticsPending.delete(key);renderSeriesSemanticsOverrides();if(focusAttr&&document.activeElement===document.body){[...document.querySelectorAll('['+focusAttr+']')].find(select=>select.getAttribute(focusAttr)===key)?.focus({preventScroll:true});}}
 }
 async function applySeriesQuantityOverride(key,quantity,{refresh=true,unit=null}={}){
   const mapped=mappingObject(key);

@@ -88,7 +88,7 @@ for(const name of browsers){
    const observedKey=await page.inputValue('#observedSelect');
    const unitIndex=await page.locator('select[data-series-unit-key]').evaluateAll((options,key)=>options.findIndex(o=>o.dataset.seriesUnitKey===key),observedKey);assert.ok(unitIndex>=0);
    await page.locator('select[data-series-unit-key]').nth(unitIndex).selectOption('m');await page.waitForFunction(key=>!state.seriesSemanticsPending.has(key)&&state.seriesUnitOverrides.get(key)==='m',observedKey);await page.click('#applyMappingBtn');
-   await page.waitForFunction(()=>window.__ICM_WORKBENCH__.uiV2.graphRefreshing===false,null,{timeout:120000});
+   await page.waitForFunction(()=>!document.querySelector('#applyMappingBtn').disabled&&document.querySelector('#mappingStatus').textContent.startsWith('Observed:')&&window.__ICM_WORKBENCH__.uiV2.graphRefreshing===false,null,{timeout:120000});
    await trace.selectOption({label:(await trace.locator('option').allTextContents()).find(x=>x.includes('Keyboard-observed.csv'))});await position.fill('3');await position.press('Tab');
    await page.waitForFunction(()=>window.__ICM_WORKBENCH__.lastExactPoint?.display_unit==='m'&&Math.abs(window.__ICM_WORKBENCH__.lastExactPoint?.display_value+.4)<1e-9,null,{timeout:120000});assert.match(await readout.innerText(),/-0.4 m/);
    const conversion=await readout.innerText();
@@ -99,7 +99,7 @@ for(const name of browsers){
    await page.waitForFunction(()=>window.__ICM_WORKBENCH__.lastExactPoint?.count===20001&&window.__ICM_WORKBENCH__.uiV2.graphRefreshing===false,null,{timeout:120000});
    const omitted=await page.evaluate(()=>{const trace=document.querySelector('#timeChart').data.find(t=>/^Observed/.test(t.name)),shown=new Set(trace.x);const start=Date.parse('2026-01-01T00:00:00Z');for(let i=0;i<20001;i++){const time=new Date(start+i*60000).toISOString().slice(0,19);if(!shown.has(time))return i;}return -1;});assert.ok(omitted>=0);
    await position.fill(String(omitted+1));await position.press('Tab');await page.waitForFunction(index=>window.__ICM_WORKBENCH__.lastExactPoint?.source_index===index,omitted);
-   assert.equal(await page.evaluate(()=>window.__ICM_WORKBENCH__.lastExactPoint.display_value),omitted%100);assert.match(await page.locator('#v2PointCohort').innerText(),/Native sample omitted by plotted resolution/);
+   assert.ok(Math.abs((await page.evaluate(()=>window.__ICM_WORKBENCH__.lastExactPoint.display_value))-omitted%100)<1e-9);assert.match(await page.locator('#v2PointCohort').innerText(),/Native sample omitted by plotted resolution/);
    const downsampling=await page.evaluate(()=>window.__ICM_WORKBENCH__.lastExactPoint);
    return {samples,clipboard:copied,boundedCohort,exclusion,conversion,downsampling,screenshot:await shot('exact-point')};
   });

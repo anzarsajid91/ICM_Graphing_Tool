@@ -70,7 +70,9 @@ try{
   await click('#nsStrategic');
   const grouped=ui('#nsSvg [data-ns-branch-group]');
   assert((await grouped.count())>0);
-  assert.equal(await grouped.first().getByText('Upstream branch',{exact:true}).isVisible(),true);
+  const feederLabel=grouped.first().locator('[data-ns-label]').filter({hasText:'→'});
+  assert(await feederLabel.isVisible());
+  assert.match(await feederLabel.textContent(),/\S+\s*→\s*\S+/,'The folded feeder identifies its source and receiving asset');
   await screenshot('survey-strategic');
   const compactCount=await ui('#nsSvg [data-ns-node]').count();
   const groupId=await grouped.first().getAttribute('data-ns-node');
@@ -240,7 +242,7 @@ try{
   assert.equal(await ui('#nsSvg [data-ns-structure]').count(),2);
   assert.deepEqual(errors,[]);
   guard.assertClean();
-  await writeControls();
+  await writeControls?.();
   console.log('NETWORK_DIAGRAM_SMOKE_PASS',engine);
 }finally{
   await browser.close();

@@ -61,7 +61,7 @@ try{
  }
  const fdvKey=await page.locator('#observedSelect option').evaluateAll(els=>els.find(el=>el.textContent.includes('Channels-FM01.fdv'))?.value);assert.ok(fdvKey);
  await page.selectOption('#observedSelect',fdvKey);await page.click('#applyMappingBtn');
- await page.waitForFunction(()=>window.__ICM_WORKBENCH__.uiV2.graphRefreshing===false&&window.__ICM_WORKBENCH__.lastPanelOrder?.length===3,null,{timeout:120000});
+ await page.waitForFunction(()=>!document.querySelector('#applyMappingBtn').disabled&&document.querySelector('#mappingStatus').textContent.startsWith('Observed:')&&window.__ICM_WORKBENCH__.uiV2.graphRefreshing===false&&window.__ICM_WORKBENCH__.lastPanelOrder?.length===3,null,{timeout:120000});
  assert.equal(await page.locator('#seriesSemanticsRows [data-series-unit-key]').count(),3,'Every selected FDV hydraulic channel has its own chooser');
  const selected=await page.locator('#seriesSemanticsRows [data-series-unit-key]').evaluateAll(els=>els.map(el=>({column:JSON.parse(el.dataset.seriesUnitKey)[1],unit:el.value})));
  assert.deepEqual(Object.fromEntries(selected.map(x=>[x.column,x.unit])),{depth:'m',flow:'m³/s',velocity:'m/s'});
@@ -74,6 +74,7 @@ try{
  await nav('data/time-series');await file('Channels-FM01.fdv');await unit('flow','L/s');await unit('depth','mm');
  await nav('reports/workspace');await page.setInputFiles('#workspaceInput',{name:'channel-units-workspace.json',mimeType:'application/json',buffer:bytes});
  await page.waitForFunction(()=>state.seriesUnitOverrides.size===6&&[...state.seriesUnitOverrides.values()].filter(v=>v==='m³/s').length===2&&[...state.seriesUnitOverrides.values()].filter(v=>v==='m').length===2,null,{timeout:120000});
+ await page.waitForFunction(()=>window.__ICM_WORKBENCH__.workspaceRestore?.matched===2&&Boolean(window.__ICM_WORKBENCH__.workspaceRestore?.completedAt),null,{timeout:120000});
  await nav('data/time-series');const restored=await values();assert.deepEqual(restored,changed);
  await file('Channels-FM01.fdv');assert.deepEqual(await page.locator('#sourceSeriesUnitRows [data-source-unit-key]').evaluateAll(els=>els.map(el=>el.value)),['m³/s','m','m/s']);
  evidence.before=before;evidence.changed=changed;evidence.restored=restored;evidence.workspaceEntries=snapshot.series_unit_overrides;

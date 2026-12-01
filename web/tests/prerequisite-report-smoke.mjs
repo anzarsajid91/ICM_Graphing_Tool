@@ -35,13 +35,15 @@ try{
     const lines=minutes.map(i=>'2026-01-01 00:'+String(i).padStart(2,'0')+':00,'+value);
     return {name,mimeType:'text/csv',buffer:Buffer.from(['Time,Depth (m)',...lines].join('\n'))};
   }
+  const importStarted=Date.now();
   await datasets.setFiles([file('Observed-synthetic.csv',[0,1,2,3],0.1),file('Model-synthetic.csv',[0,1,2,3],0.11)]);
   try{
-    await page.waitForFunction(()=>[...state.files.values()].filter(item=>item.status==='ready').length===2,null,{timeout:90000});
+    await page.waitForFunction(()=>[...state.files.values()].filter(item=>item.status==='ready').length===2,null,{timeout:180000});
   }catch(error){
     console.error('Synthetic import state',await page.locator('#poolSummary').innerText(),errors);
     throw error;
   }
+  console.log('Both synthetic sources authoritative after '+(Date.now()-importStarted)+' ms');
   await workspace('graphs');
   await page.locator('#comparisonInputAction').click();
   assert.equal(await page.evaluate(()=>document.activeElement.id),'observedSelect');

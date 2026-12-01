@@ -1,0 +1,352 @@
+{
+  "browser": "firefox",
+  "base": "http://127.0.0.1:8319/",
+  "checks": [
+    {
+      "filename": "Channels-FM01.fdv",
+      "columns": [
+        "flow",
+        "depth",
+        "velocity"
+      ],
+      "units": [
+        "m³/s",
+        "m",
+        "m/s"
+      ],
+      "stage": "before role assignment"
+    },
+    {
+      "filename": "Channels-multiple.csv",
+      "columns": [
+        "Flow (L/s)",
+        "Depth (mm)",
+        "Velocity (m/s)"
+      ],
+      "units": [
+        "m³/s",
+        "m",
+        "m/s"
+      ],
+      "stage": "before role assignment"
+    }
+  ],
+  "plotted": [
+    {
+      "name": "Observed flow",
+      "first": 0.1
+    },
+    {
+      "name": "Observed depth",
+      "first": 0.2
+    },
+    {
+      "name": "Observed velocity",
+      "first": 0.5
+    }
+  ],
+  "before": {
+    "Channels-FM01.fdv": {
+      "flow": {
+        "values": [
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.1
+        ],
+        "canonical": "m³/s",
+        "display": "L/s"
+      },
+      "depth": {
+        "values": [
+          0.2,
+          0.2,
+          0.2,
+          0.2,
+          0.2
+        ],
+        "canonical": "m",
+        "display": "mm"
+      },
+      "velocity": {
+        "values": [
+          0.5,
+          0.5,
+          0.5,
+          0.5,
+          0.5
+        ],
+        "canonical": "m/s",
+        "display": "m/s"
+      }
+    },
+    "Channels-multiple.csv": {
+      "Flow (L/s)": {
+        "values": [
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.1
+        ],
+        "canonical": "m³/s",
+        "display": "L/s"
+      },
+      "Depth (mm)": {
+        "values": [
+          0.2,
+          0.2,
+          0.2,
+          0.2,
+          0.2
+        ],
+        "canonical": "m",
+        "display": "mm"
+      },
+      "Velocity (m/s)": {
+        "values": [
+          0.5,
+          0.5,
+          0.5,
+          0.5,
+          0.5
+        ],
+        "canonical": "m/s",
+        "display": "m/s"
+      }
+    }
+  },
+  "changed": {
+    "Channels-FM01.fdv": {
+      "flow": {
+        "values": [
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.1
+        ],
+        "canonical": "m³/s",
+        "display": "m³/s"
+      },
+      "depth": {
+        "values": [
+          0.2,
+          0.2,
+          0.2,
+          0.2,
+          0.2
+        ],
+        "canonical": "m",
+        "display": "m"
+      },
+      "velocity": {
+        "values": [
+          0.5,
+          0.5,
+          0.5,
+          0.5,
+          0.5
+        ],
+        "canonical": "m/s",
+        "display": "m/s"
+      }
+    },
+    "Channels-multiple.csv": {
+      "Flow (L/s)": {
+        "values": [
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.1
+        ],
+        "canonical": "m³/s",
+        "display": "m³/s"
+      },
+      "Depth (mm)": {
+        "values": [
+          0.2,
+          0.2,
+          0.2,
+          0.2,
+          0.2
+        ],
+        "canonical": "m",
+        "display": "m"
+      },
+      "Velocity (m/s)": {
+        "values": [
+          0.5,
+          0.5,
+          0.5,
+          0.5,
+          0.5
+        ],
+        "canonical": "m/s",
+        "display": "m/s"
+      }
+    }
+  },
+  "restored": {
+    "Channels-FM01.fdv": {
+      "flow": {
+        "values": [
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.1
+        ],
+        "canonical": "m³/s",
+        "display": "m³/s"
+      },
+      "depth": {
+        "values": [
+          0.2,
+          0.2,
+          0.2,
+          0.2,
+          0.2
+        ],
+        "canonical": "m",
+        "display": "m"
+      },
+      "velocity": {
+        "values": [
+          0.5,
+          0.5,
+          0.5,
+          0.5,
+          0.5
+        ],
+        "canonical": "m/s",
+        "display": "m/s"
+      }
+    },
+    "Channels-multiple.csv": {
+      "Flow (L/s)": {
+        "values": [
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.1
+        ],
+        "canonical": "m³/s",
+        "display": "m³/s"
+      },
+      "Depth (mm)": {
+        "values": [
+          0.2,
+          0.2,
+          0.2,
+          0.2,
+          0.2
+        ],
+        "canonical": "m",
+        "display": "m"
+      },
+      "Velocity (m/s)": {
+        "values": [
+          0.5,
+          0.5,
+          0.5,
+          0.5,
+          0.5
+        ],
+        "canonical": "m/s",
+        "display": "m/s"
+      }
+    }
+  },
+  "workspaceEntries": [
+    {
+      "series": {
+        "sha256": "0fe7770d297eed2a37d24f7a19485693dd717a8630f22b877c1958046dbea3d7",
+        "display_name": "Channels-FM01.fdv",
+        "file_name": "Channels-FM01.fdv",
+        "column": "flow",
+        "asset_id": "FM01",
+        "role": "observed",
+        "quantity": "flow",
+        "unit": "m³/s",
+        "reference": null
+      },
+      "unit": "m³/s"
+    },
+    {
+      "series": {
+        "sha256": "0fe7770d297eed2a37d24f7a19485693dd717a8630f22b877c1958046dbea3d7",
+        "display_name": "Channels-FM01.fdv",
+        "file_name": "Channels-FM01.fdv",
+        "column": "depth",
+        "asset_id": "FM01",
+        "role": "observed",
+        "quantity": "depth",
+        "unit": "m",
+        "reference": null
+      },
+      "unit": "m"
+    },
+    {
+      "series": {
+        "sha256": "0fe7770d297eed2a37d24f7a19485693dd717a8630f22b877c1958046dbea3d7",
+        "display_name": "Channels-FM01.fdv",
+        "file_name": "Channels-FM01.fdv",
+        "column": "velocity",
+        "asset_id": "FM01",
+        "role": "observed",
+        "quantity": "velocity",
+        "unit": "m/s",
+        "reference": null
+      },
+      "unit": "m/s"
+    },
+    {
+      "series": {
+        "sha256": "4850f2a2d62a49179d1130d2eb30057a9c68ce0845a1c1a58b84aee3bee7d8a6",
+        "display_name": "Channels-multiple.csv",
+        "file_name": "Channels-multiple.csv",
+        "column": "Flow (L/s)",
+        "asset_id": "Channels-multiple",
+        "role": "unclassified",
+        "quantity": "flow",
+        "unit": "m³/s",
+        "reference": null
+      },
+      "unit": "m³/s"
+    },
+    {
+      "series": {
+        "sha256": "4850f2a2d62a49179d1130d2eb30057a9c68ce0845a1c1a58b84aee3bee7d8a6",
+        "display_name": "Channels-multiple.csv",
+        "file_name": "Channels-multiple.csv",
+        "column": "Depth (mm)",
+        "asset_id": "Channels-multiple",
+        "role": "unclassified",
+        "quantity": "depth",
+        "unit": "m",
+        "reference": null
+      },
+      "unit": "m"
+    },
+    {
+      "series": {
+        "sha256": "4850f2a2d62a49179d1130d2eb30057a9c68ce0845a1c1a58b84aee3bee7d8a6",
+        "display_name": "Channels-multiple.csv",
+        "file_name": "Channels-multiple.csv",
+        "column": "Velocity (m/s)",
+        "asset_id": "Channels-multiple",
+        "role": "unclassified",
+        "quantity": "velocity",
+        "unit": "m/s",
+        "reference": null
+      },
+      "unit": "m/s"
+    }
+  ],
+  "screenshot": "/tmp/hydra-channel-units/evidence-PMEFYe/firefox.png",
+  "status": "PASS"
+}

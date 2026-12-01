@@ -377,8 +377,13 @@ function compactGeometry(scene,nodes,edges,byId,routes){
     }
   }
 }
+let diagramMeasureContext;
+function diagramTextContext(font){
+  if(!diagramMeasureContext)diagramMeasureContext=document.createElement('canvas').getContext('2d');
+  diagramMeasureContext.font=font;return diagramMeasureContext;
+}
 function wrapDiagramWords(value,width,font='14px Inter, system-ui'){
-  const canvas=document.createElement('canvas'),context=canvas.getContext('2d');context.font=font;
+  const context=diagramTextContext(font);
   const lines=[];let line='';
   for(const word of String(value).trim().split(/\s+/)){
     const next=line?line+' '+word:word;
@@ -431,6 +436,21 @@ function renderScene(includeHandles=true){
   const connections=largeScene(graph)&&includeHandles?new Set(displayEdges.flatMap(e=>[e.from,e.to])):null;
   const routeEdges=connections?graph.edges.filter(e=>connections.has(e.from)||connections.has(e.to)):graph.edges;
   const routes=schematicRoutes(graph,routeEdges,scale);
+  const countBoxes=[],countObstacles=[];
+  const checkCountCollisions=diagram&&graph.edges.length<=180;
+  if(checkCountCollisions){
+    for(const route of routes.values())for(let index=1;index<route.points.length;index++){
+      const a=route.points[index-1],b=route.points[index];countObstacles.push({left:Math.min(a.x,b.x)-2,right:Math.max(a.x,b.x)+2,top:Math.min(a.y,b.y)-2,bottom:Math.max(a.y,b.y)+2});
+    }
+    const measure=diagramTextContext('14px Inter, system-ui');
+    for(const node of graph.nodes){
+      const p=point(node.x,node.y),bounds=C.bounds(node.type),radius=node.diagramGroup?22:bounds.x;
+      countObstacles.push({left:p.x-radius*scale-4,right:p.x+radius*scale+4,top:p.y-bounds.y*scale-4,bottom:p.y+bounds.y*scale+4});
+      if(node.diagramLabel){const half=measure.measureText(node.name).width/2+3,top=p.y-bounds.y*scale-25;countObstacles.push({left:p.x-half,right:p.x+half,top,bottom:top+18});}
+    }
+  }
+  const countOverlap=(a,b)=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;
+
   if(diagram&&graph.parts.length>1&&!diagramOptions().component)for(const part of graph.parts){
     if(!part.ids.some(id=>shownIds.has(id)))continue;
     const p=point(part.point.x,part.point.y);
@@ -454,7 +474,26 @@ function renderScene(includeHandles=true){
     if(!C.directionInfo(e).uncertain&&e.arrow!==false&&route.arrow.length){
       group.append(svgElement('polygon',{'data-ns-direction':'',points:polygonPoints(route.arrow),fill:colour}));
     }
-    if(diagram&&e.sourceEdges.length>1&&includeLabels)group.append(svgElement('text',{'data-ns-reach-count':e.id,x:route.label.x,y:route.label.y,fill:colour,'font-size':12,'text-anchor':'middle'},e.sourceEdges.length+' links'));
+    if(diagram&&e.sourceEdges.length>1&&includeLabels){
+      const caption=e.sourceEdges.length+' links',measure=diagramTextContext('12px Inter, system-ui');
+      const labelWidth=Math.ceil(measure.measureText(caption).width)+8;
+      const spans=route.points.slice(1).map((b,index)=>({a:route.points[index],b})).filter(({a,b})=>a.y===b.y&&Math.abs(b.x-a.x)>=labelWidth);
+      let location;
+      for(const span of [...spans].reverse()){
+        for(const offset of [21,-16,35,-30,49,-44]){
+          const candidate={x:(span.a.x+span.b.x)/2,y:span.a.y+offset};
+          const box={left:candidate.x-labelWidth/2,right:candidate.x+labelWidth/2,top:candidate.y-13,bottom:candidate.y+3};
+          if(checkCountCollisions&&(countObstacles.some(other=>countOverlap(box,other))||countBoxes.some(other=>countOverlap(box,other))))continue;
+          location=candidate;
+          if(checkCountCollisions)countBoxes.push(box);
+          break;
+        }
+        if(location)break;
+      }
+      if(!location)location={x:route.label.x+labelWidth/2+8,y:route.label.y+21};
+      // Transparent annotations never erase the connector they describe.
+      group.append(svgElement('text',{'data-ns-reach-count':e.id,x:location.x,y:location.y,fill:colour,'font-size':12,'text-anchor':'middle','pointer-events':'none'},caption));
+    }
     const showLinkLabel=editing||selectionKind==='edge'&&e.id===selected||!diagram&&
       (prefs().detail==='full'||prefs().detail==='auto'&&network.camera.zoom>=.65);
     if(e.name&&showLinkLabel&&includeLabels){
