@@ -142,17 +142,24 @@
     if(uid)select.value=uid;
     const entry=(ui.pointSources||[]).find(source=>source.uid===select.value);
     const generation=ui.pointGeneration=(ui.pointGeneration||0)+1;
-    if(!entry){position.disabled=true;$('v2PointPrevious').disabled=true;$('v2PointNext').disabled=true;$('v2PointInspectorCopy').disabled=true;note.textContent='Map a source trace to inspect recorded samples.';return;}
-    const mapped=mappingObject(entry.key),range=visibleGraphRange();
-    if(!mapped)return;
-    position.disabled=true;note.textContent='Loading exact recorded sample…';
+    ui.lastInspectedPoint=null;diagnostic.lastExactPoint=null;
+    for(const id of ['v2PointPosition','v2PointInspectorCopy'])$(id).disabled=true;
+    const mapped=entry?mappingObject(entry.key):null,readout=$('v2PointInspectorValue');
+    if(!mapped){
+      for(const id of ['v2PointPrevious','v2PointNext','v2PointClock'])$(id).disabled=true;
+      note.textContent='Map a source trace to inspect recorded samples.';
+      readout.textContent='No recorded sample selected.';
+      return;
+    }
+    const range=visibleGraphRange();
+    readout.textContent='Loading exact recorded sample…';note.textContent='Waiting for the selected source sample.';
     try{
       const point=await engine.call('series_point',{path:mapped.item.virtualPath,column:mapped.col,start:range?.[0]?modelClock(range[0]):null,end:range?.[1]?modelClock(range[1]):null,index:index??Math.max(0,Number(position.value||1)-1),timestamp:timestamp||null,max_gap_seconds:Number($('gapInput').value||900),exclusions_json:JSON.stringify(exclusionPayload(true,entry.role,entry.key))});
       if(generation!==ui.pointGeneration)return;
       position.max=String(Math.max(1,point.count));position.value=String((point.index??0)+1);position.disabled=!point.count;
       $('v2PointPrevious').disabled=!point.count||point.index===0;$('v2PointNext').disabled=!point.count||point.index>=point.count-1;
       $('v2PointClock').disabled=!point.count;
-      if(!point.count){note.textContent='No recorded samples lie within the visible graph window.';$('v2PointInspectorCopy').disabled=true;return;}
+      if(!point.count){readout.textContent='No recorded sample selected.';note.textContent='No recorded samples lie within the visible graph window.';return;}
       const trace=($('timeChart')?.data||[]).find(trace=>trace.uid===entry.uid);
       const shown=(trace?.x||[]).some(clock=>clock&&modelClock(clock)===point.timestamp);
       const y=point.value===null?null:Number(point.value)*entry.factor;
@@ -160,7 +167,7 @@
       $('v2PointClock').value=point.timestamp;
       note.textContent='Recorded sample '+(point.index+1)+' of '+point.count+' in the visible window. '+(shown?'Timestamp is included in the plotted resolution. ':'Native sample omitted by plotted resolution. ')+(point.excluded?'Excluded from assessment; raw recorded value retained. ':'')+(entry.factor!==1?'Display conversion/scaling ×'+entry.factor+'. ':'')+(point.next_sample_seconds===null?'Last recorded sample; no following interval support. ':'Next recorded sample in '+point.next_sample_seconds+' s; '+(point.interval_supported?'valid source interval before exclusions.':'gap or Missing breaks interval support.'));
       diagnostic.lastExactPoint={...point,key:entry.key,display_value:y,display_unit:entry.unit,plotted:shown};
-    }catch(error){if(generation===ui.pointGeneration){position.disabled=true;note.textContent='Exact sample unavailable: '+String(error?.message||error);$('v2PointInspectorCopy').disabled=true;}}
+    }catch(error){if(generation===ui.pointGeneration){readout.textContent='No recorded sample selected.';note.textContent='Exact sample unavailable: '+String(error?.message||error);}}
   }
   function updatePointNavigator(traces,sources){
     const select=$('v2PointTrace');if(!select)return;
@@ -178,7 +185,10 @@
     try{
       await navigator.clipboard.writeText(text);
     }catch{
-      const input=document.createElement('textarea');input.value=text;input.style.position='fixed';input.style.left='-10000px';document.body.appendChild(input);input.select();document.execCommand('copy');input.remove();
+      const input=document.createElement('textarea');input.value=text;input.style.position='fixed';input.style.left='-10000px';document.body.appendChild(input);input.select();
+      try{
+        if(!document.execCommand('copy')){setGraphInteractionStatus('Clipboard unavailable. Select and copy the point readout.','');return false;}
+      }finally{input.remove();$('v2PointInspectorCopy')?.focus({preventScroll:true});}
     }
     setGraphInteractionStatus('Selected graph point copied to the clipboard.','done');
     return true;

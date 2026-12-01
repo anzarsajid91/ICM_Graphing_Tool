@@ -8,22 +8,22 @@ On 2026-11-24 the live build.json, its asset_version and GitHub main all identif
 
 | ID | Affected outcome | Status and exact next verification |
 |---|---|---|
-| DE-01 | Verification evidence sufficiency | In progress. Compare requested, eligible and jointly supported time against the disjoint fixture before allowing decisions. |
-| DE-02 | Survey volume balance | In progress. Reproduce one-sided exclusions and verify common-path integration and review basis. |
-| DE-03 | Spill detriment | In progress. Verify independent criteria under all policies on missing-statistic fixtures. |
-| DE-04 | Direction, tracing and profile | In progress. Carry explicit uncertainty from typed source through restore, trace and exports. |
-| DE-05 | Report and rainfall reflow | Assigned. Repeat 1024px and desktop zoom interactions. |
-| DE-06 | Data point inspection | Assigned. Compare keyboard, plotted and native source samples including Missing. |
-| DE-07 | Network access, fit and inspector | Pending DE-04. Exercise narrow fit, landmark IDs, keyboard and trace reset alongside DE-16. |
-| DE-08 | Schematic publications | Pending DE-04/16. Compare display scope and standalone SVG, PNG and PDF. |
-| DE-09 | Simulation sample access | Assigned. Verify exact time/value, Missing and signed values without automatic announcement flooding. |
-| DE-10 | Prerequisite recovery | In progress. Exercise fresh, incomplete, stale and populated entry paths. |
-| DE-11 | Partial report basis | In progress. Link preparation and offline report to the same recorded reason and actual supported evidence. |
-| DE-12 | Keyboard workspace entry | Assigned. Check first Tab and route/dialog focus restoration. |
-| DE-13 | Export scope labels | Assess after DE-03 and DE-15 using actual file cohorts. |
-| DE-14 | SHA-bound production assurance | Conditional. Inspect existing approved immutable publication mechanism. |
-| DE-15 | Current-view Detriment HTML | Pending DE-03. Compare embedded chart against exact filtered cohort and full export. |
-| DE-16 | Engineering and Strategic graph abstraction | P1 release blocker. Compare three baseline diagrams with an improved projection, routing and actual exports. |
+| DE-01 | Verification evidence sufficiency | Implemented and independently reproduced. Full hosted Chromium and Firefox gates pending. |
+| DE-02 | Survey volume balance | Implemented. Guarded Chromium and Firefox common-support cases passed. See survey evidence. |
+| DE-03 | Spill detriment | Implemented. Independent criteria and full/filtered exports tested in both browsers. |
+| DE-04 | Direction, tracing and profile | Implemented. Restore and revision fixes independently passed. Recheck active direction edits on latest head. |
+| DE-05 | Report and rainfall reflow | Implemented and verified at 1024px in both browsers. Native 200% review pending. |
+| DE-06 | Data point inspection | Implemented. Pending-copy and keyboard focus refinement requires both final browser checks. |
+| DE-07 | Network access, fit and inspector | Implemented and independently retested on 0945a8e. Repeat on the final candidate. |
+| DE-08 | Schematic publications | Implemented. Actual publications retained. Visible-area cohort fix pending latest check. |
+| DE-09 | Simulation sample access | Both desktop browser value, keyboard, step and autoplay checks passed. |
+| DE-10 | Prerequisite recovery | Targeted browser tests passed in both desktop browsers. Final regression gate pending. |
+| DE-11 | Partial report basis | Targeted guarded browser checks passed. See prerequisite and report evidence. |
+| DE-12 | Keyboard workspace entry | Both browsers passed first-focus and route checks. |
+| DE-13 | Export scope labels | Implemented. Format and evaluated/current scope labels checked in desktop regressions. |
+| DE-14 | SHA-bound production assurance | Existing register holds exact v3.0.1 assurance. Exact v3.0.2 evidence depends on deployment. |
+| DE-15 | Current-view Detriment HTML | Implemented. Guarded browser export retained the assessed +7 m³ row and chart only. |
+| DE-16 | Engineering and Strategic graph abstraction | P1. Revised canvas and publication evidence retained. Final exact-revision dual review and hosted checks pending. |
 
 ## DE-16 acceptance directive
 
@@ -56,3 +56,5 @@ The [Chromium](units/chromium.json) and [Firefox](units/firefox.json) per-channe
 ### Independent reassessment checkpoint
 
 Draft f159993 includes the substantive reference redesign, verified per-channel units, and actual before-and-after diagrams. The independent [technical](review-technical.md) and [design](review-design.md) first passes withheld acceptance and raised reproducible findings. The latest local corrections prevent stale route publication and re-save, retain explicit local direction uncertainty on compatible typed revisions, isolate the original traced cohort before simplifying, distinguish mixed classified route members, and retain keyboard focus and label spacing on inspector redraw. Chromium route and schematic regressions passed on the intermediate build. The [interior trace replay](publications/chromium/interior-trace-review.json) verifies the same 84 source links in every export mode. The standalone simulation accessible-value test passed in both browsers. The revised live-screen annotation, focus and publication behavior need independent reassessment on a single committed revision. The latest Firefox publication rerun was interrupted by disk exhaustion before a new artifact was produced. Reproducible scratch builds were cleared and source/evidence retained.
+
+The next exact-head replay on 0945a8e confirmed prior saved-route, uncertainty migration, 84-link branch, mixed reach, focus and collision fixes in both desktop browsers. Two further technical findings affected active profiles after a direction edit and transformed geometry in Visible area exports. The worktree now clears the active profile on affected edits and measures attached SVG elements before selecting export scope. The design reviewer independently reproduced stale point content remaining copyable during a delayed worker reply. The worktree now clears the old value and disables Copy during a pending or failed request. The delayed-response test holds a real worker operation before checking the controls. Native clipboard validation waits for confirmed copy completion. Hosted failures from f159993 also identified a shell help-text contract, restored in compact form. Next run the corrected browser cases and rebind both reviewers to the latest pushed revision.

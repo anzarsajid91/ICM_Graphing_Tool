@@ -126,6 +126,23 @@ try{
     evidence.interiorTrace[mode]=metadata.sourceEdges.length;
     await page.locator('#nsClearTrace').click();
   }
+  await page.locator('#nsDetailed').click();
+  await page.evaluate(()=>{
+    const current=ICMNetworkSchematic.snapshot();
+    const outlet=current.nodes.find(node=>node.id==='OUT-MAIN');
+    const viewport=document.querySelector('#nsCanvas').getBoundingClientRect();
+    current.camera={zoom:2,x:viewport.width/2-outlet.x*2,y:viewport.height/2-outlet.y*2};
+    ICMNetworkSchematic.restore(current);
+  });
+  await openMenu();await page.locator('#nsPublicationScope').selectOption('viewport');
+  await download('#nsSvgExport','detailed-viewport.svg');
+  const viewportSvg=await readFile(directory+'/detailed-viewport.svg','utf8');
+  const viewportScope=await page.evaluate(xml=>JSON.parse(new DOMParser().parseFromString(xml,'image/svg+xml').querySelector('metadata').textContent),viewportSvg);
+  assert.equal(viewportScope.scope,'viewport');
+  assert.ok(viewportScope.sourceNodes.includes('OUT-MAIN'));
+  assert.ok(!viewportScope.sourceNodes.includes('IN-W'),'Unrepresented offscreen source references are omitted');
+  assert.ok(viewportScope.sourceEdges.length>0&&viewportScope.sourceEdges.length<101);
+  evidence.viewportSourceLinks=viewportScope.sourceEdges.length;
   const after=await page.evaluate(()=>{const {nodes,edges}=ICMNetworkSchematic.snapshot();return {nodes,edges};});assert.deepEqual(after,source);
   assert.deepEqual(errors,[]);privacy.assertClean();evidence.sourcePreserved=true;
   console.log('NETWORK_PUBLICATION_REVIEW_PASS',engine,directory);

@@ -1293,7 +1293,9 @@ function updateField(target){
   if(target.id==='nsTopologyDirection'){
     const link=edge();if(!link||prefs().locked||busy)return;
     if(target.value==='nominal'&&C.directionInfo({...link,direction:undefined}).uncertain){target.value='unknown';status('Source direction is explicitly uncertain. Review the source record before using a nominal route.');return;}
-    checkpoint();link.direction=target.value;highlight=null;branchIsolated=false;changed();return;
+    checkpoint();link.direction=target.value;highlight=null;branchIsolated=false;
+    if(routeDraft.steps.some(step=>step.id===link.id))invalidateOpenProfile();
+    changed();return;
   }
   if(!target.closest('[data-ns-binding]')&&!['nsName','nsType','nsArrow','nsLabelX','nsLabelY','nsObservedDefault','nsModelDefault','nsNewScenario','nsGap','nsConfirmed','nsExclusions','nsPinned','nsReviewComment','nsReviewStatus'].includes(target.id))return;
   const n=node(),e=edge();if(!n&&!e)return;
@@ -1339,6 +1341,7 @@ function removeSelected(){
   const ids=selectionKind==='node'?new Set([...multi,selected]):new Set();
   network.nodes=network.nodes.filter(n=>!ids.has(n.id));
   network.edges=network.edges.filter(e=>(selectionKind!=='edge'||e.id!==selected)&&!ids.has(e.from)&&!ids.has(e.to));
+  if(routeDraft.steps.length&&!currentRouteMatches(routeDraft.steps))invalidateOpenProfile();
   multi.clear();selected=null;popupVisible=false;changed();renderDrawer();
 }
 function canClearMap(){
@@ -1819,7 +1822,16 @@ function publicationSvg(options){
     // Keep the active view, filters, monitor retention and projection stable during the export.
     exportPresentation=options;
     drawing.append(renderScene(false));
-    if(area){for(const item of [...drawing.querySelectorAll('[data-ns-node],[data-ns-edge]')]){const bounds=item.getBBox();if(bounds.x+bounds.width<0||bounds.y+bounds.height<0||bounds.x>dimensions().width||bounds.y>dimensions().height)item.remove();}}
+    const viewport=dimensions();
+    drawing.style.cssText='position:fixed;left:-100000px;top:0;width:'+viewport.width+'px;height:'+viewport.height+'px';
+    document.body.append(drawing);
+    if(area){
+      const origin=drawing.getBoundingClientRect();
+      for(const item of drawing.querySelectorAll('[data-ns-node],[data-ns-edge]')){
+        const bounds=item.getBoundingClientRect();
+        if(bounds.right<origin.left||bounds.bottom<origin.top||bounds.left>origin.right||bounds.top>origin.bottom)item.remove();
+      }
+    }
     const publishedEdges=new Set([...drawing.querySelectorAll('[data-ns-edge]')].map(edge=>edge.dataset.nsEdge));
     const graph=sceneGraph();
     exportedEdges=graph.edges.filter(edge=>publishedEdges.has(edge.id));
@@ -1830,9 +1842,7 @@ function publicationSvg(options){
     if(!options.monitors)for(const marker of drawing.querySelectorAll('[data-ns-monitor]'))marker.remove();
     for(const marker of drawing.querySelectorAll('[data-ns-selection],[data-ns-position-pin]'))marker.remove();
     if(!prefs().showLabels)for(const label of drawing.querySelectorAll('[data-ns-label],[data-ns-edge-label]'))label.remove();
-    drawing.style.cssText='position:fixed;left:-100000px;top:0;width:1000px;height:1000px';
-    document.body.append(drawing);
-    box=area?{x:0,y:0,...dimensions()}:drawing.getBBox();
+    box=area?{x:0,y:0,...viewport}:drawing.getBBox();
   }finally{
     drawing.remove();drawing.removeAttribute('style');
     network.camera=before.camera;network.preferences=before.preferences;branchIsolated=before.branchIsolated;
@@ -2539,6 +2549,10 @@ function clearProfile(){
   routeDraft.steps=[];routeDraft.trials=[];routeDraft.model=null;++routeRevision;
   $('nsRouteSavedMessage').textContent='';$('nsModelLevelsMessage').textContent='';
   displayProfile();
+}
+function invalidateOpenProfile(){
+  clearProfile();renderRoute();
+  $('nsRouteMessage').textContent+=' Route changed. Confirm the current path before reopening the long section.';
 }
 function routeEndpointOptions(select,value){
   select.replaceChildren(new Option('Choose an endpoint',''));

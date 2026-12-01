@@ -68,9 +68,27 @@ for(const name of browsers){
    const samples=[await readout.innerText()];assert.match(samples[0],/project clock.*Keyboard-observed.csv.*\| 0 mm/);
    await next.focus();await next.press('Enter');await page.waitForFunction(()=>window.__ICM_WORKBENCH__.lastExactPoint?.index===1);assert.equal(await page.locator(':focus').getAttribute('id'),'v2PointNext');samples.push(await readout.innerText());assert.match(samples[1],/00:07:00.*Missing mm/);
    await next.press('Enter');await page.waitForFunction(()=>window.__ICM_WORKBENCH__.lastExactPoint?.index===2);samples.push(await readout.innerText());assert.match(samples[2],/00:15:00.*-400 mm/);
-   await trace.focus();await trace.press('End');await trace.press('Enter');await page.waitForFunction(()=>window.__ICM_WORKBENCH__.lastExactPoint?.index===0&&window.__ICM_WORKBENCH__.lastExactPoint?.display_value===100);assert.match(await readout.innerText(),/Keyboard-model.csv.*100 mm/);
+   await page.evaluate(()=>{
+     const call=engine.call.bind(engine);
+     engine.call=(...args)=>{
+       if(args[0]!=='series_point')return call(...args);
+       engine.call=call;
+       return new Promise(resolve=>{window.releaseExactSample=resolve;}).then(()=>call(...args));
+     };
+   });
+   await trace.focus();await trace.press('End');await trace.press('Enter');
+   try{
+     await page.waitForFunction(()=>typeof window.releaseExactSample==='function');
+     assert(await page.locator('#v2PointInspectorCopy').isDisabled(),'The previous sample cannot be copied while the new trace is loading');
+     assert.match(await readout.innerText(),/Loading exact recorded sample/);
+   }finally{
+     await page.evaluate(()=>{window.releaseExactSample?.();delete window.releaseExactSample;});
+   }
+   await page.waitForFunction(()=>window.__ICM_WORKBENCH__.lastExactPoint?.index===0&&window.__ICM_WORKBENCH__.lastExactPoint?.display_value===100);
+   assert.match(await readout.innerText(),/Keyboard-model.csv.*100 mm/);
    // Copy via actual control then native paste checks the local clipboard in both browsers.
    await page.locator('#v2PointInspectorCopy').click();const copied=await readout.innerText();
+   await page.waitForFunction(()=>document.querySelector('#v2GraphInteractionStatus')?.textContent.includes('copied to the clipboard'));
    await page.evaluate(()=>{const probe=document.createElement('textarea');probe.id='clipboardTestProbe';probe.setAttribute('aria-label','Synthetic clipboard check');document.body.append(probe);});
    await page.locator('#clipboardTestProbe').focus();await page.keyboard.press('Control+v');assert.equal(await page.locator('#clipboardTestProbe').inputValue(),copied);await page.locator('#clipboardTestProbe').evaluate(el=>el.remove());
    // Native cohort is restricted to current graph window, not rendered gap separators.
