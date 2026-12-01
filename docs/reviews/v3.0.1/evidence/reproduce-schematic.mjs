@@ -1,14 +1,15 @@
 import assert from 'node:assert/strict';
-import {readFile, mkdir, writeFile} from 'node:fs/promises';
+import {readFile, mkdir, mkdtemp, writeFile} from 'node:fs/promises';
 import {chromium, firefox} from 'playwright';
 import {browserContextOptions, browserLaunchOptions} from '../../../../web/tests/browser-environment.mjs';
 import {installPrivacyGuard} from '../../../../web/tests/privacy-network.mjs';
 
 const base = process.env.ICM_BASE_URL || 'https://anzarsajid91.github.io/ICM_Graphing_Tool/';
 const expected = process.env.GITHUB_SHA || 'ccc36427c12f003e5d9b1fee61632770b31952cc';
-const dir = process.env.ICM_EVIDENCE_DIR || '/tmp/hydra-v301-schematic-review';
+const parent = process.env.ICM_EVIDENCE_DIR || (await import('node:os')).tmpdir();
 const engine = process.env.ICM_BROWSER || 'chromium';
-await mkdir(dir, {recursive: true});
+await mkdir(parent, {recursive: true});
+const dir = await mkdtemp(parent + '/schematic-review-');
 const browser = await (engine === 'firefox' ? firefox : chromium).launch(browserLaunchOptions());
 
 try {
@@ -125,7 +126,7 @@ try {
   assert.deepEqual(errors, []);
   guard.assertClean();
   await writeFile(dir + '/schematic-facts.json', JSON.stringify({...evidence, sourcePreserved: true}, null, 2) + '\n');
-  console.log('DUAL_EXPERT_SCHEMATIC_PASS', engine, expected);
+  console.log('DUAL_EXPERT_SCHEMATIC_PASS', engine, expected, dir);
 } finally {
   await browser.close();
 }
