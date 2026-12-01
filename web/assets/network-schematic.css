@@ -121,7 +121,7 @@
 #nsWorkbench .ns-linked-evidence{padding-bottom:12px;margin-bottom:12px;border-bottom:1px solid var(--hb-border)}
 #nsWorkbench .ns-linked-evidence p{color:var(--hb-muted);margin:5px 0;font-size:12px}
 #nsWorkbench .ns-linked-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
-@media(max-width:1000px){
+@media(max-width:1150px){
   #nsWorkbench #nsLayout.ns-inspecting{grid-template-columns:minmax(0,1fr)}
   #nsWorkbench #nsPopup{border-left:0;border-top:1px solid var(--hb-border)}
 }
@@ -270,3 +270,7 @@
 #nsWorkbench #nsCanvas[data-ns-diagram-edit] [data-ns-node]{cursor:grab}
 #nsWorkbench.ns-fullscreen{position:fixed;inset:0;z-index:10000;overflow:auto;background:#fff;padding:12px}
 #nsWorkbench.ns-fullscreen #nsCanvas{height:calc(100dvh - 165px);max-height:none;min-height:480px}
+
+#nsWorkbench #nsLandmarks{margin:8px 0;border-top:1px solid var(--hb-border);padding-top:6px}
+#nsWorkbench #nsLandmarks>div{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+#nsWorkbench #nsLandmarks button{font-size:12px;padding:4px 7px}

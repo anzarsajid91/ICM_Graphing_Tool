@@ -21,3 +21,9 @@ PYTHONPATH=src python -m pytest -q tests/unit/test_browser_api_boundary.py tests
 The implementation run passed all 34 cases. The added parameterized case covers the touching-window fixture, complete evidence, a half-window exclusion, complete exclusion, an isolated unsupported pair amid asymmetric gaps, a one-minute model shift over explicit bounds, and disjoint support. The fixture produces **0 of 240 s common time, one exploratory pair, zero qualifying pairs, RMSE 0 m³/s**. The complete fixture produces 240 s common time and five qualifying pairs. A 120 s prefix exclusion leaves 120 s common over 120 s eligible, three qualifying pairs and incomplete requested support.
 
 The guarded existing `web/tests/verification-overview-smoke.mjs` exercises complete and caveated acceptance, the criterion/rationale requirement, local restore, stale review invalidation, offline report scope and the original two-file failure through the Data, Verification and Reports UI. Use `ICM_BROWSER=chromium` and `ICM_BROWSER=firefox` against a source-reviewed local build. Browser execution and specialist disposition are tracked separately.
+
+## Guarded development-build results
+
+Chromium passed the original two-file workflow, registration and restore of reviews, decision eligibility, report preview, download and evidence invalidation. The run recorded 107 requests and zero request violations. A separate direct DOM capture confirmed both native acceptance options were disabled. The point retained RMSE 0 m³/s with the denominator shown separately from the common interval. The Playwright assertion now reads the native option's disabled property because its general disabled-state helper follows the enclosing label to the select. [Chromium capture](chromium-zero-joint-support.jpg) · [Guarded run](chromium.log)
+
+An additional 17 native alignment, matrix, plotting and verification-diagnostic tests passed. The two Python test groups comprised 51 checks in total.

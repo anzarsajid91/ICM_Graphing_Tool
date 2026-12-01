@@ -98,10 +98,13 @@ function project(network,mode,settings={},showMonitors=true){
   const keepNode=new Set(nodes.filter(node=>primaryNodes.has(node.type)||pins.has(R.refKey({kind:'node',id:node.id}))).map(node=>node.id));
   const keepLink=new Set();
   for(const edge of edges){
-    const info=descriptions.get(edge.id);
-    if(info.uncertain||info.primary||options.controls&&info.structure||info.kind!=='ordinary'&&info.kind!=='gravity'||
-      pins.has(R.refKey({kind:'edge',id:edge.id}))){
-      keepLink.add(edge.id);keepNode.add(edge.from);keepNode.add(edge.to);
+    const info=descriptions.get(edge.id),pinned=pins.has(R.refKey({kind:'edge',id:edge.id}));
+    if(info.uncertain||info.primary||options.controls&&info.structure||info.kind!=='ordinary'&&info.kind!=='gravity'||pinned){
+      // Strategic keeps structures in the ordered reach, rather than making each
+      // ordinary structure-end manhole an operational landmark. Unknown and
+      // monitored endpoints always stay individually inspectable.
+      keepLink.add(edge.id);
+      if(mode!=='strategic'||info.uncertain||pinned){keepNode.add(edge.from);keepNode.add(edge.to);}
     }
   }
   const expansion=new Set(options.expanded);
@@ -132,11 +135,15 @@ function project(network,mode,settings={},showMonitors=true){
     for(const id of reach.sourceNodes.slice(1,-1))nodeToReach.set(id,reach);
   }
   function makeReach(sourceNodes,members,key){
-    const first=sourceEdges.get(members[0]),description=descriptions.get(first.id),single=members.length===1;
+    const first=sourceEdges.get(members[0]),single=members.length===1;
+    const descriptionsInOrder=members.map(id=>descriptions.get(id));
+    const description=descriptionsInOrder.find(item=>!['ordinary','gravity'].includes(item.kind))||descriptionsInOrder[0];
+    const structures=members.flatMap((id,index)=>{const edge=sourceEdges.get(id);return descriptions.get(id).structure?[{id,table:edge.icm.table,index,from:edge.from,to:edge.to}]:[];});
     return {...(single?first:{id:first.id,colour:'blue',contextSource:true}),
       from:sourceNodes[0],to:sourceNodes.at(-1),sourceNodes,sourceEdges:members,key,
       name:single?first.name||first.id:members.length+' source links',bends:[],labelOffset:undefined,
-      routeKind:description.kind,direction:description.uncertain?'unknown':'nominal',arrow:first.arrow!==false};
+      structures,routeKinds:[...new Set(descriptionsInOrder.map(item=>item.kind))],
+      routeKind:description.kind,direction:descriptionsInOrder.some(item=>item.uncertain)?'unknown':'nominal',arrow:first.arrow!==false};
   }
   const exposed=new Set();
   for(const start of retain)for(const first of graph.down.get(start)){
@@ -207,7 +214,7 @@ function layered(nodes,edges){
   const graph=R.index(nodes,nominal),levels=ranks(graph,nodes,nominal),layers=[];
   const tree=nominal.length===edges.length?feederTree(nodes,graph,levels):null;
   if(tree)return tree;
-  for(const node of [...nodes].sort((a,b)=>a.y-b.y||a.x-b.x||compare(a.id,b.id))){
+  for(const node of [...nodes].sort((a,b)=>compare(a.id,b.id))){
     const level=levels.get(node.id);
     (layers[level]??=[]).push(node.id);
   }
@@ -321,9 +328,9 @@ function routeLayout(nodes,edges,positions,manual,vertical){
       for(const obstacle of boxes.find(span))if(obstacle.id!==edge.from&&obstacle.id!==edge.to&&overlaps(span,obstacle))score+=20_000;
       const buffer={left:span.left-5,right:span.right+5,top:span.top-5,bottom:span.bottom+5};
       for(const previous of existing.find(buffer)){
-        if(overlaps(span,previous))score+=550;
+        if(overlaps(span,previous))score+=3500;
         else if(span.left===span.right&&previous.left===previous.right&&Math.abs(span.left-previous.left)<5&&span.top<previous.bottom&&span.bottom>previous.top||
-          span.top===span.bottom&&previous.top===previous.bottom&&Math.abs(span.top-previous.top)<5&&span.left<previous.right&&span.right>previous.left)score+=250;
+          span.top===span.bottom&&previous.top===previous.bottom&&Math.abs(span.top-previous.top)<5&&span.left<previous.right&&span.right>previous.left)score+=6500;
       }
       score+=span.right-span.left+span.bottom-span.top;
     }
@@ -372,6 +379,51 @@ function routeLayout(nodes,edges,positions,manual,vertical){
   return routes;
 }
 
+// A topology-weighted backbone is an alternative to the balanced SCC layers.
+// Weights count represented links only: they are a layout heuristic, never flow.
+function backboneLayout(nodes,edges){
+  const initial=layered(nodes,edges),confirmed=edges.filter(edge=>!C.directionInfo(edge).uncertain);
+  const graph=R.index(nodes,confirmed),level=ranks(graph,nodes,confirmed),score=new Map(),previous=new Map();
+  const ordered=[...nodes].sort((a,b)=>level.get(a.id)-level.get(b.id)||compare(a.id,b.id));
+  for(const node of ordered){
+    let best=0,parent=null;
+    for(const incoming of graph.up.get(node.id)){
+      if(level.get(incoming.id)>=level.get(node.id))continue;
+      const edge=confirmed.find(edge=>edge.id===incoming.edge),value=(score.get(incoming.id)||0)+(edge.sourceEdges?.length||1);
+      if(value>best||value===best&&compare(incoming.id,parent||'')<0){best=value;parent=incoming.id;}
+    }
+    score.set(node.id,best);if(parent)previous.set(node.id,parent);
+  }
+  const terminal=[...ordered].sort((a,b)=>(score.get(b.id)||0)-(score.get(a.id)||0)||compare(a.id,b.id))[0];
+  const spine=new Map();let id=terminal?.id;
+  while(id){spine.set(level.get(id),id);id=previous.get(id);}
+  const middle=Math.max(0,...[...initial.values()].map(point=>point.y))/2;
+  const offsets=new Map([...spine].map(([layer,id])=>[layer,initial.get(id).y-middle]));
+  for(const node of nodes)if(offsets.has(level.get(node.id)))initial.get(node.id).y-=offsets.get(level.get(node.id));
+  return initial;
+}
+function routingQuality(nodes,edges,positions,routes){
+  let crossings=0,overlaps=0,obstructions=0,bends=0;const segments=[];
+  const boxes=nodes.map(node=>{const point=positions.get(node.id),bounds=footprint(node);return {id:node.id,left:point.x-bounds.x-6,right:point.x+bounds.x+6,top:point.y-bounds.y-28,bottom:point.y+bounds.y+6};});
+  const sameEndpoint=(a,b)=>a.from===b.from||a.from===b.to||a.to===b.from||a.to===b.to;
+  for(const edge of edges){
+    const points=routes.get(edge.id)||[];bends+=Math.max(0,points.length-2);
+    for(let index=1;index<points.length;index++){
+      const span=segment(points[index-1],points[index]);
+      for(const box of boxes)if(box.id!==edge.from&&box.id!==edge.to&&span.left<box.right&&span.right>box.left&&span.top<box.bottom&&span.bottom>box.top)obstructions++;
+      for(const previous of segments){
+        if(sameEndpoint(edge,previous.edge))continue;
+        const other=previous.span;
+        if(span.left===span.right&&other.top===other.bottom&&span.left>other.left&&span.left<other.right&&other.top>span.top&&other.top<span.bottom||span.top===span.bottom&&other.left===other.right&&other.left>span.left&&other.left<span.right&&span.top>other.top&&span.top<other.bottom)crossings++;
+        if(span.top===span.bottom&&other.top===other.bottom&&span.top===other.top&&Math.max(span.left,other.left)<Math.min(span.right,other.right)||span.left===span.right&&other.left===other.right&&span.left===other.left&&Math.max(span.top,other.top)<Math.min(span.bottom,other.bottom))overlaps++;
+      }
+      segments.push({edge,span});
+    }
+  }
+  return {obstructions,crossings,overlaps,bends};
+}
+const qualityOrder=quality=>[quality.obstructions,quality.crossings,quality.overlaps,quality.bends];
+function betterRouting(a,b){const left=qualityOrder(a),right=qualityOrder(b);for(let i=0;i<left.length;i++){if(left[i]!==right[i])return left[i]<right[i];}return false;}
 function layout(diagram,settings={}){
   const {nodes,edges}=diagram;
   const vertical=settings.orientation==='vertical';
@@ -382,10 +434,10 @@ function layout(diagram,settings={}){
   const componentEdges=components.map(()=>[]);
   components.forEach((ids,index)=>{for(const id of ids)componentOf.set(id,index);});
   for(const edge of edges)componentEdges[componentOf.get(edge.from)].push(edge);
-  const positions=new Map(),routes=new Map(),parts=[];
+  const positions=new Map(),routes=new Map(),parts=[],strategies=[];
   let row=0;
   for(const [i,ids] of components.entries()){
-    const local=ids.map(id=>byId.get(id)),links=componentEdges[i],placed=layered(local,links);
+    const local=ids.map(id=>byId.get(id)),links=componentEdges[i];let placed=layered(local,links);
     const occupied=spatialIndex();
     const keep=point=>occupied.add(point,{left:point.x-116,right:point.x+116,top:point.y-82,bottom:point.y+82});
     for(const id of ids)if(fixed.has(id)){placed.set(id,fixed.get(id));keep(fixed.get(id));}
@@ -394,7 +446,14 @@ function layout(diagram,settings={}){
       while([...occupied.find(segment(point,point))].some(p=>Math.abs(p.x-point.x)<112&&Math.abs(p.y-point.y)<80))point.y+=85;
       keep(point);
     }
-    const localRoutes=routeLayout(local,links,placed,manual,vertical);
+    let localRoutes=routeLayout(local,links,placed,manual,vertical),method='SCC balanced layers',comparison;
+    if(local.length<=180&&!ids.some(id=>fixed.has(id))&&!manual.size){
+      const alternate=backboneLayout(local,links);for(const point of alternate.values())point.y+=row;
+      const alternateRoutes=routeLayout(local,links,alternate,manual,vertical);
+      comparison={balanced:routingQuality(local,links,placed,localRoutes),backbone:routingQuality(local,links,alternate,alternateRoutes)};
+      if(betterRouting(comparison.backbone,comparison.balanced)){placed=alternate;localRoutes=alternateRoutes;method='SCC source-membership backbone';}
+    }
+    strategies.push({component:i+1,method,...(comparison?{comparison}:{}),...(local.length<=180?routingQuality(local,links,placed,localRoutes):{})});
     for(const [id,p] of placed)positions.set(id,turn(p));
     for(const [id,path] of localRoutes)routes.set(id,path.map(turn));
     let highest=row;
@@ -403,8 +462,8 @@ function layout(diagram,settings={}){
     parts.push({ids,label:'Component '+(i+1),point:turn({x:21,y:row+2})});
     row=highest+174;
   }
-  return {positions,routes,parts};
+  return {positions,routes,parts,strategies};
 }
 
-globalThis.ICMNetworkDiagram={defaults,describeLink,project,layout,routeId};
+globalThis.ICMNetworkDiagram={defaults,describeLink,project,layout,routeId,routingQuality};
 })();

@@ -90,3 +90,29 @@ def test_week_boundary_clips_signed_linear_support_without_sample_loss():
         assert row['downstream_volume_m3']==pytest.approx(-12)
         assert row['upstream_sum_m3']==pytest.approx(-12)
         assert row['rag']=='Grey'  # preserve non-positive upstream rule
+
+
+def test_nonpositive_signed_upstream_does_not_invent_an_amber_deficit_diagnosis():
+    row=run(flows={'UP':frame([0,60,120,180,240],-0.1),'DOWN':frame([0,60,120,180,240],-0.1)})['rows'][0]
+    assert row['rag']=='Grey'
+    assert row['balance_ratio'] is None
+    assert 'sign convention' in row['recommendation']
+    assert 'slightly below' not in row['recommendation']
+
+
+def test_unequal_valid_steps_use_same_full_window_and_keep_green():
+    row=run(flows={'UP':frame([0,80,160,240]),'DOWN':frame([0,60,120,180,240])})['rows'][0]
+    assert row['common_valid_seconds']==240
+    assert row['upstream_sum_m3']==pytest.approx(24)
+    assert row['downstream_volume_m3']==pytest.approx(24)
+    assert row['rag']=='Green'
+
+
+def test_large_gap_retains_partial_diagnostic_without_false_loss():
+    row=run(flows={'UP':frame([0,60,240]),'DOWN':frame([0,60,120,180,240])})['rows'][0]
+    assert row['common_valid_seconds']==60
+    assert row['upstream_sum_m3']==pytest.approx(6)
+    assert row['downstream_volume_m3']==pytest.approx(6)
+    assert row['balance_ratio']==pytest.approx(1)
+    assert row['rag']=='Grey'
+    assert row['requested_coverage_fraction']==0.25

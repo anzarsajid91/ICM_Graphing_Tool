@@ -53,7 +53,7 @@ try{
   assert.match(await summary.textContent(),/Current evidence/);
   assert.match(await row.textContent(),/0\.01/);
   const decision=page.getByLabel('Decision');
-  assert.equal(await decision.locator('option').filter({hasText:/^Acceptable$/}).isDisabled(),false);
+  assert.equal(await decision.getByRole('option',{name:'Acceptable',exact:true}).evaluate(option=>option.disabled),false);
   await decision.selectOption('Acceptable with caveats');
   await page.getByRole('button',{name:'Save engineer review'}).click();
   assert.match(await page.locator('#verificationReviewStatus').textContent(),/approved project criterion/);
@@ -181,7 +181,9 @@ try{
   assert.match(await row.locator('td').nth(2).innerText(),/0 \/ 240 s common \/ requested/);
   assert.equal(await row.locator('td').nth(3).innerText(),'0 m³/s');
   for(const label of ['Acceptable','Acceptable with caveats']){
-    assert(await decision.getByRole('option',{name:label,exact:true}).isDisabled());
+    // isDisabled() follows the enclosing label to its enabled select.
+    // For a native option, inspect its own disabled state.
+    assert.equal(await decision.getByRole('option',{name:label,exact:true}).evaluate(option=>option.disabled),true,label);
   }
   await decision.selectOption('Insufficient evidence');
   await page.getByRole('button',{name:'Save engineer review'}).click();

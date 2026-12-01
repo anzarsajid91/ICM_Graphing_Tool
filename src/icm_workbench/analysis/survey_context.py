@@ -907,7 +907,7 @@ def survey_volume_balance(
                     legacy_status = "OK" if float(legacy_lhs) >= legacy_rhs else "Not OK"
                     if down.get("zero_issue") or any(x.get("zero_issue") for x in ups):
                         legacy_status += "*"
-                if formal_eligible:
+                if formal_eligible and classification["rag"] != "Grey":
                     source, recommendation = _diagnostic_recommendation(downstream, upstream, week_volumes, classification)
                 else:
                     source, recommendation = "Common support requires review", classification["reason"]

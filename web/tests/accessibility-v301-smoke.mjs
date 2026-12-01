@@ -15,7 +15,7 @@ for(const name of browsers){
  const guard=installPrivacyGuard(context,base),page=await context.newPage(),errors=[];
  page.on('pageerror',error=>errors.push(error.message));
  const nav=async route=>{await page.evaluate(route=>window.__ICM_PRECISION_WORKBENCH__.navigate(...route.split('/'),false),route);await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));};
- const run=async(id,fn)=>{try{const result=await fn();records.push({browser:name,id,status:'PASS',result});}catch(error){failures++;records.push({browser:name,id,status:'FAIL',error:String(error),stack:error.stack});console.error(name+' '+id+': '+error.stack);}};
+ const run=async(id,fn)=>{if(process.env.ICM_A11Y_PHASES&&!process.env.ICM_A11Y_PHASES.split(',').includes(id))return;console.log(name+' START '+id);try{const result=await fn();records.push({browser:name,id,status:'PASS',result});console.log(name+' PASS '+id);}catch(error){failures++;records.push({browser:name,id,status:'FAIL',error:String(error),stack:error.stack});console.error(name+' '+id+': '+error.stack);}};
  const shot=async label=>writeEvidence(evidence+'/'+name+'-'+label+'.png',await page.screenshot({fullPage:false}));
  try{
   await guard.navigate(page,base);await page.waitForFunction(()=>window.__ICM_PRECISION_WORKBENCH__?.navigate);
@@ -48,7 +48,7 @@ for(const name of browsers){
     await button.scrollIntoViewIfNeeded();await button.focus();const b=await bounds(button);assert.equal(b.clipped.length,0);assert.ok(b.hit&&b.left>=0&&b.right<=width);
     const before=await report.evaluate(el=>el.classList.contains('tool-collapsed'));await button.press('Enter');assert.notEqual(await report.evaluate(el=>el.classList.contains('tool-collapsed')),before);await button.click();assert.equal(await report.evaluate(el=>el.classList.contains('tool-collapsed')),before);
     await nav('data/time-series');const event=page.locator('#pwTimeSeriesEventSurface');if(!(await event.evaluate(el=>el.open)))await event.locator(':scope > summary').click();
-    const duration=page.locator('#rainEventDuration');await duration.scrollIntoViewIfNeeded();await duration.focus();const d=await bounds(duration);assert.equal(d.clipped.length,0);assert.ok(d.hit&&d.right<=width);
+    await page.selectOption('#rainCriteriaMode','manual');const duration=page.locator('#rainEventDuration');await duration.scrollIntoViewIfNeeded();await duration.focus();const d=await bounds(duration);assert.equal(d.clipped.length,0);assert.ok(d.hit&&d.right<=width);
     await duration.fill('61');assert.equal(await duration.inputValue(),'61');await duration.fill('60');results.push({width,report:b,rainfall:d});
    }
    return {results,nativeBrowserZoom:'NOT EXECUTED: CSS viewport reflow only; screen-reader speech not evaluated',screenshot:await shot('reflow-683')};
@@ -77,16 +77,41 @@ for(const name of browsers){
    await page.evaluate(async()=>{await Plotly.relayout('timeChart',{'xaxis.range':['2026-01-01T00:07:00','2026-01-01T00:15:00']});});
    await page.waitForFunction(()=>window.__ICM_WORKBENCH__.lastExactPoint?.count===2,null,{timeout:120000});
    assert.equal(await position.getAttribute('max'),'2');
-   return {samples,identicalTimestampDifferentTrace:await readout.innerText(),clipboard:copied,cohort:await page.locator('#v2PointCohort').innerText(),screenshot:await shot('exact-point')};
+   const boundedCohort=await page.locator('#v2PointCohort').innerText();
+   await nav('spills/assessment');await page.locator('#addExclusionBtn').click();
+   await page.locator('.ex-row [data-field="start"]').fill('2026-01-01T00:07');await page.locator('.ex-row [data-field="end"]').fill('2026-01-01T00:08');await page.locator('.ex-row [data-field="reason"]').fill('Synthetic keyboard exclusion');await page.locator('.ex-row [data-field="reason"]').press('Tab');
+   await nav('data/time-series');
+   await trace.selectOption({label:(await trace.locator('option').allTextContents()).find(x=>x.includes('Keyboard-observed.csv'))});
+   await page.waitForFunction(()=>window.__ICM_WORKBENCH__.lastExactPoint?.timestamp==='2026-01-01T00:07:00'&&window.__ICM_WORKBENCH__.lastExactPoint?.excluded===true,null,{timeout:120000});
+   assert.match(await readout.innerText(),/Missing mm/);assert.match(await page.locator('#v2PointCohort').innerText(),/Excluded from assessment; raw recorded value retained/);
+   const exclusion=await page.locator('#v2PointCohort').innerText();
+   const observedKey=await page.inputValue('#observedSelect');
+   const unitIndex=await page.locator('select[data-series-unit-key]').evaluateAll((options,key)=>options.findIndex(o=>o.dataset.seriesUnitKey===key),observedKey);assert.ok(unitIndex>=0);
+   await page.locator('select[data-series-unit-key]').nth(unitIndex).selectOption('m');await page.waitForFunction(key=>!state.seriesSemanticsPending.has(key)&&state.seriesUnitOverrides.get(key)==='m',observedKey);await page.click('#applyMappingBtn');
+   await page.waitForFunction(()=>window.__ICM_WORKBENCH__.uiV2.graphRefreshing===false,null,{timeout:120000});
+   await trace.selectOption({label:(await trace.locator('option').allTextContents()).find(x=>x.includes('Keyboard-observed.csv'))});await position.fill('3');await position.press('Tab');
+   await page.waitForFunction(()=>window.__ICM_WORKBENCH__.lastExactPoint?.display_unit==='m'&&Math.abs(window.__ICM_WORKBENCH__.lastExactPoint?.display_value+.4)<1e-9,null,{timeout:120000});assert.match(await readout.innerText(),/-0.4 m/);
+   const conversion=await readout.innerText();
+   const start=Date.parse('2026-01-01T00:00:00Z'),stamp=i=>new Date(start+i*60000).toISOString().slice(0,19);
+   await page.setInputFiles('#fileInput',{name:'Keyboard-native-long.csv',mimeType:'text/csv',buffer:Buffer.from('timestamp,Depth (mm)\n'+Array.from({length:20001},(_,i)=>stamp(i)+','+(i%100)).join('\n')+'\n')});
+   await page.waitForFunction(()=>[...state.files.values()].some(file=>file.displayName==='Keyboard-native-long.csv'&&file.status==='ready'),null,{timeout:120000});
+   await page.selectOption('#observedSelect',await option('#observedSelect','Keyboard-native-long.csv'));await page.selectOption('#modelSelect',[]);await page.click('#applyMappingBtn');
+   await page.waitForFunction(()=>window.__ICM_WORKBENCH__.lastExactPoint?.count===20001&&window.__ICM_WORKBENCH__.uiV2.graphRefreshing===false,null,{timeout:120000});
+   const omitted=await page.evaluate(()=>{const trace=document.querySelector('#timeChart').data.find(t=>/^Observed/.test(t.name)),shown=new Set(trace.x);const start=Date.parse('2026-01-01T00:00:00Z');for(let i=0;i<20001;i++){const time=new Date(start+i*60000).toISOString().slice(0,19);if(!shown.has(time))return i;}return -1;});assert.ok(omitted>=0);
+   await position.fill(String(omitted+1));await position.press('Tab');await page.waitForFunction(index=>window.__ICM_WORKBENCH__.lastExactPoint?.source_index===index,omitted);
+   assert.equal(await page.evaluate(()=>window.__ICM_WORKBENCH__.lastExactPoint.display_value),omitted%100);assert.match(await page.locator('#v2PointCohort').innerText(),/Native sample omitted by plotted resolution/);
+   const downsampling=await page.evaluate(()=>window.__ICM_WORKBENCH__.lastExactPoint);
+   return {samples,clipboard:copied,boundedCohort,exclusion,conversion,downsampling,screenshot:await shot('exact-point')};
   });
   await run('DE-09',async()=>{
    await nav('network/simulation-results');const panel=page.locator('#tab-simulation-results');await panel.getByLabel('Local results CSV').waitFor();
-   await panel.getByLabel('Local results CSV').setInputFiles({name:'keyboard-simulation.csv',mimeType:'text/csv',buffer:Buffer.from('Time,00127.B\r\n,L/s\r\n2025-01-01 00:00:00,0\r\n2025-01-01 00:07:00,#N/A\r\n2025-01-01 00:15:00,-400\r\n')});
+   await panel.getByLabel('Local results CSV').setInputFiles({name:'keyboard-simulation.csv',mimeType:'text/csv',buffer:Buffer.from('Time,00127.B,00129.C\r\n,L/s,L/s\r\n2025-01-01 00:00:00,0,1200\r\n2025-01-01 00:07:00,#N/A,500\r\n2025-01-01 00:15:00,-400,1000\r\n')});
    await panel.getByText('Preview ready.',{exact:false}).waitFor();
    for(const [label,value] of Object.entries({'Simulation ID':'Synthetic keyboard','Model revision':'Synthetic v1','Scenario':'Baseline','Event':'Irregular keyboard','Optional missing-value token':'#N/A','Source result attribute':'DS flow'}))await panel.getByLabel(label,{exact:true}).fill(value);
-   for(const [label,value] of [['Asset type','link'],['Link table','conduit'],['Result quantity','flow'],['Link end','downstream'],['Source unit','L/s']])await panel.getByLabel(label,{exact:true}).selectOption(value);
+   for(const [label,value] of [['Asset type','link'],['Link table','conduit'],['Result quantity','flow'],['Link end','downstream'],['Source unit','L/s']])await panel.getByLabel(label,{exact:!['Link table','Link end'].includes(label)}).selectOption(value);
    await panel.getByLabel('The next record contains units').check();await panel.getByLabel('The file contains instantaneous samples on the confirmed project clock').check();
    await panel.getByLabel('Mapping 1 CSV column number').fill('2');await panel.getByLabel('Mapping 1 Node or upstream ID').fill('00127');await panel.getByLabel('Mapping 1 Link suffix').fill('B');
+   await panel.getByRole('button',{name:'Add mapped column',exact:true}).click();await panel.getByLabel('Mapping 2 CSV column number').fill('3');await panel.getByLabel('Mapping 2 Node or upstream ID').fill('00129');await panel.getByLabel('Mapping 2 Link suffix').fill('C');
    await panel.getByRole('button',{name:'Index simulation results',exact:true}).click();await panel.locator('#hbResultImportStatus').filter({hasText:'3 timestamps indexed'}).waitFor({timeout:30000});
    const slider=panel.locator('#hbResultTime'),accessible=()=>slider.getAttribute('aria-valuetext'),samples=[];
    await slider.focus();await slider.press('Home');await page.waitForFunction(()=>document.querySelector('#hbResultTime').getAttribute('aria-valuetext')?.includes('00:00:00.000'));samples.push(await accessible());assert.match(samples[0],/00127.B.*0 m³\/s/);
@@ -95,7 +120,10 @@ for(const name of browsers){
    await panel.getByRole('button',{name:'Previous sample',exact:true}).click();await page.waitForFunction(()=>document.querySelector('#hbResultTime').getAttribute('aria-valuetext')?.includes('Missing'));
    const before=await panel.locator('#hbResultSampleAnnouncement').innerText();await panel.getByRole('button',{name:'Play',exact:true}).click();await page.waitForFunction(()=>document.querySelector('#hbResultTime').value==='2');assert.equal(await panel.locator('#hbResultSampleAnnouncement').innerText(),before,'Automatic playback must not repeatedly announce samples');
    await slider.focus();await slider.press('Home');await page.waitForFunction(()=>document.querySelector('#hbResultTime').value==='0');await panel.getByRole('button',{name:'Play',exact:true}).click();await panel.getByRole('button',{name:'Pause',exact:true}).click();assert.match(await panel.locator('#hbResultSampleAnnouncement').innerText(),/^Paused\./);
-   return {samples,announcement:await panel.locator('#hbResultSampleAnnouncement').innerText(),speech:'NOT TESTED',screenshot:await shot('simulation-accessible-value')};
+   await panel.getByLabel('Result series',{exact:true}).selectOption('1');await page.waitForFunction(()=>document.querySelector('#hbResultTime').getAttribute('aria-valuetext')?.includes('00129.C'));assert.match(await accessible(),/00:00:00.000.*1.2 m³\/s/);
+   const switched=await accessible();await panel.getByText('Sample window',{exact:true}).click();await panel.getByLabel('Window start (project clock)',{exact:true}).fill('2025-01-01T00:06:01');await panel.getByLabel('Window end (project clock)',{exact:true}).fill('2025-01-01T00:15');await panel.getByRole('button',{name:'Apply sample window',exact:true}).click();
+   await page.waitForFunction(()=>document.querySelector('#hbResultTime').getAttribute('aria-valuetext')?.includes('00:07:00.000'));assert.equal(await slider.getAttribute('min'),'1');assert.equal(await slider.getAttribute('max'),'2');assert.match(await accessible(),/0.5 m³\/s/);
+   return {samples,switched,bounded:await accessible(),announcement:await panel.locator('#hbResultSampleAnnouncement').innerText(),speech:'NOT TESTED',screenshot:await shot('simulation-accessible-value')};
   });
   guard.assertClean();assert.deepEqual(errors,[]);
  }catch(error){failures++;records.push({browser:name,id:'environment',status:'FAIL',error:String(error),errors});}

@@ -131,6 +131,18 @@ def set_series_quantity(path, column, quantity=None, unit=None):
     parsed.metadata = metadata
     series_metadata = metadata.setdefault("series_metadata", {})
     details = series_metadata.setdefault(column, {})
+    # Structured multi-channel parsers (notably FDV) store their declared
+    # contracts in channels, and their numeric frames are already canonical.
+    # A presentation choice must inherit that contract before series_metadata
+    # takes precedence downstream; never treat canonical values as raw input.
+    channel_details = (metadata.get("channels") or {}).get(column) or {}
+    if channel_details:
+        for key, value in channel_details.items():
+            if details.get(key) is None:
+                details[key] = value
+        details.setdefault("quantity_source", "declared")
+        if details.get("conversion_factor") is None and channel_details.get("factor") is not None:
+            details["conversion_factor"] = channel_details["factor"]
     quantity_by_column = metadata.setdefault("quantity_by_column", {})
     existing_source = str(details.get("quantity_source") or "").strip().lower() or None
     existing = (
@@ -468,7 +480,7 @@ def series_point(path, column=None, start=None, end=None, index=0, timestamp=Non
         "timestamp": clock.isoformat(), "value": row[col], "excluded": excluded,
         "next_timestamp": None if next_time is None else next_time.isoformat(),
         "next_sample_seconds": support,
-        "interval_supported": support is not None and support <= float(max_gap_seconds) and not pd.isna(row[col]) and not pd.isna(source.iloc[lo + selected + 1][col]),
+        "interval_supported": support is not None and support <= float(max_gap_seconds) and bool(np.isfinite(row[col])) and bool(np.isfinite(source.iloc[lo + selected + 1][col])),
         "cohort": "recorded samples, timestamp-sorted, duplicate timestamps retain last; no display gap separators",
     }), ensure_ascii=False)
 

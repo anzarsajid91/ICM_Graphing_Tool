@@ -31,12 +31,17 @@ try{
   }
   await workspace('graphs');
   const datasets=await chooser(page.locator('#comparisonInputAction'),'fileInput');
-  function file(name,minutes){
-    const lines=minutes.map(i=>'2026-01-01 00:'+String(i).padStart(2,'0')+':00,0.1');
-    return {name,mimeType:'text/csv',buffer:Buffer.from(['Time,Flow (m3/s)',...lines].join('\n'))};
+  function file(name,minutes,value){
+    const lines=minutes.map(i=>'2026-01-01 00:'+String(i).padStart(2,'0')+':00,'+value);
+    return {name,mimeType:'text/csv',buffer:Buffer.from(['Time,Depth (m)',...lines].join('\n'))};
   }
-  await datasets.setFiles([file('Observed-synthetic.csv',[0,1,2,3]),file('Model-synthetic.csv',[0,1,2,3])]);
-  await page.waitForFunction(()=>[...state.files.values()].filter(item=>item.status==='ready').length===2,null,{timeout:90000});
+  await datasets.setFiles([file('Observed-synthetic.csv',[0,1,2,3],0.1),file('Model-synthetic.csv',[0,1,2,3],0.11)]);
+  try{
+    await page.waitForFunction(()=>[...state.files.values()].filter(item=>item.status==='ready').length===2,null,{timeout:90000});
+  }catch(error){
+    console.error('Synthetic import state',await page.locator('#poolSummary').innerText(),errors);
+    throw error;
+  }
   await workspace('graphs');
   await page.locator('#comparisonInputAction').click();
   assert.equal(await page.evaluate(()=>document.activeElement.id),'observedSelect');
@@ -45,6 +50,12 @@ try{
   await review.getByRole('combobox',{name:/Role for Observed-synthetic/}).selectOption('observed');
   await review.getByRole('combobox',{name:/Role for Model-synthetic/}).selectOption('model');
   await review.getByRole('button',{name:'Apply suggested setup'}).click();
+  await page.locator('#timeBasisConfirmed').uncheck();
+  await page.locator('#applyMappingBtn').click();
+  await page.waitForFunction(()=>state.mapping.observed&&state.mapping.models.length===1);
+  await workspace('graphs');
+  await page.locator('#comparisonInputAction').click();
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'observedSelect');
   await page.locator('#timeBasisConfirmed').check();
   await page.locator('#applyMappingBtn').click();
   await page.waitForFunction(()=>state.mapping.observed&&state.mapping.models.length===1);
@@ -70,8 +81,38 @@ try{
   const html=await fs.readFile(await download.path(),'utf8');
   assert(html.includes('<dt>Comparison · Partial</dt><dd>'+reason+'</dd>'));
   assert(!html.includes('<dt>Survey association'));
+  if(dir){
+    const evidence=html.match(/<h2>Evidence readiness<\/h2><dl>[\s\S]*?<\/dl>/)?.[0];
+    assert(evidence);
+    await fs.writeFile(dir+'/'+engine+'-exported-readiness.html',evidence);
+  }
   await card.getByRole('button',{name:'Review Comparison'}).click();
   await page.locator('#verificationEvidenceStatus').waitFor();
+  await page.locator('#pwSecondaryNav button[data-page="comparison"]').click();
+  await page.locator('#analysisEnd').fill('2026-01-01T00:05');
+  await workspace('reports');
+  assert.equal(await card.locator('strong').innerText(),'Stale');
+  await card.getByRole('button',{name:'Review Comparison'}).waitFor();
+  await workspace('spills');
+  await page.locator('#obsThreshold').fill('0.105');
+  await page.locator('#modelThreshold').fill('0.105');
+  await page.locator('#runSpillsBtn').click();
+  await page.waitForFunction(()=>state.spillSnapshot?.results?.observed?.analysis_seconds===300,null,{timeout:90000});
+  await workspace('reports');
+  await page.getByLabel('Report template',{exact:true}).selectOption('spills');
+  const spillCard=page.locator('[data-result="spill"]');
+  assert.equal(await spillCard.locator('strong').innerText(),'Partial');
+  const spillReason=await spillCard.locator('small').innerText();
+  assert.match(spillReason,/Supported 180 s of 300 s requested; 120 s unknown and 0 s excluded/);
+  const [spillDownload]=await Promise.all([page.waitForEvent('download',{timeout:90000}),page.locator('#downloadReportBtn').click()]);
+  const spillHtml=await fs.readFile(await spillDownload.path(),'utf8');
+  assert(spillHtml.includes('<dt>Spill / EDM · Partial</dt><dd>'+spillReason+'</dd>'));
+  assert(!spillHtml.includes('<dt>Comparison'));
+  if(dir){
+    await fs.writeFile(dir+'/'+engine+'-spill-readiness.html',spillHtml.match(/<h2>Evidence readiness<\/h2><dl>[\s\S]*?<\/dl>/)[0]);
+  }
+  await spillCard.getByRole('button',{name:'Review Spill / EDM'}).click();
+  await page.locator('#runSpillsBtn').waitFor();
   assert.deepEqual(errors,[]);
   guard.assertClean();
   console.log('Prerequisite recovery and scoped report basis passed in '+engine+': '+reason);

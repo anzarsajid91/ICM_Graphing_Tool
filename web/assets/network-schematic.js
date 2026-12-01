@@ -377,6 +377,25 @@ function compactGeometry(scene,nodes,edges,byId,routes){
     }
   }
 }
+function wrapDiagramWords(value,width,font='14px Inter, system-ui'){
+  const canvas=document.createElement('canvas'),context=canvas.getContext('2d');context.font=font;
+  const lines=[];let line='';
+  for(const word of String(value).trim().split(/\s+/)){
+    const next=line?line+' '+word:word;
+    if(line&&context.measureText(next).width>width){lines.push(line);line=word;}else line=next;
+  }
+  if(line)lines.push(line);return lines;
+}
+function diagramScope(graph,nodeIds=new Set(graph.nodes.map(node=>node.id)),edgeIds=new Set(graph.edges.map(edge=>edge.id))){
+  const points=graph.nodes.filter(node=>nodeIds.has(node.id)),links=graph.edges.filter(edge=>edgeIds.has(edge.id));
+  const sourceNodes=new Set(points.flatMap(node=>node.diagramGroup?.sourceNodes||[node.id]));
+  const sourceEdges=new Set();
+  for(const edge of links){for(const id of edge.sourceEdges||[edge.id])sourceEdges.add(id);for(const id of edge.sourceNodes||[edge.from,edge.to])sourceNodes.add(id);}
+  for(const node of points)for(const id of node.diagramGroup?.sourceEdges||[])sourceEdges.add(id);
+  return {points:points.length,links:links.length,sourceNodes:[...sourceNodes],sourceEdges:[...sourceEdges]};
+}
+const diagramModeName=()=>viewMode()==='strategic'?'Strategic asset diagram':inOverview()?'Engineering schematic':'Detailed network';
+function scopeCaption(scope){return scope.points+' points / '+scope.links+' links visible · '+scope.sourceNodes.length+' source nodes / '+scope.sourceEdges.length+' source links represented';}
 function renderScene(includeHandles=true){
   const graph=sceneGraph(),diagram=Boolean(graph.routes),includeLabels=includeHandles||prefs().showLabels;
   const {width,height}=dimensions(),scene=document.createDocumentFragment();
@@ -435,6 +454,7 @@ function renderScene(includeHandles=true){
     if(!C.directionInfo(e).uncertain&&e.arrow!==false&&route.arrow.length){
       group.append(svgElement('polygon',{'data-ns-direction':'',points:polygonPoints(route.arrow),fill:colour}));
     }
+    if(diagram&&e.sourceEdges.length>1&&includeLabels)group.append(svgElement('text',{'data-ns-reach-count':e.id,x:route.label.x,y:route.label.y,fill:colour,'font-size':12,'text-anchor':'middle'},e.sourceEdges.length+' links'));
     const showLinkLabel=editing||selectionKind==='edge'&&e.id===selected||!diagram&&
       (prefs().detail==='full'||prefs().detail==='auto'&&network.camera.zoom>=.65);
     if(e.name&&showLinkLabel&&includeLabels){
@@ -446,8 +466,17 @@ function renderScene(includeHandles=true){
     const hotspot=results&&hotspotBadge('edge',e.id,route.label.x-23,route.label.y+10);
     if(hotspot)group.append(hotspot);
     const centre=route.marker||route.label;
-    const structure=diagram&&structureMarker(e,centre.x,centre.y);
-    if(structure)group.append(structure);
+    const controls=diagram?(e.structures?.length?e.structures:[{id:e.id,table:e.icm?.table,index:0}]):[];
+    let structure=null;
+    for(const control of controls){
+      const lengths=route.points.slice(1).map((point,index)=>Math.hypot(point.x-route.points[index].x,point.y-route.points[index].y));
+      let distance=lengths.reduce((sum,value)=>sum+value,0)*(control.index+.5)/(e.sourceEdges?.length||1),location=route.points[0];
+      for(let index=0;index<lengths.length;index++){
+        if(distance<=lengths[index]){const a=route.points[index],b=route.points[index+1],fraction=lengths[index]?distance/lengths[index]:0;location={x:a.x+(b.x-a.x)*fraction,y:a.y+(b.y-a.y)*fraction};break;}distance-=lengths[index];
+      }
+      const marker=structureMarker({icm:{table:control.table}},location.x,location.y);
+      if(marker){marker.dataset.nsSourceStructure=control.id;marker.querySelector('title').textContent=control.id+' · '+structureLabel(control.table);group.append(marker);structure=marker;}
+    }
     const monitor=monitorMarker('edge',e.id,centre.x+(diagram?(structure?19:0):14),centre.y-(diagram?(structure?15:0):13));
     if(monitor)group.append(monitor);
     if(includeHandles&&editing&&selectionKind==='edge'&&e.id===selected)renderEdgeHandles(group,route,(e.bends||[]).length);
@@ -495,8 +524,8 @@ function renderScene(includeHandles=true){
       const text=svgElement('text',{'data-ns-label':n.id,x:0,y:top,'text-anchor':'middle',
         'font-size':small?12:14,'font-weight':small?500:700,fill:'#142c38'});
       const caption=String(n.name).trim()||n.id;
-      text.append(svgElement('tspan',{x:0,dy:caption.length>24?-13:0},caption.length>24?caption.slice(0,24):caption));
-      if(caption.length>24)text.append(svgElement('tspan',{x:0,dy:13},caption.slice(24,46)+(caption.length>46?'…':'')));
+      const lines=wrapDiagramWords(caption,145,small?'12px Inter, system-ui':'bold 14px Inter, system-ui');
+      lines.forEach((line,index)=>text.append(svgElement('tspan',{x:0,dy:index?15:-15*(lines.length-1)},line)));
       group.append(text);
       if(n.diagramGroup)group.append(svgElement('text',{'data-ns-label':n.id,x:0,y:18*scale+17,
         'text-anchor':'middle','font-size':11,fill:'#415b67'},n.diagramGroup.sourceNodes.length+' nodes'));
@@ -522,11 +551,14 @@ function declutterLabels(svg){
   const viewport=svg.getBoundingClientRect();
   const manualNodes=new Set(network.nodes.filter(n=>n.nameOffset||n.labelOffset).map(n=>n.id));
   const manualEdges=new Set(network.edges.filter(e=>e.labelOffset).map(e=>e.id));
-  const labels=[];
+  const labels=[],byId=new Map(network.nodes.map(node=>[node.id,node])),degree=new Map();
+  for(const edge of network.edges){for(const id of [edge.from,edge.to])degree.set(id,(degree.get(id)||0)+1);}
   for(const label of svg.querySelectorAll('[data-ns-label], [data-ns-edge-label]')){
     const group=label.parentElement;
     const id=group.dataset.nsNode||group.dataset.nsEdge;
-    const priority=id===selected||multi.has(id)||manualNodes.has(id)||manualEdges.has(id)?2:group.dataset.nsNode?1:0;
+    const asset=byId.get(id);
+    const anchor=asset&&(!['manhole','junction','label'].includes(asset.type)||(degree.get(id)||0)>2);
+    const priority=id===selected||multi.has(id)||manualNodes.has(id)||manualEdges.has(id)?3:anchor?2:group.dataset.nsNode?1:0;
     labels.push({label,box:label.getBoundingClientRect(),priority});
   }
   labels.sort((a,b)=>b.priority-a.priority);
@@ -549,7 +581,7 @@ function declutterLabels(svg){
   for(const {label,box,priority} of labels){
     if(!box.width||!overlaps(box,viewport))continue;
     const keys=buckets(box);
-    if(priority<2&&(box.left<viewport.left||box.right>viewport.right||
+    if(priority<3&&(box.left<viewport.left||box.right>viewport.right||
        keys.some(key=>occupied.get(key)?.some(other=>overlaps(box,other))))){
       label.setAttribute('data-ns-label-suppressed','');
       continue;
@@ -1276,7 +1308,7 @@ function onClick(event){
   const remove=t.closest('[data-ns-remove-binding]');if(remove){checkpoint();node().bindings=node().bindings.filter(b=>b.id!==remove.dataset.nsRemoveBinding);changed();renderDrawer();return;}
   if(t.closest('[data-ns-delete]')){removeSelected();return;}
   if(t.closest('[data-ns-close-selection]')){selected=null;renderDrawer();renderCanvas();return;}
-  if(t.closest('[data-ns-close-popup]')){popupVisible=false;renderPopup();return;}
+  if(t.closest('[data-ns-close-popup]')){popupVisible=false;renderPopup();$('nsAssetSearch').focus();return;}
   if(t.closest('[data-ns-edit-selected]')){if(inOverview())changeOverview(false);editing=true;popupVisible=false;render();return;}
   const swatch=t.closest('[data-ns-colour]');if(swatch){colour=swatch.dataset.nsColour;render();return;}
   const objectColour=t.closest('[data-ns-object-colour]');if(objectColour){checkpoint();(node()||edge()).colour=objectColour.dataset.nsObjectColour;changed();renderDrawer();return;}
@@ -1423,7 +1455,7 @@ async function capture(){
   await window.HydraDesign.prepareReportFont();
   const embedded=text.replace('<rect','<defs><style>'+window.HydraDesign.reportFontCss()+'</style></defs><rect');
   const blob=new Blob([embedded],{type:'image/svg+xml'}),url=URL.createObjectURL(blob);
-  try{await document.fonts?.ready;const image=new Image();image.src=url;await image.decode();const canvas=document.createElement('canvas');canvas.width=width*2;canvas.height=height*2;const ctx=canvas.getContext('2d');ctx.scale(2,2);ctx.drawImage(image,0,0);const png=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));if(!png)throw new Error('Could not create screenshot.');const link=document.createElement('a'),pngUrl=URL.createObjectURL(png);link.href=pngUrl;link.download='hydra-network-schematic.png';link.click();setTimeout(()=>URL.revokeObjectURL(pngUrl),1000);status('Network PNG captured with the open evidence table.');}
+  try{await document.fonts?.ready;const image=new Image();image.src=url;await image.decode();const canvas=document.createElement('canvas');canvas.width=width*2;canvas.height=height*2;const ctx=canvas.getContext('2d');ctx.scale(2,2);ctx.drawImage(image,0,0);const png=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));if(!png)throw new Error('Could not create screenshot.');const link=document.createElement('a'),pngUrl=URL.createObjectURL(png);link.href=pngUrl;link.download='hydra-'+viewMode()+'-capture.png';link.click();setTimeout(()=>URL.revokeObjectURL(pngUrl),1000);status('Network PNG captured with the open evidence table.');}
   finally{URL.revokeObjectURL(url);}
 }
 function reviewFields(object){
@@ -1719,13 +1751,16 @@ function publicationSvg(options){
   const area=options.scope==='viewport';
   const drawing=svgElement('svg',{overflow:'hidden'}),paper=svgElement('svg',{role:'img','aria-label':'Network diagram'});
   drawing.setAttribute('font-family','Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif');
-  let box;
+  let box,publishedScope,publishedEdges;
   try{
     if(!area)network.camera={x:0,y:0,zoom:1};
     if(options.scope==='branch')branchIsolated=true;
     // Keep the active view, filters, monitor retention and projection stable during the export.
     exportPresentation=options;
     drawing.append(renderScene(false));
+    if(area){for(const item of [...drawing.querySelectorAll('[data-ns-node],[data-ns-edge]')]){const bounds=item.getBBox();if(bounds.x+bounds.width<0||bounds.y+bounds.height<0||bounds.x>dimensions().width||bounds.y>dimensions().height)item.remove();}}
+    publishedEdges=new Set([...drawing.querySelectorAll('[data-ns-edge]')].map(edge=>edge.dataset.nsEdge));
+    publishedScope=diagramScope(sceneGraph(),new Set([...drawing.querySelectorAll('[data-ns-node]')].map(node=>node.dataset.nsNode)),new Set([...drawing.querySelectorAll('[data-ns-edge]')].map(edge=>edge.dataset.nsEdge)));
     for(const item of drawing.querySelectorAll('[tabindex],[role="button"]')){
       item.removeAttribute('tabindex');item.removeAttribute('role');
     }
@@ -1741,10 +1776,15 @@ function publicationSvg(options){
     exportPresentation=before.exportPresentation;
   }
   if(!box.width||!box.height)throw new Error('Show a diagram or selected region before exporting.');
-  const routeKinds=inOverview()?new Set(sceneGraph().edges.map(edge=>C.directionInfo(edge).uncertain?'uncertain':edge.routeKind)):new Set();
-  const types=inOverview()?new Set(sceneGraph().edges.map(edge=>edge.icm?.table).filter(kind=>Object.hasOwn(structureCodes,kind))):new Set();
-  const header=options.title?62:20,footer=options.legend?62+14*(Math.ceil(routeKinds.size/2)+Math.ceil(types.size/4)):20;
-  const width=Math.max(570,box.width+48),height=Math.max(180,box.height)+header+footer;
+  const exportedEdges=sceneGraph().edges.filter(edge=>publishedEdges.has(edge.id));
+  const routeKinds=inOverview()?new Set(exportedEdges.map(edge=>C.directionInfo(edge).uncertain?'uncertain':edge.routeKind)):new Set();
+  const types=inOverview()?new Set(exportedEdges.flatMap(edge=>edge.structures?.map(item=>item.table)||[edge.icm?.table]).filter(kind=>Object.hasOwn(structureCodes,kind))):new Set();
+  const width=Math.max(650,box.width+48),titleLines=options.title?wrapDiagramWords(options.title,width-48,'bold 21px Inter, system-ui'):[];
+  const header=38+titleLines.length*24,footer=options.legend?90+14*(Math.ceil(routeKinds.size/2)+Math.ceil(types.size/4)):20;
+  const height=Math.max(180,box.height)+header+footer;
+  const publicationName=diagramModeName()+' · '+options.scope+' · '+(options.title||'Network review');
+  paper.setAttribute('aria-label',publicationName);
+  paper.append(svgElement('title',{},publicationName),svgElement('desc',{},scopeCaption(publishedScope)+' · Direction: recorded nominal from / to; dotted connections are unconfirmed.'),svgElement('metadata',{},JSON.stringify({mode:viewMode(),scope:options.scope,...publishedScope})));
   paper.setAttribute('width',Math.ceil(width));paper.setAttribute('height',Math.ceil(height));
   paper.setAttribute('viewBox',`0 0 ${width} ${height}`);
   paper.setAttribute('font-family','Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif');
@@ -1754,16 +1794,16 @@ function publicationSvg(options){
   drawing.setAttribute('viewBox',[box.x,box.y,box.width,box.height].join(' '));
   if(options.title){
     const caption=svgElement('text',{x:24,y:29,fill:'#142c38','font-size':21,'font-weight':700});
-    caption.append(svgElement('tspan',{x:24},options.title.slice(0,52)));
-    if(options.title.length>52)caption.append(svgElement('tspan',{x:24,dy:22},options.title.slice(52,104)));
+    titleLines.forEach((line,index)=>caption.append(svgElement('tspan',{x:24,dy:index?24:0},line)));
     paper.append(caption);
   }
+  paper.append(svgElement('text',{x:24,y:header-9,fill:'#455b68','font-size':11},diagramModeName()+' · '+options.scope+' scope · '+scopeCaption(publishedScope)));
   paper.append(drawing);
   if(options.legend){
     const y=height-footer+11;
     paper.append(svgElement('line',{x1:24,x2:width-24,y1:y,y2:y,stroke:'#a9b6bd'}),
       svgElement('text',{x:24,y:y+16,fill:'#455b68','font-size':11},
-        (inOverview()?'Schematic positions · Nominal direction · Connections join at marked nodes':'Geographic view · Nominal connections')));
+        (inOverview()?'Schematic positions · Recorded nominal from / to; dotted links unconfirmed':'Geographic view · Recorded nominal from / to; dotted links unconfirmed')));
     if(inOverview()){
       [...routeKinds].forEach((kind,index)=>{
         const {label,line,dash}=routeStyles[kind],x=24+index%2*252,py=y+32+Math.floor(index/2)*14;
@@ -1784,7 +1824,8 @@ async function diagramDownload(format){
   await window.HydraDesign.prepareReportFont();
   const defs=svgElement('defs');defs.append(svgElement('style',{},window.HydraDesign.reportFontCss()));figure.prepend(defs);
   const data=new XMLSerializer().serializeToString(figure);
-  if(format==='svg'){downloadBlob('hydra-network-schematic.svg',data,'image/svg+xml');return;}
+  const filename='hydra-'+viewMode()+'-'+publicationOptions().scope;
+  if(format==='svg'){downloadBlob(filename+'.svg',data,'image/svg+xml');return;}
   const width=Number(figure.getAttribute('width')),height=Number(figure.getAttribute('height'));
   const ratio=Math.min(3,4800/Math.max(width,height));
   if(ratio<.7)throw new Error('This diagram is too large for a readable PNG. Select a component, visible area or traced branch.');
@@ -1797,7 +1838,7 @@ async function diagramDownload(format){
     const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
     if(!blob)throw new Error('The browser could not create the diagram PNG.');
     const link=document.createElement('a');const png=URL.createObjectURL(blob);
-    link.href=png;link.download='hydra-network-schematic.png';link.click();setTimeout(()=>URL.revokeObjectURL(png),1000);
+    link.href=png;link.download=filename+'.png';link.click();setTimeout(()=>URL.revokeObjectURL(png),1000);
   }finally{URL.revokeObjectURL(url);}
 }
 function printDiagram(){
@@ -1805,7 +1846,7 @@ function printDiagram(){
   const report=window.open('','_blank');
   if(!report)throw new Error('Allow the diagram print window to open.');
   const doc=report.document,style=doc.createElement('style'),button=doc.createElement('button');
-  doc.title='Hydra Bench network diagram';
+  doc.title=figure.getAttribute('aria-label');
   style.textContent='body{margin:18px;font:14px system-ui}button{margin-bottom:12px}body>svg{width:100%;height:auto;max-height:85vh;display:block}@page{size:A4 landscape;margin:10mm}@media print{body{margin:0}button{display:none}body>svg{max-height:185mm}}';
   button.type='button';button.textContent='Print / save PDF';button.onclick=()=>report.print();
   doc.head.append(style);doc.body.replaceChildren(button,doc.importNode(figure,true));
@@ -2057,13 +2098,13 @@ function mountReview(){
     if(!item){status('Asset not found.');return;}
     const p=prefs();
     // The input's change event can run on pointer blur while an inspector button is being clicked.
-    if(selected===item.id&&selectionKind===item.kind&&p.type==='all'&&p.health==='all'&&p.result==='all'&&!branchIsolated&&popupVisible)return;
+    if(selected===item.id&&selectionKind===item.kind&&p.type==='all'&&p.health==='all'&&p.result==='all'&&!branchIsolated&&!highlight&&popupVisible)return;
     network.preferences={...p,type:'all',health:'all',result:'all'};
-    branchIsolated=false;
+    branchIsolated=false;highlight=null;traceOwner=null;status('Full network view · '+item.name+' selected.');
     if(item.kind==='node')centre(item.id);else{selectConnector(item.id);focusSelected();}
   };
   $('nsAssetSearch').onchange=search;
-  $('nsAssetSearch').addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();search();}});
+  $('nsAssetSearch').addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();search();$('nsPopup')?.querySelector('[role=tab][aria-selected=true]')?.focus();}});
   for(const [id,key] of [['nsTypeFilter','type'],['nsHealthFilter','health'],['nsResultFilter','result'],['nsDetail','detail'],['nsSnap','snap'],['nsLocked','locked']])$(id).onchange=()=>{network.preferences={...prefs(),[key]:['snap','locked'].includes(key)?$(id).checked:$(id).value};changed(true);};
   $('nsRedo').onclick=()=>undoEdit(true);$('nsSaveView').onclick=saveView;$('nsViewSelect').onchange=()=>loadView($('nsViewSelect').value);$('nsSaveSnapshot').onclick=saveReviewSnapshot;$('nsSnapshotSelect').onchange=()=>downloadReviewSnapshot($('nsSnapshotSelect').value);
   $('nsAnnualTable').onclick=()=>{$('nsMatrix').hidden=!$('nsMatrix').hidden;renderMatrix();};$('nsCloseMatrix').onclick=()=>{$('nsMatrix').hidden=true;};$('nsMatrixSearch').oninput=renderMatrix;$('nsMatrixSelected').onchange=renderMatrix;
@@ -2335,8 +2376,19 @@ function updateDiagramControls(){
     preview.append(svgElement('path',{d:'M1 4H33',stroke:style.line,'stroke-width':2,'stroke-dasharray':style.dash,fill:'none'}));
     item.append(preview,document.createTextNode(style.label));return item;
   }));
+  const shown=new Set([...$('nsSvg').querySelectorAll('[data-ns-node]')].map(node=>node.dataset.nsNode));
+  const scoped=diagramScope(graph,shown,new Set([...$('nsSvg').querySelectorAll('[data-ns-edge]')].map(edge=>edge.dataset.nsEdge)));
+  legend.prepend(inspectorElement('strong',diagramModeName()+' · '+(branchIsolated?'Traced branch':'Current view')+' · '+scopeCaption(scoped)));
+  let landmarks=$('nsLandmarks');
+  if(!landmarks){landmarks=inspectorElement('details');landmarks.id='nsLandmarks';landmarks.open=true;legend.after(landmarks);}
+  landmarks.replaceChildren(inspectorElement('summary','Named engineering landmarks'));
+  const list=inspectorElement('div');
+  for(const node of graph.nodes.filter(node=>shown.has(node.id)&&node.diagramLabel).slice(0,60)){
+    const button=inspectorButton(node.name);button.onclick=()=>{inspectObject({kind:'node',id:node.id});$('nsPopup')?.querySelector('[role=tab][aria-selected=true]')?.focus();};list.append(button);
+  }
+  landmarks.append(list);landmarks.hidden=!inOverview();
   if(graph.groups.length)legend.append(inspectorElement('span','Double chevron · grouped feeder'));
-  const types=new Set(graph.edges.map(edge=>edge.icm?.table).filter(kind=>Object.hasOwn(structureCodes,kind)));
+  const types=new Set(graph.edges.flatMap(edge=>edge.structures?.map(item=>item.table)||[edge.icm?.table]).filter(kind=>Object.hasOwn(structureCodes,kind)));
   for(const kind of types)legend.append(inspectorElement('span',structureCodes[kind]+' · '+structureLabel(kind)));
 }
 function renderReviewControls(){

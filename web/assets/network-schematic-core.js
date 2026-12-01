@@ -688,11 +688,11 @@ function conduitTrial(edge){
 }
 // Source uncertainty takes precedence over legacy display flags. A plain nominal
 // flag is not an audited engineering override. Original typed attributes stay intact.
+const directionFieldNames=new Set(['direction','flow direction','direction confidence','flow regime']);
+const uncertainDirectionValues=new Set(['unknown','reversible','bidirectional','bi directional','uncertain','unconfirmed']);
+const normalDirection=value=>String(value??'').trim().toLowerCase().replace(/[_-]/g,' ').replace(/\s+/g,' ');
 function directionInfo(edge){
-  const normal=value=>String(value??'').trim().toLowerCase().replace(/[_-]/g,' ').replace(/\s+/g,' ');
-  const names=new Set(['direction','flow direction','direction confidence','flow regime']);
-  const values=new Set(['unknown','reversible','bidirectional','bi directional','uncertain','unconfirmed']);
-  const fields=(edge.sourceAttributes?.fields||[]).filter(field=>names.has(normal(field.name))&&values.has(normal(field.value)));
+  const fields=(edge.sourceAttributes?.fields||[]).filter(field=>directionFieldNames.has(normalDirection(field.name))&&uncertainDirectionValues.has(normalDirection(field.value)));
   const uncertain=edge.direction==='unknown'||fields.length>0;
   return {direction:uncertain?'unknown':'nominal',uncertain,fields,
     basis:fields.length?'Explicit source uncertainty':edge.direction==='unknown'?'Unconfirmed topology':'Recorded from / to convention'};

@@ -165,7 +165,8 @@
   function updatePointNavigator(traces,sources){
     const select=$('v2PointTrace');if(!select)return;
     const previous=select.value;
-    ui.pointSources=sources.filter(source=>traces.some(trace=>trace.uid===source.uid&&trace.visible!=='legendonly')).map(source=>({...source,label:(traces.find(trace=>trace.uid===source.uid)?.name||'Series')+' · '+mappingObject(source.key)?.item.displayName}));
+    ui.pointCatalog=sources;
+    ui.pointSources=sources.filter(source=>traces.some(trace=>trace.uid===source.uid&&trace.visible!=='legendonly'&&trace.visible!==false)).map(source=>({...source,label:(traces.find(trace=>trace.uid===source.uid)?.name||'Series')+' · '+mappingObject(source.key)?.item.displayName}));
     select.replaceChildren(...ui.pointSources.map(source=>new Option(source.label,source.uid)));
     if(ui.pointSources.some(source=>source.uid===previous))select.value=previous;
     select.disabled=!ui.pointSources.length;
@@ -200,6 +201,9 @@
     chart.__v2ClickHandler=inspectGraphPoint;
     chart.on('plotly_selected',captureGraphExclusion);
     chart.on('plotly_click',inspectGraphPoint);
+    if(chart.__v2PointRestyleHandler)chart.removeListener('plotly_restyle',chart.__v2PointRestyleHandler);
+    chart.__v2PointRestyleHandler=()=>updatePointNavigator(chart.data||[],ui.pointCatalog||[]);
+    chart.on('plotly_restyle',chart.__v2PointRestyleHandler);
   }
 
   function setOperationStatus(text, kind='') {
