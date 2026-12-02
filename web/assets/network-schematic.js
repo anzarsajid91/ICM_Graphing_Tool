@@ -1824,6 +1824,69 @@ function routeCrossesViewport(points,{width,height}){
   };
   return points.some((point,index)=>index>0&&intersects(points[index-1],point));
 }
+// Place publication labels in the measured drawing without changing the live map.
+// Nodes take priority, followed by links in stable source order. Keep every label,
+// and report unresolved crowding instead of silently hiding identifiers.
+function placePublicationLabels(drawing, area){
+  const labels=[...drawing.querySelectorAll('[data-ns-label], [data-ns-edge-label]')];
+  // Bound work on very large sheets; retain all original labels and warn.
+  if(labels.length>300)return labels.length;
+  labels.sort((a,b)=>Number(b.hasAttribute('data-ns-label'))-Number(a.hasAttribute('data-ns-label')) ||
+    (a.parentElement.dataset.nsNode||a.parentElement.dataset.nsEdge||'').localeCompare(b.parentElement.dataset.nsNode||b.parentElement.dataset.nsEdge||''));
+  const obstacles=[...drawing.querySelectorAll('[data-ns-symbol],[data-ns-monitor],[data-ns-structure]')]
+    .map(item=>item.getBoundingClientRect()).filter(box=>box.width&&box.height);
+  const bounds=drawing.getBoundingClientRect(),occupied=new Map(),cell=64;
+  const overlap=(a,b)=>a.left<b.right+2&&a.right>b.left-2&&a.top<b.bottom+2&&a.bottom>b.top-2;
+  function keys(box){
+    const result=[];
+    for(let y=Math.floor((box.top-2)/cell);y<=Math.floor((box.bottom+2)/cell);y++)
+      for(let x=Math.floor((box.left-2)/cell);x<=Math.floor((box.right+2)/cell);x++)result.push(x+':'+y);
+    return result;
+  }
+  function occupy(box){for(const key of keys(box)){if(!occupied.has(key))occupied.set(key,[]);occupied.get(key).push(box);}}
+  for(const box of obstacles)occupy(box);
+  // Sample actual routes rather than their bounding rectangles, which would
+  // wrongly reserve empty space around bent and diagonal links.
+  let samples=0;
+  for(const path of drawing.querySelectorAll('[data-ns-wire]')){
+    const matrix=path.getScreenCTM(),length=path.getTotalLength();if(!matrix)continue;
+    const count=Math.ceil(length/8);
+    if(samples+count>5000)return labels.length;
+    for(let i=0;i<=count;i++){
+      const point=path.getPointAtLength(count?length*i/count:0).matrixTransform(matrix);
+      occupy({left:point.x-3,right:point.x+3,top:point.y-3,bottom:point.y+3});
+    }
+    samples+=count+1;
+  }
+  const offsets=[[0,0],[0,-18],[0,18],[20,0],[-20,0],[20,-18],[-20,-18],[20,18],[-20,18],[0,-36],[0,36],[40,0],[-40,0],[40,-36],[-40,-36],[40,36],[-40,36]];
+  let unresolved=0;
+  for(const label of labels){
+    const initial=label.getBoundingClientRect(),matrix=label.getScreenCTM();
+    if(!initial.width||!initial.height||!matrix)continue;
+    let best=null;
+    for(const [dx,dy] of offsets){
+      const box={left:initial.left+dx,right:initial.right+dx,top:initial.top+dy,bottom:initial.bottom+dy};
+      const outside=area&&(box.left<bounds.left||box.right>bounds.right||box.top<bounds.top||box.bottom>bounds.bottom);
+      const nearby=new Set(keys(box).flatMap(key=>occupied.get(key)||[]));
+      const collisions=[...nearby].reduce((count,other)=>count+Number(overlap(box,other)),Number(outside));
+      if(!best||collisions<best.collisions)best={dx,dy,box,collisions};
+      if(!collisions)break;
+    }
+    if(best.collisions)unresolved++;
+    if(best.dx||best.dy){
+      const inverse=matrix.inverse(),dx=inverse.a*best.dx+inverse.c*best.dy,dy=inverse.b*best.dx+inverse.d*best.dy;
+      const x=Number(label.getAttribute('x')||0),y=Number(label.getAttribute('y')||0);
+      const nodeLabel=label.hasAttribute('data-ns-label');
+      if(nodeLabel)label.parentElement.querySelector('[data-ns-node-leader]')?.remove();
+      const leader=svgElement('line',{'data-ns-publication-leader':'',x1:nodeLabel?0:x,y1:nodeLabel?0:y,
+        x2:x+dx,y2:y+dy+3,stroke:'#60717d','stroke-width':1,'pointer-events':'none'});
+      label.parentElement.insertBefore(leader,label);
+      label.setAttribute('transform',`translate(${dx} ${dy})`);
+    }
+    occupy(best.box);
+  }
+  return unresolved;
+}
 function publicationSvg(options){
   if(!network.nodes.length)throw new Error('Add or import a network before exporting.');
   if(options.scope==='branch'&&!highlight)throw new Error('Trace a branch before exporting that scope.');
@@ -1831,7 +1894,7 @@ function publicationSvg(options){
   const area=options.scope==='viewport';
   const drawing=svgElement('svg',{overflow:'hidden'}),paper=svgElement('svg',{role:'img','aria-label':'Network diagram'});
   drawing.setAttribute('font-family','Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif');
-  let box,publishedScope,exportedEdges;
+  let box,publishedScope,exportedEdges,crowdedLabels=0;
   try{
     if(!area)network.camera={x:0,y:0,zoom:1};
     if(options.scope==='branch')branchIsolated=true;
@@ -1866,6 +1929,7 @@ function publicationSvg(options){
     if(!options.monitors)for(const marker of drawing.querySelectorAll('[data-ns-monitor]'))marker.remove();
     for(const marker of drawing.querySelectorAll('[data-ns-selection],[data-ns-position-pin]'))marker.remove();
     if(!prefs().showLabels)for(const label of drawing.querySelectorAll('[data-ns-label],[data-ns-edge-label]'))label.remove();
+    if(viewMode()==='detailed'&&prefs().showLabels)crowdedLabels=placePublicationLabels(drawing,area);
     box=area?{x:0,y:0,...viewport}:drawing.getBBox();
   }finally{
     drawing.remove();drawing.removeAttribute('style');
@@ -1878,6 +1942,9 @@ function publicationSvg(options){
   const width=Math.max(650,box.width+48),titleLines=options.title?wrapDiagramWords(options.title,width-48,'bold 21px Inter, system-ui'):[];
   const header=38+titleLines.length*24,footer=options.legend?90+14*(Math.ceil(routeKinds.size/2)+Math.ceil(types.size/4)):20;
   const height=Math.max(180,box.height)+header+footer;
+  // 1,000 CSS pixels approximates the printable width of landscape A4.
+  const tooSmall=viewMode()==='detailed'&&prefs().showLabels&&13*Math.min(1000/width,700/height)<7;
+  if(crowdedLabels||tooSmall)paper.setAttribute('data-ns-publication-crowded','');
   const publicationName=diagramModeName()+' · '+options.scope+' · '+(options.title||'Network review');
   paper.setAttribute('aria-label',publicationName);
   paper.append(svgElement('title',{},publicationName),svgElement('desc',{},scopeCaption(publishedScope)+' · Direction: recorded nominal from / to; dotted connections are unconfirmed.'),svgElement('metadata',{},JSON.stringify({mode:viewMode(),scope:options.scope,...publishedScope,reaches:exportedEdges.filter(edge=>edge.sourceEdges).map(edge=>({id:edge.id,members:edge.sourceEdges,kinds:edge.memberKinds}))})));
@@ -1915,8 +1982,12 @@ function publicationSvg(options){
   }
   return paper;
 }
+function confirmPublicationDensity(figure){
+  return !figure.hasAttribute('data-ns-publication-crowded')||window.confirm('Detailed labels may be crowded or too small at report size. For readable detail, trace a route and export a traced branch, or zoom and pan to export overlapping visible areas. Keep the scope captions to follow the route between sheets. Continue with this export?');
+}
 async function diagramDownload(format){
   const figure=publicationSvg(publicationOptions());
+  if(!confirmPublicationDensity(figure))return;
   await window.HydraDesign.prepareReportFont();
   const defs=svgElement('defs');defs.append(svgElement('style',{},window.HydraDesign.reportFontCss()));figure.prepend(defs);
   const data=new XMLSerializer().serializeToString(figure);
@@ -1939,6 +2010,7 @@ async function diagramDownload(format){
 }
 function printDiagram(){
   const figure=publicationSvg(publicationOptions());
+  if(!confirmPublicationDensity(figure))return;
   const report=window.open('','_blank');
   if(!report)throw new Error('Allow the diagram print window to open.');
   const doc=report.document,style=doc.createElement('style'),button=doc.createElement('button');

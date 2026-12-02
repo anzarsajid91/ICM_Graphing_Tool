@@ -37,6 +37,39 @@ for(const name of browsers){
    }
    return {firstTab:true,results,screenshot:await shot('skip-workspace')};
   });
+  await run('D-R02',async()=>{
+   const results=[];
+   for(const width of [900,1440]){
+    await page.setViewportSize({width,height:700});await nav('home/overview');
+    const toggle=page.locator('#pwBrandToggle');
+    if(await toggle.getAttribute('aria-expanded')==='true')await toggle.click();
+    assert.equal(await toggle.getAttribute('aria-expanded'),'false');
+    await page.locator('.pw-skip-link').focus();await page.keyboard.press('Tab');
+    assert.equal(await page.locator(':focus').getAttribute('id'),'pwBrandToggle');
+    const buttons=page.locator('#pwNavigation button[data-workspace]');
+    let count=0;
+    for(let i=0;i<await buttons.count();i++){
+     await page.keyboard.press('Tab');
+     const button=buttons.nth(i),label=button.locator('.pw-nav-label');
+     assert.equal(await page.locator(':focus').getAttribute('data-workspace'),await button.getAttribute('data-workspace'));
+     assert.equal(await label.isVisible(),true,'Focused compact navigation must display its workspace name');
+     const visible=await label.evaluate(el=>{
+      const r=el.getBoundingClientRect();
+      return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight&&el.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+     });
+     assert.equal(visible,true,'The focused label must be visibly painted within the viewport');
+     assert.equal(await label.innerText(),await button.getAttribute('aria-label'));
+     assert.notEqual(await button.evaluate(el=>getComputedStyle(el).outlineStyle),'none');
+     count++;
+    }
+    const screenshot=await shot('collapsed-navigation-'+width);
+    await toggle.focus();await page.keyboard.press('Enter');
+    assert.equal(await toggle.getAttribute('aria-expanded'),'true');
+    assert.equal(await buttons.first().locator('.pw-nav-label').isVisible(),true);
+    results.push({width,count,screenshot});
+   }
+   return results;
+  });
   await run('DE-05',async()=>{
    const results=[];
    const bounds=locator=>locator.evaluate(el=>{const r=el.getBoundingClientRect(),clipped=[];for(let p=el.parentElement;p;p=p.parentElement){const s=getComputedStyle(p),b=p.getBoundingClientRect();if(/hidden|clip|auto|scroll/.test(s.overflowX)&& (r.left<b.left-1||r.right>b.right+1))clipped.push({id:p.id,axis:'x'});if(/hidden|clip|auto|scroll/.test(s.overflowY)&&(r.top<b.top-1||r.bottom>b.bottom+1))clipped.push({id:p.id,axis:'y'});}return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,viewport:innerWidth,hit:el.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)),clipped};});

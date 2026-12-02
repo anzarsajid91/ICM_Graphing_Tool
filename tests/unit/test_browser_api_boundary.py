@@ -389,3 +389,35 @@ def test_verification_joint_support_and_exploratory_pairs(tmp_path, obs, mod, of
     if expected == (240, 240, 0, 1, 0):
         assert result["metrics"]["rmse"] == 0
         assert c["observed"]["valid_seconds"] == c["modelled"]["valid_seconds"] == 120
+
+@pytest.mark.parametrize("role", ["Observed", "Modelled"])
+@pytest.mark.parametrize("defect", ["duplicate", "duplicate_reverse", "identical", "outside", "invalid", "malformed"])
+@pytest.mark.parametrize("window_only", [False, True])
+def test_event_review_rejects_source_wide_invalid_timestamps(tmp_path, role, defect, window_only):
+    import json
+    from icm_workbench.browser_api import verification_event_comparison, clear_cache
+
+    clean = ["2026-01-01T00:00:00,1", "2026-01-01T00:01:00,2",
+             "2026-01-01T00:02:00,1", "2026-01-01T00:10:00,1"]
+    bad = clean.copy()
+    if defect == "duplicate": bad.insert(2, "2026-01-01T00:01:00,5")
+    if defect == "duplicate_reverse":
+        bad[1] = "2026-01-01T00:01:00,5"
+        bad.insert(2, clean[1])
+    if defect == "identical": bad.insert(2, clean[1])
+    if defect == "outside": bad.append(clean[-1])
+    if defect == "invalid": bad.insert(2, "not-a-time,5")
+    if defect == "malformed": bad.insert(2, "2026-01-01T00:01:30,5,extra")
+    obs, model = tmp_path / "obs.csv", tmp_path / "model.csv"
+    for path, rows in [(obs, bad if role == "Observed" else clean), (model, bad if role == "Modelled" else clean)]:
+        path.write_text("timestamp,Flow (m3/s)\n" + "\n".join(rows) + "\n")
+    clear_cache()
+    with pytest.raises(ValueError, match="Could not parse" if defect == "malformed" else role):
+        verification_event_comparison(str(obs), "Flow (m3/s)", str(model), "Flow (m3/s)",
+                                      "2026-01-01T00:00:00", "2026-01-01T00:02:00", window_only=window_only)
+    obs.write_text("timestamp,Flow (m3/s)\n" + "\n".join(clean) + "\n")
+    model.write_text("timestamp,Flow (m3/s)\n" + "\n".join(clean) + "\n")
+    clear_cache()
+    result = json.loads(verification_event_comparison(str(obs), "Flow (m3/s)", str(model), "Flow (m3/s)",
+                        "2026-01-01T00:00:00", "2026-01-01T00:02:00", window_only=window_only))
+    assert result["status"] == "complete"

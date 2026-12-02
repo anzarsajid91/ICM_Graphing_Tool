@@ -13,7 +13,8 @@ const directory=await mkdtemp(parent+'/'+engine+'-');
 const browser=await(engine==='firefox'?firefox:chromium).launch(browserLaunchOptions());
 const context=await browser.newContext({...browserContextOptions(),viewport:{width:1440,height:1000},acceptDownloads:true,reducedMotion:'reduce'});
 const privacy=installPrivacyGuard(context,base,{buildToken:expected});
-const page=await context.newPage(),errors=[];
+const page=await context.newPage(),errors=[],densityWarnings=[];
+page.on('dialog',async dialog=>{densityWarnings.push(dialog.message());await dialog.accept();});
 page.on('pageerror',error=>errors.push(error.message));
 const evidence={engine,browser:browser.version(),base,buildToken:expected,directory,sourceDigests:{},modes:{}};
 const menu=page.locator('.ns-export-menu > summary');
@@ -65,12 +66,13 @@ try{
     const svgName=await download('#nsSvgExport',mode+'.svg');assert.ok(svgName.includes(mode));
     const svg=await readFile(directory+'/'+mode+'.svg','utf8');
     const standalone=await context.newPage();
-    await standalone.goto('data:image/svg+xml;base64,'+Buffer.from(svg).toString('base64'));
+    await standalone.setContent(svg);
     await standalone.setViewportSize({width:1440,height:1000});
     const publication=await standalone.evaluate(()=>{
-      const root=document.documentElement,metadata=JSON.parse(root.querySelector('metadata').textContent);
+      const root=document.querySelector('svg'),metadata=JSON.parse(root.querySelector('metadata').textContent);
       return {name:root.getAttribute('aria-label'),metadata,titleLines:[...root.querySelectorAll('text')].find(text=>text.getAttribute('font-size')==='21')?.textContent,pointIds:[...root.querySelectorAll('[data-ns-node]')].map(node=>node.dataset.nsNode),edgeIds:[...root.querySelectorAll('[data-ns-edge]')].map(edge=>edge.dataset.nsEdge),width:root.getAttribute('width'),height:root.getAttribute('height')};
     });
+    if(mode==='detailed')assert.ok(densityWarnings.some(message=>/crowded/i.test(message)&&/visible area/i.test(message)&&/branch/i.test(message)), 'Dense detailed export must warn with a practical workflow');
     assert.equal(publication.metadata.mode,mode);assert.equal(publication.metadata.scope,'entire');
     assert.equal(publication.metadata.sourceEdges.length,101);assert.equal(new Set(publication.metadata.sourceEdges).size,101);
     assert.equal(publication.pointIds.length,metrics.visiblePoints);assert.equal(publication.edgeIds.length,metrics.visibleLinks);
@@ -127,6 +129,56 @@ try{
     await page.locator('#nsClearTrace').click();
   }
   await page.locator('#nsDetailed').click();
+  // A dense export with labels off does not need label-density advice.
+  await page.locator('#nsShowLabels').uncheck();
+  await openMenu();await page.locator('#nsPublicationScope').selectOption('entire');
+  const warningCount=densityWarnings.length;
+  await download('#nsSvgExport','detailed-no-labels.svg');
+  assert.equal(densityWarnings.length,warningCount);
+  await page.locator('#nsShowLabels').check();
+  // Center a local sheet on the previously crowded CSO, retaining scope lineage.
+  await page.evaluate(()=>{
+    const current=ICMNetworkSchematic.snapshot(),node=current.nodes.find(item=>item.id==='CSO-01');
+    const viewport=document.querySelector('#nsCanvas').getBoundingClientRect();
+    current.camera={zoom:4,x:viewport.width/2-node.x*4,y:viewport.height/2-node.y*4};
+    ICMNetworkSchematic.restore(current);
+  });
+  await openMenu();await page.locator('#nsPublicationScope').selectOption('viewport');
+  await download('#nsSvgExport','detailed-cso-viewport.svg');
+  const csoSvg=await readFile(directory+'/detailed-cso-viewport.svg','utf8');
+  const csoScope=await page.evaluate(xml=>JSON.parse(new DOMParser().parseFromString(xml,'image/svg+xml').querySelector('metadata').textContent),csoSvg);
+  assert.ok(csoScope.sourceNodes.includes('CSO-01'));assert.ok(csoScope.sourceEdges.length>0&&csoScope.sourceEdges.length<101);
+  assert.match(csoSvg,/>CSO-01</);evidence.csoViewport=csoScope;
+  await openMenu();const csoPopup=page.waitForEvent('popup');await page.locator('#nsPdfExport').click();
+  const csoReport=await csoPopup;await csoReport.waitForLoadState();await csoReport.emulateMedia({media:'print'});
+  assert.deepEqual(await csoReport.locator('svg metadata').evaluate(el=>JSON.parse(el.textContent)),csoScope);
+  await csoReport.screenshot({path:directory+'/detailed-cso-print.png',fullPage:true});
+  if(engine==='chromium')await csoReport.pdf({path:directory+'/detailed-cso.pdf',format:'A4',landscape:true,printBackground:true});
+  await csoReport.close();
+  const csoPage=await context.newPage();await csoPage.setViewportSize({width:1400,height:1000});
+  await csoPage.setContent('<style>body{margin:0}img{width:1400px}</style><img alt="CSO detail">');
+  await csoPage.locator('img').evaluate((img,data)=>{img.src='data:image/svg+xml;base64,'+data;},Buffer.from(csoSvg).toString('base64'));
+  await csoPage.locator('img').evaluate(img=>img.decode());await csoPage.screenshot({path:directory+'/detailed-cso-viewport.png'});await csoPage.close();
+  // Overlapping continuation sheets keep the junction and its two routes traceable.
+  evidence.csoContinuations={};
+  for(const id of ['S-02','G-02']){
+    await page.evaluate(id=>{
+      const current=ICMNetworkSchematic.snapshot(),node=current.nodes.find(item=>item.id===id);
+      const viewport=document.querySelector('#nsCanvas').getBoundingClientRect();
+      current.camera={zoom:6,x:viewport.width/2-node.x*6,y:viewport.height/2-node.y*6};
+      ICMNetworkSchematic.restore(current);
+    },id);
+    await openMenu();await page.locator('#nsPublicationScope').selectOption('viewport');
+    await download('#nsSvgExport','continuation-'+id+'.svg');
+    const svg=await readFile(directory+'/continuation-'+id+'.svg','utf8');
+    const metadata=await page.evaluate(xml=>JSON.parse(new DOMParser().parseFromString(xml,'image/svg+xml').querySelector('metadata').textContent),svg);
+    assert.ok(metadata.sourceNodes.includes(id));assert.ok(metadata.sourceNodes.some(node=>csoScope.sourceNodes.includes(node)));
+    evidence.csoContinuations[id]=metadata;
+    const shot=await context.newPage();await shot.setViewportSize({width:1400,height:1000});
+    await shot.setContent('<style>body{margin:0}img{width:1400px}</style><img alt="Continuation">');
+    await shot.locator('img').evaluate((img,data)=>{img.src='data:image/svg+xml;base64,'+data;},Buffer.from(svg).toString('base64'));
+    await shot.locator('img').evaluate(img=>img.decode());await shot.screenshot({path:directory+'/continuation-'+id+'.png'});await shot.close();
+  }
   await page.evaluate(()=>{
     const current=ICMNetworkSchematic.snapshot();
     const outlet=current.nodes.find(node=>node.id==='OUT-MAIN');
@@ -159,6 +211,22 @@ try{
   assert.deepEqual(bentScope.sourceNodes.sort(),['C','D']);
   assert.deepEqual(bentScope.sourceEdges,['ICM conduit '+JSON.stringify(['C','1'])]);
   evidence.bentViewport={sourceNodes:bentScope.sourceNodes,sourceEdges:bentScope.sourceEdges};
+  // A larger dense branched component exercises the bounded-work fallback.
+  await page.evaluate(()=>ICMNetworkSchematic.restore(null));
+  const denseNodes=Array.from({length:161},(_,i)=>`DENSE-${i},Manhole,${(i%23)*8},${Math.floor(i/23)*8}`).join('\n');
+  const denseLinks=Array.from({length:160},(_,i)=>`DENSE-${Math.floor(i/2)},DENSE-${i+1},${i+1}`).join('\n');
+  const dense='**** hw_node\nnode_id,node_type,x,y\n'+denseNodes+'\n**** hw_conduit\nus_node_id,ds_node_id,link_suffix\n'+denseLinks+'\n';
+  await page.setInputFiles('#nsLoadInput',{name:'synthetic-dense.csv',mimeType:'text/csv',buffer:Buffer.from(dense)});
+  await page.locator('#nsContextUnits').check();await page.locator('#nsContextApply').click();await page.locator('#nsContextApply').waitFor({state:'hidden'});
+  await page.locator('#nsDetailed').click();await openMenu();await page.locator('#nsPublicationScope').selectOption('entire');
+  const beforeDense=densityWarnings.length,startDense=Date.now();await download('#nsSvgExport','dense.svg');
+  const denseSeconds=(Date.now()-startDense)/1000;
+  assert.ok(densityWarnings.length>beforeDense,'Larger dense export must warn');
+  const denseSvg=await readFile(directory+'/dense.svg','utf8');
+  const denseScope=await page.evaluate(xml=>{const root=new DOMParser().parseFromString(xml,'image/svg+xml');return {metadata:JSON.parse(root.querySelector('metadata').textContent),labels:root.querySelectorAll('[data-ns-label],[data-ns-edge-label]').length};},denseSvg);
+  assert.equal(denseScope.metadata.sourceNodes.length,161);assert.equal(denseScope.metadata.sourceEdges.length,160);
+  assert.ok(denseScope.labels>=161,'Fallback retains identifiers');
+  evidence.dense={...denseScope,seconds:denseSeconds};
   assert.deepEqual(errors,[]);privacy.assertClean();evidence.sourcePreserved=true;
   console.log('NETWORK_PUBLICATION_REVIEW_PASS',engine,directory);
 }catch(error){evidence.failure=error.stack;await page.screenshot({path:directory+'/failure.png',fullPage:true}).catch(()=>{});throw error;}

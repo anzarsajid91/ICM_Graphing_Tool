@@ -80,7 +80,7 @@ def compare_event_support(observed, modelled, obs_col, model_col, start, end, ga
         "modelled_peak": sim_peak[0] if sim_peak else None,
         "modelled_peak_time": sim_peak[1] if sim_peak else None,
         "peak_error": sim_peak[0] - obs_peak[0] if obs_peak and sim_peak else None,
-        "peak_lag_minutes": (sim_peak[1] - obs_peak[1]).total_seconds() / 60 if obs_peak and sim_peak else None,
+        "peak_lag_minutes": (sim_peak[1] - obs_peak[1]).total_seconds() / 60 if obs_peak and sim_peak and not (obs_peak_tied or sim_peak_tied) else None,
         "peak_time_ambiguous": bool(obs_peak_tied or sim_peak_tied),
         "observed_integral": obs_integral if support else None,
         "modelled_integral": sim_integral if support else None,

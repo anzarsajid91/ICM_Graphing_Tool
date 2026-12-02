@@ -1403,7 +1403,7 @@ function wireVerificationEvents(){
     const event=state.rainEvents[Number(events.value)];
     if(!obs||!model||!event)return;
     if(!$('timeBasisConfirmed').checked){
-      output.textContent='Confirm the comparison time basis in Data / Time series first.';return;
+      ++generation;clearGraph();output.textContent='Confirm the comparison time basis in Data / Time series first.';return;
     }
     const request=++generation,signature=analysisSignature(),rainfall=state.rainEventSignature;
     clearGraph();run.disabled=true;output.textContent='Comparing event…';
@@ -1426,7 +1426,7 @@ function wireVerificationEvents(){
         ['Observed peak',number(values.observed_peak)+' '+values.unit],
         ['Modelled peak',number(values.modelled_peak)+' '+values.unit],
         ['Peak error (model − observed)',number(values.peak_error)+' '+values.unit],
-        ['Peak lag (model − observed)',number(values.peak_lag_minutes)+' min'],
+        ['Peak lag (model − observed)',values.peak_time_ambiguous?'Ambiguous (tied peak)':Number.isFinite(values.peak_lag_minutes)?number(values.peak_lag_minutes)+' min':'Unavailable'],
       ];
       if(values.observed_volume_m3!==null)rows.push(['Observed volume',number(values.observed_volume_m3)+' m³'],['Modelled volume',number(values.modelled_volume_m3)+' m³']);
       output.replaceChildren();
