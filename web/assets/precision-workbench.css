@@ -381,7 +381,7 @@ body.precision-workbench{
 @media(min-width:621px){
   .precision-workbench:is(.pw-rail-collapsed,.pw-focus-canvas:not(.pw-rail-expanded)) :is(.pw-primary-nav,.pw-about-nav) button:focus-visible > .pw-nav-label{
     display:block;position:fixed;inset-inline-start:72px;align-self:center;
-    width:max-content;max-width:calc(100vw - 90px);padding:6px 10px;
+    width:max-content;max-width:calc(100vw - 90px);padding:8px 12px;
     border:1px solid var(--pw-border-strong);border-radius:var(--hb-radius-control);
     background:var(--hb-elevated);color:var(--pw-text);box-shadow:var(--hb-shadow-popover)
   }
@@ -389,7 +389,7 @@ body.precision-workbench{
 @media(min-width:621px) and (max-width:900px){
   .precision-workbench:not(.pw-rail-expanded) :is(.pw-primary-nav,.pw-about-nav) button:focus-visible > .pw-nav-label{
     display:block;position:fixed;inset-inline-start:72px;align-self:center;
-    width:max-content;max-width:calc(100vw - 90px);padding:6px 10px;
+    width:max-content;max-width:calc(100vw - 90px);padding:8px 12px;
     border:1px solid var(--pw-border-strong);border-radius:var(--hb-radius-control);
     background:var(--hb-elevated);color:var(--pw-text);box-shadow:var(--hb-shadow-popover)
   }
