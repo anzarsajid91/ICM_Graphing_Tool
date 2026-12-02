@@ -1295,7 +1295,7 @@ function updateField(target){
     const link=edge();if(!link||prefs().locked||busy)return;
     if(target.value==='nominal'&&C.directionInfo({...link,direction:undefined}).uncertain){target.value='unknown';status('Source direction is explicitly uncertain. Review the source record before using a nominal route.');return;}
     checkpoint();link.direction=target.value;highlight=null;branchIsolated=false;
-    if(routeDraft.steps.some(step=>step.id===link.id))invalidateOpenProfile();
+    if(routeDraft.steps.length&&!currentRouteMatches(routeDraft.steps))invalidateOpenProfile();
     else if(!$('nsRoute').hidden)renderRoute();
     changed();return;
   }

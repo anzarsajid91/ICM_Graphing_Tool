@@ -126,7 +126,7 @@
     "scripts/build_pages.py": "b7744ec3d310655192f0d4d36273c1d0898d7877e66ae4bd6d39af1ceef67c86",
     "web/vendor/manifest.json": "bb70a1f4497a0f6307f836828522015ebb60293e91df66ac3778f986f2d96b82",
     "web/assets/runtime.release.js": "151e470b57eb3bf447e8eb49c2156eab4b38103a0ba703d8f573e9b3a2598cdd",
-    "web/assets/network-schematic.js": "1d6092803343427bdc9b4b8c83c430090c1501d6072253ba1ab4273072374cf1",
+    "web/assets/network-schematic.js": "d8f6065ca6c544b5ac27f63b57f41d4a7a8691c6a1de913eda1ba81a08c66ac4",
     "web/assets/precision-workbench.js": "d6b833f7bc93128efadba0527548f93db702f64a55fca4804cd0b3c83f6281fb",
     "web/assets/simulation-results-worker.js": "aef08a754d01c9a520fab236f18c1a8dea1070145c9ab820bc1c7531d61ab9b0",
     "scripts/verify_data_confidentiality.py": "6aac0bd0fbd78f84f49c39be4f2ecd08b6812dd0974579df9178fd61c27801cb",

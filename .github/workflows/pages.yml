@@ -499,6 +499,7 @@ jobs:
             ICM_BROWSER="$engine" node web/tests/survey-common-support-smoke.mjs
             ICM_BROWSER="$engine" node web/tests/accessibility-v301-smoke.mjs
             ICM_BROWSER="$engine" node web/tests/per-series-units-smoke.mjs
+            ICM_BROWSER="$engine" node web/tests/network-alternate-route-regression.mjs
             ICM_BROWSER="$engine" node web/tests/detriment-decision-export-smoke.mjs
             ICM_BROWSER="$engine" node web/tests/prerequisite-report-smoke.mjs
           done
