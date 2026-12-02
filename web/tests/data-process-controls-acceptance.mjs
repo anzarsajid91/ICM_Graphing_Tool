@@ -384,14 +384,24 @@ try {
     "Recalculate native-interval cumulative intensity as 24 × 12 × 2/60 mm",
     "New generation; 9.6 mm for synthetic .R file; raw-source total unaffected by assessment exclusion",
   );
-  await graph.evaluate((chart) => {
+  await page.waitForFunction(() => {
+    const graphState = window.__ICM_WORKBENCH__.uiV2;
+    return !graphState.graphRefreshing && !graphState.graphTimer;
+  });
+  const selectedTime = await graph.evaluate((chart) => {
     const trace = chart.data.find((trace) =>
       /Observed level/i.test(trace.name),
     );
     chart.emit("plotly_click", {
       points: [{ x: trace.x[0], y: trace.y[0], fullData: trace }],
     });
+    return modelClock(trace.x[0]);
   });
+  await page.waitForFunction((time) =>
+    window.__ICM_WORKBENCH__.lastExactPoint?.timestamp === time &&
+    /Observed level/i.test(document.getElementById("v2PointInspectorValue").textContent) &&
+    !document.getElementById("v2PointInspectorCopy").disabled,
+  selectedTime);
   const point = await page.locator("#v2PointInspectorValue").innerText();
   assert.match(point, /Observed level/i);
   await page.locator("#v2PointInspectorCopy").click();
