@@ -20,10 +20,11 @@ try {
   await guard.navigate(page,base);
   await page.locator('button[data-workspace="data"]').click();
   await page.setInputFiles('#fileInput',[file('SYNTHETIC-EVENT-REVIEW-observed.csv',obs),file('SYNTHETIC-EVENT-REVIEW-clean.csv',model),
-    file('SYNTHETIC-EVENT-REVIEW-duplicate.csv',[...model.slice(0,3),row(2,5),...model.slice(3)]),rain]);
-  await page.waitForFunction(()=>window.__ICM_WORKBENCH__.stateSummary().readyFiles===4,null,{timeout:120000});
+    file('SYNTHETIC-EVENT-REVIEW-duplicate.csv',[...model.slice(0,3),row(2,5),...model.slice(3)]),
+    file('SYNTHETIC-EVENT-REVIEW-nonoverlap.csv',model.map(line=>line.replace('2026-01-01','2026-01-02'))),rain]);
+  await page.waitForFunction(()=>window.__ICM_WORKBENCH__.stateSummary().readyFiles===5,null,{timeout:120000});
   await page.selectOption('#observedSelect',await option('#observedSelect','SYNTHETIC-EVENT-REVIEW-observed'));
-  await page.selectOption('#modelSelect',[await option('#modelSelect','SYNTHETIC-EVENT-REVIEW-clean'),await option('#modelSelect','SYNTHETIC-EVENT-REVIEW-duplicate')]);
+  await page.selectOption('#modelSelect',[await option('#modelSelect','SYNTHETIC-EVENT-REVIEW-clean'),await option('#modelSelect','SYNTHETIC-EVENT-REVIEW-duplicate'),await option('#modelSelect','SYNTHETIC-EVENT-REVIEW-nonoverlap')]);
   await page.selectOption('#rainSelect',await option('#rainSelect','synthetic-event-rain'));
   await page.locator('#timeBasisConfirmed').check();await page.locator('#applyMappingBtn').click();
   await page.locator('#rainCriteriaMode').selectOption('manual');
@@ -49,6 +50,12 @@ try {
   await page.selectOption('#verificationEventModel',await option('#verificationEventModel','SYNTHETIC-EVENT-REVIEW-clean'));
   await run.click();await result.getByText('Observed volume',{exact:true}).waitFor({timeout:120000});
   assert.equal(await graph.isEnabled(),true);
+  await page.selectOption('#verificationEventModel',await option('#verificationEventModel','SYNTHETIC-EVENT-REVIEW-nonoverlap'));
+  await run.click();await result.getByText('Observed peak',{exact:true}).waitFor({timeout:30000});
+  for(const caption of ['Observed peak','Modelled peak','Peak error (model − observed)','Peak lag (model − observed)']){
+    const value=result.locator('div').filter({has:page.getByText(caption,{exact:true})}).locator('strong');
+    assert.equal(await value.innerText(),'Unavailable','No-support result has no numeric quantity or unit for '+caption);
+  }
   assert.deepEqual(errors,[]);guard.assertClean();
   console.log('Event Review cleared invalid results and recovered on a clean source.');
 } finally {await browser.close();}

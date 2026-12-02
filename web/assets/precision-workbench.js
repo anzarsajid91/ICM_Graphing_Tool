@@ -1420,12 +1420,13 @@ function wireVerificationEvents(){
       }
       plottedEvent={range:[event.start,event.end],signature,rainfall};graph.disabled=false;
       const number=value=>Number.isFinite(value)?Number(value.toPrecision(5)).toString():'—';
+      const rate=value=>Number.isFinite(value)?number(value)+' '+values.unit:'Unavailable';
       const rows=[
         ['Common valid support',number(values.common_support_seconds/60)+' min · '+values.status],
         ['Excluded time',number(values.excluded_seconds/60)+' min'],
-        ['Observed peak',number(values.observed_peak)+' '+values.unit],
-        ['Modelled peak',number(values.modelled_peak)+' '+values.unit],
-        ['Peak error (model − observed)',number(values.peak_error)+' '+values.unit],
+        ['Observed peak',rate(values.observed_peak)],
+        ['Modelled peak',rate(values.modelled_peak)],
+        ['Peak error (model − observed)',rate(values.peak_error)],
         ['Peak lag (model − observed)',values.peak_time_ambiguous?'Ambiguous (tied peak)':Number.isFinite(values.peak_lag_minutes)?number(values.peak_lag_minutes)+' min':'Unavailable'],
       ];
       if(values.observed_volume_m3!==null)rows.push(['Observed volume',number(values.observed_volume_m3)+' m³'],['Modelled volume',number(values.modelled_volume_m3)+' m³']);

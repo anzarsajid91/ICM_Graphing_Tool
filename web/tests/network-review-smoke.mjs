@@ -110,8 +110,25 @@ try{
   assert.equal(await page.locator('#nsGap').inputValue(),'','Malformed numeric gap cannot create markup');
   assert.equal(await page.locator('.hydra-security-injection').count(),0);
   await page.click('#nsEdit');
-  await page.locator('.ns-export-menu summary').click();const injectedSvgPromise=page.waitForEvent('download');await page.click('#nsSvgExport');
-  const injectedSvg=await injectedSvgPromise;const injectedSvgPath=await injectedSvg.path();
+  await page.locator('.ns-export-menu summary').click();
+  let unexpectedPublicationDialog;
+  const acceptDensityWarning=async dialog=>{
+    if(dialog.type()==='confirm'&&dialog.message().startsWith('Detailed labels may be crowded or too small at report size.')){
+      await dialog.accept();
+    }else{
+      unexpectedPublicationDialog=dialog.message();
+      await dialog.dismiss();
+    }
+  };
+  page.on('dialog',acceptDensityWarning);
+  let injectedSvg;
+  try{
+    [injectedSvg]=await Promise.all([page.waitForEvent('download'),page.click('#nsSvgExport')]);
+  }finally{
+    page.off('dialog',acceptDensityWarning);
+  }
+  assert.equal(unexpectedPublicationDialog,undefined);
+  const injectedSvgPath=await injectedSvg.path();
   const injectedSvgText=await fs.readFile(injectedSvgPath,'utf8');
   assert.ok(injectedSvgText.includes('&lt;img'));assert.ok(!injectedSvgText.includes('<img class="hydra-security-injection"'));
   await page.locator('.ns-export-menu summary').click();const injectedReportPromise=page.waitForEvent('popup');await page.click('#nsReportExport');
