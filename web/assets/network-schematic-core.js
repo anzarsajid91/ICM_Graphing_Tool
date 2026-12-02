@@ -163,7 +163,7 @@ function validateInspectorProperties(object){
   }
 }
 const nativeAssetLimit=6000;
-const diagramModes=['detailed','engineering','strategic'];
+const diagramModes=['detailed','simplified','engineering','strategic','system'];
 const diagramCoordinate=p=>p&&[p.x,p.y].every(v=>Number.isFinite(v)&&Math.abs(v)<=1e6);
 const diagramId=value=>typeof value==='string'&&value.length>0&&value.length<=512;
 function validateDiagramWorkspace(network){
@@ -665,7 +665,7 @@ function applyContextRevision(current,imported,format){
   function carryDiagrams(saved){
     if(!saved)return undefined;
     const record={...saved};
-    for(const mode of ['engineering','strategic'])if(saved[mode]){
+    for(const mode of diagramModes.slice(1))if(saved[mode]){
       const options=saved[mode];
       record[mode]={...options,positions:options.positions.filter(point=>compatibleNode(point.id)),
         routes:options.routes.filter(route=>route.members.every(compatibleEdge)),

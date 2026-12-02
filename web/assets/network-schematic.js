@@ -14,6 +14,13 @@ const prefs=()=>R.preferences(network);
 let overviewCache=null,overviewCacheTrace=null,monitorCache=null,simulationView=null,geometryView=null,hotspots=null;
 let diagramEditing=false,diagramWaypoint=null,exportPresentation=null;
 let paintedCamera=null;
+const detailLevels=[
+  ['detailed','nsDetailed','Detailed network'],
+  ['simplified','nsSimplified','Simplified network'],
+  ['engineering','nsOverview','Engineering schematic'],
+  ['strategic','nsStrategic','Strategic asset diagram'],
+  ['system','nsSystem','System overview']
+];
 const viewMode=()=>prefs().diagramMode||(prefs().overview?'engineering':'detailed');
 const inOverview=()=>viewMode()!=='detailed'&&!editing;
 function diagramOptions(mode=viewMode()){
@@ -22,6 +29,23 @@ function diagramOptions(mode=viewMode()){
 function setDiagramOptions(options,mode=viewMode()){
   network.diagrams={version:1,...network.diagrams,[mode]:options};
   overviewCache=null;
+}
+function geographicProjectionLayout(graph,source){
+  const positions=new Map(graph.nodes.map(node=>[node.id,{x:node.x,y:node.y}]));
+  const byNode=new Map(source.nodes.map(node=>[node.id,node]));
+  const byEdge=new Map(source.edges.map(edge=>[edge.id,edge]));
+  const routes=new Map(graph.edges.map(reach=>{
+    const first=byNode.get(reach.from),points=[{x:first.x,y:first.y}];
+    for(const id of reach.sourceEdges){
+      const link=byEdge.get(id),end=byNode.get(link.to);
+      points.push(...(link.bends||[]).map(({x,y})=>({x,y})),{x:end.x,y:end.y});
+    }
+    return [reach.id,points];
+  }));
+  const parts=R.components(graph.nodes,graph.edges).map((ids,index)=>({
+    ids,label:'Component '+(index+1),point:positions.get(ids[0])
+  }));
+  return {positions,routes,parts};
 }
 function overviewGraph(){
   const trace=branchIsolated?highlight:null;
@@ -33,13 +57,13 @@ function overviewGraph(){
     edges:network.edges.filter(edge=>trace.wires.has(edge.id))}:network;
   const graph=D.project(source,mode,options,prefs().showMonitors);
   overviewCacheTrace=trace;
-  const fitted=D.layout(graph,options);
+  const fitted=mode==='simplified'?geographicProjectionLayout(graph,source):D.layout(graph,options);
   const hidden=new Set(options.hidden.map(R.refKey));
   const pinned=new Set(options.positions.map(pin=>pin.id));
   const component=fitted.parts.find(part=>part.ids.includes(options.component));
   const inComponent=component?new Set(component.ids):null;
   const nodes=graph.nodes.filter(node=>(!inComponent||inComponent.has(node.id))&&!hidden.has(R.refKey({kind:'node',id:node.id})))
-    .map(node=>({...node,...fitted.positions.get(node.id),positionPinned:pinned.has(node.id)}));
+    .map(node=>({...node,...fitted.positions.get(node.id),positionPinned:mode!=='simplified'&&pinned.has(node.id)}));
   const visible=new Set(nodes.map(node=>node.id));
   const edges=graph.edges.filter(edge=>visible.has(edge.from)&&visible.has(edge.to)&&
     !edge.sourceEdges.some(id=>hidden.has(R.refKey({kind:'edge',id}))))
@@ -405,13 +429,17 @@ function wrapDiagramWords(value,width,font='14px Inter, system-ui'){
 }
 function diagramScope(graph,nodeIds=new Set(graph.nodes.map(node=>node.id)),edgeIds=new Set(graph.edges.map(edge=>edge.id))){
   const points=graph.nodes.filter(node=>nodeIds.has(node.id)),links=graph.edges.filter(edge=>edgeIds.has(edge.id));
-  const sourceNodes=new Set(points.flatMap(node=>node.diagramGroup?.sourceNodes||[node.id]));
-  const sourceEdges=new Set();
+  const sourceNodes=new Set(points.map(node=>node.id)),sourceEdges=new Set();
+  const groups=points.flatMap(node=>node.diagramGroup?[node.diagramGroup]:(node.systemFeeders||[]));
   for(const edge of links){for(const id of edge.sourceEdges||[edge.id])sourceEdges.add(id);for(const id of edge.sourceNodes||[edge.from,edge.to])sourceNodes.add(id);}
-  for(const node of points)for(const id of node.diagramGroup?.sourceEdges||[])sourceEdges.add(id);
-  return {points:points.length,links:links.length,sourceNodes:[...sourceNodes],sourceEdges:[...sourceEdges]};
+  for(const group of groups){
+    for(const id of group.sourceNodes)sourceNodes.add(id);
+    for(const id of group.sourceEdges)sourceEdges.add(id);
+  }
+  return {points:points.length,links:links.length,sourceNodes:[...sourceNodes],sourceEdges:[...sourceEdges],
+    ...(groups.length?{groups:groups.map(({key,id,to,outlet,sourceNodes,sourceEdges})=>({key,id,outlet:outlet||to,sourceNodes,sourceEdges}))}:{})};
 }
-const diagramModeName=()=>viewMode()==='strategic'?'Strategic asset diagram':inOverview()?'Engineering schematic':'Detailed network';
+const diagramModeName=()=>detailLevels.find(([mode])=>mode===(inOverview()?viewMode():'detailed'))[2];
 function scopeCaption(scope){return scope.points+' points / '+scope.links+' links visible · '+scope.sourceNodes.length+' source nodes / '+scope.sourceEdges.length+' source links represented';}
 function renderScene(includeHandles=true,publicationRoutes=null){
   const graph=sceneGraph(),diagram=Boolean(graph.routes),includeLabels=includeHandles||prefs().showLabels;
@@ -553,7 +581,8 @@ function renderScene(includeHandles=true,publicationRoutes=null){
       ['cso','storm','emergency'].includes(n.type)?'#9b4b12':n.type==='tank'?'#096458':'#28546e'):C.colours[n.colour];
     const box=C.bounds(n.type),offset=C.labelOffset(n);
     const small=['manhole','label'].includes(n.type);
-    const title=n.diagramGroup?n.name+' · '+n.diagramGroup.sourceNodes.length+' source nodes':n.name+' · '+C.types[n.type];
+    const title=n.diagramGroup?n.name+' · '+n.diagramGroup.sourceNodes.length+' source nodes':
+      n.name+' · '+C.types[n.type]+(n.systemFeeders?.length?' · '+n.systemFeeders.length+' grouped feeders':'');
     const group=svgElement('g',{'data-ns-node':n.id,transform:translate(p.x,p.y),tabindex:0,role:'button','aria-label':title});
     group.append(svgElement('title',{},title));
     if(selectionKind==='node'&&selected===n.id||multi.has(n.id)){
@@ -572,6 +601,14 @@ function renderScene(includeHandles=true,publicationRoutes=null){
       symbol.append(svgElement('path',{d:'M-15 9l15-12 15 12M-15 1l15-12 15 12',fill:'none'}));
     }else renderIcon(symbol,n.type);
     group.append(symbol);
+    if(n.systemFeeders?.length){
+      const y=box.y*scale+18,caption=n.systemFeeders.length+(n.systemFeeders.length===1?' feeder':' feeders');
+      const badge=svgElement('g',{'data-ns-system-feeders':'','pointer-events':'none'});
+      const half=diagramTextContext('12px Inter, system-ui').measureText(caption).width/2+6;
+      badge.append(svgElement('rect',{x:-half,y:y-13,width:half*2,height:18,rx:4,fill:'#eef5f6',stroke:'#496778'}),
+        svgElement('text',{x:0,y,'font-size':12,'text-anchor':'middle',fill:'#294858'},caption));
+      group.append(badge);
+    }
     if(diagram&&n.positionPinned)group.append(svgElement('circle',{'data-ns-position-pin':'',cx:15*scale,cy:-13*scale,r:3,fill:'#172c36'}));
     if(includeLabels&&!diagram&&(small||n.nameOffset)){
       const leader=svgElement('g',{'data-ns-node-leader':''});
@@ -661,8 +698,10 @@ function objectAt(target){
 }
 function inspectObject(object){
   if(inOverview()&&object.kind==='node'){
-    const group=overviewGraph().nodeToGroup.get(object.id);
+    const graph=overviewGraph(),group=graph.nodeToGroup.get(object.id);
     if(group){showBranch(group);return;}
+    const receiving=graph.nodes.find(node=>node.id===object.id);
+    if(receiving?.systemFeeders?.length){showSystemFeeders(receiving);return;}
   }
   const reach=inOverview()&&object.kind==='edge'&&overviewGraph().edgeToReach.get(object.id);
   if(reach?.sourceEdges?.length>1){showReach(reach);return;}
@@ -671,7 +710,7 @@ function inspectObject(object){
 function focusSelected(){
   const graph=sceneGraph();
   const group=inOverview()&&(selectionKind==='node'?graph.nodeToGroup:graph.edgeToGroup).get(selected);
-  const n=graph.nodes.find(n=>selectionKind==='node'&&n.id===selected||group&&n.id===group.id);
+  const n=graph.nodes.find(n=>selectionKind==='node'&&n.id===selected||group&&n.id===(group.outlet||group.id));
   const e=inOverview()?(selectionKind==='node'?graph.nodeToReach:graph.edgeToReach).get(selected):edge();
   if(!n&&!e)return;
   const points=n?[n]:[graph.nodes.find(item=>item.id===e.from),...(e.bends||[]),graph.nodes.find(item=>item.id===e.to)].filter(Boolean);
@@ -1808,7 +1847,7 @@ function wholeSceneSvg(){
 function publicationOptions(){
   return {scope:$('nsPublicationScope').value,title:$('nsPublicationTitle').value.trim(),
     legend:$('nsPublicationLegend').checked,monitors:$('nsPublicationMonitors').checked,
-    results:$('nsPublicationResults').checked};
+    results:$('nsPublicationResults').checked, paper:$('nsPublicationPaper').value, orientation:$('nsPublicationOrientation').value};
 }
 function routeCrossesViewport(points,{width,height}){
   const intersects=(start,end)=>{
@@ -1966,7 +2005,7 @@ function publicationSvg(options){
     const y=height-footer+11;
     paper.append(svgElement('line',{x1:24,x2:width-24,y1:y,y2:y,stroke:'#a9b6bd'}),
       svgElement('text',{x:24,y:y+16,fill:'#455b68','font-size':11},
-        (inOverview()?'Schematic positions · Recorded nominal from / to; dotted links unconfirmed':'Geographic view · Recorded nominal from / to; dotted links unconfirmed')));
+        (inOverview()&&viewMode()!=='simplified'?'Schematic positions · Recorded nominal from / to; dotted links unconfirmed':'Geographic view · Recorded nominal from / to; dotted links unconfirmed')));
     if(inOverview()){
       [...routeKinds].forEach((kind,index)=>{
         const {label,line,dash}=routeStyles[kind],x=24+index%2*252,py=y+32+Math.floor(index/2)*14;
@@ -1994,8 +2033,9 @@ async function diagramDownload(format){
   const filename='hydra-'+viewMode()+'-'+publicationOptions().scope;
   if(format==='svg'){downloadBlob(filename+'.svg',data,'image/svg+xml');return;}
   const width=Number(figure.getAttribute('width')),height=Number(figure.getAttribute('height'));
-  const ratio=Math.min(3,4800/Math.max(width,height));
-  if(ratio<.7)throw new Error('This diagram is too large for a readable PNG. Select a component, visible area or traced branch.');
+  // Bound both canvas dimensions and total pixels across browser implementations.
+  const ratio=Math.min(3,4800/Math.max(width,height),Math.sqrt(16000000/(width*height)));
+  if(!Number.isFinite(ratio)||ratio<=0)throw new Error('The diagram has invalid dimensions.');
   const url=URL.createObjectURL(new Blob([data],{type:'image/svg+xml'}));
   try{
     const image=new Image();
@@ -2009,13 +2049,19 @@ async function diagramDownload(format){
   }finally{URL.revokeObjectURL(url);}
 }
 function printDiagram(){
-  const figure=publicationSvg(publicationOptions());
+  const options=publicationOptions();
+  const figure=publicationSvg(options);
   if(!confirmPublicationDensity(figure))return;
   const report=window.open('','_blank');
   if(!report)throw new Error('Allow the diagram print window to open.');
   const doc=report.document,style=doc.createElement('style'),button=doc.createElement('button');
   doc.title=figure.getAttribute('aria-label');
-  style.textContent='body{margin:18px;font:14px system-ui}button{margin-bottom:12px}body>svg{width:100%;height:auto;max-height:85vh;display:block}@page{size:A4 landscape;margin:10mm}@media print{body{margin:0}button{display:none}body>svg{max-height:185mm}}';
+  const sizes={A4:[210,297],A3:[297,420],Letter:[215.9,279.4]};
+  const size=Object.hasOwn(sizes,options.paper)?options.paper:'A4';
+  const orientation=options.orientation==='portrait'?'portrait':'landscape';
+  const dimensions=orientation==='portrait'?sizes[size]:[...sizes[size]].reverse();
+  const width=dimensions[0]-20,height=dimensions[1]-20;
+  style.textContent='body{margin:18px;font:14px system-ui}button{margin-bottom:12px}body>svg{width:100%;height:auto;max-height:85vh;display:block}@page{size:'+size+' '+orientation+';margin:10mm}@media print{body{margin:0}button{display:none}body>svg{width:'+width+'mm;height:'+height+'mm;max-height:none;object-fit:contain}}';
   button.type='button';button.textContent='Print / save PDF';button.onclick=()=>report.print();
   doc.head.append(style);doc.body.replaceChildren(button,doc.importNode(figure,true));
 }
@@ -2162,6 +2208,9 @@ function mountReview(){
     '<fieldset class="ns-publication-options"><legend>Publish diagram</legend>'+
     '<label>Area<select id="nsPublicationScope"><option value="entire">Entire current view</option><option value="viewport">Visible area</option><option value="branch">Traced branch</option></select></label>'+
     '<label>Title (optional)<input id="nsPublicationTitle" type="text" maxlength="104"></label>'+
+    '<label>Paper<select id="nsPublicationPaper"><option value="A4">A4</option><option value="A3">A3</option><option value="Letter">Letter</option></select></label>'+
+    '<label>Orientation<select id="nsPublicationOrientation"><option value="landscape">Landscape</option><option value="portrait">Portrait</option></select></label>'+
+    '<small>For readable detail, zoom and pan to export overlapping visible areas, or trace a branch. Scope captions retain source lineage.</small>'+
     '<label><input type="checkbox" id="nsPublicationLegend" checked> Legend</label>'+
     '<label><input type="checkbox" id="nsPublicationMonitors" checked> Monitor badges</label>'+
     '<label><input type="checkbox" id="nsPublicationResults" checked> Assessment badges</label>'+
@@ -2501,18 +2550,27 @@ function selectedExpansion(graph){
 }
 function updateDiagramControls(){
   const mode=viewMode(),active=inOverview(),panel=$('nsDiagramOptions');
-  $('nsDetailed').setAttribute('aria-pressed',String(!active));
-  $('nsStrategic').setAttribute('aria-pressed',String(active&&mode==='strategic'));
-  $('nsStrategic').disabled=editing||!network.nodes.length;
+  for(const [key,id] of detailLevels){
+    const button=$(id);
+    button.setAttribute('aria-pressed',String(key===(active?mode:'detailed')));
+    button.disabled=key!=='detailed'&&(editing||!network.nodes.length);
+  }
   panel.hidden=!active;
   $('nsDiagramLegend').hidden=!active;
   $('nsGeometryView').hidden=active;
   $('nsSimulation').hidden=active;
+  $('nsDetailedPlayback').hidden=!active;
   $('nsReviewTools').querySelector('[data-ns-arrange="auto"]').closest('details').hidden=active;
   $('nsCanvas').toggleAttribute('data-ns-diagram-edit',active&&diagramEditing);
-  $('nsSvg').setAttribute('aria-label',active?(mode==='engineering'?'Engineering schematic':'Strategic asset diagram'):'Detailed network');
+  $('nsSvg').setAttribute('aria-label',diagramModeName());
   if(!active)return;
   const options=diagramOptions(),graph=overviewGraph(),focus=diagramSelection();
+  const geographic=mode==='simplified';
+  $('nsDiagramOrientation').closest('label').hidden=geographic;
+  $('nsSimplification').closest('label').hidden=geographic||mode==='system';
+  $('nsDiagramAuto').disabled=geographic;
+  $('nsDiagramEdit').disabled=geographic;
+  $('nsDiagramResetLayout').disabled=geographic||(!options.positions.length&&!options.routes.length);
   $('nsDiagramOrientation').value=options.orientation;
   $('nsSimplification').value=options.level;
   $('nsSecondaryControls').checked=options.controls;
@@ -2525,7 +2583,7 @@ function updateDiagramControls(){
   component.parentElement.hidden=graph.parts.length<2;
   $('nsDiagramVisibleCount').textContent=graph.nodes.length+' points · '+graph.edges.length+' connectors'+
     (options.hidden.length?' · '+options.hidden.length+' hidden':'')+(graph.groups.length?' · '+graph.groups.length+' folded branches':'');
-  $('nsPinDiagramPosition').disabled=selectionKind!=='node'||!focus;
+  $('nsPinDiagramPosition').disabled=geographic||selectionKind!=='node'||!focus;
   $('nsPinDiagramPosition').textContent=focus?.positionPinned?'Unpin position':'Pin position';
   $('nsHideDiagramAsset').disabled=!focus;
   $('nsRestoreDiagramAssets').disabled=!options.hidden.length;
@@ -2533,9 +2591,9 @@ function updateDiagramControls(){
   $('nsDiagramCollapse').disabled=!options.expanded.length;
   $('nsDiagramUndo').disabled=!history.length;
   $('nsDiagramRedo').disabled=!redo.length;
-  $('nsDiagramWaypoint').disabled=selectionKind!=='edge'||!focus||
+  $('nsDiagramWaypoint').disabled=geographic||selectionKind!=='edge'||!focus||
     (options.routes.find(route=>matchingRoute(route,focus))?.points.length||0)>=32;
-  $('nsDiagramResetRoute').disabled=selectionKind!=='edge'||!focus||!options.routes.some(route=>matchingRoute(route,focus));
+  $('nsDiagramResetRoute').disabled=geographic||selectionKind!=='edge'||!focus||!options.routes.some(route=>matchingRoute(route,focus));
   const classes=new Set(graph.edges.map(edge=>C.directionInfo(edge).uncertain?'uncertain':edge.routeKind));
   const legend=$('nsDiagramLegend');
   legend.replaceChildren(...[...classes].map(kind=>{
@@ -2546,7 +2604,8 @@ function updateDiagramControls(){
   }));
   const shown=new Set([...$('nsSvg').querySelectorAll('[data-ns-node]')].map(node=>node.dataset.nsNode));
   const scoped=diagramScope(graph,shown,new Set([...$('nsSvg').querySelectorAll('[data-ns-edge]')].map(edge=>edge.dataset.nsEdge)));
-  legend.prepend(inspectorElement('strong',diagramModeName()+' · '+(branchIsolated?'Traced branch':'Current view')+' · '+scopeCaption(scoped)));
+  const scope=branchIsolated?'Traced branch':options.hidden.length?'Filtered view':'Current view';
+  legend.prepend(inspectorElement('strong',diagramModeName()+' · '+scope+' · '+scopeCaption(scoped)));
   let landmarks=$('nsLandmarks');
   if(!landmarks){landmarks=inspectorElement('details');landmarks.id='nsLandmarks';landmarks.open=true;legend.after(landmarks);}
   landmarks.replaceChildren(inspectorElement('summary','Named engineering landmarks'));
@@ -2555,20 +2614,20 @@ function updateDiagramControls(){
     const button=inspectorButton(node.name);button.onclick=()=>{inspectObject({kind:'node',id:node.id});$('nsPopup')?.querySelector('[role=tab][aria-selected=true]')?.focus();};list.append(button);
   }
   landmarks.append(list);landmarks.hidden=!inOverview();
-  if(graph.groups.length)legend.append(inspectorElement('span','Double chevron · grouped feeder'));
+  if(graph.groups.length)legend.append(inspectorElement('span',viewMode()==='system'?
+    'Feeder badge · grouped catchment connection':'Double chevron · grouped feeder'));
   const types=new Set(graph.edges.flatMap(edge=>edge.structures?.map(item=>item.table)||[edge.icm?.table]).filter(kind=>Object.hasOwn(structureCodes,kind)));
   for(const kind of types)legend.append(inspectorElement('span',structureCodes[kind]+' · '+structureLabel(kind)));
 }
 function renderReviewControls(){
   if(!$('nsOverview'))return;
-  $('nsOverview').setAttribute('aria-pressed',String(inOverview()&&viewMode()==='engineering'));
-  $('nsOverview').disabled=editing||!network.nodes.length;
   $('nsShowLabels').checked=prefs().showLabels;
   $('nsShowMonitors').checked=prefs().showMonitors;
   $('nsLongSection').disabled=!network.edges.length&&!network.routeReviews?.length;
   $('nsWorkbench').querySelector('.ns-canvas-note').textContent=inOverview()?
     ($('nsSvg').querySelector('[data-ns-compact]')?'Network summary · Zoom in, select a component or isolate a branch':
-      'Nominal flow direction · Crossings join at a marked node · M: monitor'):
+      (viewMode()==='simplified'?'Geographic routes · Aggregated links contain source assets · M: monitor':
+        'Nominal flow direction · Crossings join at a marked node · M: monitor')):
     $('nsSvg').querySelector('[data-ns-compact]')?'Connections show topology only · Zoom in or use Find asset for details':
       'Connections show topology only · M: installed monitor';
   const panel=$('nsReach');
@@ -2577,10 +2636,18 @@ function renderReviewControls(){
   if($('nsRoute')&&!$('nsRoute').hidden)updateProfileSelection();
   renderRouteTrace();
 }
+function inspectDiagramSource(select){
+  const [kind,id]=JSON.parse(select.value);
+  if(kind==='edge'){selectConnector(id);focusSelected();}
+  else centre(id);
+  $('nsPopup')?.querySelector('[role=tab][aria-selected=true]')?.focus();
+}
 function showReach(reach){
-  selectConnector(reach.id);
+  selected=reach.id;selectionKind='edge';multi.clear();popupVisible=false;
+  hideHover();renderDrawer();renderCanvas();renderReview();
   const panel=$('nsReach');panel.dataset.selection=selectionKind+':'+selected;
-  panel.replaceChildren(inspectorElement('h3','Schematic reach'),inspectorElement('p',reach.sourceEdges.length+' source links in nominal order. '+diagramRouteLabel(reach)+'.'));
+  panel.replaceChildren(inspectorElement('h3','Schematic reach'),inspectorElement('p',reach.sourceEdges.length+
+    ' source links in order. '+diagramRouteLabel(reach)+'. Select a source asset to review its hydraulic properties.'));
   const select=inspectorElement('select');select.setAttribute('aria-label','Source asset in reach');
   const graph=R.monitorIndex(network).byAsset;
   for(const [index,id] of reach.sourceNodes.entries()){
@@ -2595,27 +2662,43 @@ function showReach(reach){
   show.onclick=()=>{
     const [kind,id]=JSON.parse(select.value);changeOverview(false);inspectObject({kind,id});focusSelected();$('nsCanvas').focus();
   };
-  const expand=inspectorButton('Expand reach');
+  const inspect=inspectorButton('Inspect source asset'),expand=inspectorButton('Expand reach');
+  inspect.onclick=()=>inspectDiagramSource(select);
   expand.onclick=()=>expandDiagram(reach.key,true);
-  panel.append(select,show,expand);panel.hidden=false;
+  panel.append(select,inspect,show,expand);panel.hidden=false;
+}
+function showSystemFeeders(receiving){
+  selected=receiving.id;selectionKind='node';multi.clear();popupVisible=false;
+  renderCanvas();
+  const panel=$('nsReach');panel.dataset.selection='node:'+receiving.id;
+  const inspect=inspectorButton('Inspect receiving asset');
+  inspect.onclick=()=>{panel.hidden=true;selectPoint(receiving.id);};
+  panel.replaceChildren(inspectorElement('h3','Feeders into '+receiving.name),inspect);
+  for(const group of receiving.systemFeeders){
+    const button=inspectorButton(group.id+' · '+group.sourceNodes.length+' source nodes');
+    button.onclick=()=>showBranch(group);panel.append(button);
+  }
+  panel.hidden=false;
 }
 function showBranch(group){
-  selected=group.id;selectionKind='node';multi.clear();popupVisible=false;
+  selected=group.outlet||group.id;selectionKind='node';multi.clear();popupVisible=false;
   renderCanvas();
-  const panel=$('nsReach');panel.dataset.selection='node:'+group.id;
+  const panel=$('nsReach');panel.dataset.selection='node:'+selected;
   panel.replaceChildren(inspectorElement('h3','Upstream branch'),inspectorElement('p',
-    group.sourceNodes.length+' source nodes · '+group.sourceEdges.length+' internal links · one nominal connection downstream.'));
+    group.sourceNodes.length+' source nodes · '+group.sourceEdges.length+(group.outlet?' source links to '+group.outlet+'.':
+      ' internal links · one nominal connection downstream.')));
   const graph=R.monitorIndex(network).byAsset,source=inspectorElement('select');
   source.setAttribute('aria-label','Source asset in upstream branch');
   for(const [kind,ids] of [['node',group.sourceNodes],['edge',group.sourceEdges]])for(const id of ids){
     const key=R.refKey({kind,id});source.add(new Option((kind==='node'?'Node · ':'Link · ')+(graph.get(key)?.label||id),key));
   }
-  const expand=inspectorButton('Expand branch'),open=inspectorButton('Show in detailed network');
+  const inspect=inspectorButton('Inspect source asset'),expand=inspectorButton('Expand branch'),open=inspectorButton('Show in detailed network');
+  inspect.onclick=()=>inspectDiagramSource(source);
   expand.onclick=()=>expandDiagram(group.key,true);
   open.onclick=()=>{
     const [kind,id]=JSON.parse(source.value);changeDiagramMode('detailed');inspectObject({kind,id});focusSelected();$('nsCanvas').focus();
   };
-  panel.append(source,open,expand);panel.hidden=false;
+  panel.append(source,inspect,open,expand);panel.hidden=false;
 }
 function reviewRoute(){
   const planner=R.routePlanner(network,routeDraft.start,routeDraft.end),visited=new Set();
@@ -2659,13 +2742,16 @@ function routeEndpointOptions(select,value){
 }
 function renderRouteTrace(){
   const panel=$('nsRoute');
-  if(!panel||panel.hidden&&!$('nsSvg').querySelector('[data-ns-route-member]'))return;
+  if(!panel||panel.hidden&&!$('nsSvg').querySelector('[data-ns-route-member],[data-ns-route-feeder]'))return;
   const route=new Set(panel.hidden?[]:routeDraft.steps.map(step=>step.id));
   const graph=inOverview()?overviewGraph():null;
   for(const group of $('nsSvg').querySelectorAll('[data-ns-edge]')){
     const id=group.dataset.nsEdge,members=graph?.edgeToReach.get(id)?.sourceEdges||[id];
     group.toggleAttribute('data-ns-route-member',members.some(member=>route.has(member)));
   }
+  const groupNodes=new Set([...route].map(id=>graph?.edgeToGroup.get(id)).filter(Boolean).map(group=>group.outlet||group.id));
+  for(const node of $('nsSvg').querySelectorAll('[data-ns-node]'))
+    node.toggleAttribute('data-ns-route-feeder',groupNodes.has(node.dataset.nsNode));
 }
 function updateProfileSelection(){
   const panel=$('nsRoute');
@@ -3694,6 +3780,7 @@ function mountDiagramTools(controls){
     '<label>Network component<select id="nsDiagramComponent"></select></label>'+
     '<label class="ns-diagram-check"><input id="nsSecondaryControls" type="checkbox"> Secondary controls</label></div>'+
     '<div class="ns-diagram-action-row"><button id="nsDiagramAuto" type="button">Arrange automatically</button>'+
+    '<button id="nsDiagramResetLayout" type="button">Restore default layout</button>'+
     '<button id="nsDiagramEdit" type="button" aria-pressed="false">Manual layout</button><button id="nsPinDiagramPosition" type="button">Pin position</button>'+
     '<button id="nsDiagramWaypoint" type="button">Place connector bend</button><button id="nsDiagramResetRoute" type="button">Reset connector routing</button>'+
     '<button id="nsDiagramUndo" type="button">Undo layout edit</button><button id="nsDiagramRedo" type="button">Redo layout edit</button></div>'+
@@ -3711,6 +3798,10 @@ function mountDiagramTools(controls){
   $('nsDiagramAuto').onclick=()=>{
     changeDiagram(options=>({...options,routes:[]}),true);status('Automatically arranged. Pinned positions retained.');
   };
+  $('nsDiagramResetLayout').onclick=()=>{
+    changeDiagram(options=>({...options,positions:[],routes:[]}),true);
+    status('Default diagram layout restored. Undo restores your arrangement.');
+  };
   $('nsDiagramEdit').onclick=()=>{
     diagramEditing=!diagramEditing;diagramWaypoint=null;tool='select';
     $('nsCanvas').toggleAttribute('data-ns-diagram-edit',diagramEditing);
@@ -3725,7 +3816,7 @@ function mountDiagramTools(controls){
   $('nsHideDiagramAsset').onclick=()=>{
     const item=diagramSelection();if(!item)return;
     changeDiagram(options=>({...options,hidden:[...options.hidden,{kind:selectionKind,id:item.id}]}),true);
-    status('Selection hidden in this diagram.');
+    status('Diagram filtered. Restore hidden items to show omitted connections. Source assets are unchanged.');
   };
   $('nsRestoreDiagramAssets').onclick=()=>changeDiagram(options=>({...options,hidden:[]}),true);
   $('nsDiagramCollapseSelection').onclick=()=>{
@@ -3754,21 +3845,24 @@ function mountDiagramTools(controls){
   $('nsWorkbench').addEventListener('keydown',event=>{
     if(event.key!=='Escape')return;
     if(diagramWaypoint){diagramWaypoint=null;status('Connector bend cancelled.');event.stopPropagation();}
-    else if($('nsWorkbench').classList.contains('ns-fullscreen')&&!document.querySelector('dialog[open]'))$('nsFullscreen').click();
+    else if($('nsReviewTools').open&&$('nsReviewTools').contains(event.target)){
+      const tools=$('nsReviewTools');tools.open=false;tools.querySelector('summary').focus();event.stopPropagation();
+    }else if($('nsWorkbench').classList.contains('ns-fullscreen')&&!document.querySelector('dialog[open]'))$('nsFullscreen').click();
   });
 }
 function mountRouteReview(){
   const toolbar=$('nsWorkbench').querySelector('.ns-main-toolbar');
   const controls=inspectorElement('div',undefined,'ns-review-actions ns-view-controls');
-  controls.innerHTML='<div class="ns-view-picker" role="group" aria-label="Network visualisation">'+
-    '<button type="button" id="nsDetailed" aria-pressed="true">Detailed network</button>'+
-    '<button type="button" id="nsOverview" aria-pressed="false">Engineering schematic</button>'+
-    '<button type="button" id="nsStrategic" aria-pressed="false">Strategic asset diagram</button></div>'+
+  controls.innerHTML='<div class="ns-view-picker" role="group" aria-label="Network detail">'+
+    detailLevels.map(([key,id,label])=>'<button type="button" id="'+id+'" aria-pressed="'+(key==='detailed')+'">'+label+'</button>').join('')+
+    '</div><div class="ns-engineering-controls" role="group" aria-label="Network engineering controls">'+
     '<label><input id="nsShowLabels" type="checkbox" role="switch"> Show labels</label>'+
     '<label><input id="nsShowMonitors" type="checkbox" role="switch"> Flow monitors</label>'+
     '<button type="button" id="nsLongSection">Long section</button>'+
+    '<button type="button" id="nsOpenNetworkResults">Simulation results</button>'+
+    '<button type="button" id="nsDetailedPlayback" hidden>Playback on detailed network</button>'+
     '<button type="button" id="nsOpenMonitorImport">Import monitor locations</button>'+
-    '<button type="button" id="nsFullscreen" aria-pressed="false">Full screen</button>';
+    '<button type="button" id="nsFullscreen" aria-pressed="false">Full screen</button></div>';
   toolbar.after(controls);
   mountDiagramTools(controls);
   $('nsStatus').insertAdjacentHTML('beforebegin','<section id="nsReach" class="ns-review-section" hidden></section>'+
@@ -3812,9 +3906,13 @@ function mountRouteReview(){
     '<label class="ns-field">Review name<input id="nsRouteName" maxlength="100"></label>'+
     '<label class="ns-field">Engineering review note<textarea id="nsRouteNote" maxlength="10000" rows="3"></textarea></label>'+
     '<button id="nsSaveRoute" class="ns-primary">Save route review</button><p id="nsRouteSavedMessage" role="status"></p></div></section>');
-  $('nsDetailed').onclick=()=>changeDiagramMode('detailed');
-  $('nsOverview').onclick=()=>changeOverview(viewMode()!=='engineering');
-  $('nsStrategic').onclick=()=>changeDiagramMode('strategic');
+  for(const [key,id] of detailLevels)$(id).onclick=()=>changeDiagramMode(key==='engineering'&&viewMode()===key?'detailed':key);
+  $('nsOpenNetworkResults').onclick=()=>window.__ICM_PRECISION_WORKBENCH__.navigate('network','simulation-results',true);
+  $('nsDetailedPlayback').onclick=()=>{
+    changeDiagramMode('detailed');
+    const panel=$('nsSimulation');panel.open=true;
+    panel.querySelector('summary').focus();
+  };
   $('nsShowLabels').onchange=()=>{
     const enabled=$('nsShowLabels').checked,svg=$('nsSvg');
     network.preferences={...prefs(),showLabels:enabled};
@@ -3944,6 +4042,8 @@ function mountRouteReview(){
     if(inOverview())for(const id of assetIds){
       const reach=graph.nodeToReach.get(id);
       if(reach){assetIds.add(reach.from);assetIds.add(reach.to);}
+      const group=graph.nodeToGroup.get(id);
+      if(group)assetIds.add(group.outlet||group.id);
     }
     const points=graph.nodes.filter(node=>assetIds.has(node.id));
     if(!points.length)return;

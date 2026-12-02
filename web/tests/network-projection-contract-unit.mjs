@@ -8,12 +8,25 @@ const network=C.importNativeContext([{name:'synthetic-branched.csv',text:readFil
 const matches=R.monitorMatches({rows:[['FM-01','W-06'],['FM-02','R-04.1']]},0,network);
 assert.ok(matches.every(row=>row.state==='Matched'));
 network.monitorLocations=matches.map(row=>({monitor:row.monitor,asset:{kind:row.match.kind,id:row.match.id},identity:row.match.identity}));
-const original=structuredClone(network),engineering=D.project(network,'engineering'),strategic=D.project(network,'strategic');
+const original=structuredClone(network),engineering=D.project(network,'engineering'),strategic=D.project(network,'strategic'),system=D.project(network,'system');
+assert(system.nodes.length<strategic.nodes.length);
+assert(system.edges.length<strategic.edges.length);
+assert(system.nodes.some(node=>node.systemFeeders?.length));
+for(const node of system.nodes)for(const group of node.systemFeeders||[]){
+  assert.equal(group.outlet,node.id);
+  assert(group.sourceEdges.includes(group.connector));
+  assert(system.groups.includes(group));
+  for(const id of group.sourceNodes)assert.equal(system.nodeToGroup.get(id),group);
+  for(const id of group.sourceEdges)assert.equal(system.edgeToGroup.get(id),group);
+  const expanded=D.project(network,'system',{expanded:[group.key]});
+  assert(expanded.nodes.some(item=>item.id===group.id));
+  assert(expanded.edgeToReach.has(group.connector));
+}
 assert.equal(engineering.nodes.length,14);
 assert.equal(strategic.nodes.length,11,'ordinary weir/pump endpoint manholes become ordered reach interiors');
 const sourceStructures=network.edges.filter(edge=>edge.icm?.table&&edge.icm.table!=='hw_conduit').map(edge=>edge.id).sort();
 assert.deepEqual(strategic.edges.flatMap(edge=>edge.structures.map(item=>item.id)).sort(),sourceStructures);
-for(const diagram of [engineering,strategic]){
+for(const diagram of [engineering,strategic,system]){
   const owned=[...diagram.edges.flatMap(edge=>edge.sourceEdges),...diagram.groups.flatMap(group=>group.sourceEdges)];
   assert.equal(owned.length,101);assert.equal(new Set(owned).size,101);
   const source=new Map(network.edges.map(edge=>[edge.id,edge]));

@@ -50,7 +50,7 @@
 #nsWorkbench #nsAssetSearch{width:145px;font-size:12px}
 #nsWorkbench .ns-main-toolbar{position:relative}
 #nsWorkbench #nsReviewTools{font-size:12px}
-#nsWorkbench #nsReviewTools[open]{flex-basis:100%;min-width:0}
+#nsWorkbench #nsReviewTools[open]>summary{margin-bottom:0}
 #nsWorkbench #nsReviewTools>summary{width:max-content}
 #nsWorkbench #nsReviewTools>summary{padding:9px 10px;border:1px solid var(--hb-control-border);border-radius:var(--hb-radius-control);cursor:pointer;list-style:none}
 #nsWorkbench .ns-tool-panel{margin-top:6px;min-width:0;background:var(--hb-soft);border:1px solid var(--hb-border);border-radius:var(--hb-radius-card);padding:12px;overflow-wrap:anywhere}
@@ -274,3 +274,19 @@
 #nsWorkbench #nsLandmarks{margin:8px 0;border-top:1px solid var(--hb-border);padding-top:6px}
 #nsWorkbench #nsLandmarks>div{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
 #nsWorkbench #nsLandmarks button{font-size:12px;padding:4px 7px}
+
+/* The canvas keeps its height while secondary engineering tools are open. */
+#nsWorkbench .ns-view-controls{display:grid;gap:4px;padding:8px 12px}
+#nsWorkbench .ns-engineering-controls{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px}
+#nsWorkbench .ns-view-picker{justify-self:start}
+#nsWorkbench .ns-tool-panel{
+  position:absolute;z-index:7;inset-inline-end:8px;top:100%;width:min(640px,calc(100% - 16px));
+  max-block-size:min(420px,60vh);overflow:auto;background:#fff;box-shadow:var(--hb-shadow-popover)
+}
+#nsWorkbench :is(.ns-view-picker,.ns-engineering-controls,.ns-tool-panel) :focus-visible{
+  outline:2px solid var(--hb-action);outline-offset:2px
+}
+
+#nsWorkbench [data-ns-route-feeder] :is([data-ns-frame],[data-ns-system-feeders] rect){
+  stroke:#0b8f96;stroke-width:3
+}

@@ -5,11 +5,12 @@
 const C=globalThis.ICMNetworkCore,R=globalThis.ICMNetworkReviewCore;
 const compare=(a,b)=>String(a).localeCompare(String(b));
 const primaryNodes=new Set(['cso','storm','emergency','pump','wwtw','tank','outfall']);
+const systemNodes=new Set(['pump','wwtw','outfall']);
 const primaryLinks=new Set(['hw_pump','hw_weir']);
 const normalise=value=>String(value??'').trim().toLowerCase().replace(/[_-]/g,' ').replace(/\s+/g,' ');
 const directionFields=new Set(['direction','flow direction','direction confidence','flow regime']);
 const kindFields=new Set(['route type','pipe type','hydraulic type','flow type','discharge type']);
-const defaults=mode=>({orientation:'horizontal',level:mode==='strategic'?'compact':'standard',
+const defaults=mode=>({orientation:'horizontal',level:mode==='strategic'||mode==='system'?'compact':'standard',
   controls:mode==='engineering',expanded:[],positions:[],routes:[],hidden:[]});
 const routeId=(key,members)=>JSON.stringify([key,members]);
 
@@ -95,7 +96,8 @@ function project(network,mode,settings={},showMonitors=true){
       if(byAsset.get(key)?.identity===location.identity)pins.add(key);
     }
   }
-  const keepNode=new Set(nodes.filter(node=>primaryNodes.has(node.type)||pins.has(R.refKey({kind:'node',id:node.id}))).map(node=>node.id));
+  const landmarks=mode==='system'?systemNodes:primaryNodes;
+  const keepNode=new Set(nodes.filter(node=>landmarks.has(node.type)||pins.has(R.refKey({kind:'node',id:node.id}))).map(node=>node.id));
   const keepLink=new Set();
   for(const edge of edges){
     const info=descriptions.get(edge.id),pinned=pins.has(R.refKey({kind:'edge',id:edge.id}));
@@ -104,23 +106,46 @@ function project(network,mode,settings={},showMonitors=true){
       // ordinary structure-end manhole an operational landmark. Unknown and
       // monitored endpoints always stay individually inspectable.
       keepLink.add(edge.id);
-      if(mode!=='strategic'||info.uncertain||pinned){keepNode.add(edge.from);keepNode.add(edge.to);}
+      if((mode!=='strategic'&&mode!=='system')||info.uncertain||pinned){keepNode.add(edge.from);keepNode.add(edge.to);}
     }
+  }
+  // Preserve confirmed changes in imported conduit geometry on geographic views.
+  if(mode==='simplified')for(const node of nodes){
+    const incoming=sourceGraph.up.get(node.id),outgoing=sourceGraph.down.get(node.id);
+    if(incoming.length!==1||outgoing.length!==1)continue;
+    const a=sourceEdges.get(incoming[0].edge).icm,b=sourceEdges.get(outgoing[0].edge).icm;
+    if(a?.table!=='hw_conduit'||b?.table!=='hw_conduit')continue;
+    const shapeA=normalise(a.shape),shapeB=normalise(b.shape);
+    const dimensionChanged=['conduit_width','conduit_height'].some(key=>
+      Number.isFinite(a[key])&&a[key]>0&&Number.isFinite(b[key])&&b[key]>0&&a[key]!==b[key]);
+    const gradientChanged=Number.isFinite(a.gradient)&&Number.isFinite(b.gradient)&&Math.sign(a.gradient)!==Math.sign(b.gradient);
+    if(shapeA&&shapeB&&shapeA!==shapeB||dimensionChanged||gradientChanged)keepNode.add(node.id);
   }
   const expansion=new Set(options.expanded);
   const groups=options.level==='compact'?branchGroups(sourceGraph,keepNode,keepLink):[];
   const hiddenNodes=new Set(),nodeToGroup=new Map(),edgeToGroup=new Map(),expandedByNode=new Map(),expandedByEdge=new Map();
-  const folded=[];
+  const folded=[],attachments=new Map();
   for(const group of groups){
-    keepNode.add(group.id);
     if(expansion.has(group.key)){
+      keepNode.add(group.id);
       for(const id of group.sourceNodes){keepNode.add(id);expandedByNode.set(id,group.key);}
       for(const id of group.sourceEdges)expandedByEdge.set(id,group.key);
       continue;
     }
-    folded.push(group);
-    for(const id of group.sourceNodes){nodeToGroup.set(id,group);if(id!==group.id)hiddenNodes.add(id);}
-    for(const id of group.sourceEdges)edgeToGroup.set(id,group);
+    const attached=mode==='system';
+    const connector=sourceGraph.down.get(group.id)[0].edge;
+    const owned={...group,sourceEdges:attached?[...group.sourceEdges,connector]:group.sourceEdges,
+      ...(attached?{outlet:group.to,connector}:{} )};
+    owned.sourceRefs=[...owned.sourceNodes.map(id=>({kind:'node',id})),
+      ...owned.sourceEdges.map(id=>({kind:'edge',id}))];
+    folded.push(owned);
+    if(attached){
+      keepNode.add(group.to);
+      if(!attachments.has(group.to))attachments.set(group.to,[]);
+      attachments.get(group.to).push(owned);
+    }else keepNode.add(group.id);
+    for(const id of owned.sourceNodes){nodeToGroup.set(id,owned);if(attached||id!==group.id)hiddenNodes.add(id);}
+    for(const id of owned.sourceEdges)edgeToGroup.set(id,owned);
   }
   const visibleNodes=nodes.filter(node=>!hiddenNodes.has(node.id));
   const visibleEdges=edges.filter(edge=>!hiddenNodes.has(edge.from)&&!hiddenNodes.has(edge.to));
@@ -143,7 +168,8 @@ function project(network,mode,settings={},showMonitors=true){
     const routeKind=classifiedKinds.length>1?'mixed':classifiedKinds[0]||'ordinary';
     const structures=members.flatMap((id,index)=>{const edge=sourceEdges.get(id);return descriptions.get(id).structure?[{id,table:edge.icm.table,index,from:edge.from,to:edge.to}]:[];});
     return {...(single?first:{id:first.id,colour:'blue',contextSource:true}),
-      from:sourceNodes[0],to:sourceNodes.at(-1),sourceNodes,sourceEdges:members,key,
+      from:sourceNodes[0],to:sourceNodes.at(-1),sourceNodes,sourceEdges:members,
+      sourceRefs:sourceNodes.flatMap((id,index)=>index<members.length?[{kind:'node',id},{kind:'edge',id:members[index]}]:[{kind:'node',id}]),key,
       name:single?first.name||first.id:members.length+' source links',bends:[],labelOffset:undefined,
       structures,memberKinds,routeKinds,routeKind,direction:descriptionsInOrder.some(item=>item.uncertain)?'unknown':'nominal',arrow:first.arrow!==false};
   }
@@ -164,10 +190,11 @@ function project(network,mode,settings={},showMonitors=true){
   // Expanded reach interiors are retained after the traversal. Their links are already owned above.
   const projectedNodes=visibleNodes.filter(node=>retain.has(node.id)||exposed.has(node.id)).map(node=>{
     const group=nodeToGroup.get(node.id);
-    const diagramLabel=mode!=='strategic'||group||primaryNodes.has(node.type)||pins.has(R.refKey({kind:'node',id:node.id}))||
+    const diagramLabel=(mode!=='strategic'&&mode!=='system')||group||landmarks.has(node.type)||pins.has(R.refKey({kind:'node',id:node.id}))||
       sourceGraph.up.get(node.id).length!==1||sourceGraph.down.get(node.id).length!==1;
     return {...node,pinned:false,labelOffset:undefined,nameOffset:undefined,
       diagramLabel:Boolean(diagramLabel),
+      ...(attachments.has(node.id)?{systemFeeders:attachments.get(node.id)}:{}),
       ...(group?{name:group.id+' → '+(sourceGraph.byId.get(group.to)?.name||group.to),diagramGroup:group}:{})};
   });
   return {nodes:projectedNodes,edges:projectedEdges,groups:folded,nodeToGroup,edgeToGroup,nodeToReach,edgeToReach,
@@ -405,21 +432,22 @@ function backboneLayout(nodes,edges){
   return initial;
 }
 function routingQuality(nodes,edges,positions,routes){
-  let crossings=0,overlaps=0,obstructions=0,bends=0;const segments=[];
+  let crossings=0,overlaps=0,obstructions=0,bends=0;const segments=spatialIndex(),boxIndex=spatialIndex();
   const boxes=nodes.map(node=>{const point=positions.get(node.id),bounds=footprint(node);return {id:node.id,left:point.x-bounds.x-6,right:point.x+bounds.x+6,top:point.y-bounds.y-28,bottom:point.y+bounds.y+6};});
+  for(const box of boxes)boxIndex.add(box,box);
   const sameEndpoint=(a,b)=>a.from===b.from||a.from===b.to||a.to===b.from||a.to===b.to;
   for(const edge of edges){
     const points=routes.get(edge.id)||[];bends+=Math.max(0,points.length-2);
     for(let index=1;index<points.length;index++){
       const span=segment(points[index-1],points[index]);
-      for(const box of boxes)if(box.id!==edge.from&&box.id!==edge.to&&span.left<box.right&&span.right>box.left&&span.top<box.bottom&&span.bottom>box.top)obstructions++;
-      for(const previous of segments){
+      for(const box of boxIndex.find(span))if(box.id!==edge.from&&box.id!==edge.to&&span.left<box.right&&span.right>box.left&&span.top<box.bottom&&span.bottom>box.top)obstructions++;
+      for(const previous of segments.find(span)){
         if(sameEndpoint(edge,previous.edge))continue;
         const other=previous.span;
         if(span.left===span.right&&other.top===other.bottom&&span.left>other.left&&span.left<other.right&&other.top>span.top&&other.top<span.bottom||span.top===span.bottom&&other.left===other.right&&other.left>span.left&&other.left<span.right&&span.top>other.top&&span.top<other.bottom)crossings++;
         if(span.top===span.bottom&&other.top===other.bottom&&span.top===other.top&&Math.max(span.left,other.left)<Math.min(span.right,other.right)||span.left===span.right&&other.left===other.right&&span.left===other.left&&Math.max(span.top,other.top)<Math.min(span.bottom,other.bottom))overlaps++;
       }
-      segments.push({edge,span});
+      segments.add({edge,span},span);
     }
   }
   return {obstructions,crossings,overlaps,bends};

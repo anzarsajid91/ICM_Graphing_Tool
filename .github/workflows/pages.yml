@@ -77,6 +77,8 @@ jobs:
           node web/tests/network-diagram-unit.mjs
           node web/tests/network-direction-contract-unit.mjs
           node web/tests/network-projection-contract-unit.mjs
+          node web/tests/network-projection-levels-unit.mjs
+          node web/tests/network-layout-quality-unit.mjs
           node web/tests/network-route-unit.mjs
           node web/tests/network-revision-unit.mjs
           node web/tests/simulation-results-unit.mjs
@@ -500,6 +502,7 @@ jobs:
             ICM_BROWSER="$engine" node web/tests/accessibility-v301-smoke.mjs
             ICM_BROWSER="$engine" node web/tests/verification-event-review-smoke.mjs
             ICM_BROWSER="$engine" node web/tests/network-publication-review.mjs
+            ICM_BROWSER="$engine" node web/tests/network-detail-levels-smoke.mjs
             ICM_BROWSER="$engine" node web/tests/per-series-units-smoke.mjs
             ICM_BROWSER="$engine" node web/tests/network-alternate-route-regression.mjs
             ICM_BROWSER="$engine" node web/tests/detriment-decision-export-smoke.mjs

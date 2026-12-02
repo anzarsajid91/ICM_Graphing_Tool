@@ -1,4 +1,4 @@
-// Actual generated, synthetic three-mode publications. Never change locked baselines.
+// Actual generated, synthetic five-mode publications. Never change locked baselines.
 import assert from 'node:assert/strict';
 import {readFile,mkdir,writeFile,mkdtemp} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
@@ -42,7 +42,7 @@ try{
   await page.locator('#nsMonitorApply').click();assert.match(await page.locator('#nsMonitorMessage').innerText(),/2 applied · 0 unresolved/);await page.locator('#nsMonitorClose').click();
   const source=await page.evaluate(()=>{const {nodes,edges}=ICMNetworkSchematic.snapshot();return {nodes,edges};});
   assert.deepEqual([source.nodes.length,source.edges.length],[101,101]);
-  for(const[mode,button]of[['detailed','#nsDetailed'],['engineering','#nsOverview'],['strategic','#nsStrategic']]){
+  for(const[mode,button]of[['detailed','#nsDetailed'],['simplified','#nsSimplified'],['engineering','#nsOverview'],['strategic','#nsStrategic'],['system','#nsSystem']]){
     await page.locator(button).click();await page.locator('#nsFit').click();
     console.log(engine+': inspect '+mode+' publications');
     const metrics=await page.evaluate(mode=>{
@@ -87,11 +87,14 @@ try{
     await standalone.locator('img').evaluate(img=>img.decode());
     await standalone.screenshot({path:directory+'/'+mode+'-standalone.png',fullPage:false});await standalone.close();
     const pngName=await download('#nsPngExport',mode+'-publication.png');assert.ok(pngName.includes(mode));metrics.pngBytes=await pngFile(mode+'-publication.png');
-    await openMenu();const popupEvent=page.waitForEvent('popup');await page.locator('#nsPdfExport').click();
+    await openMenu();await page.locator('#nsPublicationPaper').selectOption('A3');await page.locator('#nsPublicationOrientation').selectOption('portrait');
+    const popupEvent=page.waitForEvent('popup');await page.locator('#nsPdfExport').click();
     const report=await popupEvent;await report.waitForLoadState();
     assert.ok((await report.title()).toLowerCase().includes(mode));assert.equal(await report.locator('svg metadata').count(),1);
+    assert.match(await report.locator('style').textContent(),/@page\{size:A3 portrait/);
+    assert.deepEqual(await report.locator('svg metadata').evaluate(el=>JSON.parse(el.textContent)),publication.metadata);
     await report.emulateMedia({media:'print'});await report.screenshot({path:directory+'/'+mode+'-print-layout.png',fullPage:true});
-    if(engine==='chromium'){await report.pdf({path:directory+'/'+mode+'.pdf',format:'A4',landscape:true,printBackground:true});}
+    if(engine==='chromium'){await report.pdf({path:directory+'/'+mode+'.pdf',preferCSSPageSize:true,printBackground:true});}
     await report.close();
     const capture=page.waitForEvent('download');await page.locator('#nsCapture').click();await(await capture).saveAs(directory+'/'+mode+'-capture.png');await pngFile(mode+'-capture.png');
     evidence.modes[mode]={...metrics,svgName,pngName,publication};
@@ -113,7 +116,7 @@ try{
   });
   assert.equal(interiorLinks.length,84);
   evidence.interiorTrace={};
-  for(const [mode,selector] of [['detailed','#nsDetailed'],['engineering','#nsOverview'],['strategic','#nsStrategic']]){
+  for(const [mode,selector] of [['detailed','#nsDetailed'],['simplified','#nsSimplified'],['engineering','#nsOverview'],['strategic','#nsStrategic'],['system','#nsSystem']]){
     await page.locator(selector).click();
     await page.locator('#nsAssetSearch').fill('N-04');
     await page.locator('#nsAssetSearch').press('Enter');

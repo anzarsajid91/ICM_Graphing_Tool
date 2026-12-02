@@ -352,13 +352,15 @@ sample playback and the local saved review.
 
 ## Network review
 
-Choose the view that suits the review.
+Use the five buttons in **Network detail** to choose a representation.
 
 | View | Use |
 | --- | --- |
 | **Detailed network** | Inspect the imported geometry and attributes. Use the conduit geometry layer and simulation playback here. A confirmed route always uses source assets, lengths and levels. |
+| **Simplified network** | Follow source geography with ordinary intermediate runs collapsed. Retained assets and the ordered source path keep their original positions. Expand any reach to show its members. |
 | **Engineering schematic** | Follow nominal upstream-to-downstream connectivity through junctions, discharges, pumps and controls. Ordinary runs become selectable reaches with ordered original assets. Expand a reach or open one of its assets in the detailed network. |
 | **Strategic asset diagram** | Present the main assets and routes. An unpinned upstream feeder without a significant asset or uncertain connection can be shown as one group with its original downstream exit. Expand the group to inspect its contributing assets. |
+| **System overview** | Read connections between strategic infrastructure and discharge destinations. A feeder with one supported outlet can appear as a badge at the receiving asset. Select the receiver to review or expand its feeders, or inspect the receiving asset itself. |
 
 Pin an asset from its inspector to retain it during simplification. Inspect any
 unrecognised classification against its imported attributes and confirm the type
@@ -368,7 +370,7 @@ and retain their host asset. A link marker identifies the host conduit.
 Select a point or link in an expanded branch and choose **Collapse selected
 branch** to fold it individually. **Collapse expanded branches** folds them all.
 
-Schematic positions are diagram coordinates. Arrows show the nominal connection
+Engineering, Strategic and System positions are diagram coordinates. Arrows show the nominal connection
 direction, with dotted routes and no arrow where direction is uncertain. Pump
 links and routes with explicit pumped, overflow or storage-return metadata have
 distinct line styles. Junction symbols mark actual joins. Parallel links, loops
@@ -377,7 +379,7 @@ and separate discharge destinations retain their own source paths.
 In **Manual layout**, drag an asset or use its arrow keys to place and pin it.
 Select a connector and use **Place connector bend** to route it through a manual
 point. Choose **Arrange automatically** to recalculate unpinned positions and
-clear manual routes. Use Undo or Redo to restore a layout edit. Save a named view
+clear manual routes. **Restore default layout** clears pins and manual routes for the current diagram. Use Undo or Redo to restore a layout edit. Save a named view
 from **Tools → Views & snapshots**. Saved projects keep each diagram's options,
 positions and routing separately. Old Overview saves open in Engineering
 schematic. Reimport retains compatible pins and preferences and removes routes
@@ -385,22 +387,22 @@ whose recorded source members changed identity or endpoints.
 
 Use **Save / Export / Load → Diagram publication** for SVG, high-resolution PNG
 or a print document you can save to PDF locally. Choose the full visible view,
-viewport or traced branch, and set the title, legend and evidence badges.
+viewport or traced branch, and set the title, legend and evidence badges. Choose landscape or portrait and the page size in the PDF controls.
 For a large drawing, export one component, viewport or traced route at a time
-to keep the report readable.
+to keep the report readable. Keep an overlap between adjacent detail sheets so a reader can follow the route across page boundaries.
 
 Native ICM context imports support up to 6,000 nodes and 6,000 links within
 the existing 32 MiB CSV selection limit. On a dense detailed map, individual
 ordinary assets are drawn together at wide extents. Their source lines and
 bends still follow their original locations. Zoom in or use **Find asset**
 to open the individual node or link. This visual optimisation is separate
-from either schematic view, which groups runs into selectable schematic reaches.
+from the four derived representations, which group runs into selectable reaches.
 The full detail and source attributes remain in **Save network**. Use that
 local JSON file to reopen a large network if browser recovery storage is full.
 
 Use **Import monitor locations** in Data setup or Network Schematic. Choose the monitor and installed asset columns, then inspect the preview. Ambiguous node/link IDs require a choice. A changed location requires confirmation. Unresolved rows stay in the import review. The **Flow monitors** switch displays confirmed installations and counts shared host assets. A symbol on a pipe identifies the host pipe. A measured position along the pipe requires its own survey. Monitor locations, review comments and results can be shared through the explicit **Save network** local export.
 
-Open **Long section**, select endpoints and confirm each branch. The table preserves link order and lists source lengths, invert levels, section dimensions and provenance. Gradient uses the signed difference between the source inverts divided by the source length. Structures occupy their nominal route station. Missing lengths interrupt absolute chainage, with any subsequent measurable reach plotted against local distance. Missing levels break the line. Ground lines connect supplied node levels. The shaft marker uses recorded ground and chamber floor elevations, with a symbolic width. Use horizontal and vertical zoom and pan independently. Each plot gives its vertical exaggeration. **Expand profile** provides a wider view, and **Download profile SVG** saves the current plotted axes and source geometry as a vector file. The profile view settings are included in saved route reviews. The chart and table select the same map asset.
+Open **Long section**, select endpoints and confirm each branch. The table preserves link order and lists source lengths, invert levels, section dimensions and provenance. Gradient uses the signed difference between the source inverts divided by the source length. Structures occupy their nominal route station. Missing lengths interrupt absolute chainage, with any subsequent measurable reach plotted against local distance. Missing levels break the line. Ground lines connect supplied node levels. The shaft marker uses recorded ground and chamber floor elevations, with a symbolic width. Use horizontal and vertical zoom and pan independently. Each plot gives its vertical exaggeration. **Expand profile** provides a wider view, and **Download profile SVG** saves the current plotted axes and source geometry as a vector file. The profile view settings are included in saved route reviews. The chart and table select the same source asset. Use **Playback on detailed network** from a derived view to open the original map playback controls.
 
 Use **Overlay modelled levels** with a linked model scenario, exact model clock time and engineer-confirmed vertical datum. The display uses sampled route node levels with applicable units and includes source references in the saved review. The marker tooltip gives ground freeboard where the source ground level is available. Link-end hydraulic results and pressure head need applicable result channels. Use **Check pipe capacity** on a supported circular conduit, review the inputs and viscosity, then calculate and keep a trial. The capacity screen uses the same full-bore solver as Hydraulic Calculations. Backwater and surcharge assessment requires applicable model results and boundary conditions.
 

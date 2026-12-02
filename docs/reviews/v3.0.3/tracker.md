@@ -40,3 +40,28 @@ Hosted browser-interactions failed when an older network review test did not acc
 ## Protected Firefox shell follow-up
 
 On 08290ee97d45938f41f375bcd9688f4a429c9b31, run 46884026748 passed Verify, both-browser interactions, browser smoke, performance and security-release. The Firefox shell stopped at the design-system rhythm check for the two new compact-navigation focus-label padding rules. Aligned both to the existing 8px / 4px rhythm. No engineering, publication, network or persistence code changes. Existing shell assertions and required check configuration remain intact. Next run Firefox shell and changed-surface checks on this exact preview, refresh both independent approvals, then check the final protected head before merge. A fresh live check still showed v3.0.2/a62a282.
+
+## Integrated Network Schematics transformation
+
+PR 123 is draft at the verified corrective base 80e5f84. Main remains a62a282. The earlier corrective fixes and their evidence remain intact. Prior corrective approvals cover the old exact SHA. The expanded release requires independent final approvals for its new exact SHA and new integrated gates. The scope merits a minor release, planned as v3.1.0 using the existing merged-PR milestone mechanism after the implementation meets acceptance.
+
+| Package | State and evidence needed |
+| --- | --- |
+| WP0 baseline | Existing correctives implemented and locally checked. Remote exact PR remains open, unmerged and draft. Capability inventory and comparable reference visuals underway. |
+| WP1 authoritative model | Keep canonical typed graph, physical coordinates, stored direction, source fields and simulation bindings intact. Early technical review underway. |
+| WP2 progressive projection | Implement geographically simplified and system overview alongside three existing representations. Validate typed membership, topology, expansion and no fabricated properties. |
+| WP3 layout | Compare current local layered/routing methods with alternatives. Preserve geographical layout for two geographic modes and justify metrics on 101 nodes and dense cases. |
+| WP4 canvas-first UI | Five-level control, dependable keyboard/focus and compact tools. Preserve all existing control IDs and entry paths where feasible. |
+| WP5 engineering integration | Exercise search, selection, regions, pinned visibility, saved arrangements, routes, results and profile handoffs against source assets. |
+| WP6 publication | Five actual reference diagrams, scope/orientation, print/SVG/PNG, actual visual approval and lineage. |
+| WP7 regression | Retain earlier corrections. All application workspaces and representative network fixtures. |
+| WP8 review | Keep frozen independent first passes, cross-review, exact-head dispositions. |
+| WP9 release | Required checks, owner acknowledgement, protected merge, deploy, actual production tests. |
+
+**Next action** Finish the baseline grid, add two source-preserving projections and wire their selector, persistence and geographic routing. Compare all five in the reference network before claiming visual acceptance.
+
+### Integrated implementation checkpoint
+
+The [baseline inventory](network-baseline.md) maps existing controls and supported data to exact regressions and retained before screenshots. Independent early engineering and design review constrained source ownership, route/profile safety and canvas tool placement. Local guarded Chromium and Firefox development replay showed 101 Detailed, 14 Simplified, 14 Engineering, 11 Strategic and 9 System points on the reference. Two confirmed monitors, typed canonical source data, source geography, feeder expansion, bounded Tools with Escape and the exact detailed-results handoff passed. These runs were against a development preview with a baseline build token, so exact candidate verification remains pending. Native projection/reachability, uncertainty, topology, and existing source persistence tests passed. The version milestone has a verified RED/GREEN test for PR 123 and retains v3.0.2 on unmerged main.
+
+Publication renders five modes, preserves scope membership and offers portrait/landscape A4, A3 and Letter print output. Existing detail-density warning and overlapping scopes remain. The [layout comparison](layout-benchmark.md) documents bounded orthogonal scoring, exhaustive score equivalence and representative local timings. ELK was assessed architecturally and was unavailable for a measured local comparison. Reviewed source changes and documented retention and version claim continuity in the source approval and claim register. Source graph, routing/profile input and results processing remain browser-local. The new exact-head browser runs, actual visual acceptance, full protected checks and both independent verdicts are still pending.
