@@ -1,0 +1,11 @@
+SHELL STEP load application
+SHELL STEP navigation shell
+SHELL STEP review ledger and monthly evidence
+SHELL STEP rainfall route
+SHELL STEP typography
+SHELL STEP stylesheet spacing
+SHELL STEP primary actions
+SHELL STEP responsive surfaces
+firefox Precision Workbench shell acceptance passed.
+DATA_CONFIDENTIALITY_NETWORK_PASS: 28 requests; zero violations.
+PASS IT Security: content, exact build identity, keyboard, layout and zero navigation requests.

@@ -47,3 +47,19 @@ exports, absent IDs, draft/Apply/Clear, persistence and source removal. Native
 reference browser acceptance and the existing shell acceptance also pass. About
 sits above the file list and contains six workspace summaries, working workspace
 links, and Built by Anzar Sajid. Desktop and mobile views were inspected.
+
+### Incomplete spill summaries and filtered exports
+
+For comparable summaries, Hydra Bench assesses paired count and paired actual duration independently. A blank or invalid cell leaves its criterion unavailable. A duration-only export requires the user to identify it as a spill summary and map actual total duration. Exceedance detail retains its explicit counting-mode requirements.
+
+| Combined policy | One supported criterion with the other unavailable |
+| --- | --- |
+| Either criterion | A strict breach of its own tolerance establishes detriment. A known increase up to and including tolerance remains a criterion-level risk, with the overall decision unresolved. |
+| Count primary | A supported count decides the overall status. Duration-only evidence stays visible with its own status and leaves the overall status unavailable. |
+| Legacy | A known positive count change establishes detriment under the original sign rule. Other incomplete comparisons leave the overall status unavailable. |
+
+Incomplete evidence and adverse results may concern the same asset. The unresolved filter includes that asset even when its overall status is detriment. CSV and HTML retain both criteria and their supporting values.
+
+Assessment CSV and HTML cover the assessment's applied asset-ID scope. Filtered CSV and HTML cover the rows displayed after ID selection, status filter and search. Each exported overview figure ranks up to twenty comparable changes within that export scope. A row with an unavailable count can still appear in the actual-duration figure and the asset table. A selected-asset figure appears only when its asset belongs to the filtered export.
+
+Run `PYTHONPATH=src python -m pytest tests/unit/test_detriment*.py`, `node web/tests/detriment-unit.mjs` and `web/tests/detriment-decision-export-smoke.mjs` using the standard Playwright preview configuration in both supported desktop browsers.

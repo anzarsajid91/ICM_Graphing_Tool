@@ -75,6 +75,8 @@ jobs:
           node --check web/assets/network-review-core.js
           node web/tests/network-review-unit.mjs
           node web/tests/network-diagram-unit.mjs
+          node web/tests/network-direction-contract-unit.mjs
+          node web/tests/network-projection-contract-unit.mjs
           node web/tests/network-route-unit.mjs
           node web/tests/network-revision-unit.mjs
           node web/tests/simulation-results-unit.mjs
@@ -491,7 +493,16 @@ jobs:
           ICM_BROWSER=chromium node web/tests/structures-smoke.mjs
           ICM_BROWSER=chromium node web/tests/method-library-smoke.mjs
           ICM_BROWSER=chromium node web/tests/deferred-workspaces-smoke.mjs
-          node web/tests/verification-overview-smoke.mjs
+          export ICM_BASE_URL=http://127.0.0.1:8000/
+          for engine in chromium firefox; do
+            ICM_BROWSER="$engine" node web/tests/verification-overview-smoke.mjs
+            ICM_BROWSER="$engine" node web/tests/survey-common-support-smoke.mjs
+            ICM_BROWSER="$engine" node web/tests/accessibility-v301-smoke.mjs
+            ICM_BROWSER="$engine" node web/tests/per-series-units-smoke.mjs
+            ICM_BROWSER="$engine" node web/tests/network-alternate-route-regression.mjs
+            ICM_BROWSER="$engine" node web/tests/detriment-decision-export-smoke.mjs
+            ICM_BROWSER="$engine" node web/tests/prerequisite-report-smoke.mjs
+          done
           ICM_BROWSER=firefox node web/tests/workspace-interactions.mjs
           ICM_BROWSER=firefox node web/tests/network-schematic-smoke.mjs
           ICM_BROWSER=firefox node web/tests/network-route-smoke.mjs

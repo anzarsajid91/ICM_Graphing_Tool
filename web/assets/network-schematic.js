@@ -11,7 +11,7 @@ let inspectorTab='evidence',selectionKind='node';
 let redo=[],multi=new Set(),highlight=null,hoverTimer=null,frame=null,analysisGeneration=0,analysisContext=null,analysisTimer=null,analysisReturnFocus=null,pickerReturnFocus=null;
 const freshness=new Map();
 const prefs=()=>R.preferences(network);
-let overviewCache=null,monitorCache=null,simulationView=null,geometryView=null,hotspots=null;
+let overviewCache=null,overviewCacheTrace=null,monitorCache=null,simulationView=null,geometryView=null,hotspots=null;
 let diagramEditing=false,diagramWaypoint=null,exportPresentation=null;
 let paintedCamera=null;
 const viewMode=()=>prefs().diagramMode||(prefs().overview?'engineering':'detailed');
@@ -24,9 +24,15 @@ function setDiagramOptions(options,mode=viewMode()){
   overviewCache=null;
 }
 function overviewGraph(){
-  if(overviewCache)return overviewCache;
+  const trace=branchIsolated?highlight:null;
+  if(overviewCache&&overviewCacheTrace===trace)return overviewCache;
   const mode=viewMode(),options=diagramOptions(mode);
-  const graph=D.project(network,mode,options,prefs().showMonitors);
+  // Reduce the traced cohort itself. A reach or feeder formed from the full
+  // network can otherwise include assets upstream of an interior trace start.
+  const source=trace?{...network,nodes:network.nodes.filter(node=>trace.ids.has(node.id)),
+    edges:network.edges.filter(edge=>trace.wires.has(edge.id))}:network;
+  const graph=D.project(source,mode,options,prefs().showMonitors);
+  overviewCacheTrace=trace;
   const fitted=D.layout(graph,options);
   const hidden=new Set(options.hidden.map(R.refKey));
   const pinned=new Set(options.positions.map(pin=>pin.id));
@@ -74,7 +80,13 @@ function changeDiagramMode(mode){
 const routeStyles={ordinary:{label:'Conduit or general connection',line:'#28546e',dash:''},
   gravity:{label:'Gravity route',line:'#28546e',dash:''},pumped:{label:'Pumped route',line:'#6039a4',dash:'12 4 2 4'},
   overflow:{label:'Overflow route',line:'#9b4b12',dash:'8 5'},return:{label:'Storage return',line:'#096458',dash:'4 3 12 3'},
+  mixed:{label:'Mixed route',line:'#425368',dash:'10 3 4 3'},
   uncertain:{label:'Direction unconfirmed',line:'#536774',dash:'2 6'}};
+function diagramRouteLabel(edge){
+  const kind=C.directionInfo(edge).uncertain?'uncertain':edge.routeKind||'ordinary';
+  const members=edge.routeKinds?.length>1?' · Members: '+edge.routeKinds.map(item=>routeStyles[item].label).join(' / '):'';
+  return routeStyles[kind].label+members;
+}
 function schematicRoutes(graph,edges,scale){
   if(!graph.routes)return C.connectionRoutes(graph.nodes,edges,n=>point(n.x,n.y),scale);
   const routes=new Map();
@@ -364,7 +376,7 @@ function compactGeometry(scene,nodes,edges,byId,routes){
   for(const n of nodes)append(points,n.colour,highlight&&!highlight.ids.has(n.id),'M'+coordinate(n)+'h.1');
   for(const e of edges){
     const changed=highlight&&!(e.sourceEdges||[e.id]).some(id=>highlight.wires.has(id));
-    const style=routes?e.direction==='unknown'?'uncertain':e.routeKind:e.direction==='unknown'?e.colour+'-unknown':e.colour;
+    const style=routes?C.directionInfo(e).uncertain?'uncertain':e.routeKind:C.directionInfo(e).uncertain?e.colour+'-unknown':e.colour;
     const vertices=routes?.get(e.id)||[byId.get(e.from),...(e.bends||[]),byId.get(e.to)];
     const path=vertices.map(coordinate).join('L');
     append(lines,style,changed,'M'+path);
@@ -377,7 +389,31 @@ function compactGeometry(scene,nodes,edges,byId,routes){
     }
   }
 }
-function renderScene(includeHandles=true){
+let diagramMeasureContext;
+function diagramTextContext(font){
+  if(!diagramMeasureContext)diagramMeasureContext=document.createElement('canvas').getContext('2d');
+  diagramMeasureContext.font=font;return diagramMeasureContext;
+}
+function wrapDiagramWords(value,width,font='14px Inter, system-ui'){
+  const context=diagramTextContext(font);
+  const lines=[];let line='';
+  for(const word of String(value).trim().split(/\s+/)){
+    const next=line?line+' '+word:word;
+    if(line&&context.measureText(next).width>width){lines.push(line);line=word;}else line=next;
+  }
+  if(line)lines.push(line);return lines;
+}
+function diagramScope(graph,nodeIds=new Set(graph.nodes.map(node=>node.id)),edgeIds=new Set(graph.edges.map(edge=>edge.id))){
+  const points=graph.nodes.filter(node=>nodeIds.has(node.id)),links=graph.edges.filter(edge=>edgeIds.has(edge.id));
+  const sourceNodes=new Set(points.flatMap(node=>node.diagramGroup?.sourceNodes||[node.id]));
+  const sourceEdges=new Set();
+  for(const edge of links){for(const id of edge.sourceEdges||[edge.id])sourceEdges.add(id);for(const id of edge.sourceNodes||[edge.from,edge.to])sourceNodes.add(id);}
+  for(const node of points)for(const id of node.diagramGroup?.sourceEdges||[])sourceEdges.add(id);
+  return {points:points.length,links:links.length,sourceNodes:[...sourceNodes],sourceEdges:[...sourceEdges]};
+}
+const diagramModeName=()=>viewMode()==='strategic'?'Strategic asset diagram':inOverview()?'Engineering schematic':'Detailed network';
+function scopeCaption(scope){return scope.points+' points / '+scope.links+' links visible · '+scope.sourceNodes.length+' source nodes / '+scope.sourceEdges.length+' source links represented';}
+function renderScene(includeHandles=true,publicationRoutes=null){
   const graph=sceneGraph(),diagram=Boolean(graph.routes),includeLabels=includeHandles||prefs().showLabels;
   const {width,height}=dimensions(),scene=document.createDocumentFragment();
   const results=exportPresentation?.results!==false;
@@ -412,6 +448,21 @@ function renderScene(includeHandles=true){
   const connections=largeScene(graph)&&includeHandles?new Set(displayEdges.flatMap(e=>[e.from,e.to])):null;
   const routeEdges=connections?graph.edges.filter(e=>connections.has(e.from)||connections.has(e.to)):graph.edges;
   const routes=schematicRoutes(graph,routeEdges,scale);
+  const countBoxes=[],countObstacles=[];
+  const checkCountCollisions=diagram&&graph.edges.length<=180;
+  if(checkCountCollisions){
+    for(const route of routes.values())for(let index=1;index<route.points.length;index++){
+      const a=route.points[index-1],b=route.points[index];countObstacles.push({left:Math.min(a.x,b.x)-2,right:Math.max(a.x,b.x)+2,top:Math.min(a.y,b.y)-2,bottom:Math.max(a.y,b.y)+2});
+    }
+    const measure=diagramTextContext('14px Inter, system-ui');
+    for(const node of graph.nodes){
+      const p=point(node.x,node.y),bounds=C.bounds(node.type),radius=node.diagramGroup?22:bounds.x;
+      countObstacles.push({left:p.x-radius*scale-4,right:p.x+radius*scale+4,top:p.y-bounds.y*scale-4,bottom:p.y+bounds.y*scale+4});
+      if(node.diagramLabel){const half=measure.measureText(node.name).width/2+3,top=p.y-bounds.y*scale-25;countObstacles.push({left:p.x-half,right:p.x+half,top,bottom:top+18});}
+    }
+  }
+  const countOverlap=(a,b)=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;
+
   if(diagram&&graph.parts.length>1&&!diagramOptions().component)for(const part of graph.parts){
     if(!part.ids.some(id=>shownIds.has(id)))continue;
     const p=point(part.point.x,part.point.y);
@@ -419,21 +470,48 @@ function renderScene(includeHandles=true){
   }
   for(const e of displayEdges){
     const route=routes.get(e.id);if(!route)continue;
+    publicationRoutes?.set(e.id,route.points);
     const a=byId.get(e.from),b=byId.get(e.to);
-    const kind=e.direction==='unknown'?'uncertain':e.routeKind||'ordinary';
+    const kind=C.directionInfo(e).uncertain?'uncertain':e.routeKind||'ordinary';
     const style=diagram?routeStyles[kind]:null,colour=style?.line||C.colours[e.colour];
     const chosen=!exportPresentation&&(selectionKind==='edge'&&(e.id===selected||e.sourceEdges?.includes(selected))||
       selectionKind==='node'&&e.sourceNodes?.slice(1,-1).includes(selected));
-    const connectorCaption=diagram?a.name+' to '+b.name+' · '+style.label+' · '+e.sourceEdges.length+' source links':e.name||a.name+' to '+b.name;
+    const connectorCaption=diagram?a.name+' to '+b.name+' · '+diagramRouteLabel(e)+' · '+e.sourceEdges.length+' source links':e.name||a.name+' to '+b.name;
     const group=svgElement('g',{'data-ns-edge':e.id,tabindex:0,role:'button','aria-label':'Connector '+connectorCaption});
     group.append(svgElement('title',{},connectorCaption),svgElement('path',{d:route.path,fill:'none',stroke:'transparent','stroke-width':14}));
     // A light stroke beneath a route separates a crossing from a joined node.
     if(diagram)group.append(svgElement('path',{d:route.path,fill:'none',stroke:'#fafaf8','stroke-width':chosen?7:5,'pointer-events':'none'}));
     group.append(
       svgElement('path',{'data-ns-wire':'',d:route.path,fill:'none',stroke:colour,'stroke-width':chosen?4:2,
-        'stroke-dasharray':style?.dash??(e.direction==='unknown'?'6 4':''),'stroke-linejoin':'round'}));
-    if(e.direction!=='unknown'&&e.arrow!==false&&route.arrow.length){
+        'stroke-dasharray':style?.dash??(C.directionInfo(e).uncertain?'6 4':''),'stroke-linejoin':'round'}));
+    if(!C.directionInfo(e).uncertain&&e.arrow!==false&&route.arrow.length){
       group.append(svgElement('polygon',{'data-ns-direction':'',points:polygonPoints(route.arrow),fill:colour}));
+    }
+    if(diagram&&e.sourceEdges.length>1&&includeLabels){
+      const caption=e.sourceEdges.length+' links',measure=diagramTextContext('12px Inter, system-ui');
+      const labelWidth=Math.ceil(measure.measureText(caption).width)+8;
+      const spans=route.points.slice(1).map((b,index)=>({a:route.points[index],b})).reverse();
+      const candidates=[];
+      for(const {a,b} of spans){
+        if(a.y!==b.y||Math.abs(b.x-a.x)<labelWidth)continue;
+        const left=Math.min(a.x,b.x)+labelWidth/2,right=Math.max(a.x,b.x)-labelWidth/2;
+        for(const y of [a.y+21,a.y-16,a.y+35,a.y-30]){
+          candidates.push({x:(left+right)/2,y},{x:left,y},{x:right,y});
+        }
+      }
+      for(const {a,b} of spans){
+        if(a.x!==b.x||Math.abs(b.y-a.y)<24)continue;
+        const y=(a.y+b.y)/2+4,offset=labelWidth/2+8;
+        candidates.push({x:a.x+offset,y},{x:a.x-offset,y});
+      }
+      candidates.push({x:route.label.x+labelWidth/2+8,y:route.label.y+21});
+      for(const {x,y} of candidates){
+        const box={left:x-labelWidth/2,right:x+labelWidth/2,top:y-13,bottom:y+3};
+        if(checkCountCollisions&&(countObstacles.some(other=>countOverlap(box,other))||countBoxes.some(other=>countOverlap(box,other))))continue;
+        if(checkCountCollisions)countBoxes.push(box);
+        group.append(svgElement('text',{'data-ns-reach-count':e.id,x,y,fill:colour,'font-size':12,'text-anchor':'middle','pointer-events':'none'},caption));
+        break;
+      }
     }
     const showLinkLabel=editing||selectionKind==='edge'&&e.id===selected||!diagram&&
       (prefs().detail==='full'||prefs().detail==='auto'&&network.camera.zoom>=.65);
@@ -446,8 +524,17 @@ function renderScene(includeHandles=true){
     const hotspot=results&&hotspotBadge('edge',e.id,route.label.x-23,route.label.y+10);
     if(hotspot)group.append(hotspot);
     const centre=route.marker||route.label;
-    const structure=diagram&&structureMarker(e,centre.x,centre.y);
-    if(structure)group.append(structure);
+    const controls=diagram?(e.structures?.length?e.structures:[{id:e.id,table:e.icm?.table,index:0}]):[];
+    let structure=null;
+    for(const control of controls){
+      const lengths=route.points.slice(1).map((point,index)=>Math.hypot(point.x-route.points[index].x,point.y-route.points[index].y));
+      let distance=lengths.reduce((sum,value)=>sum+value,0)*(control.index+.5)/(e.sourceEdges?.length||1),location=route.points[0];
+      for(let index=0;index<lengths.length;index++){
+        if(distance<=lengths[index]){const a=route.points[index],b=route.points[index+1],fraction=lengths[index]?distance/lengths[index]:0;location={x:a.x+(b.x-a.x)*fraction,y:a.y+(b.y-a.y)*fraction};break;}distance-=lengths[index];
+      }
+      const marker=structureMarker({icm:{table:control.table}},location.x,location.y);
+      if(marker){marker.dataset.nsSourceStructure=control.id;marker.querySelector('title').textContent=control.id+' · '+structureLabel(control.table);group.append(marker);structure=marker;}
+    }
     const monitor=monitorMarker('edge',e.id,centre.x+(diagram?(structure?19:0):14),centre.y-(diagram?(structure?15:0):13));
     if(monitor)group.append(monitor);
     if(includeHandles&&editing&&selectionKind==='edge'&&e.id===selected)renderEdgeHandles(group,route,(e.bends||[]).length);
@@ -495,8 +582,8 @@ function renderScene(includeHandles=true){
       const text=svgElement('text',{'data-ns-label':n.id,x:0,y:top,'text-anchor':'middle',
         'font-size':small?12:14,'font-weight':small?500:700,fill:'#142c38'});
       const caption=String(n.name).trim()||n.id;
-      text.append(svgElement('tspan',{x:0,dy:caption.length>24?-13:0},caption.length>24?caption.slice(0,24):caption));
-      if(caption.length>24)text.append(svgElement('tspan',{x:0,dy:13},caption.slice(24,46)+(caption.length>46?'…':'')));
+      const lines=wrapDiagramWords(caption,145,small?'12px Inter, system-ui':'bold 14px Inter, system-ui');
+      lines.forEach((line,index)=>text.append(svgElement('tspan',{x:0,dy:index?15:-15*(lines.length-1)},line)));
       group.append(text);
       if(n.diagramGroup)group.append(svgElement('text',{'data-ns-label':n.id,x:0,y:18*scale+17,
         'text-anchor':'middle','font-size':11,fill:'#415b67'},n.diagramGroup.sourceNodes.length+' nodes'));
@@ -522,11 +609,14 @@ function declutterLabels(svg){
   const viewport=svg.getBoundingClientRect();
   const manualNodes=new Set(network.nodes.filter(n=>n.nameOffset||n.labelOffset).map(n=>n.id));
   const manualEdges=new Set(network.edges.filter(e=>e.labelOffset).map(e=>e.id));
-  const labels=[];
+  const labels=[],byId=new Map(network.nodes.map(node=>[node.id,node])),degree=new Map();
+  for(const edge of network.edges){for(const id of [edge.from,edge.to])degree.set(id,(degree.get(id)||0)+1);}
   for(const label of svg.querySelectorAll('[data-ns-label], [data-ns-edge-label]')){
     const group=label.parentElement;
     const id=group.dataset.nsNode||group.dataset.nsEdge;
-    const priority=id===selected||multi.has(id)||manualNodes.has(id)||manualEdges.has(id)?2:group.dataset.nsNode?1:0;
+    const asset=byId.get(id);
+    const anchor=asset&&(!['manhole','junction','label'].includes(asset.type)||(degree.get(id)||0)>2);
+    const priority=id===selected||multi.has(id)||manualNodes.has(id)||manualEdges.has(id)?3:anchor?2:group.dataset.nsNode?1:0;
     labels.push({label,box:label.getBoundingClientRect(),priority});
   }
   labels.sort((a,b)=>b.priority-a.priority);
@@ -549,7 +639,7 @@ function declutterLabels(svg){
   for(const {label,box,priority} of labels){
     if(!box.width||!overlaps(box,viewport))continue;
     const keys=buckets(box);
-    if(priority<2&&(box.left<viewport.left||box.right>viewport.right||
+    if(priority<3&&(box.left<viewport.left||box.right>viewport.right||
        keys.some(key=>occupied.get(key)?.some(other=>overlaps(box,other))))){
       label.setAttribute('data-ns-label-suppressed','');
       continue;
@@ -612,7 +702,8 @@ function traceSelection(direction){
 function toggleIsolation(){
   if(!highlight)return;
   branchIsolated=!branchIsolated;
-  renderCanvas();renderReview();status(branchIsolated?'Showing only the traced branch.':'Showing the full filtered network.');
+  if(inOverview())fit();else renderCanvas();
+  renderReview();status(branchIsolated?'Showing only the traced branch.':'Showing the full filtered network.');
 }
 function renderMinimap(){
   const map=$('nsMinimap');if(!map)return;
@@ -811,7 +902,7 @@ function renderDrawer(){
   if(!n&&!e){drawer.innerHTML='<h3>Edit network</h3><p>Add a point or select an existing asset to name it and assign imported evidence.</p><p>Use Connect and click two points to draw a directed wire. Drag points to arrange the site.</p>';return;}
   const common='<div class="ns-drawer-head"><h3>'+html(n?n.name:e.name||'Connector')+'</h3><button data-ns-close-selection aria-label="Close settings">×</button></div>'+
     fields('Name','<input id="nsName" value="'+html(n?n.name:e.name||'')+'" maxlength="160">')+fields('Network colour',colours((n||e).colour,'data-ns-object-colour'));
-  if(e){drawer.innerHTML=common+detrimentAssociation(e)+(e.icm?'<button type="button" id="nsPipeTrial">Open in Hydraulic Calculations</button>':'')+fields('Topology direction',selectHtml('id="nsTopologyDirection"',[['nominal','Nominal from / to'],['unknown','Unconfirmed']],e.direction||'nominal'))+'<label class="ns-check"><input id="nsArrow" type="checkbox" '+(e.arrow!==false?'checked':'')+'> Show direction</label><p class="ns-note">Click + on the line to add a bend; drag the round handles to position it.</p><button id="nsAddBend" '+((e.bends||[]).length>=32?'disabled':'')+'>+ Add bend</button> <button id="nsStraighten" '+(!(e.bends||[]).length?'disabled':'')+'>Straighten</button>'+((e.bends||[]).length?'<div class="ns-bend-list">'+e.bends.map((p,i)=>'<button data-ns-remove-bend="'+i+'">Remove bend '+(i+1)+'</button>').join('')+'</div>':'')+reviewFields(e)+'<button data-ns-delete class="ns-danger">Delete connector</button>';
+  if(e){drawer.innerHTML=common+detrimentAssociation(e)+(e.icm?'<button type="button" id="nsPipeTrial">Open in Hydraulic Calculations</button>':'')+fields('Topology direction',selectHtml('id="nsTopologyDirection"',[['nominal','Nominal from / to'],['unknown','Unconfirmed']],C.directionInfo(e).direction))+'<label class="ns-check"><input id="nsArrow" type="checkbox" '+(e.arrow!==false?'checked':'')+'> Show direction</label><p class="ns-note">Click + on the line to add a bend; drag the round handles to position it.</p><button id="nsAddBend" '+((e.bends||[]).length>=32?'disabled':'')+'>+ Add bend</button> <button id="nsStraighten" '+(!(e.bends||[]).length?'disabled':'')+'>Straighten</button>'+((e.bends||[]).length?'<div class="ns-bend-list">'+e.bends.map((p,i)=>'<button data-ns-remove-bend="'+i+'">Remove bend '+(i+1)+'</button>').join('')+'</div>':'')+reviewFields(e)+'<button data-ns-delete class="ns-danger">Delete connector</button>';
     const trial=$('nsPipeTrial');
     if(trial)trial.onclick=()=>{
       const inputs=C.conduitTrial(e);
@@ -1028,6 +1119,8 @@ function renderPopup(previous){
   pop.hidden=editing||!popupVisible||!object;
   $('nsLayout').classList.toggle('ns-inspecting',!pop.hidden);
   if(pop.hidden){pop.replaceChildren();return;}
+  const active=document.activeElement;
+  const focusedTab=pop.contains(active)&&active.matches('[role=tab]')?active.id:null;
   const oldScroll=pop.querySelector('.ns-popup-body')?.scrollTop||0;
   const openDetails=new Set([...pop.querySelectorAll('details[open] > summary')].map(summary=>summary.textContent));
   const header=inspectorElement('div',undefined,'ns-popup-head');
@@ -1102,9 +1195,11 @@ function renderPopup(previous){
   window.HydraDesign?.moveSelection(tabs,tabs.querySelector('[aria-selected="true"]'),'ns-tab-indicator',previous);
   for(const detail of panel.querySelectorAll('details'))if(openDetails.has(detail.querySelector('summary')?.textContent))detail.open=true;
   panel.scrollTop=oldScroll;
+  if(focusedTab)$(focusedTab)?.focus({preventScroll:true});
 }
 function render(){
   if(!mounted)return;
+  $('nsStartImport').hidden=Boolean(network.nodes.length);
   $('nsModeLabel').textContent=editing?'Edit mode':'Explore mode';
   $('nsEdit').textContent=editing?'Done editing':'Edit network';$('nsEdit').setAttribute('aria-pressed',String(editing));
   $('nsEditTools').hidden=!editing;$('nsLayout').classList.toggle('ns-editing',editing);
@@ -1198,7 +1293,11 @@ async function calculate(){
 function updateField(target){
   if(target.id==='nsTopologyDirection'){
     const link=edge();if(!link||prefs().locked||busy)return;
-    checkpoint();link.direction=target.value;highlight=null;branchIsolated=false;changed();return;
+    if(target.value==='nominal'&&C.directionInfo({...link,direction:undefined}).uncertain){target.value='unknown';status('Source direction is explicitly uncertain. Review the source record before using a nominal route.');return;}
+    checkpoint();link.direction=target.value;highlight=null;branchIsolated=false;
+    if(routeDraft.steps.length&&!currentRouteMatches(routeDraft.steps))invalidateOpenProfile();
+    else if(!$('nsRoute').hidden)renderRoute();
+    changed();return;
   }
   if(!target.closest('[data-ns-binding]')&&!['nsName','nsType','nsArrow','nsLabelX','nsLabelY','nsObservedDefault','nsModelDefault','nsNewScenario','nsGap','nsConfirmed','nsExclusions','nsPinned','nsReviewComment','nsReviewStatus'].includes(target.id))return;
   const n=node(),e=edge();if(!n&&!e)return;
@@ -1244,6 +1343,7 @@ function removeSelected(){
   const ids=selectionKind==='node'?new Set([...multi,selected]):new Set();
   network.nodes=network.nodes.filter(n=>!ids.has(n.id));
   network.edges=network.edges.filter(e=>(selectionKind!=='edge'||e.id!==selected)&&!ids.has(e.from)&&!ids.has(e.to));
+  if(routeDraft.steps.length&&!currentRouteMatches(routeDraft.steps))invalidateOpenProfile();
   multi.clear();selected=null;popupVisible=false;changed();renderDrawer();
 }
 function canClearMap(){
@@ -1274,7 +1374,7 @@ function onClick(event){
   const remove=t.closest('[data-ns-remove-binding]');if(remove){checkpoint();node().bindings=node().bindings.filter(b=>b.id!==remove.dataset.nsRemoveBinding);changed();renderDrawer();return;}
   if(t.closest('[data-ns-delete]')){removeSelected();return;}
   if(t.closest('[data-ns-close-selection]')){selected=null;renderDrawer();renderCanvas();return;}
-  if(t.closest('[data-ns-close-popup]')){popupVisible=false;renderPopup();return;}
+  if(t.closest('[data-ns-close-popup]')){popupVisible=false;renderPopup();$('nsAssetSearch').focus();return;}
   if(t.closest('[data-ns-edit-selected]')){if(inOverview())changeOverview(false);editing=true;popupVisible=false;render();return;}
   const swatch=t.closest('[data-ns-colour]');if(swatch){colour=swatch.dataset.nsColour;render();return;}
   const objectColour=t.closest('[data-ns-object-colour]');if(objectColour){checkpoint();(node()||edge()).colour=objectColour.dataset.nsObjectColour;changed();renderDrawer();return;}
@@ -1421,7 +1521,7 @@ async function capture(){
   await window.HydraDesign.prepareReportFont();
   const embedded=text.replace('<rect','<defs><style>'+window.HydraDesign.reportFontCss()+'</style></defs><rect');
   const blob=new Blob([embedded],{type:'image/svg+xml'}),url=URL.createObjectURL(blob);
-  try{await document.fonts?.ready;const image=new Image();image.src=url;await image.decode();const canvas=document.createElement('canvas');canvas.width=width*2;canvas.height=height*2;const ctx=canvas.getContext('2d');ctx.scale(2,2);ctx.drawImage(image,0,0);const png=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));if(!png)throw new Error('Could not create screenshot.');const link=document.createElement('a'),pngUrl=URL.createObjectURL(png);link.href=pngUrl;link.download='hydra-network-schematic.png';link.click();setTimeout(()=>URL.revokeObjectURL(pngUrl),1000);status('Network PNG captured with the open evidence table.');}
+  try{await document.fonts?.ready;const image=new Image();image.src=url;await image.decode();const canvas=document.createElement('canvas');canvas.width=width*2;canvas.height=height*2;const ctx=canvas.getContext('2d');ctx.scale(2,2);ctx.drawImage(image,0,0);const png=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));if(!png)throw new Error('Could not create screenshot.');const link=document.createElement('a'),pngUrl=URL.createObjectURL(png);link.href=pngUrl;link.download='hydra-'+viewMode()+'-capture.png';link.click();setTimeout(()=>URL.revokeObjectURL(pngUrl),1000);status('Network PNG captured with the open evidence table.');}
   finally{URL.revokeObjectURL(url);}
 }
 function reviewFields(object){
@@ -1585,10 +1685,10 @@ function traceHotspot(direction){
   const evidence=hotspotAt(selectionKind,selected,true);
   if(!evidence)return;
   const object=edge(),start=selectionKind==='node'?selected:(direction==='up'?object?.from:object?.to);
-  if(!start||(selectionKind==='edge'&&object?.direction==='unknown')){
+  if(!start||(selectionKind==='edge'&&C.directionInfo(object||{}).uncertain)){
     $('nsHotspotNote').textContent='This link has unconfirmed direction. Select a mapped node to trace recorded connections.';return;
   }
-  highlight=R.trace(network.nodes,network.edges.filter(item=>item.direction!=='unknown'),start,direction);
+  highlight=R.trace(network.nodes,network.edges.filter(item=>!C.directionInfo(item).uncertain),start,direction);
   traceOwner='hotspot:'+R.refKey(evidence.matched.ref);branchIsolated=false;
   if(selectionKind==='edge')highlight.wires.add(selected);
   const count=highlight.ids.size;
@@ -1710,6 +1810,20 @@ function publicationOptions(){
     legend:$('nsPublicationLegend').checked,monitors:$('nsPublicationMonitors').checked,
     results:$('nsPublicationResults').checked};
 }
+function routeCrossesViewport(points,{width,height}){
+  const intersects=(start,end)=>{
+    let first=0,last=1;
+    for(const [position,delta,limit] of [[start.x,end.x-start.x,width],[start.y,end.y-start.y,height]]){
+      if(delta===0){if(position < -1||position > limit+1)return false;continue;}
+      const near=(-1-position)/delta,far=(limit+1-position)/delta;
+      first=Math.max(first,Math.min(near,far));
+      last=Math.min(last,Math.max(near,far));
+      if(first>last)return false;
+    }
+    return true;
+  };
+  return points.some((point,index)=>index>0&&intersects(points[index-1],point));
+}
 function publicationSvg(options){
   if(!network.nodes.length)throw new Error('Add or import a network before exporting.');
   if(options.scope==='branch'&&!highlight)throw new Error('Trace a branch before exporting that scope.');
@@ -1717,32 +1831,56 @@ function publicationSvg(options){
   const area=options.scope==='viewport';
   const drawing=svgElement('svg',{overflow:'hidden'}),paper=svgElement('svg',{role:'img','aria-label':'Network diagram'});
   drawing.setAttribute('font-family','Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif');
-  let box;
+  let box,publishedScope,exportedEdges;
   try{
     if(!area)network.camera={x:0,y:0,zoom:1};
     if(options.scope==='branch')branchIsolated=true;
     // Keep the active view, filters, monitor retention and projection stable during the export.
     exportPresentation=options;
-    drawing.append(renderScene(false));
+    const publicationRoutes=area?new Map():null;
+    drawing.append(renderScene(false,publicationRoutes));
+    const viewport=dimensions();
+    drawing.style.cssText='position:fixed;left:-100000px;top:0;width:'+viewport.width+'px;height:'+viewport.height+'px';
+    document.body.append(drawing);
+    if(area){
+      const origin=drawing.getBoundingClientRect();
+      const within=item=>{
+        const bounds=item.getBoundingClientRect();
+        return bounds.right>=origin.left&&bounds.bottom>=origin.top&&bounds.left<=origin.right&&bounds.top<=origin.bottom;
+      };
+      for(const item of drawing.querySelectorAll('[data-ns-node],[data-ns-edge]')){
+        const route=publicationRoutes.get(item.dataset.nsEdge);
+        const visible=route?routeCrossesViewport(route,viewport)||[...item.children].some(element=>
+          element instanceof SVGGraphicsElement&&element.localName!=='path'&&
+          (options.monitors||!element.hasAttribute('data-ns-monitor'))&&within(element)):within(item);
+        if(!visible)item.remove();
+      }
+    }
+    const publishedEdges=new Set([...drawing.querySelectorAll('[data-ns-edge]')].map(edge=>edge.dataset.nsEdge));
+    const graph=sceneGraph();
+    exportedEdges=graph.edges.filter(edge=>publishedEdges.has(edge.id));
+    publishedScope=diagramScope(graph,new Set([...drawing.querySelectorAll('[data-ns-node]')].map(node=>node.dataset.nsNode)),new Set([...drawing.querySelectorAll('[data-ns-edge]')].map(edge=>edge.dataset.nsEdge)));
     for(const item of drawing.querySelectorAll('[tabindex],[role="button"]')){
       item.removeAttribute('tabindex');item.removeAttribute('role');
     }
     if(!options.monitors)for(const marker of drawing.querySelectorAll('[data-ns-monitor]'))marker.remove();
     for(const marker of drawing.querySelectorAll('[data-ns-selection],[data-ns-position-pin]'))marker.remove();
     if(!prefs().showLabels)for(const label of drawing.querySelectorAll('[data-ns-label],[data-ns-edge-label]'))label.remove();
-    drawing.style.cssText='position:fixed;left:-100000px;top:0;width:1000px;height:1000px';
-    document.body.append(drawing);
-    box=area?{x:0,y:0,...dimensions()}:drawing.getBBox();
+    box=area?{x:0,y:0,...viewport}:drawing.getBBox();
   }finally{
     drawing.remove();drawing.removeAttribute('style');
     network.camera=before.camera;network.preferences=before.preferences;branchIsolated=before.branchIsolated;
     exportPresentation=before.exportPresentation;
   }
   if(!box.width||!box.height)throw new Error('Show a diagram or selected region before exporting.');
-  const routeKinds=inOverview()?new Set(sceneGraph().edges.map(edge=>edge.direction==='unknown'?'uncertain':edge.routeKind)):new Set();
-  const types=inOverview()?new Set(sceneGraph().edges.map(edge=>edge.icm?.table).filter(kind=>Object.hasOwn(structureCodes,kind))):new Set();
-  const header=options.title?62:20,footer=options.legend?62+14*(Math.ceil(routeKinds.size/2)+Math.ceil(types.size/4)):20;
-  const width=Math.max(570,box.width+48),height=Math.max(180,box.height)+header+footer;
+  const routeKinds=inOverview()?new Set(exportedEdges.map(edge=>C.directionInfo(edge).uncertain?'uncertain':edge.routeKind)):new Set();
+  const types=inOverview()?new Set(exportedEdges.flatMap(edge=>edge.structures?.map(item=>item.table)||[edge.icm?.table]).filter(kind=>Object.hasOwn(structureCodes,kind))):new Set();
+  const width=Math.max(650,box.width+48),titleLines=options.title?wrapDiagramWords(options.title,width-48,'bold 21px Inter, system-ui'):[];
+  const header=38+titleLines.length*24,footer=options.legend?90+14*(Math.ceil(routeKinds.size/2)+Math.ceil(types.size/4)):20;
+  const height=Math.max(180,box.height)+header+footer;
+  const publicationName=diagramModeName()+' · '+options.scope+' · '+(options.title||'Network review');
+  paper.setAttribute('aria-label',publicationName);
+  paper.append(svgElement('title',{},publicationName),svgElement('desc',{},scopeCaption(publishedScope)+' · Direction: recorded nominal from / to; dotted connections are unconfirmed.'),svgElement('metadata',{},JSON.stringify({mode:viewMode(),scope:options.scope,...publishedScope,reaches:exportedEdges.filter(edge=>edge.sourceEdges).map(edge=>({id:edge.id,members:edge.sourceEdges,kinds:edge.memberKinds}))})));
   paper.setAttribute('width',Math.ceil(width));paper.setAttribute('height',Math.ceil(height));
   paper.setAttribute('viewBox',`0 0 ${width} ${height}`);
   paper.setAttribute('font-family','Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif');
@@ -1752,16 +1890,16 @@ function publicationSvg(options){
   drawing.setAttribute('viewBox',[box.x,box.y,box.width,box.height].join(' '));
   if(options.title){
     const caption=svgElement('text',{x:24,y:29,fill:'#142c38','font-size':21,'font-weight':700});
-    caption.append(svgElement('tspan',{x:24},options.title.slice(0,52)));
-    if(options.title.length>52)caption.append(svgElement('tspan',{x:24,dy:22},options.title.slice(52,104)));
+    titleLines.forEach((line,index)=>caption.append(svgElement('tspan',{x:24,dy:index?24:0},line)));
     paper.append(caption);
   }
+  paper.append(svgElement('text',{x:24,y:header-9,fill:'#455b68','font-size':11},diagramModeName()+' · '+options.scope+' scope · '+scopeCaption(publishedScope)));
   paper.append(drawing);
   if(options.legend){
     const y=height-footer+11;
     paper.append(svgElement('line',{x1:24,x2:width-24,y1:y,y2:y,stroke:'#a9b6bd'}),
       svgElement('text',{x:24,y:y+16,fill:'#455b68','font-size':11},
-        (inOverview()?'Schematic positions · Nominal direction · Connections join at marked nodes':'Geographic view · Nominal connections')));
+        (inOverview()?'Schematic positions · Recorded nominal from / to; dotted links unconfirmed':'Geographic view · Recorded nominal from / to; dotted links unconfirmed')));
     if(inOverview()){
       [...routeKinds].forEach((kind,index)=>{
         const {label,line,dash}=routeStyles[kind],x=24+index%2*252,py=y+32+Math.floor(index/2)*14;
@@ -1782,7 +1920,8 @@ async function diagramDownload(format){
   await window.HydraDesign.prepareReportFont();
   const defs=svgElement('defs');defs.append(svgElement('style',{},window.HydraDesign.reportFontCss()));figure.prepend(defs);
   const data=new XMLSerializer().serializeToString(figure);
-  if(format==='svg'){downloadBlob('hydra-network-schematic.svg',data,'image/svg+xml');return;}
+  const filename='hydra-'+viewMode()+'-'+publicationOptions().scope;
+  if(format==='svg'){downloadBlob(filename+'.svg',data,'image/svg+xml');return;}
   const width=Number(figure.getAttribute('width')),height=Number(figure.getAttribute('height'));
   const ratio=Math.min(3,4800/Math.max(width,height));
   if(ratio<.7)throw new Error('This diagram is too large for a readable PNG. Select a component, visible area or traced branch.');
@@ -1795,7 +1934,7 @@ async function diagramDownload(format){
     const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
     if(!blob)throw new Error('The browser could not create the diagram PNG.');
     const link=document.createElement('a');const png=URL.createObjectURL(blob);
-    link.href=png;link.download='hydra-network-schematic.png';link.click();setTimeout(()=>URL.revokeObjectURL(png),1000);
+    link.href=png;link.download=filename+'.png';link.click();setTimeout(()=>URL.revokeObjectURL(png),1000);
   }finally{URL.revokeObjectURL(url);}
 }
 function printDiagram(){
@@ -1803,7 +1942,7 @@ function printDiagram(){
   const report=window.open('','_blank');
   if(!report)throw new Error('Allow the diagram print window to open.');
   const doc=report.document,style=doc.createElement('style'),button=doc.createElement('button');
-  doc.title='Hydra Bench network diagram';
+  doc.title=figure.getAttribute('aria-label');
   style.textContent='body{margin:18px;font:14px system-ui}button{margin-bottom:12px}body>svg{width:100%;height:auto;max-height:85vh;display:block}@page{size:A4 landscape;margin:10mm}@media print{body{margin:0}button{display:none}body>svg{max-height:185mm}}';
   button.type='button';button.textContent='Print / save PDF';button.onclick=()=>report.print();
   doc.head.append(style);doc.body.replaceChildren(button,doc.importNode(figure,true));
@@ -2055,18 +2194,18 @@ function mountReview(){
     if(!item){status('Asset not found.');return;}
     const p=prefs();
     // The input's change event can run on pointer blur while an inspector button is being clicked.
-    if(selected===item.id&&selectionKind===item.kind&&p.type==='all'&&p.health==='all'&&p.result==='all'&&!branchIsolated&&popupVisible)return;
+    if(selected===item.id&&selectionKind===item.kind&&p.type==='all'&&p.health==='all'&&p.result==='all'&&!branchIsolated&&!highlight&&popupVisible)return;
     network.preferences={...p,type:'all',health:'all',result:'all'};
-    branchIsolated=false;
+    branchIsolated=false;highlight=null;traceOwner=null;status('Full network view · '+item.name+' selected.');
     if(item.kind==='node')centre(item.id);else{selectConnector(item.id);focusSelected();}
   };
   $('nsAssetSearch').onchange=search;
-  $('nsAssetSearch').addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();search();}});
+  $('nsAssetSearch').addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();search();$('nsPopup')?.querySelector('[role=tab][aria-selected=true]')?.focus();}});
   for(const [id,key] of [['nsTypeFilter','type'],['nsHealthFilter','health'],['nsResultFilter','result'],['nsDetail','detail'],['nsSnap','snap'],['nsLocked','locked']])$(id).onchange=()=>{network.preferences={...prefs(),[key]:['snap','locked'].includes(key)?$(id).checked:$(id).value};changed(true);};
   $('nsRedo').onclick=()=>undoEdit(true);$('nsSaveView').onclick=saveView;$('nsViewSelect').onchange=()=>loadView($('nsViewSelect').value);$('nsSaveSnapshot').onclick=saveReviewSnapshot;$('nsSnapshotSelect').onchange=()=>downloadReviewSnapshot($('nsSnapshotSelect').value);
   $('nsAnnualTable').onclick=()=>{$('nsMatrix').hidden=!$('nsMatrix').hidden;renderMatrix();};$('nsCloseMatrix').onclick=()=>{$('nsMatrix').hidden=true;};$('nsMatrixSearch').oninput=renderMatrix;$('nsMatrixSelected').onchange=renderMatrix;
   $('nsIsolateBranch').onclick=toggleIsolation;
-  $('nsClearTrace').onclick=()=>{highlight=null;branchIsolated=false;renderCanvas();};$('nsAudit').onclick=()=>{const a=R.audit(network.nodes,network.edges);$('nsAuditResult').textContent=a.components.length+' components · '+a.isolated.length+' isolated · '+a.cycleAffected.length+' cycle-affected';highlight={ids:new Set([...a.isolated,...a.cycleAffected]),wires:new Set()};if(!highlight.ids.size)highlight=null;renderCanvas();};
+  $('nsClearTrace').onclick=()=>{const wasIsolated=branchIsolated;highlight=null;branchIsolated=false;if(wasIsolated&&inOverview())fit();else renderCanvas();status('Full network view · Trace cleared.');};$('nsAudit').onclick=()=>{const a=R.audit(network.nodes,network.edges);$('nsAuditResult').textContent=a.components.length+' components · '+a.isolated.length+' isolated · '+a.cycleAffected.length+' cycle-affected';highlight={ids:new Set([...a.isolated,...a.cycleAffected]),wires:new Set()};if(!highlight.ids.size)highlight=null;renderCanvas();};
   for(const [id,format] of [['nsSvgExport','svg'],['nsPngExport','png']])$(id).onclick=()=>{
     root().querySelector('.ns-export-menu').open=false;void diagramDownload(format).catch(error=>status(error.message));
   };
@@ -2325,7 +2464,7 @@ function updateDiagramControls(){
   $('nsDiagramWaypoint').disabled=selectionKind!=='edge'||!focus||
     (options.routes.find(route=>matchingRoute(route,focus))?.points.length||0)>=32;
   $('nsDiagramResetRoute').disabled=selectionKind!=='edge'||!focus||!options.routes.some(route=>matchingRoute(route,focus));
-  const classes=new Set(graph.edges.map(edge=>edge.direction==='unknown'?'uncertain':edge.routeKind));
+  const classes=new Set(graph.edges.map(edge=>C.directionInfo(edge).uncertain?'uncertain':edge.routeKind));
   const legend=$('nsDiagramLegend');
   legend.replaceChildren(...[...classes].map(kind=>{
     const style=routeStyles[kind],item=inspectorElement('span');
@@ -2333,8 +2472,19 @@ function updateDiagramControls(){
     preview.append(svgElement('path',{d:'M1 4H33',stroke:style.line,'stroke-width':2,'stroke-dasharray':style.dash,fill:'none'}));
     item.append(preview,document.createTextNode(style.label));return item;
   }));
+  const shown=new Set([...$('nsSvg').querySelectorAll('[data-ns-node]')].map(node=>node.dataset.nsNode));
+  const scoped=diagramScope(graph,shown,new Set([...$('nsSvg').querySelectorAll('[data-ns-edge]')].map(edge=>edge.dataset.nsEdge)));
+  legend.prepend(inspectorElement('strong',diagramModeName()+' · '+(branchIsolated?'Traced branch':'Current view')+' · '+scopeCaption(scoped)));
+  let landmarks=$('nsLandmarks');
+  if(!landmarks){landmarks=inspectorElement('details');landmarks.id='nsLandmarks';landmarks.open=true;legend.after(landmarks);}
+  landmarks.replaceChildren(inspectorElement('summary','Named engineering landmarks'));
+  const list=inspectorElement('div');
+  for(const node of graph.nodes.filter(node=>shown.has(node.id)&&node.diagramLabel).slice(0,60)){
+    const button=inspectorButton(node.name);button.onclick=()=>{inspectObject({kind:'node',id:node.id});$('nsPopup')?.querySelector('[role=tab][aria-selected=true]')?.focus();};list.append(button);
+  }
+  landmarks.append(list);landmarks.hidden=!inOverview();
   if(graph.groups.length)legend.append(inspectorElement('span','Double chevron · grouped feeder'));
-  const types=new Set(graph.edges.map(edge=>edge.icm?.table).filter(kind=>Object.hasOwn(structureCodes,kind)));
+  const types=new Set(graph.edges.flatMap(edge=>edge.structures?.map(item=>item.table)||[edge.icm?.table]).filter(kind=>Object.hasOwn(structureCodes,kind)));
   for(const kind of types)legend.append(inspectorElement('span',structureCodes[kind]+' · '+structureLabel(kind)));
 }
 function renderReviewControls(){
@@ -2358,7 +2508,7 @@ function renderReviewControls(){
 function showReach(reach){
   selectConnector(reach.id);
   const panel=$('nsReach');panel.dataset.selection=selectionKind+':'+selected;
-  panel.replaceChildren(inspectorElement('h3','Schematic reach'),inspectorElement('p',reach.sourceEdges.length+' source links in nominal order.'));
+  panel.replaceChildren(inspectorElement('h3','Schematic reach'),inspectorElement('p',reach.sourceEdges.length+' source links in nominal order. '+diagramRouteLabel(reach)+'.'));
   const select=inspectorElement('select');select.setAttribute('aria-label','Source asset in reach');
   const graph=R.monitorIndex(network).byAsset;
   for(const [index,id] of reach.sourceNodes.entries()){
@@ -2366,7 +2516,7 @@ function showReach(reach){
     select.add(new Option('Node · '+(graph.get(R.refKey(nodeRef))?.label||id),R.refKey(nodeRef)));
     if(index<reach.sourceEdges.length){
       const edgeRef={kind:'edge',id:reach.sourceEdges[index]};
-      select.add(new Option('Link · '+(graph.get(R.refKey(edgeRef))?.label||edgeRef.id),R.refKey(edgeRef)));
+      select.add(new Option('Link · '+(graph.get(R.refKey(edgeRef))?.label||edgeRef.id)+' · '+routeStyles[reach.memberKinds[index]].label,R.refKey(edgeRef)));
     }
   }
   const show=inspectorButton('Show in detailed network');
@@ -2413,11 +2563,20 @@ function reviewRoute(){
   }
   return {edges,branches,issue:edges.length?'':planner.issue()};
 }
+function currentRouteMatches(steps){
+  if(!steps.length)return false;
+  const live=reviewRoute();
+  return !live.issue&&!live.pending&&R.sameProfileSteps(R.longSection(network,live.edges),steps);
+}
 function clearProfile(){
   proposedRouteGeometry=null;
   routeDraft.steps=[];routeDraft.trials=[];routeDraft.model=null;++routeRevision;
   $('nsRouteSavedMessage').textContent='';$('nsModelLevelsMessage').textContent='';
   displayProfile();
+}
+function invalidateOpenProfile(){
+  clearProfile();renderRoute();
+  $('nsRouteMessage').textContent+=' Route changed. Confirm the current path before reopening the long section.';
 }
 function routeEndpointOptions(select,value){
   select.replaceChildren(new Option('Choose an endpoint',''));
@@ -2711,6 +2870,10 @@ function renderProfileControls(){
   $('nsRevisedGeometryInfo').textContent=geometry?'Revised geometry '+geometry.revision+' · '+geometry.datum+' · Route SHA-256 '+geometry.sha256+'. Chainage and elevation scales are shown independently.':'';
 }
 function exportProfileSvg(){
+  if(!currentRouteMatches(routeDraft.steps)){
+    status('Confirm the current route and reopen the long section before exporting.');
+    return;
+  }
   plotProfile(routeDraft.steps);
   const graphs=[...$('nsProfilePlot').querySelectorAll('svg')];
   if(!graphs.length)return;
@@ -3669,12 +3832,18 @@ function mountRouteReview(){
     $('nsRouteName').value=saved.name;$('nsRouteNote').value=saved.note;
     const fields=$('nsProfileModelForm').elements;
     for(const key of ['scenario','time','datum'])fields[key].value=saved.model?.[key]||'';
-    renderRoute();displayProfile();
-    const live=reviewRoute();
-    const same=R.sameProfileSteps(R.longSection(network,live.edges),saved.steps);
-    $('nsRouteSavedMessage').textContent=same?'Saved profile and screening assumptions restored.':
-      'Saved profile restored. Source geometry or route has changed. Confirm the current route before recalculating.';
-    if(!same||!saved.revisedGeometry)return;
+    renderRoute();
+    if(!currentRouteMatches(saved.steps)){
+      clearProfile();
+      const message='Source geometry or route has changed. Confirm the current route before reopening the long section.';
+      const savedNote=saved.note?' Saved note: '+saved.note:'';
+      $('nsRouteMessage').textContent+=' '+message+savedNote;
+      $('nsRouteSavedMessage').textContent=message;
+      return;
+    }
+    displayProfile();
+    $('nsRouteSavedMessage').textContent='Saved profile and screening assumptions restored.';
+    if(!saved.revisedGeometry)return;
     const baseline=routeDraft.steps,geometry=routeDraft.revisedGeometry;
     try{
       const digest=await routeGeometryDigest(geometry.steps);
@@ -3688,6 +3857,7 @@ function mountRouteReview(){
   };
   $('nsSaveRoute').onclick=()=>{
     const name=$('nsRouteName').value.trim(),message=$('nsRouteSavedMessage');
+    if(!currentRouteMatches(routeDraft.steps)){message.textContent='Confirm the current route and reopen the long section before saving.';return;}
     if(!name){message.textContent='Enter a review name.';$('nsRouteName').focus();return;}
     const others=(network.routeReviews||[]).filter(entry=>entry.name!==name);
     if(others.length>=30){message.textContent='The network supports up to 30 saved route reviews.';return;}
@@ -3990,6 +4160,10 @@ function mount(){
   $('nsFocusSelected').onclick=focusSelected;$('nsResetView').onclick=resetView;
   for(const [id,key] of [['nsYear','year'],['nsMetric','metric']])$(id).onchange=()=>{network[key]=$(id).value;changed(true);};
   $('nsScenario').onchange=()=>{const value=$('nsScenario').value;network.evidenceMode=value==='combined'?'combined':'single';if(value!=='combined')network.scenario=value==='observed'?'observed':value.slice(6);changed(true);};
+  const startImport=document.createElement('button');
+  startImport.type='button';startImport.id='nsStartImport';startImport.textContent='Import network';
+  $('nsEdit').before(startImport);
+  startImport.onclick=()=>$('nsLoadInput').click();
   $('nsSave').onclick=()=>downloadBlob('hydra-network-schematic.json',JSON.stringify(snapshot(),null,2),'application/json');$('nsLoad').onclick=()=>$('nsLoadInput').click();
   const importDialog=document.createElement('dialog');
   importDialog.setAttribute('aria-labelledby','nsContextTitle');

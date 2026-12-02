@@ -466,6 +466,12 @@ try{
     await page.getByRole('tab',{name:'Schematic',exact:true}).click();
     await page.locator('#nsLoadInput').setInputFiles({name:'synthetic-upstream-network.csv',mimeType:'text/csv',buffer:Buffer.from(text)});
     await page.check('#nsContextUnits');await page.click('#nsContextApply');
+    try{
+      await page.locator('#nsContextApply').waitFor({state:'hidden'});
+    }catch(error){
+      const contextMessage=await page.locator('#nsContextMessage').textContent();
+      throw new Error('Network context did not apply: '+contextMessage,{cause:error});
+    }
     if(inspect){
       await page.locator('#nsSvg [data-ns-node="B"]').focus();
       await page.keyboard.press('Enter');

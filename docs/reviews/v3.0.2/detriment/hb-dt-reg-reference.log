@@ -1,0 +1,1 @@
+Reference browser acceptance passed: all three native CSVs, independent A/B results, chart arrays, PNG/CSV/HTML exports, retained sources on crash/retry and failed initial boot, desktop containment.

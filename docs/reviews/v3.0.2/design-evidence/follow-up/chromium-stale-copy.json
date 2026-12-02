@@ -1,0 +1,15 @@
+{
+  "engine": "chromium",
+  "browser": "140.0.7339.186",
+  "sha": "0945a8e07f6966d2f6c48328944cf37433ffef3f",
+  "errors": [],
+  "before": "2026-01-01T00:00:00 (project clock) | Observed Depth · DESIGN-SYNTHETIC-STALE-observed.csv | 200 mm",
+  "pending": {
+    "trace": "Simulated: Depth (mm) · DESIGN-SYNTHETIC-STALE-model.csv",
+    "readout": "2026-01-01T00:00:00 (project clock) | Observed Depth · DESIGN-SYNTHETIC-STALE-observed.csv | 200 mm",
+    "copyEnabled": true,
+    "clipboard": "2026-01-01T00:00:00 (project clock) | Observed Depth · DESIGN-SYNTHETIC-STALE-observed.csv | 200 mm"
+  },
+  "after": "2026-01-01T00:00:00 (project clock) | Simulated: Depth (mm) · DESIGN-SYNTHETIC-STALE-model.csv | 440 mm",
+  "guard": "pass"
+}

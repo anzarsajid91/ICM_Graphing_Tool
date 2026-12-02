@@ -53,3 +53,29 @@ workflows and deployment are high risk. Never fabricate independent review. The 
 blindly refresh approval hashes. Changes to claim evidence require semantic
 review; a matching digest alone does not establish truth. Record tests actually
 executed and leave missing settings/approvals explicitly Not Enforced.
+
+## Dual-expert release review
+
+Follow the [Dual-Expert Review Framework](docs/dual-expert-review.md) for every
+release candidate. Convene an independent wastewater hydraulic modelling review
+and an independent engineering-product design review. Preserve their first-pass
+records, cross-review, disposition of findings and final-head verdicts in the
+[release review history](docs/reviews/README.md). Both reviewers must approve
+the final candidate before the maintainer authorises a protected release.
+
+## Codex delegation and resumption
+
+Use [project configuration](.codex/config.toml) and the
+[custom agent definitions](.codex/agents) for the assigned model and reasoning
+effort. When a managed launcher controls models separately, request the same
+assignments explicitly. Record the actual allocation when exposed and flag
+any mismatch or unavailable runtime metadata. Keep at most three active
+subagents and one delegation level. Coordinate work by finding and file
+ownership. Reuse exact-app evidence across documentation-only changes, then
+bind each independent release disposition to the current candidate after
+testing the affected behavior. Retain the mandatory full protected checks.
+
+Before resuming, reconcile Git HEAD and local changes, the draft PR, production
+identity and the release tracker. Continue from the first outstanding check.
+At each meaningful checkpoint record the revision, results, blockers and exact
+next action in the active versioned tracker.

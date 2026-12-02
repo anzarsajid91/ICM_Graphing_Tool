@@ -160,7 +160,9 @@ try{
     await page.locator('#nsContextUnits').check();await page.click('#nsContextApply');
     assert.equal((await snapshot()).monitorLocations.length,3);
     await page.click('#nsLongSection');await page.selectOption('#nsSavedRoutes','Branch review');
-    assert.match(await page.locator('#nsRouteSavedMessage').innerText(),/geometry or route has changed/);
+    assert.match(await page.locator('#nsRouteMessage').innerText(),/geometry or route has changed/);
+    assert.match(await page.locator('#nsRouteMessage').innerText(),/Verify the missing downstream level/);
+    assert(await page.locator('#nsProfile').isHidden(),'Historical profile cannot be exported or saved as current evidence');
     if(await page.locator('#nsOverview').getAttribute('aria-pressed')==='true')await page.click('#nsOverview');
     const combined=await snapshot();
     await page.locator('.pw-primary-nav [data-workspace="reports"]').click();

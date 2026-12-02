@@ -737,21 +737,9 @@ function orderedSelectedModelKeys(){
   for(const key of selected)if(!state.seriesSemanticsModelOrder.includes(key))state.seriesSemanticsModelOrder.push(key);
   return [...state.seriesSemanticsModelOrder];
 }
-function genericSeriesSemanticsRows(){
+function seriesSemanticsRowsFor(keys,roleFor){
   const rows=[],seen=new Set();
-  const observedKey=$('observedSelect')?.value||'';
-  const modelKeys=orderedSelectedModelKeys();
-  const rainKey=$('rainSelect')?.value||'';
-  const selectedKeys=[observedKey,...modelKeys,rainKey].filter(Boolean);
-  const roleFor=key=>{
-    const roles=[];
-    if(key===observedKey)roles.push('Observed');
-    const modelIndex=modelKeys.indexOf(key);
-    if(modelIndex>=0)roles.push('Model '+(modelIndex+1));
-    if(key===rainKey)roles.push('Rainfall');
-    return roles.join(' + ');
-  };
-  for(const key of selectedKeys){
+  for(const key of keys){
     if(!key||seen.has(key))continue;
     const mapped=mappingObject(key);
     if(!mapped)continue;
@@ -770,7 +758,7 @@ function genericSeriesSemanticsRows(){
     seen.add(key);
     rows.push({
       role:roleFor(key),key,mapped,
-      quantity:String(state.seriesQuantityOverrides.get(key)||declared||(key===rainKey?'rainfall':'')).toLowerCase(),
+      quantity:String(state.seriesQuantityOverrides.get(key)||declared||(roleFor(key)==='Rainfall'?'rainfall':'')).toLowerCase(),
       unit:selectedUnit,
       sourceUnit:sourceUnit||'',
       unitSource:sourceUnit
@@ -781,12 +769,28 @@ function genericSeriesSemanticsRows(){
   }
   return rows;
 }
+function genericSeriesSemanticsRows(){
+  const observedKey=$('observedSelect')?.value||'',modelKeys=orderedSelectedModelKeys(),rainKey=$('rainSelect')?.value||'';
+  const expanded=key=>{const mapped=mappingObject(key);return mapped?.item.parsed?.format==='fdv_ascii'?hydraulicSeriesForItem(mapped.item).map(series=>series.key):[key];};
+  const observedKeys=observedKey?expanded(observedKey):[],models=modelKeys.map(expanded);
+  const roleFor=key=>{
+    const roles=[];
+    if(observedKeys.includes(key))roles.push('Observed');
+    models.forEach((keys,index)=>{if(keys.includes(key))roles.push('Model '+(index+1));});
+    if(key===rainKey)roles.push('Rainfall');
+    return roles.join(' + ');
+  };
+  return seriesSemanticsRowsFor([...observedKeys,...models.flat(),rainKey].filter(Boolean),roleFor);
+}
 function renderSeriesSemanticsOverrides(){
   const panel=$('seriesSemanticsPanel'),target=$('seriesSemanticsRows');
   if(!panel||!target)return;
   const rows=genericSeriesSemanticsRows();
-  panel.hidden=!rows.length;
-  if(!rows.length){target.innerHTML='';return;}
+  panel.hidden=!rows.length;target.innerHTML=seriesSemanticsMarkup(rows);
+  bindSeriesSemanticsControls(target);
+  renderSourceSeriesUnits();
+}
+function seriesSemanticsMarkup(rows){
   const options=[
     ['','Unspecified / generic numeric'],
     ['level','Absolute level'],
@@ -796,7 +800,7 @@ function renderSeriesSemanticsOverrides(){
     ['rainfall','Rainfall'],
   ];
   const units={level:['m','mm'],depth:['m','mm'],flow:['m³/s','L/s','Ml/d','m³/d'],velocity:['m/s'],rainfall:['mm/h','mm']};
-  target.innerHTML=rows.map(row=>{
+  return rows.map(row=>{
     const source=seriesLabel(row.mapped.item,row.mapped.col);
     const declaredChoice=options.find(([value])=>value===row.quantity)||[row.quantity,row.quantity||'Declared quantity'];
     const choices=row.locked?[declaredChoice]:options;
@@ -812,34 +816,61 @@ function renderSeriesSemanticsOverrides(){
       :'';
     return '<div class="series-semantics-row"'+(row.quantity==='rainfall'?' title="Rainfall unit assignment does not silently convert source values. Semantics controls how intervals are integrated."':'')+'><div class="series-semantics-source" title="'+esc(source)+'"><strong>'+esc(row.role)+'</strong> · '+esc(source)+(row.quantity==='rainfall'?' <small>No rainfall unit conversion is applied.</small>':'')+(row.locked?' <small title="Native source metadata declares this quantity. Quantity reinterpretation is protected; compatible display units remain selectable.">Quantity declared by source</small>':'')+'</div><label><span class="series-semantics-quantity-label">Interpret Value as</span><select data-series-quantity-key="'+esc(row.key)+'" aria-label="Interpret Value as — '+esc(source)+'">'+choices.map(([value,label])=>'<option value="'+value+'"'+(row.quantity===value?' selected':'')+'>'+label+'</option>').join('')+'</select></label>'+semanticsControl+'<label><span class="series-semantics-unit-label">Unit'+(row.quantity==='rainfall'?' <small>(assignment only; no conversion)</small>':'')+(row.unitSource?' <small>('+esc(row.unitSource)+')</small>':'')+'</span><select data-series-unit-key="'+esc(row.key)+'" aria-label="Unit — '+esc(source)+'"'+(!available.length?' disabled':'')+'><option value="">'+(row.sourceUnit?'Use source unit':'Unspecified — confirm unit')+'</option>'+unitChoices.map(value=>'<option value="'+esc(value)+'"'+(value===current?' selected':'')+'>'+esc(value)+'</option>').join('')+'</select></label></div>';
   }).join('');
-  target.querySelectorAll('[data-series-quantity-key]').forEach(select=>select.addEventListener('change',()=>{
-    void applySeriesSemanticsChange(select.dataset.seriesQuantityKey,select.value||null);
+}
+function bindSeriesSemanticsControls(target,prefix='series'){
+  const quantityAttr='data-'+prefix+'-quantity-key',unitAttr='data-'+prefix+'-unit-key',rainAttr=prefix==='series'?'data-rainfall-semantics-key':'data-source-rainfall-semantics-key';
+  target.querySelectorAll('['+quantityAttr+']').forEach(select=>select.addEventListener('change',()=>{
+    void applySeriesSemanticsChange(select.getAttribute(quantityAttr),select.value||null);
   }));
-  target.querySelectorAll('[data-series-unit-key]').forEach(select=>select.addEventListener('change',()=>{
-    const key=select.dataset.seriesUnitKey;
+  target.querySelectorAll('['+unitAttr+']').forEach(select=>select.addEventListener('change',()=>{
+    const key=select.getAttribute(unitAttr);
     const mapped=mappingObject(key);
     const quantity=seriesQuantity(mapped.item,mapped.col)||(key===$('rainSelect')?.value?'rainfall':null);
     void applySeriesSemanticsChange(key,quantity,{unit:select.value});
   }));
-  target.querySelectorAll('[data-rainfall-semantics-key]').forEach(select=>select.addEventListener('change',()=>{
-    const key=select.dataset.rainfallSemanticsKey,value=String(select.value||'unresolved');
+  target.querySelectorAll('['+rainAttr+']').forEach(select=>select.addEventListener('change',()=>{
+    const key=select.getAttribute(rainAttr),value=String(select.value||'unresolved');
     if(value==='unresolved')state.rainfallSemanticsOverrides.delete(key);else state.rainfallSemanticsOverrides.set(key,value);
     invalidateRainEvents('Rainfall semantics changed.');invalidateDwf('Rainfall semantics changed.');renderSeriesSemanticsOverrides();
     window.dispatchEvent(new CustomEvent('icm:rainfall-interpretation-changed'));
   }));
-  target.querySelectorAll('[data-series-quantity-key],[data-series-unit-key],[data-rainfall-semantics-key]').forEach(select=>{
-    const key=select.dataset.seriesQuantityKey||select.dataset.seriesUnitKey;
+  target.querySelectorAll('['+quantityAttr+'],['+unitAttr+'],['+rainAttr+']').forEach(select=>{
+    const key=select.getAttribute(quantityAttr)||select.getAttribute(unitAttr);
     if(state.seriesSemanticsPending.has(key))select.disabled=true;
   });
 }
+function renderSourceSeriesUnits(){
+  const source=document.querySelector('.source-panel');if(!source)return;
+  let panel=$('sourceSeriesUnits');
+  if(!panel){
+    panel=document.createElement('details');panel.id='sourceSeriesUnits';panel.className='subpanel source-series-units';panel.open=true;
+    panel.innerHTML='<summary>Source channel units · before role assignment</summary><p>Every imported numeric channel can be reviewed independently. Known hydraulic units convert the display; unknown units are assigned to source values. Rainfall unit assignment never silently converts values. Role assignment is separate.</p><label>Source file<select id="sourceSeriesUnitFile"></select></label><div id="sourceSeriesUnitRows" class="series-semantics-rows"></div><div class="actions"><button type="button" id="sourceUnitsPrevious">Previous channels</button><span id="sourceUnitsPage" role="status"></span><button type="button" id="sourceUnitsNext">Next channels</button></div>';
+    source.appendChild(panel);
+    $('sourceSeriesUnitFile').addEventListener('change',()=>{panel.dataset.page='0';renderSourceSeriesUnits();});
+    for(const [id,delta] of [['sourceUnitsPrevious',-1],['sourceUnitsNext',1]])$(id).addEventListener('click',()=>{panel.dataset.page=String(Number(panel.dataset.page||0)+delta);renderSourceSeriesUnits();});
+  }
+  const all=allSeries(),files=[...new Map(all.map(series=>[series.item.id,series.item])).values()],select=$('sourceSeriesUnitFile'),previous=select.value;
+  panel.hidden=!files.length;
+  select.replaceChildren(...files.map(item=>new Option(item.displayName,item.id)));
+  if(files.some(item=>item.id===previous))select.value=previous;
+  const channels=all.filter(series=>series.item.id===select.value),page=Math.max(0,Math.min(Number(panel.dataset.page||0),Math.max(0,Math.ceil(channels.length/25)-1)));
+  panel.dataset.page=String(page);
+  const visible=channels.slice(page*25,page*25+25),rows=seriesSemanticsRowsFor(visible.map(series=>series.key),()=> 'Source channel');
+  const target=$('sourceSeriesUnitRows');target.innerHTML=seriesSemanticsMarkup(rows).replaceAll('data-series-','data-source-').replaceAll('data-rainfall-semantics-key','data-source-rainfall-semantics-key').replaceAll('aria-label="Unit —','aria-label="Source channel unit —').replaceAll('aria-label="Interpret Value as —','aria-label="Source channel quantity —');
+  bindSeriesSemanticsControls(target,'source');
+  $('sourceUnitsPrevious').disabled=page===0;$('sourceUnitsNext').disabled=(page+1)*25>=channels.length;
+  $('sourceUnitsPage').textContent=channels.length?'Channels '+(page*25+1)+'–'+Math.min(channels.length,(page+1)*25)+' of '+channels.length:'No numeric channels';
+}
+
 async function applySeriesSemanticsChange(key,quantity,options={}){
   if(state.seriesSemanticsPending.has(key))return;
+  const focused=document.activeElement,focusAttr=['data-series-quantity-key','data-series-unit-key','data-source-quantity-key','data-source-unit-key'].find(attr=>focused?.getAttribute?.(attr)===key);
   state.seriesSemanticsPending.add(key);
-  document.querySelectorAll('#seriesSemanticsRows [data-series-quantity-key],#seriesSemanticsRows [data-series-unit-key]').forEach(select=>{
-    if((select.dataset.seriesQuantityKey||select.dataset.seriesUnitKey)===key)select.disabled=true;
+  document.querySelectorAll('#seriesSemanticsRows [data-series-quantity-key],#seriesSemanticsRows [data-series-unit-key],#sourceSeriesUnitRows [data-source-quantity-key],#sourceSeriesUnitRows [data-source-unit-key]').forEach(select=>{
+    if((select.dataset.seriesQuantityKey||select.dataset.seriesUnitKey||select.dataset.sourceQuantityKey||select.dataset.sourceUnitKey)===key)select.disabled=true;
   });
   try{return await guarded('mappingStatus',()=>applySeriesQuantityOverride(key,quantity,options));}
-  finally{state.seriesSemanticsPending.delete(key);renderSeriesSemanticsOverrides();}
+  finally{state.seriesSemanticsPending.delete(key);renderSeriesSemanticsOverrides();if(focusAttr&&document.activeElement===document.body){[...document.querySelectorAll('['+focusAttr+']')].find(select=>select.getAttribute(focusAttr)===key)?.focus({preventScroll:true});}}
 }
 async function applySeriesQuantityOverride(key,quantity,{refresh=true,unit=null}={}){
   const mapped=mappingObject(key);
@@ -1521,7 +1552,7 @@ async function ensureComparisonResults({background=false}={}){
     if(asset){
       registry.publishAssessment('verification:comparison',{
         asset:{id:asset.assetId,kind:asset.assetKind},
-        signature,
+        signature:'verification-joint-v2:'+signature,
         period:bounds,
         seriesKeys:[sourceKey(obs.id,obs.col),...models.map(m=>sourceKey(m.id,m.col))],
         scenarios:results.map(({model,result,error})=>({
@@ -1558,7 +1589,14 @@ async function ensureTimeSeriesComparisonMetrics(){
 }
 window.__ICM_WORKBENCH__.ensureTimeSeriesComparisonMetrics=ensureTimeSeriesComparisonMetrics;
 window.__ICM_WORKBENCH__.readVerificationEvidence=()=>
-  window.ICMProjectRegistry?.readAssessment('verification:comparison',analysisSignature())??null;
+  window.ICMProjectRegistry?.readAssessment('verification:comparison','verification-joint-v2:'+analysisSignature())??null;
+function verificationSupportText(c){
+  if(c?.comparison_method!=='joint-support-v2')return 'Joint support unavailable. Recalculate the comparison.';
+  return c.common_support_seconds+' / '+c.requested_seconds+' s common / requested · '+
+    c.excluded_seconds+' s excluded · '+c.eligible_seconds+' s eligible · '+c.supported_pairs+' supported pairs'+
+    (c.requested_start?' · '+c.requested_start+' to '+c.requested_end:'');
+}
+window.__ICM_WORKBENCH__.verificationSupportText=verificationSupportText;
 const metricCard=(k,v,reason='')=>`<div class="metric"><div class="k">${esc(k)}</div><div class="v">${esc(v)}</div>${reason?`<small>${esc(reason)}</small>`:''}</div>`;
 function metricPresentation(metrics,key,unit=''){
   const value=metrics?.[key],reason=metrics?.unavailable_reasons?.[key]||'';
@@ -2745,6 +2783,10 @@ async function compileAssessmentReport(){
 
   if(options.include_comparison){
     let comparison='<h2>Observed vs modelled comparison</h2><p class="muted">'+esc(comparisonPopulationNote)+'</p>';
+    for(const {model,result} of selectedComparisons){
+      comparison+='<p><strong>'+esc(model.item.displayName+' · '+model.col)+'</strong> · '+
+        esc(verificationSupportText(result.coverage))+'</p>';
+    }
     comparison+=reportComparisonScatterFigure(selectedComparisons,log);
     const allCurrent=state.comparisons.filter(x=>x.result);
     const allSelected=selectedComparisons.length===allCurrent.length;
@@ -2770,6 +2812,7 @@ async function compileAssessmentReport(){
     network.nodes+(network.overview?' points · ':' nodes · ')+network.links+(network.overview?' reaches and links · Simplified overview':' links · Detailed schematic')+
     ' · Nominal connectivity</figcaption></figure>';
   if(sheets)sections.calculations='<h2>Engineering calculation sheets</h2>'+sheets.html;
+  if(!calculationOnly)body+=diagnostic.reportReadinessSummary?.(options)||'';
   body+=arrangeReportSections(sections,options.section_order);
   if(!calculationOnly)body+='<h2>Exclusions</h2>'+reportExclusions(w);
   const notes=$('reviewNotes')&&$('reviewNotes').value||'';
@@ -2780,7 +2823,7 @@ async function compileAssessmentReport(){
     body+='<h2>Verification engineer review</h2>'+engineerReviews.map(review=>
       '<section><h3>'+esc(review.asset+' · '+review.scenario)+'</h3><p>'+esc(review.decision)+'</p>'+
       '<p>'+esc((review.period.start||'Start of common data')+' to '+(review.period.end||'end of common data'))+'</p>'+
-      '<p>'+esc(review.comments)+'</p><p>'+esc(review.references)+'</p></section>').join('');
+      '<p>'+esc(review.support)+'</p><p>'+esc(review.comments)+'</p><p>'+esc(review.references)+'</p></section>').join('');
   }
   if(!calculationOnly)body+='<h2>Audit appendix</h2><details><summary>Calculation snapshot and workspace state</summary><pre>'+esc(JSON.stringify({
     report_options:options,

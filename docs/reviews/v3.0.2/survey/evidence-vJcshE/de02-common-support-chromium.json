@@ -1,0 +1,557 @@
+{
+  "browser": "chromium",
+  "scenarios": {
+    "full": {
+      "row": {
+        "week_ending": "2026-01-11T00:00:00",
+        "downstream_monitor": "FM02",
+        "upstream_monitors": [
+          "FM01"
+        ],
+        "downstream_volume_m3": 24,
+        "upstream_sum_m3": 24,
+        "balance_ratio": 1,
+        "deficit_m3": 0,
+        "deficit_percent": 0,
+        "legacy_fsat_status": "OK",
+        "rag": "Green",
+        "rag_reason": "Downstream volume is at least the summed upstream measured volume. Retained-period screening over the same approved support; not a whole-week decision beyond that basis.",
+        "minimum_coverage_fraction": 1,
+        "requested_seconds": 240,
+        "common_valid_seconds": 240,
+        "eligible_retained_seconds": 240,
+        "requested_coverage_fraction": 1,
+        "retained_coverage_fraction": 1,
+        "formal_decision_eligible": true,
+        "decision_basis": "complete-approved-retained-period",
+        "common_valid_intervals": [
+          {
+            "start": "2026-01-05T00:00:00",
+            "end": "2026-01-05T00:04:00"
+          }
+        ],
+        "source_support": {
+          "FM02": {
+            "week_ending": "2026-01-11T00:00:00",
+            "monitor": "FM02",
+            "volume_m3": 24.000000000000004,
+            "legacy_volume_m3": 18,
+            "zero_issue": false,
+            "n_valid": 4,
+            "coverage_fraction": 1,
+            "requested_seconds": 240,
+            "requested_coverage_fraction": 1.0000000000000002,
+            "status": "complete",
+            "valid_seconds": 240.00000000000003,
+            "gap_seconds": 0,
+            "excluded_seconds": 0,
+            "uncovered_seconds": 0
+          },
+          "FM01": {
+            "week_ending": "2026-01-11T00:00:00",
+            "monitor": "FM01",
+            "volume_m3": 24.000000000000004,
+            "legacy_volume_m3": 18,
+            "zero_issue": false,
+            "n_valid": 4,
+            "coverage_fraction": 1,
+            "requested_seconds": 240,
+            "requested_coverage_fraction": 1.0000000000000002,
+            "status": "complete",
+            "valid_seconds": 240.00000000000003,
+            "gap_seconds": 0,
+            "excluded_seconds": 0,
+            "uncovered_seconds": 0
+          }
+        },
+        "likely_source": "No specific monitor indicated",
+        "recommendation": "No measured volume deficit is indicated. A downstream excess may reflect legitimate lateral/unmonitored inflow; investigate only if the magnitude is implausible.",
+        "workbook_diameter_mm": 600,
+        "mapped_rain_gauge": "RG01"
+      },
+      "monitor_weeks": [
+        {
+          "week_ending": "2026-01-11T00:00:00",
+          "monitor": "FM02",
+          "volume_m3": 24.000000000000004,
+          "legacy_volume_m3": 18,
+          "zero_issue": false,
+          "n_valid": 4,
+          "coverage_fraction": 1,
+          "requested_seconds": 240,
+          "requested_coverage_fraction": 1.0000000000000002,
+          "status": "complete",
+          "valid_seconds": 240.00000000000003,
+          "gap_seconds": 0,
+          "excluded_seconds": 0,
+          "uncovered_seconds": 0
+        },
+        {
+          "week_ending": "2026-01-11T00:00:00",
+          "monitor": "FM01",
+          "volume_m3": 24.000000000000004,
+          "legacy_volume_m3": 18,
+          "zero_issue": false,
+          "n_valid": 4,
+          "coverage_fraction": 1,
+          "requested_seconds": 240,
+          "requested_coverage_fraction": 1.0000000000000002,
+          "status": "complete",
+          "valid_seconds": 240.00000000000003,
+          "gap_seconds": 0,
+          "excluded_seconds": 0,
+          "uncovered_seconds": 0
+        }
+      ],
+      "rendered": "Flow continuity / volume-balance diagnostic\n\nPreserves the carried-forward FSAT weekly W-SUN OK/Not OK result and adds support-aware RAG screening. This is a diagnostic, not a closed-system mass balance: lateral/unmonitored inflows, storage and timing effects remain possible.\n\nRecalculate balance\nCollapse\nAssociation schematic\nConnectivity from fm_rg_assoc.xlsx; layout is schematic, not geographic.\nGreen\nAmber\nRed\nNot assessed\nFM02\nRG01 · 600 mm\nFM01\nRG01 · 450 mm\nNode colour shows the worst available RAG evidence over the current assessed period; Grey means no current result.\n1\nGreen\n0\nAmber\n0\nRed\n0\nGrey / incomplete\nMethod: signed trapezoidal integration; OK when downstream >= summed upstream; * when any involved monitor has >50% exact-zero valid flow values. Enhanced RAG uses actual-timestep valid support, global analysis bounds and exclusions.\nWeek ending\tNetwork path\tVolume evidence\tRatio / legacy\tRAG / coverage\tLikely source / first check\tRecommendation\n2026-01-11T00:00:00\tFM02\nUpstream: FM01\n\t\nDownstream 24 m³\nUpstream 24 m³\nSame common valid intervals. 240 / 240 requested s; 240 eligible retained s. Retained-period screening.\t1\nFSAT: OK\n\tGreen\n100% requested support\n\tNo specific monitor indicated\nQA: —\n\tNo measured volume deficit is indicated. A downstream excess may reflect legitimate lateral/unmonitored inflow; investigate only if the magnitude is implausible.\nEngineer-reviewed balance outcomes\n\nReview weekly path RAG without changing volumes, support, legacy FSAT evidence or calculated recommendations.\n\nCollapse\nNetwork path\t2026-01-11\nFM01 → FM02\t\nGreen\nWeek\tNetwork path\tCalculated\tReviewed\tCalculated recommendation\t\n2026-01-11T00:00:00\tFM01 → FM02\tGreen\tCalculated result\tNo measured volume deficit is indicated. A downstream excess may reflect legitimate lateral/unmonitored inflow; investigate only if the magnitude is implausible.\tDetails / review\nBalance path FM01 → FM02\n\nWeek 2026-01-11T00:00:00 · common-period ratio 1 · Common valid support 240 / 240 requested s; 240 eligible retained s. Retained-period screening. · legacy OK. Review changes only the reported RAG; volumes, common support, QA evidence and calculated recommendation remain immutable.\n\nCalculated Green\nCurrent reported Green\nReviewed assessment\nGreen\nAmber\nRed\nGrey\nReviewer (optional)\nEngineering reason\nNo engineer review recorded.\nApply engineer review\nBalance calculation evidence",
+      "reportSupport": true
+    },
+    "upstreamExcluded": {
+      "row": {
+        "week_ending": "2026-01-11T00:00:00",
+        "downstream_monitor": "FM02",
+        "upstream_monitors": [
+          "FM01"
+        ],
+        "downstream_volume_m3": 12,
+        "upstream_sum_m3": 12,
+        "balance_ratio": 1,
+        "deficit_m3": 0,
+        "deficit_percent": 0,
+        "legacy_fsat_status": "OK",
+        "rag": "Grey",
+        "rag_reason": "Common valid intervals support a diagnostic only; source exclusions differ. Align and approve the retained basis before formal screening.",
+        "minimum_coverage_fraction": 1,
+        "requested_seconds": 240,
+        "common_valid_seconds": 120,
+        "eligible_retained_seconds": 120,
+        "requested_coverage_fraction": 0.5,
+        "retained_coverage_fraction": 1,
+        "formal_decision_eligible": false,
+        "decision_basis": "unapproved-common-period",
+        "common_valid_intervals": [
+          {
+            "start": "2026-01-05T00:02:00",
+            "end": "2026-01-05T00:04:00"
+          }
+        ],
+        "source_support": {
+          "FM02": {
+            "week_ending": "2026-01-11T00:00:00",
+            "monitor": "FM02",
+            "volume_m3": 24.000000000000004,
+            "legacy_volume_m3": 18,
+            "zero_issue": false,
+            "n_valid": 4,
+            "coverage_fraction": 1,
+            "requested_seconds": 240,
+            "requested_coverage_fraction": 1.0000000000000002,
+            "status": "complete",
+            "valid_seconds": 240.00000000000003,
+            "gap_seconds": 0,
+            "excluded_seconds": 0,
+            "uncovered_seconds": 0
+          },
+          "FM01": {
+            "week_ending": "2026-01-11T00:00:00",
+            "monitor": "FM01",
+            "volume_m3": 12,
+            "legacy_volume_m3": 6,
+            "zero_issue": false,
+            "n_valid": 2,
+            "coverage_fraction": 1,
+            "requested_seconds": 240,
+            "requested_coverage_fraction": 0.5,
+            "status": "complete",
+            "valid_seconds": 120,
+            "gap_seconds": 0,
+            "excluded_seconds": 120,
+            "uncovered_seconds": 0
+          }
+        },
+        "likely_source": "Common support requires review",
+        "recommendation": "Common valid intervals support a diagnostic only; source exclusions differ. Align and approve the retained basis before formal screening.",
+        "workbook_diameter_mm": 600,
+        "mapped_rain_gauge": "RG01"
+      },
+      "monitor_weeks": [
+        {
+          "week_ending": "2026-01-11T00:00:00",
+          "monitor": "FM02",
+          "volume_m3": 24.000000000000004,
+          "legacy_volume_m3": 18,
+          "zero_issue": false,
+          "n_valid": 4,
+          "coverage_fraction": 1,
+          "requested_seconds": 240,
+          "requested_coverage_fraction": 1.0000000000000002,
+          "status": "complete",
+          "valid_seconds": 240.00000000000003,
+          "gap_seconds": 0,
+          "excluded_seconds": 0,
+          "uncovered_seconds": 0
+        },
+        {
+          "week_ending": "2026-01-11T00:00:00",
+          "monitor": "FM01",
+          "volume_m3": 12,
+          "legacy_volume_m3": 6,
+          "zero_issue": false,
+          "n_valid": 2,
+          "coverage_fraction": 1,
+          "requested_seconds": 240,
+          "requested_coverage_fraction": 0.5,
+          "status": "complete",
+          "valid_seconds": 120,
+          "gap_seconds": 0,
+          "excluded_seconds": 120,
+          "uncovered_seconds": 0
+        }
+      ],
+      "rendered": "Flow continuity / volume-balance diagnostic\n\nPreserves the carried-forward FSAT weekly W-SUN OK/Not OK result and adds support-aware RAG screening. This is a diagnostic, not a closed-system mass balance: lateral/unmonitored inflows, storage and timing effects remain possible.\n\nRecalculate balance\nCollapse\nAssociation schematic\nConnectivity from fm_rg_assoc.xlsx; layout is schematic, not geographic.\nGreen\nAmber\nRed\nNot assessed\nFM02\nRG01 · 600 mm\nFM01\nRG01 · 450 mm\nNode colour shows the worst available RAG evidence over the current assessed period; Grey means no current result.\n0\nGreen\n0\nAmber\n0\nRed\n1\nGrey / incomplete\nMethod: signed trapezoidal integration; OK when downstream >= summed upstream; * when any involved monitor has >50% exact-zero valid flow values. Enhanced RAG uses actual-timestep valid support, global analysis bounds and exclusions.\nWeek ending\tNetwork path\tVolume evidence\tRatio / legacy\tRAG / coverage\tLikely source / first check\tRecommendation\n2026-01-11T00:00:00\tFM02\nUpstream: FM01\n\t\nDownstream 12 m³\nUpstream 12 m³\nSame common valid intervals. 120 / 240 requested s; 120 eligible retained s. Diagnostic only; formal RAG withheld.\t1\nFSAT: OK\n\tGrey\n50% requested support\n\tCommon support requires review\nQA: —\n\tCommon valid intervals support a diagnostic only; source exclusions differ. Align and approve the retained basis before formal screening.\nEngineer-reviewed balance outcomes\n\nReview weekly path RAG without changing volumes, support, legacy FSAT evidence or calculated recommendations.\n\nCollapse\nNetwork path\t2026-01-11\nFM01 → FM02\t\nGrey\nWeek\tNetwork path\tCalculated\tReviewed\tCalculated recommendation\t\n2026-01-11T00:00:00\tFM01 → FM02\tGrey\tCalculated result\tCommon valid intervals support a diagnostic only; source exclusions differ. Align and approve the retained basis before formal screening.\tDetails / review\nBalance path FM01 → FM02\n\nWeek 2026-01-11T00:00:00 · common-period ratio 1 · Common valid support 120 / 240 requested s; 120 eligible retained s. Diagnostic ratio only; formal RAG withheld. · legacy OK. Review changes only the reported RAG; volumes, common support, QA evidence and calculated recommendation remain immutable.\n\nCalculated Grey\nCurrent reported Grey\nReviewed assessment\nGreen\nAmber\nRed\nGrey\nReviewer (optional)\nEngineering reason\nNo engineer review recorded.\nApply engineer review\nBalance calculation evidence",
+      "reportSupport": true
+    },
+    "downstreamExcluded": {
+      "row": {
+        "week_ending": "2026-01-11T00:00:00",
+        "downstream_monitor": "FM02",
+        "upstream_monitors": [
+          "FM01"
+        ],
+        "downstream_volume_m3": 12,
+        "upstream_sum_m3": 12,
+        "balance_ratio": 1,
+        "deficit_m3": 0,
+        "deficit_percent": 0,
+        "legacy_fsat_status": "Not OK",
+        "rag": "Grey",
+        "rag_reason": "Common valid intervals support a diagnostic only; source exclusions differ. Align and approve the retained basis before formal screening.",
+        "minimum_coverage_fraction": 1,
+        "requested_seconds": 240,
+        "common_valid_seconds": 120,
+        "eligible_retained_seconds": 120,
+        "requested_coverage_fraction": 0.5,
+        "retained_coverage_fraction": 1,
+        "formal_decision_eligible": false,
+        "decision_basis": "unapproved-common-period",
+        "common_valid_intervals": [
+          {
+            "start": "2026-01-05T00:02:00",
+            "end": "2026-01-05T00:04:00"
+          }
+        ],
+        "source_support": {
+          "FM02": {
+            "week_ending": "2026-01-11T00:00:00",
+            "monitor": "FM02",
+            "volume_m3": 12,
+            "legacy_volume_m3": 6,
+            "zero_issue": false,
+            "n_valid": 2,
+            "coverage_fraction": 1,
+            "requested_seconds": 240,
+            "requested_coverage_fraction": 0.5,
+            "status": "complete",
+            "valid_seconds": 120,
+            "gap_seconds": 0,
+            "excluded_seconds": 120,
+            "uncovered_seconds": 0
+          },
+          "FM01": {
+            "week_ending": "2026-01-11T00:00:00",
+            "monitor": "FM01",
+            "volume_m3": 24.000000000000004,
+            "legacy_volume_m3": 18,
+            "zero_issue": false,
+            "n_valid": 4,
+            "coverage_fraction": 1,
+            "requested_seconds": 240,
+            "requested_coverage_fraction": 1.0000000000000002,
+            "status": "complete",
+            "valid_seconds": 240.00000000000003,
+            "gap_seconds": 0,
+            "excluded_seconds": 0,
+            "uncovered_seconds": 0
+          }
+        },
+        "likely_source": "Common support requires review",
+        "recommendation": "Common valid intervals support a diagnostic only; source exclusions differ. Align and approve the retained basis before formal screening.",
+        "workbook_diameter_mm": 600,
+        "mapped_rain_gauge": "RG01"
+      },
+      "monitor_weeks": [
+        {
+          "week_ending": "2026-01-11T00:00:00",
+          "monitor": "FM02",
+          "volume_m3": 12,
+          "legacy_volume_m3": 6,
+          "zero_issue": false,
+          "n_valid": 2,
+          "coverage_fraction": 1,
+          "requested_seconds": 240,
+          "requested_coverage_fraction": 0.5,
+          "status": "complete",
+          "valid_seconds": 120,
+          "gap_seconds": 0,
+          "excluded_seconds": 120,
+          "uncovered_seconds": 0
+        },
+        {
+          "week_ending": "2026-01-11T00:00:00",
+          "monitor": "FM01",
+          "volume_m3": 24.000000000000004,
+          "legacy_volume_m3": 18,
+          "zero_issue": false,
+          "n_valid": 4,
+          "coverage_fraction": 1,
+          "requested_seconds": 240,
+          "requested_coverage_fraction": 1.0000000000000002,
+          "status": "complete",
+          "valid_seconds": 240.00000000000003,
+          "gap_seconds": 0,
+          "excluded_seconds": 0,
+          "uncovered_seconds": 0
+        }
+      ],
+      "rendered": "Flow continuity / volume-balance diagnostic\n\nPreserves the carried-forward FSAT weekly W-SUN OK/Not OK result and adds support-aware RAG screening. This is a diagnostic, not a closed-system mass balance: lateral/unmonitored inflows, storage and timing effects remain possible.\n\nRecalculate balance\nCollapse\nAssociation schematic\nConnectivity from fm_rg_assoc.xlsx; layout is schematic, not geographic.\nGreen\nAmber\nRed\nNot assessed\nFM02\nRG01 · 600 mm\nFM01\nRG01 · 450 mm\nNode colour shows the worst available RAG evidence over the current assessed period; Grey means no current result.\n0\nGreen\n0\nAmber\n0\nRed\n1\nGrey / incomplete\nMethod: signed trapezoidal integration; OK when downstream >= summed upstream; * when any involved monitor has >50% exact-zero valid flow values. Enhanced RAG uses actual-timestep valid support, global analysis bounds and exclusions.\nWeek ending\tNetwork path\tVolume evidence\tRatio / legacy\tRAG / coverage\tLikely source / first check\tRecommendation\n2026-01-11T00:00:00\tFM02\nUpstream: FM01\n\t\nDownstream 12 m³\nUpstream 12 m³\nSame common valid intervals. 120 / 240 requested s; 120 eligible retained s. Diagnostic only; formal RAG withheld.\t1\nFSAT: Not OK\n\tGrey\n50% requested support\n\tCommon support requires review\nQA: —\n\tCommon valid intervals support a diagnostic only; source exclusions differ. Align and approve the retained basis before formal screening.\nEngineer-reviewed balance outcomes\n\nReview weekly path RAG without changing volumes, support, legacy FSAT evidence or calculated recommendations.\n\nCollapse\nNetwork path\t2026-01-11\nFM01 → FM02\t\nGrey\nWeek\tNetwork path\tCalculated\tReviewed\tCalculated recommendation\t\n2026-01-11T00:00:00\tFM01 → FM02\tGrey\tCalculated result\tCommon valid intervals support a diagnostic only; source exclusions differ. Align and approve the retained basis before formal screening.\tDetails / review\nBalance path FM01 → FM02\n\nWeek 2026-01-11T00:00:00 · common-period ratio 1 · Common valid support 120 / 240 requested s; 120 eligible retained s. Diagnostic ratio only; formal RAG withheld. · legacy Not OK. Review changes only the reported RAG; volumes, common support, QA evidence and calculated recommendation remain immutable.\n\nCalculated Grey\nCurrent reported Grey\nReviewed assessment\nGreen\nAmber\nRed\nGrey\nReviewer (optional)\nEngineering reason\nNo engineer review recorded.\nApply engineer review\nBalance calculation evidence",
+      "reportSupport": true
+    },
+    "symmetricApproved": {
+      "row": {
+        "week_ending": "2026-01-11T00:00:00",
+        "downstream_monitor": "FM02",
+        "upstream_monitors": [
+          "FM01"
+        ],
+        "downstream_volume_m3": 12,
+        "upstream_sum_m3": 12,
+        "balance_ratio": 1,
+        "deficit_m3": 0,
+        "deficit_percent": 0,
+        "legacy_fsat_status": "OK",
+        "rag": "Green",
+        "rag_reason": "Downstream volume is at least the summed upstream measured volume. Retained-period screening over the same approved support; not a whole-week decision beyond that basis.",
+        "minimum_coverage_fraction": 1,
+        "requested_seconds": 240,
+        "common_valid_seconds": 120,
+        "eligible_retained_seconds": 120,
+        "requested_coverage_fraction": 0.5,
+        "retained_coverage_fraction": 1,
+        "formal_decision_eligible": true,
+        "decision_basis": "complete-approved-retained-period",
+        "common_valid_intervals": [
+          {
+            "start": "2026-01-05T00:02:00",
+            "end": "2026-01-05T00:04:00"
+          }
+        ],
+        "source_support": {
+          "FM02": {
+            "week_ending": "2026-01-11T00:00:00",
+            "monitor": "FM02",
+            "volume_m3": 12,
+            "legacy_volume_m3": 6,
+            "zero_issue": false,
+            "n_valid": 2,
+            "coverage_fraction": 1,
+            "requested_seconds": 240,
+            "requested_coverage_fraction": 0.5,
+            "status": "complete",
+            "valid_seconds": 120,
+            "gap_seconds": 0,
+            "excluded_seconds": 120,
+            "uncovered_seconds": 0
+          },
+          "FM01": {
+            "week_ending": "2026-01-11T00:00:00",
+            "monitor": "FM01",
+            "volume_m3": 12,
+            "legacy_volume_m3": 6,
+            "zero_issue": false,
+            "n_valid": 2,
+            "coverage_fraction": 1,
+            "requested_seconds": 240,
+            "requested_coverage_fraction": 0.5,
+            "status": "complete",
+            "valid_seconds": 120,
+            "gap_seconds": 0,
+            "excluded_seconds": 120,
+            "uncovered_seconds": 0
+          }
+        },
+        "likely_source": "No specific monitor indicated",
+        "recommendation": "No measured volume deficit is indicated. A downstream excess may reflect legitimate lateral/unmonitored inflow; investigate only if the magnitude is implausible.",
+        "workbook_diameter_mm": 600,
+        "mapped_rain_gauge": "RG01"
+      },
+      "monitor_weeks": [
+        {
+          "week_ending": "2026-01-11T00:00:00",
+          "monitor": "FM02",
+          "volume_m3": 12,
+          "legacy_volume_m3": 6,
+          "zero_issue": false,
+          "n_valid": 2,
+          "coverage_fraction": 1,
+          "requested_seconds": 240,
+          "requested_coverage_fraction": 0.5,
+          "status": "complete",
+          "valid_seconds": 120,
+          "gap_seconds": 0,
+          "excluded_seconds": 120,
+          "uncovered_seconds": 0
+        },
+        {
+          "week_ending": "2026-01-11T00:00:00",
+          "monitor": "FM01",
+          "volume_m3": 12,
+          "legacy_volume_m3": 6,
+          "zero_issue": false,
+          "n_valid": 2,
+          "coverage_fraction": 1,
+          "requested_seconds": 240,
+          "requested_coverage_fraction": 0.5,
+          "status": "complete",
+          "valid_seconds": 120,
+          "gap_seconds": 0,
+          "excluded_seconds": 120,
+          "uncovered_seconds": 0
+        }
+      ],
+      "rendered": "Flow continuity / volume-balance diagnostic\n\nPreserves the carried-forward FSAT weekly W-SUN OK/Not OK result and adds support-aware RAG screening. This is a diagnostic, not a closed-system mass balance: lateral/unmonitored inflows, storage and timing effects remain possible.\n\nRecalculate balance\nCollapse\nAssociation schematic\nConnectivity from fm_rg_assoc.xlsx; layout is schematic, not geographic.\nGreen\nAmber\nRed\nNot assessed\nFM02\nRG01 · 600 mm\nFM01\nRG01 · 450 mm\nNode colour shows the worst available RAG evidence over the current assessed period; Grey means no current result.\n1\nGreen\n0\nAmber\n0\nRed\n0\nGrey / incomplete\nMethod: signed trapezoidal integration; OK when downstream >= summed upstream; * when any involved monitor has >50% exact-zero valid flow values. Enhanced RAG uses actual-timestep valid support, global analysis bounds and exclusions.\nWeek ending\tNetwork path\tVolume evidence\tRatio / legacy\tRAG / coverage\tLikely source / first check\tRecommendation\n2026-01-11T00:00:00\tFM02\nUpstream: FM01\n\t\nDownstream 12 m³\nUpstream 12 m³\nSame common valid intervals. 120 / 240 requested s; 120 eligible retained s. Retained-period screening.\t1\nFSAT: OK\n\tGreen\n50% requested support\n\tNo specific monitor indicated\nQA: —\n\tNo measured volume deficit is indicated. A downstream excess may reflect legitimate lateral/unmonitored inflow; investigate only if the magnitude is implausible.\nEngineer-reviewed balance outcomes\n\nReview weekly path RAG without changing volumes, support, legacy FSAT evidence or calculated recommendations.\n\nCollapse\nNetwork path\t2026-01-11\nFM01 → FM02\t\nGreen\nWeek\tNetwork path\tCalculated\tReviewed\tCalculated recommendation\t\n2026-01-11T00:00:00\tFM01 → FM02\tGreen\tCalculated result\tNo measured volume deficit is indicated. A downstream excess may reflect legitimate lateral/unmonitored inflow; investigate only if the magnitude is implausible.\tDetails / review\nBalance path FM01 → FM02\n\nWeek 2026-01-11T00:00:00 · common-period ratio 1 · Common valid support 120 / 240 requested s; 120 eligible retained s. Retained-period screening. · legacy OK. Review changes only the reported RAG; volumes, common support, QA evidence and calculated recommendation remain immutable.\n\nCalculated Green\nCurrent reported Green\nReviewed assessment\nGreen\nAmber\nRed\nGrey\nReviewer (optional)\nEngineering reason\nNo engineer review recorded.\nApply engineer review\nBalance calculation evidence",
+      "reportSupport": true
+    },
+    "disjoint": {
+      "row": {
+        "week_ending": "2026-01-11T00:00:00",
+        "downstream_monitor": "FM02",
+        "upstream_monitors": [
+          "FM01"
+        ],
+        "downstream_volume_m3": null,
+        "upstream_sum_m3": null,
+        "balance_ratio": null,
+        "deficit_m3": null,
+        "deficit_percent": null,
+        "legacy_fsat_status": "OK",
+        "rag": "Grey",
+        "rag_reason": "Common valid intervals support a diagnostic only; source exclusions differ. Align and approve the retained basis before formal screening.",
+        "minimum_coverage_fraction": 1,
+        "requested_seconds": 240,
+        "common_valid_seconds": 0,
+        "eligible_retained_seconds": 0,
+        "requested_coverage_fraction": 0,
+        "retained_coverage_fraction": null,
+        "formal_decision_eligible": false,
+        "decision_basis": "unapproved-common-period",
+        "common_valid_intervals": [],
+        "source_support": {
+          "FM02": {
+            "week_ending": "2026-01-11T00:00:00",
+            "monitor": "FM02",
+            "volume_m3": 12,
+            "legacy_volume_m3": 6,
+            "zero_issue": false,
+            "n_valid": 2,
+            "coverage_fraction": 1,
+            "requested_seconds": 240,
+            "requested_coverage_fraction": 0.5,
+            "status": "complete",
+            "valid_seconds": 120,
+            "gap_seconds": 0,
+            "excluded_seconds": 120,
+            "uncovered_seconds": 0
+          },
+          "FM01": {
+            "week_ending": "2026-01-11T00:00:00",
+            "monitor": "FM01",
+            "volume_m3": 12,
+            "legacy_volume_m3": 6,
+            "zero_issue": false,
+            "n_valid": 2,
+            "coverage_fraction": 1,
+            "requested_seconds": 240,
+            "requested_coverage_fraction": 0.5,
+            "status": "complete",
+            "valid_seconds": 120,
+            "gap_seconds": 0,
+            "excluded_seconds": 120,
+            "uncovered_seconds": 0
+          }
+        },
+        "likely_source": "Common support requires review",
+        "recommendation": "Common valid intervals support a diagnostic only; source exclusions differ. Align and approve the retained basis before formal screening.",
+        "workbook_diameter_mm": 600,
+        "mapped_rain_gauge": "RG01"
+      },
+      "monitor_weeks": [
+        {
+          "week_ending": "2026-01-11T00:00:00",
+          "monitor": "FM02",
+          "volume_m3": 12,
+          "legacy_volume_m3": 6,
+          "zero_issue": false,
+          "n_valid": 2,
+          "coverage_fraction": 1,
+          "requested_seconds": 240,
+          "requested_coverage_fraction": 0.5,
+          "status": "complete",
+          "valid_seconds": 120,
+          "gap_seconds": 0,
+          "excluded_seconds": 120,
+          "uncovered_seconds": 0
+        },
+        {
+          "week_ending": "2026-01-11T00:00:00",
+          "monitor": "FM01",
+          "volume_m3": 12,
+          "legacy_volume_m3": 6,
+          "zero_issue": false,
+          "n_valid": 2,
+          "coverage_fraction": 1,
+          "requested_seconds": 240,
+          "requested_coverage_fraction": 0.5,
+          "status": "complete",
+          "valid_seconds": 120,
+          "gap_seconds": 0,
+          "excluded_seconds": 120,
+          "uncovered_seconds": 0
+        }
+      ],
+      "rendered": "Flow continuity / volume-balance diagnostic\n\nPreserves the carried-forward FSAT weekly W-SUN OK/Not OK result and adds support-aware RAG screening. This is a diagnostic, not a closed-system mass balance: lateral/unmonitored inflows, storage and timing effects remain possible.\n\nRecalculate balance\nCollapse\nAssociation schematic\nConnectivity from fm_rg_assoc.xlsx; layout is schematic, not geographic.\nGreen\nAmber\nRed\nNot assessed\nFM02\nRG01 · 600 mm\nFM01\nRG01 · 450 mm\nNode colour shows the worst available RAG evidence over the current assessed period; Grey means no current result.\n0\nGreen\n0\nAmber\n0\nRed\n1\nGrey / incomplete\nMethod: signed trapezoidal integration; OK when downstream >= summed upstream; * when any involved monitor has >50% exact-zero valid flow values. Enhanced RAG uses actual-timestep valid support, global analysis bounds and exclusions.\nWeek ending\tNetwork path\tVolume evidence\tRatio / legacy\tRAG / coverage\tLikely source / first check\tRecommendation\n2026-01-11T00:00:00\tFM02\nUpstream: FM01\n\t\nDownstream —\nUpstream —\nSame common valid intervals. 0 / 240 requested s; 0 eligible retained s. Diagnostic only; formal RAG withheld.\t—\nFSAT: OK\n\tGrey\n0% requested support\n\tCommon support requires review\nQA: —\n\tCommon valid intervals support a diagnostic only; source exclusions differ. Align and approve the retained basis before formal screening.\nEngineer-reviewed balance outcomes\n\nReview weekly path RAG without changing volumes, support, legacy FSAT evidence or calculated recommendations.\n\nCollapse\nNetwork path\t2026-01-11\nFM01 → FM02\t\nGrey\nWeek\tNetwork path\tCalculated\tReviewed\tCalculated recommendation\t\n2026-01-11T00:00:00\tFM01 → FM02\tGrey\tCalculated result\tCommon valid intervals support a diagnostic only; source exclusions differ. Align and approve the retained basis before formal screening.\tDetails / review\nBalance path FM01 → FM02\n\nWeek 2026-01-11T00:00:00 · Common valid support 0 / 240 requested s; 0 eligible retained s. Diagnostic ratio only; formal RAG withheld. · legacy OK. Review changes only the reported RAG; volumes, common support, QA evidence and calculated recommendation remain immutable.\n\nCalculated Grey\nCurrent reported Grey\nReviewed assessment\nGreen\nAmber\nRed\nGrey\nReviewer (optional)\nEngineering reason\nNo engineer review recorded.\nApply engineer review\nBalance calculation evidence",
+      "reportSupport": true
+    }
+  },
+  "expected": {
+    "full": {
+      "seconds": 240,
+      "eachM3": 24
+    },
+    "asymmetric": {
+      "seconds": 120,
+      "eachM3": 12,
+      "ratio": 1,
+      "rag": "Grey"
+    },
+    "symmetric": {
+      "seconds": 120,
+      "eachM3": 12,
+      "ratio": 1,
+      "rag": "Green"
+    },
+    "disjoint": {
+      "seconds": 0,
+      "ratio": null,
+      "rag": "Grey"
+    }
+  },
+  "build": "local",
+  "oldEvidence": {
+    "fresh": false,
+    "review_current": false,
+    "historical": true,
+    "reported": "Grey",
+    "calculated": "Grey"
+  },
+  "guard": "pass"
+}

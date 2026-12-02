@@ -1,0 +1,42 @@
+{
+  "base": "http://127.0.0.1:8351/",
+  "records": [
+    {
+      "browser": "chromium",
+      "id": "DE-09",
+      "status": "PASS",
+      "result": {
+        "samples": [
+          "00127.B · Flow · Downstream · 2025-01-01 00:00:00.000 (project clock) · 0 m³/s",
+          "00127.B · Flow · Downstream · 2025-01-01 00:07:00.000 (project clock) · Missing m³/s",
+          "00127.B · Flow · Downstream · 2025-01-01 00:15:00.000 (project clock) · -0.4 m³/s"
+        ],
+        "switched": "00129.C · Flow · Downstream · 2025-01-01 00:00:00.000 (project clock) · 1.2 m³/s",
+        "bounded": "00129.C · Flow · Downstream · 2025-01-01 00:07:00.000 (project clock) · 0.5 m³/s",
+        "announcement": "Paused. 00127.B · Flow · Downstream · 2025-01-01 00:00:00.000 (project clock) · 0 m³/s",
+        "speech": "NOT TESTED",
+        "screenshot": "/workspace/hydra-evidence/v302/de09/evidence-qS0ToZ/chromium-simulation-accessible-value.png"
+      }
+    },
+    {
+      "browser": "firefox",
+      "id": "DE-09",
+      "status": "PASS",
+      "result": {
+        "samples": [
+          "00127.B · Flow · Downstream · 2025-01-01 00:00:00.000 (project clock) · 0 m³/s",
+          "00127.B · Flow · Downstream · 2025-01-01 00:07:00.000 (project clock) · Missing m³/s",
+          "00127.B · Flow · Downstream · 2025-01-01 00:15:00.000 (project clock) · -0.4 m³/s"
+        ],
+        "switched": "00129.C · Flow · Downstream · 2025-01-01 00:00:00.000 (project clock) · 1.2 m³/s",
+        "bounded": "00129.C · Flow · Downstream · 2025-01-01 00:07:00.000 (project clock) · 0.5 m³/s",
+        "announcement": "Paused. 00127.B · Flow · Downstream · 2025-01-01 00:00:00.000 (project clock) · 0 m³/s",
+        "speech": "NOT TESTED",
+        "screenshot": "/workspace/hydra-evidence/v302/de09/evidence-D9UWLK/firefox-simulation-accessible-value.png"
+      }
+    }
+  ],
+  "limitations": [
+    "Native desktop browser200% zoom and screen-reader speech require separate validation."
+  ]
+}

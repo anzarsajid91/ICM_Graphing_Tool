@@ -976,13 +976,23 @@ async function verifyPlotlyEngineeringEnhancements(){
     const exclusionState=await probe.evaluate(()=>state.exclusions.map(x=>({start:x.start,end:x.end,reason:x.reason,scope:x.scope})));
     if(exclusionState.length!==2||exclusionState.some(x=>x.scope!=='both'||x.end<=x.start))throw new Error('Multiple graphical exclusions were not stored as independent valid periods: '+JSON.stringify(exclusionState));
 
-    const inspectResult=await probe.evaluate(()=> {
+    await probe.waitForFunction(()=>!window.__ICM_WORKBENCH__.uiV2.graphRefreshing&&!window.__ICM_WORKBENCH__.uiV2.graphTimer);
+    const clickedTime=await probe.evaluate(()=>{
       const chart=document.querySelector('#timeChart'),trace=(chart?.data||[]).find(t=>/Observed depth/i.test(String(t.name||'')));
-      if(!trace)return null;
+      if(!trace)throw new Error('Expected an observed depth trace.');
       window.ICMGraph.inspectPoint({points:[{x:trace.x[0],y:trace.y[0],fullData:trace}]});
-      return {text:document.querySelector('#v2PointInspectorValue')?.textContent||'',copyDisabled:document.querySelector('#v2PointInspectorCopy')?.disabled};
+      return modelClock(trace.x[0]);
     });
-    if(!inspectResult||inspectResult.copyDisabled||!inspectResult.text.includes('Observed depth'))throw new Error('Graph point inspector did not expose a copyable exact point: '+JSON.stringify(inspectResult));
+    await probe.waitForFunction(time=>{
+      const sample=window.__ICM_WORKBENCH__.lastExactPoint;
+      return sample?.timestamp===time&&
+        document.querySelector('#v2PointInspectorValue')?.textContent.includes('Observed depth')&&
+        document.querySelector('#v2PointInspectorCopy')?.disabled===false;
+    },clickedTime,{timeout:30000});
+    const inspectResult=await probe.evaluate(()=>({
+      text:document.querySelector('#v2PointInspectorValue').textContent,
+      copyDisabled:document.querySelector('#v2PointInspectorCopy').disabled,
+    }));
 
     const visible=await probe.evaluate(async()=> {
       const chart=document.querySelector('#timeChart'),trace=(chart?.data||[]).find(t=>/Observed depth/i.test(String(t.name||'')));

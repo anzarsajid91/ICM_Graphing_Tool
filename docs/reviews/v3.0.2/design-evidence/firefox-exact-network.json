@@ -1,0 +1,924 @@
+{
+  "engine": "firefox",
+  "browser": "141.0",
+  "sha": "f159993e5bb30e32d2de3b6219b1c467e1b61b88",
+  "errors": [],
+  "modes": [
+    {
+      "label": "detailed",
+      "viewport": [
+        1440,
+        1000
+      ],
+      "dpr": 1,
+      "canvas": [
+        1190,
+        660
+      ],
+      "zoom": "92.8%",
+      "points": 101,
+      "links": 101,
+      "sourceLabels": [
+        "IN-N",
+        "PS-01",
+        "OUT-SPILL",
+        "OUT-MAIN",
+        "W-02",
+        "W-05",
+        "N-02",
+        "N-03",
+        "N-04",
+        "N-05",
+        "N-06",
+        "N-07",
+        "P-02",
+        "P-04",
+        "P-06",
+        "G-04",
+        "G-06",
+        "G-08",
+        "G-10",
+        "S-06",
+        "O-02",
+        "D-02",
+        "D-04",
+        "D-06",
+        "D-09"
+      ],
+      "countCaptionOverlaps": [],
+      "counts": [],
+      "landmarks": [],
+      "legend": "",
+      "file": "hydra-detailed-entire.svg"
+    },
+    {
+      "label": "engineering",
+      "viewport": [
+        1440,
+        1000
+      ],
+      "dpr": 1,
+      "canvas": [
+        1190,
+        660
+      ],
+      "zoom": "71.8%",
+      "points": 14,
+      "links": 14,
+      "sourceLabels": [
+        "CSO-01",
+        "IN-N",
+        "IN-W",
+        "MERGE",
+        "OUT-MAIN",
+        "OUT-SPILL",
+        "PS-01",
+        "PS-DIS",
+        "R-04",
+        "R-05",
+        "SPLIT",
+        "W-06",
+        "WEIR-IN",
+        "WEIR-OUT"
+      ],
+      "countCaptionOverlaps": [
+        {
+          "first": {
+            "text": "11 links",
+            "edge": "Connector SPLIT to CSO-01 · Conduit or general connection · 11 source links",
+            "rect": {
+              "left": 378.566650390625,
+              "top": 323.28334045410156,
+              "right": 425.1833190917969,
+              "bottom": 340.31666564941406
+            }
+          },
+          "second": {
+            "text": "12 links",
+            "edge": "Connector SPLIT to PS-01 · Conduit or general connection · 12 source links",
+            "rect": {
+              "left": 380.066650390625,
+              "top": 330.4833526611328,
+              "right": 426.6833190917969,
+              "bottom": 347.50001525878906
+            }
+          },
+          "height": 9.83331298828125,
+          "width": 45.116668701171875
+        }
+      ],
+      "counts": [
+        {
+          "text": "13 links",
+          "edge": "Connector CSO-01 to MERGE · Conduit or general connection · 13 source links",
+          "rect": {
+            "left": 591.0333251953125,
+            "top": 310.96669006347656,
+            "right": 637.6499786376953,
+            "bottom": 328.00001525878906
+          }
+        },
+        {
+          "text": "7 links",
+          "edge": "Connector CSO-01 to WEIR-IN · Conduit or general connection · 7 source links",
+          "rect": {
+            "left": 546.5,
+            "top": 309.15000915527344,
+            "right": 585.3333282470703,
+            "bottom": 326.18333435058594
+          }
+        },
+        {
+          "text": "9 links",
+          "edge": "Connector IN-N to SPLIT · Conduit or general connection · 9 source links",
+          "rect": {
+            "left": 257.70001220703125,
+            "top": 297.28334045410156,
+            "right": 296.5166778564453,
+            "bottom": 314.31666564941406
+          }
+        },
+        {
+          "text": "6 links",
+          "edge": "Connector IN-W to W-06 · Conduit or general connection · 6 source links",
+          "rect": {
+            "left": 133.25,
+            "top": 380.6166534423828,
+            "right": 172.06666564941406,
+            "bottom": 397.63331604003906
+          }
+        },
+        {
+          "text": "14 links",
+          "edge": "Connector MERGE to OUT-MAIN · Conduit or general connection · 14 source links",
+          "rect": {
+            "left": 1003.25,
+            "top": 337.8666534423828,
+            "right": 1049.8833312988281,
+            "bottom": 354.8999938964844
+          }
+        },
+        {
+          "text": "4 links",
+          "edge": "Connector PS-DIS to R-04 · Conduit or general connection · 4 source links",
+          "rect": {
+            "left": 638.7666625976562,
+            "top": 380.6166534423828,
+            "right": 677.6000061035156,
+            "bottom": 397.63331604003906
+          }
+        },
+        {
+          "text": "8 links",
+          "edge": "Connector R-05 to MERGE · Conduit or general connection · 8 source links",
+          "rect": {
+            "left": 921.2166748046875,
+            "top": 341.4833526611328,
+            "right": 960.0333557128906,
+            "bottom": 358.50001525878906
+          }
+        },
+        {
+          "text": "11 links",
+          "edge": "Connector SPLIT to CSO-01 · Conduit or general connection · 11 source links",
+          "rect": {
+            "left": 378.566650390625,
+            "top": 323.28334045410156,
+            "right": 425.1833190917969,
+            "bottom": 340.31666564941406
+          }
+        },
+        {
+          "text": "12 links",
+          "edge": "Connector SPLIT to PS-01 · Conduit or general connection · 12 source links",
+          "rect": {
+            "left": 380.066650390625,
+            "top": 330.4833526611328,
+            "right": 426.6833190917969,
+            "bottom": 347.50001525878906
+          }
+        },
+        {
+          "text": "7 links",
+          "edge": "Connector W-06 to SPLIT · Conduit or general connection · 7 source links",
+          "rect": {
+            "left": 289.2833251953125,
+            "top": 341.4833526611328,
+            "right": 328.1166534423828,
+            "bottom": 358.50001525878906
+          }
+        },
+        {
+          "text": "7 links",
+          "edge": "Connector WEIR-OUT to OUT-SPILL · Conduit or general connection · 7 source links",
+          "rect": {
+            "left": 754.4000244140625,
+            "top": 295.15000915527344,
+            "right": 793.2333679199219,
+            "bottom": 312.18333435058594
+          }
+        }
+      ],
+      "landmarks": [
+        "CSO-01",
+        "IN-N",
+        "IN-W",
+        "MERGE",
+        "OUT-MAIN",
+        "OUT-SPILL",
+        "PS-01",
+        "PS-DIS",
+        "R-04",
+        "R-05",
+        "SPLIT",
+        "W-06",
+        "WEIR-IN",
+        "WEIR-OUT"
+      ],
+      "legend": "Engineering schematic · Current view · 14 points / 14 links visible · 101 source nodes / 101 source links represented\nConduit or general connection\nPumped route\nP · pump\nW · weir",
+      "file": "hydra-engineering-entire.svg"
+    },
+    {
+      "label": "strategic",
+      "viewport": [
+        1440,
+        1000
+      ],
+      "dpr": 1,
+      "canvas": [
+        1190,
+        660
+      ],
+      "zoom": "81.3%",
+      "points": 11,
+      "links": 11,
+      "sourceLabels": [
+        "CSO-01",
+        "MERGE",
+        "N-08 → SPLIT",
+        "9 nodes",
+        "OUT-MAIN",
+        "OUT-SPILL",
+        "PS-01",
+        "SPLIT",
+        "W-05 → W-06",
+        "6 nodes",
+        "W-06"
+      ],
+      "countCaptionOverlaps": [],
+      "counts": [
+        {
+          "text": "13 links",
+          "edge": "Connector CSO-01 to MERGE · Conduit or general connection · 13 source links",
+          "rect": {
+            "left": 755.683349609375,
+            "top": 334.8666534423828,
+            "right": 802.2833557128906,
+            "bottom": 351.88331604003906
+          }
+        },
+        {
+          "text": "15 links",
+          "edge": "Connector CSO-01 to OUT-SPILL · Conduit or general connection · 15 source links",
+          "rect": {
+            "left": 625.0166625976562,
+            "top": 279.53334045410156,
+            "right": 671.6333312988281,
+            "bottom": 296.56666564941406
+          }
+        },
+        {
+          "text": "14 links",
+          "edge": "Connector MERGE to OUT-MAIN · Conduit or general connection · 14 source links",
+          "rect": {
+            "left": 988.9000244140625,
+            "top": 338.9166717529297,
+            "right": 1035.5000305175781,
+            "bottom": 355.9499969482422
+          }
+        },
+        {
+          "text": "5 links",
+          "edge": "Connector PS-01 to R-04 · Pumped route · 5 source links",
+          "rect": {
+            "left": 587.7666625976562,
+            "top": 387.3333282470703,
+            "right": 626.6000061035156,
+            "bottom": 404.3666534423828
+          }
+        },
+        {
+          "text": "8 links",
+          "edge": "Connector R-05 to MERGE · Conduit or general connection · 8 source links",
+          "rect": {
+            "left": 895.449951171875,
+            "top": 343.00001525878906,
+            "right": 934.2666168212891,
+            "bottom": 360.0166778564453
+          }
+        },
+        {
+          "text": "11 links",
+          "edge": "Connector SPLIT to CSO-01 · Conduit or general connection · 11 source links",
+          "rect": {
+            "left": 442.45001220703125,
+            "top": 239.5500030517578,
+            "right": 489.0666809082031,
+            "bottom": 256.5833435058594
+          }
+        },
+        {
+          "text": "12 links",
+          "edge": "Connector SPLIT to PS-01 · Conduit or general connection · 12 source links",
+          "rect": {
+            "left": 442.45001220703125,
+            "top": 415.3333282470703,
+            "right": 489.0666809082031,
+            "bottom": 432.3666534423828
+          }
+        },
+        {
+          "text": "7 links",
+          "edge": "Connector W-06 to SPLIT · Conduit or general connection · 7 source links",
+          "rect": {
+            "left": 322.91668701171875,
+            "top": 343.00001525878906,
+            "right": 361.75001525878906,
+            "bottom": 360.0166778564453
+          }
+        }
+      ],
+      "landmarks": [
+        "CSO-01",
+        "MERGE",
+        "N-08 → SPLIT",
+        "OUT-MAIN",
+        "OUT-SPILL",
+        "PS-01",
+        "SPLIT",
+        "W-05 → W-06",
+        "W-06"
+      ],
+      "legend": "Strategic asset diagram · Current view · 11 points / 11 links visible · 101 source nodes / 101 source links represented\nConduit or general connection\nPumped route\nDouble chevron · grouped feeder\nW · weir\nP · pump",
+      "file": "hydra-strategic-entire.svg"
+    }
+  ],
+  "networkSourceDigest": "d16f4e07ab721013967dd7d7facad8df36a72be907afcbf23fcbccfaa7a12c6e",
+  "landmarkFocus": {
+    "tag": "BUTTON",
+    "role": "tab",
+    "text": "Evidence",
+    "selected": "PS-01"
+  },
+  "narrow": {
+    "label": "engineering narrow with inspected PS-01",
+    "viewport": [
+      1024,
+      768
+    ],
+    "dpr": 1,
+    "canvas": [
+      774,
+      523
+    ],
+    "zoom": "44.1%",
+    "points": 14,
+    "links": 14,
+    "sourceLabels": [
+      "CSO-01",
+      "IN-N",
+      "IN-W",
+      "MERGE",
+      "OUT-MAIN",
+      "OUT-SPILL",
+      "R-04",
+      "R-05",
+      "SPLIT",
+      "W-06",
+      "WEIR-IN",
+      "PS-01"
+    ],
+    "countCaptionOverlaps": [
+      {
+        "first": {
+          "text": "11 links",
+          "edge": "Connector SPLIT to CSO-01 · Conduit or general connection · 11 source links",
+          "rect": {
+            "left": 257.1000061035156,
+            "top": 253.11666870117188,
+            "right": 303.71665954589844,
+            "bottom": 270.15000915527344
+          }
+        },
+        "second": {
+          "text": "12 links",
+          "edge": "Connector SPLIT to PS-01 · Conduit or general connection · 12 source links",
+          "rect": {
+            "left": 258.6000061035156,
+            "top": 257.53334045410156,
+            "right": 305.21665954589844,
+            "bottom": 274.56666564941406
+          }
+        },
+        "height": 12.616668701171875,
+        "width": 45.11665344238281
+      }
+    ],
+    "counts": [
+      {
+        "text": "13 links",
+        "edge": "Connector CSO-01 to MERGE · Conduit or general connection · 13 source links",
+        "rect": {
+          "left": 375.5999755859375,
+          "top": 184.8000030517578,
+          "right": 422.2166290283203,
+          "bottom": 201.81666564941406
+        }
+      },
+      {
+        "text": "7 links",
+        "edge": "Connector CSO-01 to WEIR-IN · Conduit or general connection · 7 source links",
+        "rect": {
+          "left": 351,
+          "top": 219.36666870117188,
+          "right": 389.8333282470703,
+          "bottom": 236.38333129882812
+        }
+      },
+      {
+        "text": "9 links",
+        "edge": "Connector IN-N to SPLIT · Conduit or general connection · 9 source links",
+        "rect": {
+          "left": 172.13333129882812,
+          "top": 213.11666870117188,
+          "right": 210.96665954589844,
+          "bottom": 230.15000915527344
+        }
+      },
+      {
+        "text": "6 links",
+        "edge": "Connector IN-W to W-06 · Conduit or general connection · 6 source links",
+        "rect": {
+          "left": 95.61666870117188,
+          "top": 292.6166687011719,
+          "right": 134.4499969482422,
+          "bottom": 309.6333312988281
+        }
+      },
+      {
+        "text": "14 links",
+        "edge": "Connector MERGE to OUT-MAIN · Conduit or general connection · 14 source links",
+        "rect": {
+          "left": 629.0166625976562,
+          "top": 280.3500061035156,
+          "right": 675.6333312988281,
+          "bottom": 297.3833312988281
+        }
+      },
+      {
+        "text": "4 links",
+        "edge": "Connector PS-DIS to R-04 · Conduit or general connection · 4 source links",
+        "rect": {
+          "left": 406.45001220703125,
+          "top": 292.6166687011719,
+          "right": 445.2666778564453,
+          "bottom": 309.6333312988281
+        }
+      },
+      {
+        "text": "8 links",
+        "edge": "Connector R-05 to MERGE · Conduit or general connection · 8 source links",
+        "rect": {
+          "left": 574.88330078125,
+          "top": 281.6166687011719,
+          "right": 613.7166290283203,
+          "bottom": 298.6333312988281
+        }
+      },
+      {
+        "text": "11 links",
+        "edge": "Connector SPLIT to CSO-01 · Conduit or general connection · 11 source links",
+        "rect": {
+          "left": 257.1000061035156,
+          "top": 253.11666870117188,
+          "right": 303.71665954589844,
+          "bottom": 270.15000915527344
+        }
+      },
+      {
+        "text": "12 links",
+        "edge": "Connector SPLIT to PS-01 · Conduit or general connection · 12 source links",
+        "rect": {
+          "left": 258.6000061035156,
+          "top": 257.53334045410156,
+          "right": 305.21665954589844,
+          "bottom": 274.56666564941406
+        }
+      },
+      {
+        "text": "7 links",
+        "edge": "Connector W-06 to SPLIT · Conduit or general connection · 7 source links",
+        "rect": {
+          "left": 185.86666870117188,
+          "top": 281.6166687011719,
+          "right": 224.6999969482422,
+          "bottom": 298.6333312988281
+        }
+      },
+      {
+        "text": "7 links",
+        "edge": "Connector WEIR-OUT to OUT-SPILL · Conduit or general connection · 7 source links",
+        "rect": {
+          "left": 477.5,
+          "top": 175.06666564941406,
+          "right": 516.3333282470703,
+          "bottom": 192.10000610351562
+        }
+      }
+    ],
+    "landmarks": [
+      "CSO-01",
+      "IN-N",
+      "IN-W",
+      "MERGE",
+      "OUT-MAIN",
+      "OUT-SPILL",
+      "PS-01",
+      "PS-DIS",
+      "R-04",
+      "R-05",
+      "SPLIT",
+      "W-06",
+      "WEIR-IN",
+      "WEIR-OUT"
+    ],
+    "legend": "Engineering schematic · Current view · 14 points / 14 links visible · 101 source nodes / 101 source links represented\nConduit or general connection\nPumped route\nP · pump\nW · weir"
+  },
+  "closeFocus": "nsAssetSearch",
+  "group": "Upstream branch\n\n9 source nodes · 8 internal links · one nominal connection downstream.\n\nShow in detailed networkExpand branch",
+  "expanded": {
+    "label": "strategic expanded feeder",
+    "viewport": [
+      1440,
+      1000
+    ],
+    "dpr": 1,
+    "canvas": [
+      1190,
+      660
+    ],
+    "zoom": "42.2%",
+    "points": 19,
+    "links": 19,
+    "sourceLabels": [
+      "CSO-01",
+      "IN-N",
+      "MERGE",
+      "OUT-MAIN",
+      "OUT-SPILL",
+      "PS-01",
+      "SPLIT",
+      "W-05 → W-06",
+      "6 nodes",
+      "W-06",
+      "N-08"
+    ],
+    "countCaptionOverlaps": [
+      {
+        "first": {
+          "text": "5 links",
+          "edge": "Connector PS-01 to R-04 · Pumped route · 5 source links",
+          "rect": {
+            "left": 841.7833251953125,
+            "top": 359.7333526611328,
+            "right": 880.6166534423828,
+            "bottom": 376.75001525878906
+          }
+        },
+        "second": {
+          "text": "12 links",
+          "edge": "Connector SPLIT to PS-01 · Conduit or general connection · 12 source links",
+          "rect": {
+            "left": 797.5,
+            "top": 348.7333526611328,
+            "right": 844.1166687011719,
+            "bottom": 365.75001525878906
+          }
+        },
+        "height": 6.01666259765625,
+        "width": 2.333343505859375
+      }
+    ],
+    "counts": [
+      {
+        "text": "13 links",
+        "edge": "Connector CSO-01 to MERGE · Conduit or general connection · 13 source links",
+        "rect": {
+          "left": 927,
+          "top": 295.50001525878906,
+          "right": 973.6166687011719,
+          "bottom": 312.5333557128906
+        }
+      },
+      {
+        "text": "15 links",
+        "edge": "Connector CSO-01 to OUT-SPILL · Conduit or general connection · 15 source links",
+        "rect": {
+          "left": 854.0166015625,
+          "top": 289.25001525878906,
+          "right": 900.6332702636719,
+          "bottom": 306.2666778564453
+        }
+      },
+      {
+        "text": "14 links",
+        "edge": "Connector MERGE to OUT-MAIN · Conduit or general connection · 14 source links",
+        "rect": {
+          "left": 1048,
+          "top": 348.6166534423828,
+          "right": 1094.6000061035156,
+          "bottom": 365.6499938964844
+        }
+      },
+      {
+        "text": "5 links",
+        "edge": "Connector PS-01 to R-04 · Pumped route · 5 source links",
+        "rect": {
+          "left": 841.7833251953125,
+          "top": 359.7333526611328,
+          "right": 880.6166534423828,
+          "bottom": 376.75001525878906
+        }
+      },
+      {
+        "text": "8 links",
+        "edge": "Connector R-05 to MERGE · Conduit or general connection · 8 source links",
+        "rect": {
+          "left": 997.7666015625,
+          "top": 348.7333526611328,
+          "right": 1036.5999450683594,
+          "bottom": 365.75001525878906
+        }
+      },
+      {
+        "text": "11 links",
+        "edge": "Connector SPLIT to CSO-01 · Conduit or general connection · 11 source links",
+        "rect": {
+          "left": 796,
+          "top": 298.5166778564453,
+          "right": 842.6166687011719,
+          "bottom": 315.5500183105469
+        }
+      },
+      {
+        "text": "12 links",
+        "edge": "Connector SPLIT to PS-01 · Conduit or general connection · 12 source links",
+        "rect": {
+          "left": 797.5,
+          "top": 348.7333526611328,
+          "right": 844.1166687011719,
+          "bottom": 365.75001525878906
+        }
+      },
+      {
+        "text": "7 links",
+        "edge": "Connector W-06 to SPLIT · Conduit or general connection · 7 source links",
+        "rect": {
+          "left": 574.4666748046875,
+          "top": 336.75001525878906,
+          "right": 613.2833557128906,
+          "bottom": 353.75001525878906
+        }
+      }
+    ],
+    "landmarks": [
+      "CSO-01",
+      "IN-N",
+      "MERGE",
+      "OUT-MAIN",
+      "OUT-SPILL",
+      "PS-01",
+      "SPLIT",
+      "W-05 → W-06",
+      "W-06"
+    ],
+    "legend": "Strategic asset diagram · Current view · 19 points / 19 links visible · 101 source nodes / 101 source links represented\nConduit or general connection\nPumped route\nDouble chevron · grouped feeder\nW · weir\nP · pump"
+  },
+  "searchFocus": {
+    "tag": "BODY",
+    "role": null,
+    "text": "Skip to workspace\nHydraBench\nBrowser-local hydraulic evidence and assessment.\nHome\nData / time series\nSpills\nNetwork Schematic\nFlow survey\nVerification\nHydraulic Calculations\nDetriment assessment\nReports\nAbout\nAssets & scenarios\nNo matching assets.\nHydra Bench\n\nZero-install, browser-local review of ICM CSV, FDV and rainfall R exports.\n\nHydra Bench ready · advanced analysis starts when data is loaded\nNetwork Schematic\n›\nSchematic\nNetwork schematic\n\nArrange a site overview and review individual asset spill evidence across years and scenarios.\n\nFocus canvas\nSchematic\nSimulation results\nYear\nEvidence\nMetric\nExplore mode\nEdit network\nCapture PNG\nSave / Export / Load\nClear map\nAnnual table\nTools\nDetailed network\nEngineering schematic\nStrategic asset diagram\nShow labels\nFlow monitors\nLong section\nImport monitor locations\nFull screen\nDiagram options\nStrategic asset diagram · Current view · 19 points / 19 links visible · 101 source nodes / 101 source links represented\nConduit or general connection\nPumped route\nDouble chevron · grouped feeder\nW · weir\nP · pump\nNamed engineering landmarks\nCSO-01\nIN-N\nMERGE\nOUT-MAIN\nOUT-SPILL\nPS-01\nSPLIT\nW-05 → W-06\nW-06\n13 links15 linksW14 links5 linksPM8 links11 links12 links7 linksIN-NMERGEOUT-MAINPS-01SPLITW-05 → W-066 nodesW-06MCSO-01\nNominal flow direction · Crossings join at a marked node · M: monitor\nPan\nZoom\n−\n70%\n+\nFit\nFocus selected\nReset view\nCSO-01\nCSO\n×\nProperties\nUpload data\nData linking\nEvidence\nYear\tScenario\tO count\tM count\tO h\tM h\nAssign datasets and calculate.\nReview notes\nTime series\nSpill analysis\nPin in overview\nReview Formula A catchments\nEdit asset\n\nSelected object centred.\n\nReview notes and assumptions\n© 2026 Anzar Sajid and other applicable rights holders · v3.0.2-preview\nGNU AGPLv3\nSource for this build\nReference engine: Python worker / canonical core",
+    "selected": "CSO-01"
+  },
+  "isolated": {
+    "label": "strategic CSO downstream trace",
+    "viewport": [
+      1440,
+      1000
+    ],
+    "dpr": 1,
+    "canvas": [
+      749.7000122070312,
+      660
+    ],
+    "zoom": "70%",
+    "points": 4,
+    "links": 3,
+    "sourceLabels": [
+      "MERGE",
+      "OUT-MAIN",
+      "CSO-01"
+    ],
+    "countCaptionOverlaps": [],
+    "counts": [
+      {
+        "text": "13 links",
+        "edge": "Connector CSO-01 to MERGE · Conduit or general connection · 13 source links",
+        "rect": {
+          "left": 791.316650390625,
+          "top": 376.0833740234375,
+          "right": 837.9499816894531,
+          "bottom": 393.1667175292969
+        }
+      },
+      {
+        "text": "15 links",
+        "edge": "Connector CSO-01 to OUT-SPILL · Conduit or general connection · 15 source links",
+        "rect": {
+          "left": 648.5,
+          "top": 311.566650390625,
+          "right": 695.1666717529297,
+          "bottom": 328.6499786376953
+        }
+      },
+      {
+        "text": "14 links",
+        "edge": "Connector MERGE to OUT-MAIN · Conduit or general connection · 14 source links",
+        "rect": {
+          "left": 991.9666748046875,
+          "top": 379.5833740234375,
+          "right": 1038.6333465576172,
+          "bottom": 396.6667175292969
+        }
+      }
+    ],
+    "landmarks": [
+      "CSO-01",
+      "MERGE",
+      "OUT-MAIN",
+      "OUT-SPILL"
+    ],
+    "legend": "Strategic asset diagram · Traced branch · 4 points / 3 links visible · 43 source nodes / 42 source links represented\nConduit or general connection\nPumped route\nDouble chevron · grouped feeder\nW · weir\nP · pump"
+  },
+  "afterTrace": {
+    "map": {
+      "label": "strategic after clearing trace",
+      "viewport": [
+        1440,
+        1000
+      ],
+      "dpr": 1,
+      "canvas": [
+        749.7000122070312,
+        660
+      ],
+      "zoom": "70%",
+      "points": 19,
+      "links": 19,
+      "sourceLabels": [
+        "IN-N",
+        "MERGE",
+        "OUT-MAIN",
+        "PS-01",
+        "SPLIT",
+        "W-05 → W-06",
+        "6 nodes",
+        "W-06",
+        "CSO-01"
+      ],
+      "countCaptionOverlaps": [
+        {
+          "first": {
+            "text": "11 links",
+            "edge": "Connector SPLIT to CSO-01 · Conduit or general connection · 11 source links",
+            "rect": {
+              "left": 507.183349609375,
+              "top": 365.0999755859375,
+              "right": 553.8333435058594,
+              "bottom": 382.16664123535156
+            }
+          },
+          "second": {
+            "text": "12 links",
+            "edge": "Connector SPLIT to PS-01 · Conduit or general connection · 12 source links",
+            "rect": {
+              "left": 508.683349609375,
+              "top": 372.0833740234375,
+              "right": 555.3333435058594,
+              "bottom": 389.1667175292969
+            }
+          },
+          "height": 10.083267211914062,
+          "width": 45.149993896484375
+        }
+      ],
+      "counts": [
+        {
+          "text": "13 links",
+          "edge": "Connector CSO-01 to MERGE · Conduit or general connection · 13 source links",
+          "rect": {
+            "left": 791.316650390625,
+            "top": 376.0833740234375,
+            "right": 837.9499816894531,
+            "bottom": 393.1667175292969
+          }
+        },
+        {
+          "text": "15 links",
+          "edge": "Connector CSO-01 to OUT-SPILL · Conduit or general connection · 15 source links",
+          "rect": {
+            "left": 648.5,
+            "top": 311.566650390625,
+            "right": 695.1666717529297,
+            "bottom": 328.6499786376953
+          }
+        },
+        {
+          "text": "14 links",
+          "edge": "Connector MERGE to OUT-MAIN · Conduit or general connection · 14 source links",
+          "rect": {
+            "left": 991.9666748046875,
+            "top": 379.5833740234375,
+            "right": 1038.6333465576172,
+            "bottom": 396.6667175292969
+          }
+        },
+        {
+          "text": "5 links",
+          "edge": "Connector PS-01 to R-04 · Pumped route · 5 source links",
+          "rect": {
+            "left": 647.4000244140625,
+            "top": 421.2166748046875,
+            "right": 686.2666931152344,
+            "bottom": 438.3000183105469
+          }
+        },
+        {
+          "text": "8 links",
+          "edge": "Connector R-05 to MERGE · Conduit or general connection · 8 source links",
+          "rect": {
+            "left": 912.11669921875,
+            "top": 383.0833740234375,
+            "right": 950.9833679199219,
+            "bottom": 400.1667175292969
+          }
+        },
+        {
+          "text": "11 links",
+          "edge": "Connector SPLIT to CSO-01 · Conduit or general connection · 11 source links",
+          "rect": {
+            "left": 507.183349609375,
+            "top": 365.0999755859375,
+            "right": 553.8333435058594,
+            "bottom": 382.16664123535156
+          }
+        },
+        {
+          "text": "12 links",
+          "edge": "Connector SPLIT to PS-01 · Conduit or general connection · 12 source links",
+          "rect": {
+            "left": 508.683349609375,
+            "top": 372.0833740234375,
+            "right": 555.3333435058594,
+            "bottom": 389.1667175292969
+          }
+        },
+        {
+          "text": "7 links",
+          "edge": "Connector W-06 to SPLIT · Conduit or general connection · 7 source links",
+          "rect": {
+            "left": 204,
+            "top": 383.0833740234375,
+            "right": 242.86666870117188,
+            "bottom": 400.1667175292969
+          }
+        }
+      ],
+      "landmarks": [
+        "CSO-01",
+        "IN-N",
+        "MERGE",
+        "OUT-MAIN",
+        "OUT-SPILL",
+        "PS-01",
+        "SPLIT",
+        "W-05 → W-06",
+        "W-06"
+      ],
+      "legend": "Strategic asset diagram · Current view · 19 points / 19 links visible · 101 source nodes / 101 source links represented\nConduit or general connection\nPumped route\nDouble chevron · grouped feeder\nW · weir\nP · pump"
+    },
+    "status": "Full network view · Trace cleared.",
+    "pressed": "false"
+  },
+  "guard": "pass"
+}
