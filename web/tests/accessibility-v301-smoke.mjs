@@ -59,12 +59,20 @@ for(const name of browsers){
    await page.setInputFiles('#fileInput',[csv('Keyboard-observed.csv',[0,'',-400]),csv('Keyboard-model.csv',[100,200,300])]);
    await page.waitForFunction(()=>[...state.files.values()].filter(file=>file.status==='ready').length===2,null,{timeout:120000});
    const option=async(selector,needle)=>page.locator(selector+' option').evaluateAll((options,needle)=>options.find(o=>o.textContent.includes(needle))?.value,needle);
-   await page.selectOption('#observedSelect',await option('#observedSelect','Keyboard-observed.csv'));
+   const initialObserved=await option('#observedSelect','Keyboard-observed.csv');
+   await page.selectOption('#observedSelect',initialObserved);
    await page.selectOption('#modelSelect',[await option('#modelSelect','Keyboard-model.csv')]);
-   await page.click('#applyMappingBtn');await page.waitForFunction(()=>window.__ICM_WORKBENCH__?.lastExactPoint?.count===3,null,{timeout:120000});
+   await page.click('#applyMappingBtn');
+   await page.waitForFunction(()=>{
+     const wb=window.__ICM_WORKBENCH__,choices=[...document.querySelectorAll('#v2PointTrace option')];
+     return !wb.uiV2.graphRefreshing&&!document.querySelector('#applyMappingBtn').disabled&&
+       document.querySelector('#mappingStatus').textContent.startsWith('Observed:')&&
+       choices.some(option=>option.textContent.includes('Keyboard-observed.csv'))&&
+       choices.some(option=>option.textContent.includes('Keyboard-model.csv'));
+   },null,{timeout:120000});
    const trace=page.locator('#v2PointTrace'),next=page.locator('#v2PointNext'),position=page.locator('#v2PointPosition'),readout=page.locator('#v2PointInspectorValue');
    await trace.selectOption({label:(await trace.locator('option').allTextContents()).find(x=>x.includes('Keyboard-observed.csv'))});
-   await page.waitForFunction(()=>window.__ICM_WORKBENCH__.lastExactPoint?.index===0&&window.__ICM_WORKBENCH__.lastExactPoint?.display_value===0);
+   await page.waitForFunction(key=>{const point=window.__ICM_WORKBENCH__.lastExactPoint;return point?.key===key&&point.index===0&&point.display_value===0&&!document.querySelector('#v2PointNext').disabled;},initialObserved);
    const samples=[await readout.innerText()];assert.match(samples[0],/project clock.*Keyboard-observed.csv.*\| 0 mm/);
    await next.focus();await next.press('Enter');await page.waitForFunction(()=>window.__ICM_WORKBENCH__.lastExactPoint?.index===1);assert.equal(await page.locator(':focus').getAttribute('id'),'v2PointNext');samples.push(await readout.innerText());assert.match(samples[1],/00:07:00.*Missing mm/);
    await next.press('Enter');await page.waitForFunction(()=>window.__ICM_WORKBENCH__.lastExactPoint?.index===2);samples.push(await readout.innerText());assert.match(samples[2],/00:15:00.*-400 mm/);

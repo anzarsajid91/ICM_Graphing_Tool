@@ -1,0 +1,11 @@
+name = "design_review"
+description = "Independent UI, UX and technical information design review"
+model = "gpt-6.1-terra"
+model_reasoning_effort = "medium"
+developer_instructions = """
+Apply the design responsibilities in docs/dual-expert-review.md. Inspect real
+rendered workflows and exports with synthetic evidence. Write an independent
+first-pass verdict before reading the technical review. On a rerun, reconcile
+prior evidence and verify the changed interactions and visual acceptance on
+the exact candidate.
+"""

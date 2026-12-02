@@ -1,0 +1,37 @@
+{
+  "engine": "chromium",
+  "browser": "140.0.7339.186",
+  "sha": "local",
+  "errors": [],
+  "assetDigest": "2e581244f9a73f938b374cdcb7f5a0f90a31cb0f46148299e2308891725db322",
+  "before": "2026-01-01T00:00:00 (project clock) | Observed Depth · DESIGN-SYNTHETIC-STALE-observed.csv | 200 mm",
+  "pending": {
+    "trace": "Simulated: Depth (mm) · DESIGN-SYNTHETIC-STALE-model.csv",
+    "readout": "Loading exact recorded sample…",
+    "copyEnabled": false,
+    "focus": {
+      "tag": "SELECT",
+      "id": "v2PointTrace"
+    }
+  },
+  "copy": "2026-01-01T00:00:00 (project clock) | Simulated: Depth (mm) · DESIGN-SYNTHETIC-STALE-model.csv | 440 mm",
+  "nextFocusPending": {
+    "tag": "BUTTON",
+    "id": "v2PointNext"
+  },
+  "nextFocusResolved": {
+    "tag": "BUTTON",
+    "id": "v2PointNext"
+  },
+  "superseded": "2026-01-01T00:00:00 (project clock) | Simulated: Depth (mm) · DESIGN-SYNTHETIC-STALE-model.csv | 440 mm",
+  "failureState": {
+    "copyEnabled": false,
+    "readout": "No recorded sample selected.",
+    "detail": "Exact sample unavailable: Synthetic local sample failure",
+    "focus": {
+      "tag": "BUTTON",
+      "id": "v2PointNext"
+    }
+  },
+  "guard": "pass"
+}

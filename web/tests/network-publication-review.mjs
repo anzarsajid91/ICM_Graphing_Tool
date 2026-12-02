@@ -144,6 +144,21 @@ try{
   assert.ok(viewportScope.sourceEdges.length>0&&viewportScope.sourceEdges.length<101);
   evidence.viewportSourceLinks=viewportScope.sourceEdges.length;
   const after=await page.evaluate(()=>{const {nodes,edges}=ICMNetworkSchematic.snapshot();return {nodes,edges};});assert.deepEqual(after,source);
+  await page.evaluate(()=>ICMNetworkSchematic.restore(null));
+  const bent='**** hw_node\nnode_id,node_type,x,y\nA,Manhole,-500,-500\nB,Manhole,500,500\nC,Manhole,-30,20\nD,Manhole,30,20\n'+
+    '**** hw_conduit\nus_node_id,ds_node_id,link_suffix,point_array\nA,B,1,"{-500,-500,500,-500,500,500}"\nC,D,1,\n';
+  await page.setInputFiles('#nsLoadInput',{name:'synthetic-bent-viewport.csv',mimeType:'text/csv',buffer:Buffer.from(bent)});
+  await page.locator('#nsContextUnits').check();await page.locator('#nsContextApply').click();
+  await page.locator('#nsContextApply').waitFor({state:'hidden'});
+  await page.locator('#nsResetView').click();
+  for(let step=0;step<7;step++)await page.locator('#nsZoomIn').click();
+  await openMenu();await page.locator('#nsPublicationScope').selectOption('viewport');
+  await download('#nsSvgExport','bent-viewport.svg');
+  const bentSvg=await readFile(directory+'/bent-viewport.svg','utf8');
+  const bentScope=await page.evaluate(xml=>JSON.parse(new DOMParser().parseFromString(xml,'image/svg+xml').querySelector('metadata').textContent),bentSvg);
+  assert.deepEqual(bentScope.sourceNodes.sort(),['C','D']);
+  assert.deepEqual(bentScope.sourceEdges,['ICM conduit '+JSON.stringify(['C','1'])]);
+  evidence.bentViewport={sourceNodes:bentScope.sourceNodes,sourceEdges:bentScope.sourceEdges};
   assert.deepEqual(errors,[]);privacy.assertClean();evidence.sourcePreserved=true;
   console.log('NETWORK_PUBLICATION_REVIEW_PASS',engine,directory);
 }catch(error){evidence.failure=error.stack;await page.screenshot({path:directory+'/failure.png',fullPage:true}).catch(()=>{});throw error;}

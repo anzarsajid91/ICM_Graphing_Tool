@@ -1,0 +1,56 @@
+[
+  {
+    "engine": "chromium",
+    "browser": "140.0.7339.186",
+    "sourceDigests": {
+      "network-schematic.js": "1d6092803343427bdc9b4b8c83c430090c1501d6072253ba1ab4273072374cf1",
+      "network-schematic-core.js": "a4e8e2105c6d0c951a51d40d99c68ad55bca59cb70a131bfbacb9548a5d98821",
+      "network-review-core.js": "36fefe45985f930fc6268111e67f83a979b32322e326c16cc2795df59f4e2ef5",
+      "network-diagram-core.js": "fd5972a9505bb55b05dde9b3b6ab8c8f4ac2c0479bacd67c238b9c533f1d3a6e",
+      "network-schematic.css": "73eedcf82057966aa620b381b83e4593e5235c05bbc0ca7ab470fc76c19f3d26"
+    },
+    "interiorTrace": {
+      "detailed": 84,
+      "engineering": 84,
+      "strategic": 84
+    },
+    "viewportSourceLinks": 10,
+    "bentViewport": {
+      "sourceNodes": [
+        "C",
+        "D"
+      ],
+      "sourceEdges": [
+        "ICM conduit [\"C\",\"1\"]"
+      ]
+    },
+    "sourcePreserved": true
+  },
+  {
+    "engine": "firefox",
+    "browser": "141.0",
+    "sourceDigests": {
+      "network-schematic.js": "1d6092803343427bdc9b4b8c83c430090c1501d6072253ba1ab4273072374cf1",
+      "network-schematic-core.js": "a4e8e2105c6d0c951a51d40d99c68ad55bca59cb70a131bfbacb9548a5d98821",
+      "network-review-core.js": "36fefe45985f930fc6268111e67f83a979b32322e326c16cc2795df59f4e2ef5",
+      "network-diagram-core.js": "fd5972a9505bb55b05dde9b3b6ab8c8f4ac2c0479bacd67c238b9c533f1d3a6e",
+      "network-schematic.css": "73eedcf82057966aa620b381b83e4593e5235c05bbc0ca7ab470fc76c19f3d26"
+    },
+    "interiorTrace": {
+      "detailed": 84,
+      "engineering": 84,
+      "strategic": 84
+    },
+    "viewportSourceLinks": 10,
+    "bentViewport": {
+      "sourceNodes": [
+        "C",
+        "D"
+      ],
+      "sourceEdges": [
+        "ICM conduit [\"C\",\"1\"]"
+      ]
+    },
+    "sourcePreserved": true
+  }
+]
