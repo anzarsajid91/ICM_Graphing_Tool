@@ -989,6 +989,10 @@ async function verifyPlotlyEngineeringEnhancements(){
         document.querySelector('#v2PointInspectorValue')?.textContent.includes('Observed depth')&&
         document.querySelector('#v2PointInspectorCopy')?.disabled===false;
     },clickedTime,{timeout:30000});
+    const inspectResult=await probe.evaluate(()=>({
+      text:document.querySelector('#v2PointInspectorValue').textContent,
+      copyDisabled:document.querySelector('#v2PointInspectorCopy').disabled,
+    }));
 
     const visible=await probe.evaluate(async()=> {
       const chart=document.querySelector('#timeChart'),trace=(chart?.data||[]).find(t=>/Observed depth/i.test(String(t.name||'')));
