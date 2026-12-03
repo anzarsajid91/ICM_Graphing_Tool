@@ -230,6 +230,188 @@ try{
   assert.equal(denseScope.metadata.sourceNodes.length,161);assert.equal(denseScope.metadata.sourceEdges.length,160);
   assert.ok(denseScope.labels>=161,'Fallback retains identifiers');
   evidence.dense={...denseScope,seconds:denseSeconds};
+  // E31-01: coincident geographic routes must remain distinguishable without
+  // changing native links, and arrows must follow the recorded from/to order.
+  const applySynthetic=async(name,content)=>{
+    await page.setInputFiles('#nsLoadInput',{name,mimeType:'text/csv',buffer:Buffer.from(content)});
+    await page.locator('#nsContextUnits').check();await page.locator('#nsContextApply').click();
+    await page.locator('#nsContextApply').waitFor({state:'hidden'});
+  };
+  const readRoutes=async(target,selector)=>target.evaluate(selector=>[...document.querySelectorAll(selector)].map(group=>{
+    const path=group.querySelector('[data-ns-wire]'),length=path.getTotalLength();
+    const start=path.getPointAtLength(0),end=path.getPointAtLength(length),middle=path.getPointAtLength(length/2);
+    const marker=group.querySelector('[data-ns-direction]');
+    const arrow=marker?.getAttribute('points').trim().split(/\s+/).map(point=>point.split(',').map(Number));
+    const arrowDirectionDot=arrow?((arrow[0][0]-(arrow[1][0]+arrow[2][0])/2)*(end.x-start.x)+
+      (arrow[0][1]-(arrow[1][1]+arrow[2][1])/2)*(end.y-start.y)):null;
+    return {id:group.getAttribute('data-ns-edge'),path:path.getAttribute('d'),dash:path.getAttribute('stroke-dasharray'),
+      middle:{x:middle.x,y:middle.y},arrow:Boolean(marker),arrowDirectionDot};
+  }),selector);
+  const assertRouteSpacing=(routes,label)=>{
+    assert.equal(new Set(routes.map(route=>route.path)).size,routes.length,label+' have distinct path strings');
+    for(let i=0;i<routes.length;i++)for(let j=i+1;j<routes.length;j++)
+      assert.ok(Math.hypot(routes[i].middle.x-routes[j].middle.x,routes[i].middle.y-routes[j].middle.y)>3,
+        label+' have visible spacing');
+  };
+  const coincidentFixture='**** hw_node\nnode_id,node_type,x,y\nA,Manhole,0,0\nB,Outfall,180,0\n'+
+    '**** hw_conduit\nus_node_id,ds_node_id,link_suffix,direction\n'+
+    'A,B,2,nominal\nA,B,1,unknown\nB,A,1,nominal\n';
+  await page.evaluate(()=>ICMNetworkSchematic.restore(null));
+  await applySynthetic('synthetic-coincident-routes.csv',coincidentFixture);
+  await page.locator('#nsSimplified').click();
+  const coincidentSource=await page.evaluate(()=>{
+    const n=ICMNetworkSchematic.snapshot();return {nodes:n.nodes,edges:n.edges,
+      uncertain:Object.fromEntries(n.edges.map(edge=>[edge.id,ICMNetworkCore.directionInfo(edge).uncertain]))};
+  });
+  const directions=coincidentSource.uncertain;
+  const unknownIds=coincidentSource.edges.filter(edge=>directions[edge.id]).map(edge=>edge.id);
+  const nominalIds=coincidentSource.edges.filter(edge=>!directions[edge.id]).map(edge=>edge.id);
+  assert.equal(unknownIds.length,1,'Fixture has one unconfirmed parallel source link');
+  assert.equal(nominalIds.length,2,'Fixture has two nominal source links, including reversed endpoints');
+  const canvasRoutes=await readRoutes(page,'#nsSvg [data-ns-edge]');
+  assert.deepEqual(canvasRoutes.map(route=>route.id).sort(),coincidentSource.edges.map(edge=>edge.id).sort());
+  assertRouteSpacing(canvasRoutes,'Coincident canvas routes');
+  for(const route of canvasRoutes){
+    if(directions[route.id])assert.equal(route.arrow,false,'Unknown direction has no canvas arrow');
+    else assert.ok(route.arrow&&route.arrowDirectionDot>0,'Nominal canvas arrow follows source from/to order: '+route.id);
+  }
+  await page.locator('#nsCanvas').screenshot({path:directory+'/e31-coincident-canvas.png'});
+  await openMenu();await page.locator('#nsPublicationScope').selectOption('entire');
+  await download('#nsSvgExport','e31-coincident-routes.svg');
+  const coincidentSvg=await readFile(directory+'/e31-coincident-routes.svg','utf8');
+  const routePublication=await context.newPage();await routePublication.setContent(coincidentSvg);
+  const publishedRoutes=await readRoutes(routePublication,'[data-ns-edge]');
+  assert.deepEqual(publishedRoutes.map(route=>route.id).sort(),coincidentSource.edges.map(edge=>edge.id).sort());
+  assertRouteSpacing(publishedRoutes,'Coincident published routes');
+  for(const route of publishedRoutes){
+    if(directions[route.id])assert.equal(route.arrow,false,'Unknown direction has no SVG arrow');
+    else assert.ok(route.arrow&&route.arrowDirectionDot>0,'Nominal SVG arrow follows source from/to order: '+route.id);
+  }
+  const afterCoincidentExport=await page.evaluate(()=>{const n=ICMNetworkSchematic.snapshot();return {nodes:n.nodes,edges:n.edges};});
+  assert.deepEqual(afterCoincidentExport,{nodes:coincidentSource.nodes,edges:coincidentSource.edges},
+    'Projection and publication leave native source geometry and direction unchanged');
+  evidence.coincidentRoutes={sourceEdges:coincidentSource.edges.map(({id,from,to,direction})=>({id,from,to,direction})),canvas:canvasRoutes,publication:publishedRoutes};
+  await routePublication.close();
+
+  // Collinear source segmentation must not defeat route coincidence detection:
+  // compare a direct uncertain A→B link with a nominal A→X→B reach whose X is
+  // retained in native geometry but lies exactly on the same line.
+  const collinearFixture='**** hw_node\nnode_id,node_type,x,y\nA,Manhole,0,0\nX,Manhole,90,0\nB,Outfall,180,0\n'+
+    '**** hw_conduit\nus_node_id,ds_node_id,link_suffix,direction\n'+
+    'A,B,1,unknown\nA,X,2,nominal\nX,B,3,nominal\n';
+  await page.evaluate(()=>ICMNetworkSchematic.restore(null));
+  await applySynthetic('synthetic-collinear-routes.csv',collinearFixture);
+  await page.locator('#nsSimplified').click();
+  const collinearSource=await page.evaluate(()=>{const n=ICMNetworkSchematic.snapshot();return {nodes:n.nodes,edges:n.edges};});
+  const collinearGraph=await page.evaluate(()=>{
+    const n=ICMNetworkSchematic.snapshot(),settings={...ICMNetworkDiagram.defaults('simplified'),...n.diagrams?.simplified};
+    return ICMNetworkDiagram.project(n,'simplified',settings,true).edges.map(edge=>({id:edge.id,from:edge.from,to:edge.to,
+      sourceEdges:edge.sourceEdges,sourceNodes:edge.sourceNodes,uncertain:ICMNetworkCore.directionInfo(edge).uncertain}));
+  });
+  assert.equal(collinearGraph.length,2,'Direct uncertain link and folded nominal reach both remain visible');
+  const uncertainRoute=collinearGraph.find(edge=>edge.uncertain),nominalReach=collinearGraph.find(edge=>!edge.uncertain);
+  assert.ok(uncertainRoute&&nominalReach);
+  assert.deepEqual(nominalReach.sourceNodes,['A','X','B'],'The nominal route retains its original collinear source point');
+  const collinearCanvas=await readRoutes(page,'#nsSvg [data-ns-edge]');
+  assert.deepEqual(collinearCanvas.map(route=>route.id).sort(),collinearGraph.map(edge=>edge.id).sort());
+  assertRouteSpacing(collinearCanvas,'Collinear canvas routes');
+  for(const route of collinearCanvas){
+    if(route.id===uncertainRoute.id)assert.equal(route.arrow,false,'Unconfirmed direct link has no canvas arrow');
+    else assert.ok(route.arrow&&route.arrowDirectionDot>0,'Folded nominal route arrow follows A→X→B');
+  }
+  const collinearBeforeExport=await page.evaluate(()=>{const n=ICMNetworkSchematic.snapshot();return {nodes:n.nodes,edges:n.edges};});
+  await openMenu();await page.locator('#nsPublicationScope').selectOption('entire');
+  await download('#nsSvgExport','e31-collinear-routes.svg');
+  const collinearSvg=await readFile(directory+'/e31-collinear-routes.svg','utf8');
+  const collinearPublication=await context.newPage();await collinearPublication.setContent(collinearSvg);
+  const collinearPublished=await readRoutes(collinearPublication,'[data-ns-edge]');
+  assert.deepEqual(collinearPublished.map(route=>route.id).sort(),collinearGraph.map(edge=>edge.id).sort());
+  assertRouteSpacing(collinearPublished,'Collinear published routes');
+  for(const route of collinearPublished){
+    if(route.id===uncertainRoute.id)assert.equal(route.arrow,false,'Unconfirmed direct link has no SVG arrow');
+    else assert.ok(route.arrow&&route.arrowDirectionDot>0,'Folded nominal SVG arrow follows A→X→B');
+  }
+  const collinearAfterExport=await page.evaluate(()=>{const n=ICMNetworkSchematic.snapshot();return {nodes:n.nodes,edges:n.edges};});
+  assert.deepEqual(collinearAfterExport,collinearBeforeExport,'Collinear projection and publication preserve original source points and links');
+  evidence.collinearRoutes={nativeNodes:collinearSource.nodes.map(({id,x,y})=>({id,x,y})),sourceEdges:collinearSource.edges.map(({id,from,to})=>({id,from,to})),
+    projected:collinearGraph,canvas:collinearCanvas,publication:collinearPublished};
+  await collinearPublication.close();
+
+  // E31-02: the compact System feeder's provenance belongs in a viewport
+  // publication only while its complete feeder badge is visible. Check both
+  // the positive visible case and a badge placed fully below the live canvas.
+  const feederFixture='**** hw_node\nnode_id,node_type,x,y\nA,Manhole,0,0\nB,Manhole,100,0\nC,Outfall,180,0\n'+
+    '**** hw_conduit\nus_node_id,ds_node_id,link_suffix\nA,B,1\nB,C,1\n';
+  await page.evaluate(()=>ICMNetworkSchematic.restore(null));
+  await applySynthetic('synthetic-system-feeder.csv',feederFixture);
+  await page.locator('#nsSystem').click();
+  const feederSource=await page.evaluate(()=>{const n=ICMNetworkSchematic.snapshot();return {nodes:n.nodes,edges:n.edges};});
+  const feederEdgeIds=feederSource.edges.map(edge=>edge.id).sort();
+  const setFeederCamera=async placement=>page.evaluate(placement=>{
+    const state=ICMNetworkSchematic.snapshot(),mode='system',options={...ICMNetworkDiagram.defaults(mode),...state.diagrams?.[mode]};
+    const graph=ICMNetworkDiagram.project(state,mode,options,true),layout=ICMNetworkDiagram.layout(graph,options),point=layout.positions.get('C');
+    const svg=document.querySelector('#nsSvg'),bounds=svg.getBoundingClientRect(),y=placement==='visible'?bounds.height/2:bounds.height-12;
+    state.camera={zoom:1,x:bounds.width/2-point.x,y:y-point.y};ICMNetworkSchematic.restore(state);
+    const live=svg.getBoundingClientRect(),badge=svg.querySelector('[data-ns-system-feeders="C"]')?.getBoundingClientRect();
+    return {svg:{left:live.left,right:live.right,top:live.top,bottom:live.bottom},badge:badge&&{left:badge.left,right:badge.right,top:badge.top,bottom:badge.bottom}};
+  },placement);
+  const exportViewportMetadata=async(file)=>{
+    await openMenu();await page.locator('#nsPublicationScope').selectOption('viewport');await download('#nsSvgExport',file);
+    const xml=await readFile(directory+'/'+file,'utf8');
+    return page.evaluate(xml=>JSON.parse(new DOMParser().parseFromString(xml,'image/svg+xml').querySelector('metadata').textContent),xml);
+  };
+  const visibleFeederBounds=await setFeederCamera('visible');
+  assert.ok(visibleFeederBounds.badge&&visibleFeederBounds.badge.left>=visibleFeederBounds.svg.left&&
+    visibleFeederBounds.badge.right<=visibleFeederBounds.svg.right&&visibleFeederBounds.badge.top>=visibleFeederBounds.svg.top&&
+    visibleFeederBounds.badge.bottom<=visibleFeederBounds.svg.bottom,'Positive case places the complete feeder badge in view');
+  const visibleFeeder=await exportViewportMetadata('e31-system-feeder-visible.svg');
+  const visibleGroup=visibleFeeder.groups?.find(group=>JSON.stringify([...group.sourceEdges].sort())===JSON.stringify(feederEdgeIds));
+  assert.ok(visibleGroup,'A fully visible System feeder retains its source-link ownership in viewport metadata');
+  assert.ok(['A','B'].every(id=>visibleGroup.sourceNodes.includes(id)));
+  const clippedFeederBounds=await setFeederCamera('clipped');
+  assert.ok(clippedFeederBounds.badge&&clippedFeederBounds.badge.top>=clippedFeederBounds.svg.bottom,
+    'Negative case places the complete feeder badge below the viewport');
+  await page.locator('#nsCanvas').screenshot({path:directory+'/e31-system-feeder-clipped-canvas.png'});
+  const clippedFeeder=await exportViewportMetadata('e31-system-feeder-clipped.svg');
+  assert.ok(!clippedFeeder.groups?.some(group=>JSON.stringify([...group.sourceEdges].sort())===JSON.stringify(feederEdgeIds)),
+    'A fully clipped System feeder is excluded from viewport metadata');
+  assert.ok(feederEdgeIds.every(id=>!clippedFeeder.sourceEdges.includes(id)),
+    'A fully clipped System feeder contributes no source links to the viewport');
+  evidence.systemFeederViewport={edgeIds:feederEdgeIds,visible:{bounds:visibleFeederBounds,metadata:visibleFeeder},
+    clipped:{bounds:clippedFeederBounds,metadata:clippedFeeder}};
+
+  // E31-03: geographic Simplified mode retains the typed endpoints of a
+  // secondary control when the Secondary controls display option is off.
+  const controlFixture='**** hw_node\nnode_id,node_type,x,y\nA,Manhole,0,0\nB,Manhole,1000,0\n'+
+    'C,Manhole,1010,0\nD,Manhole,1020,0\n**** hw_conduit\nus_node_id,ds_node_id,link_suffix\n'+
+    'A,B,1\nC,D,1\n**** hw_orifice\nus_node_id,ds_node_id,link_suffix\nB,C,1\n';
+  await page.evaluate(()=>ICMNetworkSchematic.restore(null));
+  await applySynthetic('synthetic-geographic-control.csv',controlFixture);
+  await page.locator('#nsSimplified').click();
+  const controlSourceBefore=await page.evaluate(()=>ICMNetworkSchematic.snapshot().edges);
+  const diagramOptions=page.locator('#nsDiagramOptions');
+  if(!await diagramOptions.evaluate(element=>element.open))await diagramOptions.locator(':scope > summary').click();
+  await page.locator('#nsSecondaryControls').uncheck();
+  const typedControl=await page.evaluate(()=>{
+    const snapshot=ICMNetworkSchematic.snapshot(),edge=snapshot.edges.find(item=>item.from==='B'&&item.to==='C');
+    const graph=ICMNetworkDiagram.project(snapshot,'simplified',{...ICMNetworkDiagram.defaults('simplified'),...snapshot.diagrams?.simplified},true);
+    const rendered=[...document.querySelectorAll('#nsSvg [data-ns-node]')].map(node=>node.dataset.nsNode);
+    const group=[...document.querySelectorAll('#nsSvg [data-ns-edge]')].find(item=>item.dataset.nsEdge===edge?.id);
+    const marker=group?.querySelector('[data-ns-structure]'),transform=marker?.getAttribute('transform')||'';
+    const match=transform.match(/translate\(([-+\d.e]+)[ ,]+([-+\d.e]+)\)/),position=match?{x:Number(match[1]),y:Number(match[2])}:null;
+    const points=Object.fromEntries(['B','C'].map(id=>{const value=document.querySelector('#nsSvg [data-ns-node="'+id+'"]').getAttribute('transform').match(/translate\(([-+\d.e]+)[ ,]+([-+\d.e]+)\)/);return [id,{x:Number(value[1]),y:Number(value[2])}];}));
+    return {edgeId:edge?.id,table:edge?.icm?.table,projectedNodes:graph.nodes.map(node=>node.id),rendered,markerId:marker?.dataset.nsSourceStructure,position,points,source:edge};
+  });
+  assert.equal(typedControl.table,'hw_orifice');
+  for(const id of ['B','C']){assert.ok(typedControl.projectedNodes.includes(id));assert.ok(typedControl.rendered.includes(id));}
+  assert.equal(typedControl.markerId,typedControl.edgeId,'The route retains its typed orifice marker and source-link identity');
+  const span=typedControl.points.C.x-typedControl.points.B.x;
+  assert.ok(span>0&&typedControl.position&&typedControl.position.x>typedControl.points.B.x&&typedControl.position.x<typedControl.points.C.x,
+    'The orifice marker remains between its two native geographic endpoints');
+  const controlSourceAfter=await page.evaluate(()=>ICMNetworkSchematic.snapshot().edges);
+  assert.deepEqual(controlSourceAfter,controlSourceBefore,'Geographic projection leaves the typed source link unchanged');
+  evidence.geographicControl={edgeId:typedControl.edgeId,table:typedControl.table,projectedNodes:typedControl.projectedNodes,
+    rendered:typedControl.rendered,markerId:typedControl.markerId,position:typedControl.position,points:typedControl.points};
   assert.deepEqual(errors,[]);privacy.assertClean();evidence.sourcePreserved=true;
   console.log('NETWORK_PUBLICATION_REVIEW_PASS',engine,directory);
 }catch(error){evidence.failure=error.stack;await page.screenshot({path:directory+'/failure.png',fullPage:true}).catch(()=>{});throw error;}

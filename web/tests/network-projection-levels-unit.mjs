@@ -27,6 +27,12 @@ assert(collapsed);
 assert(collapsed.sourceRefs.every(ref=>['node','edge'].includes(ref.kind)));
 const expanded=D.project(net,'system',{expanded:[collapsed.key]});
 assert(expanded.nodes.length>system.nodes.length);
+for(const mode of ['strategic','system']){
+  const projection=D.project(net,mode,{expanded:[collapsed.key]});
+  const revealed=projection.nodes.filter(node=>projection.expandedByNode.get(node.id)===collapsed.key);
+  assert(revealed.length>0,mode+' restores the original branch assets');
+  assert(revealed.every(node=>node.diagramLabel),mode+' exposes labels for expanded branch assets');
+}
 assert.deepEqual(net,before);
 console.log('Network projection levels passed');
 const complex=C.empty();

@@ -119,3 +119,35 @@ contract tests and projection contracts passed. These runs used a
 provisional build token. Rebuild and bind exact evidence after the
 publication regression commit. PR 123 remains draft at `7545ad7`;
 production was confirmed at v3.0.2 / `a62a282`.
+
+### Committed b9d319b and follow-up
+
+Exact preview `b9d319b4f3379d4c9bd1f680eb18701227f75007` identified
+itself as v3.1.0-rc.1. Both publication runs passed. Chromium observed 41
+requests and Firefox observed 32, with zero violations. Actual Chromium
+SVGs, PDFs, screenshots, the Firefox structural record and the comparison
+with exact production v3.0.2 are retained in workspace evidence
+`hydra-evidence/v31/pr123-b9d319b`. Production and candidate used the
+same 101-node reference fixture. Simplified and System are new views.
+
+Both independent verdicts withheld this head. The [engineering
+reassessment](b9-reassessment/engineering.md) passed E31-02 and E31-03
+and found a residual E31-01 when a collinear intermediate source member
+changed the point array without changing the painted path. The [design
+reassessment](b9-reassessment/design.md) confirmed the two earlier export
+label fixes on digest-bound evidence. Its separately qualified visual
+probe found intermediate identifiers unavailable on an explicitly
+expanded branch. The next correction normalises only the comparison for
+coincident routes and makes explicitly expanded Strategic and System
+intermediate assets eligible for labels. Normal on-screen collision
+handling still applies.
+
+The post-correction provisional Chromium scale smoke passed 200, 800 and
+5,001 source nodes. For 5,001 nodes, visible display groups were bounded
+to 96 and the observed JS heap was 25,373,884 bytes. The test observed
+zero confidentiality violations in each case. This development run
+was concurrent with other browser checks, so its timing is diagnostic.
+
+**Next action** Run and commit the new failure reproductions, seal an
+immutable exact preview for reviewers, and push the reviewed candidate
+to the existing PR for hosted checks.

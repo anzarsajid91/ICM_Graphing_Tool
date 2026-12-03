@@ -44,7 +44,21 @@ function geographicProjectionLayout(graph,source){
   }));
   const coincident=new Map(),offsets=new Map();
   for(const [id,points] of routes){
-    const forward=JSON.stringify(points),reverse=JSON.stringify([...points].reverse());
+    // Compare geometry independently of intermediate samples along a straight run.
+    // Keep the actual route points for rendering and the source record for analysis.
+    const geometry=[];
+    for(const point of points){
+      const previous=geometry.at(-1);
+      if(previous?.x===point.x&&previous.y===point.y)continue;
+      while(geometry.length>=2){
+        const a=geometry.at(-2),b=geometry.at(-1);
+        const abx=b.x-a.x,aby=b.y-a.y,bcx=point.x-b.x,bcy=point.y-b.y;
+        if(abx*bcy!==aby*bcx||abx*bcx+aby*bcy<0)break;
+        geometry.pop();
+      }
+      geometry.push(point);
+    }
+    const forward=JSON.stringify(geometry),reverse=JSON.stringify([...geometry].reverse());
     const flipped=reverse<forward,key=flipped?reverse:forward;
     if(!coincident.has(key))coincident.set(key,[]);
     coincident.get(key).push({id,flipped});
