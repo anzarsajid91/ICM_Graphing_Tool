@@ -2,6 +2,10 @@
 
 ## Identity and status
 
+**Release verdict — PASS.** [Production Hydra Bench](https://anzarsajid91.github.io/ICM_Graphing_Tool/)
+serves v3.1.0. Both the protected Pages pipeline and the follow-up
+hosted live verification succeeded.
+
 Protected PR [#123](https://github.com/anzarsajid91/ICM_Graphing_Tool/pull/123)
 integrates the corrective work and the complete five-view selector. The
 reviewed source head is `a011fa85808b8a1a5aae371db68839c3da94893b`.
@@ -17,7 +21,7 @@ reported v3.1.0 and verified all 154 artifact files.
 | Owner acknowledgement | **PASS**. [Authenticated record](https://github.com/anzarsajid91/ICM_Graphing_Tool/pull/123#issuecomment-7373547210) after protected merge. Active ruleset 25314721, no listed bypass actors, main-only Pages and administrator bypass disabled. |
 | Production deployment | **PASS**. [Protected Pages pipeline](https://github.com/anzarsajid91/ICM_Graphing_Tool/actions/runs/47075237422) succeeded. Public build reports v3.1.0 at the exact merge SHA. |
 | Independent live artifact and workflows | **PASS**. Verified all 153 served resource digests and the deployment-control file in the review build. Both-browser schematic, publication and Event Review passed, plus Chromium long section and Simulation Results. Observed 511 guarded requests and zero violations. |
-| Hosted Live Pages Verification | **PENDING**. [Exact production live job](https://github.com/anzarsajid91/ICM_Graphing_Tool/actions/runs/47087217957) was still running when the independent live tests completed. |
+| Hosted Live Pages Verification | **PASS**. [Exact production live job](https://github.com/anzarsajid91/ICM_Graphing_Tool/actions/runs/47087217957) passed exact resource comparison, production workflows, IT Security transparency and evidence capture. |
 
 ## Work packages and outcome evidence
 
@@ -96,3 +100,7 @@ continuations, the decimal-uncertainty example and both live browser
 records. It is retained at
 `hydra-evidence/v31/a011fa8/live-v3.1.0-publications.zip`.
 Its SHA-256 is `c24c0d55b3f0ebd8e78b1601cf3a14831fd2bf59b0b0035c6e1761f55cf2a42f`.
+
+The hosted live job reported a dependency-runtime annotation for
+its existing pinned artifact upload action. GitHub used Node.js 24
+for that action and evidence capture passed.

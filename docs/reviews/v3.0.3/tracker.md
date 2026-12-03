@@ -284,3 +284,15 @@ bundle recorded in [integrated release validation](integrated-release-validation
 **Next action** Confirm hosted Live Pages Verification run 47087217957
 on the same revision. Publish the final evidence and close only after
 that workflow passes.
+
+### Release complete
+
+Hosted [Live Pages Verification](https://github.com/anzarsajid91/ICM_Graphing_Tool/actions/runs/47087217957)
+passed on the deployed merge. It verified the exact resource bytes,
+replayed live workflows, checked the IT Security page and retained
+run evidence. Public production is now v3.1.0 at
+`072c4943f830fe63eeba0ba0c6585a6bd151d208`. The [final validation
+report](integrated-release-validation.md) records the completed
+implementation packages, both independent verdicts, benchmark
+limitations and the published artifacts. The required integrated
+release and post-deployment verification are complete.
