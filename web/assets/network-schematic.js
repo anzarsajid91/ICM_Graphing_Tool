@@ -53,7 +53,11 @@ function geographicProjectionLayout(graph,source){
       while(geometry.length>=2){
         const a=geometry.at(-2),b=geometry.at(-1);
         const abx=b.x-a.x,aby=b.y-a.y,bcx=point.x-b.x,bcy=point.y-b.y;
-        if(abx*bcy!==aby*bcx||abx*bcx+aby*bcy<0)break;
+        // Large projected coordinates can lose a few ULPs when subtracted.
+        const precision=4*Number.EPSILON*Math.max(1,Math.abs(a.x),Math.abs(a.y),
+          Math.abs(b.x),Math.abs(b.y),Math.abs(point.x),Math.abs(point.y));
+        const span=Math.hypot(abx,aby)+Math.hypot(bcx,bcy);
+        if(Math.abs(abx*bcy-aby*bcx)>precision*span||abx*bcx+aby*bcy<0)break;
         geometry.pop();
       }
       geometry.push(point);

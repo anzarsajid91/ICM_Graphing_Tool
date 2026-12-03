@@ -151,3 +151,48 @@ was concurrent with other browser checks, so its timing is diagnostic.
 **Next action** Run and commit the new failure reproductions, seal an
 immutable exact preview for reviewers, and push the reviewed candidate
 to the existing PR for hosted checks.
+
+### 9a review disposition and final decimal-coordinate follow-up
+
+PR 123 reported the exact pushed `9a0e582` head and started hosted Pages
+run 47034450760. The design reviewer independently approved the targeted
+expanded-branch correction on that exact immutable build. Both Strategic
+and System showed their intermediate identifiers at 1024, 1280 and
+1440 px. The engineering reviewer verified all five source memberships
+and retained the E31-02 and E31-03 passes. Engineering withheld approval
+because large decimal survey coordinates caused floating-point roundoff
+during the rendering-only collinearity comparison. Both browser
+reproductions crossed the same painted midpoint. See the frozen
+[design](9a-reassessment/design.md) and
+[engineering](9a-reassessment/engineering.md) records.
+
+The follow-up uses a coordinate-scale machine-roundoff bound in the
+comparison key only. Original geometry, asset positions, direction and
+exact source members are preserved. The near-collinear but distinguishable
+control case checks that this bound does not merge genuine bends.
+
+[Release notes](v3.1.0-release-notes.md) describe the five views and
+publication scope. Production a62a282 and candidate 9a0e582 were measured
+through the same browser and fixtures up to 5,001 nodes and 5,000 links,
+with 96 display groups in the large view. The observed large-network
+import/fit was 505 ms versus 420 ms, and opening Engineering was 446 ms
+versus 430 ms. Large-network pan was 538 ms versus 1,006 ms in one sample.
+Retest this variance before a performance disposition. Measurements and
+their scope are retained in workspace evidence `hydra-evidence/v31/benchmark`.
+
+**Next action** Seal the decimal-coordinate correction and its regression
+at one exact SHA. Recheck guarded two-browser publication, both specialist
+dispositions and the hosted checks on the exact final candidate.
+
+The new browser regression failed on immutable 9a0e582 at the visible
+spacing assertion for the surveyed decimal case. Tests on the follow-up
+must show dedicated canvas and SVG spacing, original decimal coordinates
+and expected arrows. The [design cross-review](9a-reassessment/design-cross.md)
+agrees the single solid line obscured interpretation.
+
+Three further alternating-order large-network runs measured median pan
+682 ms on production and 819 ms on 9a0e582. The request guard passed all six
+runs. The existing incremental viewBox drag path and pointer handler have
+the same source as production. This whole-gesture sample includes browser
+input dispatch and repaint and does not identify the source of the variance.
+Retain it as an open performance observation for the final assessment.

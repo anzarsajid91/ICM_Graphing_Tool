@@ -337,6 +337,53 @@ try{
     projected:collinearGraph,canvas:collinearCanvas,publication:collinearPublished};
   await collinearPublication.close();
 
+  // Surveyed decimal coordinates exercise exact-float collinearity at the
+  // scale used by imported models, while retaining the same route semantics.
+  const surveyedFixture='**** hw_node\nnode_id,node_type,x,y\n'+
+    'A,Manhole,515000.1,440000.1\nX,Manhole,515090.2,440030.2\nB,Outfall,515180.3,440060.3\n'+
+    '**** hw_conduit\nus_node_id,ds_node_id,link_suffix,direction\n'+
+    'A,B,1,unknown\nA,X,2,nominal\nX,B,3,nominal\n';
+  await page.evaluate(()=>ICMNetworkSchematic.restore(null));
+  await applySynthetic('synthetic-surveyed-collinear-routes.csv',surveyedFixture);
+  await page.locator('#nsSimplified').click();
+  const surveyedSource=await page.evaluate(()=>{const n=ICMNetworkSchematic.snapshot();return {nodes:n.nodes,edges:n.edges};});
+  assert.deepEqual(surveyedSource.nodes.filter(node=>['A','X','B'].includes(node.id)).map(({id,x,y,sourcePosition})=>({id,x,y,sourcePosition})),[
+    {id:'A',x:515000.1,y:-440000.1,sourcePosition:{x:515000.1,y:-440000.1}},
+    {id:'X',x:515090.2,y:-440030.2,sourcePosition:{x:515090.2,y:-440030.2}},
+    {id:'B',x:515180.3,y:-440060.3,sourcePosition:{x:515180.3,y:-440060.3}}
+  ],'Surveyed decimal source coordinates are preserved exactly');
+  const surveyedGraph=await page.evaluate(()=>{
+    const n=ICMNetworkSchematic.snapshot(),settings={...ICMNetworkDiagram.defaults('simplified'),...n.diagrams?.simplified};
+    return ICMNetworkDiagram.project(n,'simplified',settings,true).edges.map(edge=>({id:edge.id,sourceNodes:edge.sourceNodes,
+      uncertain:ICMNetworkCore.directionInfo(edge).uncertain}));
+  });
+  assert.equal(surveyedGraph.length,2);
+  const surveyedUnknown=surveyedGraph.find(edge=>edge.uncertain),surveyedNominal=surveyedGraph.find(edge=>!edge.uncertain);
+  assert.ok(surveyedUnknown&&surveyedNominal);
+  assert.deepEqual(surveyedNominal.sourceNodes,['A','X','B']);
+  const surveyedCanvas=await readRoutes(page,'#nsSvg [data-ns-edge]');
+  assertRouteSpacing(surveyedCanvas,'Surveyed decimal canvas routes');
+  for(const route of surveyedCanvas){
+    if(route.id===surveyedUnknown.id)assert.equal(route.arrow,false,'Surveyed unconfirmed link has no canvas arrow');
+    else assert.ok(route.arrow&&route.arrowDirectionDot>0,'Surveyed nominal canvas arrow follows A→X→B');
+  }
+  const surveyedBeforeExport=await page.evaluate(()=>{const n=ICMNetworkSchematic.snapshot();return {nodes:n.nodes,edges:n.edges};});
+  await openMenu();await page.locator('#nsPublicationScope').selectOption('entire');
+  await download('#nsSvgExport','e31-surveyed-collinear-routes.svg');
+  const surveyedSvg=await readFile(directory+'/e31-surveyed-collinear-routes.svg','utf8');
+  const surveyedPublication=await context.newPage();await surveyedPublication.setContent(surveyedSvg);
+  const surveyedPublished=await readRoutes(surveyedPublication,'[data-ns-edge]');
+  assertRouteSpacing(surveyedPublished,'Surveyed decimal published routes');
+  for(const route of surveyedPublished){
+    if(route.id===surveyedUnknown.id)assert.equal(route.arrow,false,'Surveyed unconfirmed link has no SVG arrow');
+    else assert.ok(route.arrow&&route.arrowDirectionDot>0,'Surveyed nominal SVG arrow follows A→X→B');
+  }
+  const surveyedAfterExport=await page.evaluate(()=>{const n=ICMNetworkSchematic.snapshot();return {nodes:n.nodes,edges:n.edges};});
+  assert.deepEqual(surveyedAfterExport,surveyedBeforeExport,'Surveyed-route publication leaves source geometry and direction unchanged');
+  evidence.surveyedCollinearRoutes={nativeNodes:surveyedSource.nodes.filter(node=>['A','X','B'].includes(node.id)).map(({id,x,y,sourcePosition})=>({id,x,y,sourcePosition})),
+    projected:surveyedGraph,canvas:surveyedCanvas,publication:surveyedPublished};
+  await surveyedPublication.close();
+
   // E31-02: the compact System feeder's provenance belongs in a viewport
   // publication only while its complete feeder badge is visible. Check both
   // the positive visible case and a badge placed fully below the live canvas.
