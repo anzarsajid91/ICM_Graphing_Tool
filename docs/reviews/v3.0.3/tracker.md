@@ -151,3 +151,26 @@ was concurrent with other browser checks, so its timing is diagnostic.
 **Next action** Run and commit the new failure reproductions, seal an
 immutable exact preview for reviewers, and push the reviewed candidate
 to the existing PR for hosted checks.
+
+### Exact 9a0e582 release checkpoint
+
+Source candidate `9a0e582fbe140c5c806a3311a16e0020ada44312`, preview
+version v3.1.0-rc.1. Immutable local preview at port 8770; its digest
+inputs are generated from the tracked candidate. The exact guarded
+publication suite passed Chromium and Firefox, including the added
+coincident-route, collinear-subdivision, crop and geographic-orifice
+cases. Observed 41 and 32 guarded requests respectively, zero violations.
+Both exact five-level interaction suites passed with 101/14/14/11/9
+visible source/derived points. The source gate, claim gate and staged
+secret scan passed. Frozen independent candidate rechecks and hosted
+protected gates are still in progress.
+
+The fast-forward push to the existing PR 123 source branch succeeded.
+This tracker update is on a separate evidence branch so it does not
+alter the code under independent review and protected checks. Production
+remains v3.0.2 at `a62a282`. Do not release until exact independent
+review approval and all hosted checks are confirmed.
+
+**Next action** Confirm PR 123 reports the pushed head and exact check
+rollup. Gather both frozen decisions, then cross-review them and follow
+the owner-protected release procedure only when every gate is satisfied.
