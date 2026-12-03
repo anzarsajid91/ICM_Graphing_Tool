@@ -174,3 +174,30 @@ review approval and all hosted checks are confirmed.
 **Next action** Confirm PR 123 reports the pushed head and exact check
 rollup. Gather both frozen decisions, then cross-review them and follow
 the owner-protected release procedure only when every gate is satisfied.
+
+### Exact a011fa8 pre-release checkpoint
+
+Draft PR 123 now reports source head
+`a011fa85808b8a1a5aae371db68839c3da94893b`. Hosted Pages candidate run
+47035158739 is in progress. Previous 9a Pages run was superseded and
+cancelled. The source gate, reviewed claim gate, staged secret scanner,
+and both exact guarded publication suites passed. Chromium observed 41
+requests and Firefox 32 with zero violations. The decimal fixture failed
+on the old exact preview and passed in both browsers on a011. Actual
+five-mode PDF/PNG/SVG outputs and the exact-production comparison are
+archived under workspace evidence `hydra-evidence/v31/a011fa8`.
+
+The design reviewer froze an overall exact a011 approval scoped to the
+reviewed desktop app, with known full-sheet Detailed density. The
+independent engineering exact ruling is pending at this entry. Keep
+these records separate until cross-review. The source branch stays
+unchanged while assembling evidence. Repository-wide Code Scanning,
+Secret Scanning and Dependabot alert reads returned HTTP 403 on the
+available GitHub integration. Exact source and hosted controls remain
+mandatory. Production remains v3.0.2.
+
+**Next action** Freeze the exact independent engineering decision,
+exchange findings and retain both verdicts. Verify the 14 required
+status contexts and CodeQL ruleset rollout for the exact PR head. Only
+then ready the draft, merge through protections and complete the
+authenticated owner acknowledgement and live verification.
