@@ -1,0 +1,5 @@
+# Design cross-review of a011 engineering verdict
+
+2026-12-03 UTC. Reviewed the frozen /dev/shm/hb31-a011-engineering/verdict.md, SHA-256 b68510e9cefbb5f8881eb7cfe6ea68c938f31d96b0b8e8db6244bb1c39de612f, after freezing /dev/shm/hb31-design-a011-first.md. The engineering reviewer reports that the decimal, integer, reversed and genuinely bent cases, feeder crop lineage and control placement passed on exact candidate a011fa85808b8a1a5aae371db68839c3da94893b in both browsers. These checks address the interpretation and source-preservation concerns in my 9a cross-review. I did not independently recompute the engineering tests.
+
+My exact-head design approval is unchanged for the reviewed desktop scope, subject to the separate confidentiality, protected-check, owner and release gates. The whole Detailed sheet remains crowded; manually scoped overlapping continuations have clipped boundaries and are a limited workaround. Neither review establishes physical print, screen-reader behavior, arbitrary network legibility or a full production regression. Any subsequent candidate requires exact rebind and proportionate reassessment.

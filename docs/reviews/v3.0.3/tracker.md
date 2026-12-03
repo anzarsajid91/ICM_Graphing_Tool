@@ -201,3 +201,27 @@ exchange findings and retain both verdicts. Verify the 14 required
 status contexts and CodeQL ruleset rollout for the exact PR head. Only
 then ready the draft, merge through protections and complete the
 authenticated owner acknowledgement and live verification.
+
+### Exact approvals and protected checks
+
+Cross-reviewed candidate `a011fa85808b8a1a5aae371db68839c3da94893b`
+has independent [engineering](a011-release-review/engineering.md) and
+[design](a011-release-review/design.md) approvals. The [design
+cross-review](a011-release-review/design-cross.md) retained approval
+after comparing the exact decimal/integer/reversed/noncollinear,
+projection, trace and publication results. The exact hosted PR
+validation at run 47035158739 concluded success. All 14 required
+status context names passed, including both CodeQL analyses, both
+platform package tests, privacy, secret detection, dependency review,
+browser interactions and the required baseline-performance job.
+
+Main ruleset 25314721 is active. Its complete administrative response
+showed an empty bypass list. Pages permitted main only and disabled
+administrator bypass. Reconfirm the ruleset and exact head in the
+actual merge sequence. Exact Detriment browser regression passed with
+122 guarded requests and zero violations.
+
+**Next action** Finish the engineering cross-review record, mark PR
+ready, then invoke the ordinary exact-head protected merge. Verify the
+actual merge SHA and submit a fresh owner acknowledgement under the
+documented rules. Wait for Pages and live integrity checks.
