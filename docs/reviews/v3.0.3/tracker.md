@@ -249,3 +249,22 @@ publication. Once public build metadata identifies
 `072c4943f830fe63eeba0ba0c6585a6bd151d208`, verify exact live artifact
 bytes and run guarded production reference diagrams and core correction
 smokes. Publish final evidence after live checks.
+
+### Main validation runtime checkpoint
+
+GitHub marked all other prerequisite jobs in run 47075237422 successful.
+The merged revision's CodeQL, secret detection, security assurance and
+data-confidentiality workflows also passed. Browser interactions job
+144144632236 has been running since 09:21:41 UTC. The step remains in
+progress after an hour. GitHub exposes its logs after completion and
+reported Actions and Pages operational. The earlier v3.0.2 protected
+main release run completed in 49m24s. Allow the existing job to finish.
+The owner acknowledgement is already posted. No release gate was
+changed.
+
+The autonomous watcher at `/dev/shm/hb31-live-candidate.sh` waits for
+actual Pages success, then checks the public version, rebuild manifest
+and resource hashes, both-browser reference and Event Review journeys,
+and Chromium source route and Simulation Results. On disconnection,
+first read run 47075237422 and public build metadata. Resume only the
+first unfinished step.
