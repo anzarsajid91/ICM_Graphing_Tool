@@ -11,7 +11,7 @@ const simplified=D.project(net,'simplified'),engineering=D.project(net,'engineer
 assert(simplified.nodes.length<net.nodes.length,'simplified contracts ordinary chains');
 for(const node of simplified.nodes){const source=net.nodes.find(item=>item.id===node.id);assert.deepEqual([node.x,node.y],[source.x,source.y]);}
 assert(system.nodes.length<strategic.nodes.length,'system is coarser than strategic');
-for(const id of ['f','g','isolated'])assert(system.nodes.some(node=>node.id===id));
+for(const id of ['c','e','f','g','isolated'])assert(system.nodes.some(node=>node.id===id),'System retains protected asset '+id);
 for(const diagram of [simplified,engineering,strategic,system]){
   const owners=[];
   for(const edge of diagram.edges){
@@ -59,3 +59,13 @@ assert(guardedSystem.edges.some(edge=>edge.sourceEdges.includes('xy')),'disconne
 guarded.overviewPins=[{kind:'edge',id:'ab'}];
 const pinned=D.project(guarded,'system');
 assert(pinned.edges.some(edge=>edge.sourceEdges.includes('ab')),'pinned edge remains visible');
+
+
+// Turning off secondary emphasis must never fold a typed control into a feeder.
+const controlNetwork=structuredClone(net);
+controlNetwork.edges.find(edge=>edge.id==='ab').icm={table:'hw_orifice'};
+for(const mode of ['simplified','engineering','strategic','system']){
+  const {edges,edgeToGroup}=D.project(controlNetwork,mode,{controls:false,level:'compact'});
+  assert(!edgeToGroup.has('ab'),mode+' keeps the typed orifice outside folded feeder groups');
+  assert(edges.some(reach=>reach.structures.some(structure=>structure.id==='ab')));
+}

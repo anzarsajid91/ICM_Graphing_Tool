@@ -5,13 +5,12 @@
 const C=globalThis.ICMNetworkCore,R=globalThis.ICMNetworkReviewCore;
 const compare=(a,b)=>String(a).localeCompare(String(b));
 const primaryNodes=new Set(['cso','storm','emergency','pump','wwtw','tank','outfall']);
-const systemNodes=new Set(['pump','wwtw','outfall']);
 const primaryLinks=new Set(['hw_pump','hw_weir']);
 const normalise=value=>String(value??'').trim().toLowerCase().replace(/[_-]/g,' ').replace(/\s+/g,' ');
 const directionFields=new Set(['direction','flow direction','direction confidence','flow regime']);
 const kindFields=new Set(['route type','pipe type','hydraulic type','flow type','discharge type']);
 const defaults=mode=>({orientation:'horizontal',level:mode==='strategic'||mode==='system'?'compact':'standard',
-  controls:mode==='engineering',expanded:[],positions:[],routes:[],hidden:[]});
+  controls:mode==='engineering'||mode==='simplified',expanded:[],positions:[],routes:[],hidden:[]});
 const routeId=(key,members)=>JSON.stringify([key,members]);
 
 function describeLink(edge){
@@ -96,17 +95,18 @@ function project(network,mode,settings={},showMonitors=true){
       if(byAsset.get(key)?.identity===location.identity)pins.add(key);
     }
   }
-  const landmarks=mode==='system'?systemNodes:primaryNodes;
-  const keepNode=new Set(nodes.filter(node=>landmarks.has(node.type)||pins.has(R.refKey({kind:'node',id:node.id}))).map(node=>node.id));
+  const keepNode=new Set(nodes.filter(node=>primaryNodes.has(node.type)||pins.has(R.refKey({kind:'node',id:node.id}))).map(node=>node.id));
   const keepLink=new Set();
   for(const edge of edges){
     const info=descriptions.get(edge.id),pinned=pins.has(R.refKey({kind:'edge',id:edge.id}));
-    if(info.uncertain||info.primary||options.controls&&info.structure||info.kind!=='ordinary'&&info.kind!=='gravity'||pinned){
-      // Strategic keeps structures in the ordered reach, rather than making each
-      // ordinary structure-end manhole an operational landmark. Unknown and
-      // monitored endpoints always stay individually inspectable.
-      keepLink.add(edge.id);
-      if((mode!=='strategic'&&mode!=='system')||info.uncertain||pinned){keepNode.add(edge.from);keepNode.add(edge.to);}
+    const operationalRoute=info.kind!=='ordinary'&&info.kind!=='gravity';
+    if(info.uncertain||info.structure||operationalRoute||pinned)keepLink.add(edge.id);
+    // Keep typed controls outside feeder groups even when the current view
+    // does not emphasise secondary control endpoints.
+    const expandedControls=(mode==='engineering'||mode==='simplified')&&
+      (info.primary||options.controls&&info.structure||operationalRoute);
+    if(info.uncertain||pinned||expandedControls){
+      keepNode.add(edge.from);keepNode.add(edge.to);
     }
   }
   // Preserve confirmed changes in imported conduit geometry on geographic views.
@@ -190,7 +190,7 @@ function project(network,mode,settings={},showMonitors=true){
   // Expanded reach interiors are retained after the traversal. Their links are already owned above.
   const projectedNodes=visibleNodes.filter(node=>retain.has(node.id)||exposed.has(node.id)).map(node=>{
     const group=nodeToGroup.get(node.id);
-    const diagramLabel=(mode!=='strategic'&&mode!=='system')||group||landmarks.has(node.type)||pins.has(R.refKey({kind:'node',id:node.id}))||
+    const diagramLabel=(mode!=='strategic'&&mode!=='system')||group||primaryNodes.has(node.type)||pins.has(R.refKey({kind:'node',id:node.id}))||
       sourceGraph.up.get(node.id).length!==1||sourceGraph.down.get(node.id).length!==1;
     return {...node,pinned:false,labelOffset:undefined,nameOffset:undefined,
       diagramLabel:Boolean(diagramLabel),

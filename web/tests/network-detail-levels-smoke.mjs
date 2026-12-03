@@ -45,10 +45,16 @@ try{
     assert.ok(Math.abs(before.y-after.y)<2,'Open tools do not move the canvas: '+JSON.stringify({width,before,after}));
     const panel=await page.locator('#nsReviewTools .ns-tool-panel').boundingBox();
     assert.ok(panel.x>=0&&panel.x+panel.width<=width);
+    const canvasBox=await canvas.boundingBox();
+    assert.ok(panel.y+panel.height<=canvasBox.y,'Open tools stay outside the diagram canvas');
     await tools.press('Escape');
     assert.equal(await page.locator('#nsReviewTools').evaluate(el=>el.open),false);
     assert.equal(await tools.evaluate(el=>el===document.activeElement),true);
   }
+  await tools.click();
+  await controls.locator('#nsSimplified').click();
+  assert.equal(await controls.locator('#nsSimplified').getAttribute('aria-pressed'),'true');
+  await tools.press('Escape');
   const counts={};
   for(const [mode,id,label] of modes){
     await controls.locator('#'+id).click();
