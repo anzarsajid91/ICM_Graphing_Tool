@@ -268,3 +268,19 @@ and resource hashes, both-browser reference and Event Review journeys,
 and Chromium source route and Simulation Results. On disconnection,
 first read run 47075237422 and public build metadata. Resume only the
 first unfinished step.
+
+### Public v3.1.0 checkpoint
+
+Protected Pages run 47075237422 completed successfully. Public metadata
+identifies v3.1.0 / `072c4943f830fe63eeba0ba0c6585a6bd151d208`. Verified all
+153 served HTTP resources against the exact rebuild. Both live browsers
+passed five-mode Detail, publication and Verification Event Review.
+Chromium also passed original-source routes and Simulation Results.
+Across these eight journeys, 511 guarded requests had zero violations.
+The five live whole-network reference SVGs are byte-identical to the
+approved Chromium candidate exports. Live outputs are in the workspace
+bundle recorded in [integrated release validation](integrated-release-validation.md).
+
+**Next action** Confirm hosted Live Pages Verification run 47087217957
+on the same revision. Publish the final evidence and close only after
+that workflow passes.
