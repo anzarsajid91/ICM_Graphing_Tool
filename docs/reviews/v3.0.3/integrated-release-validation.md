@@ -66,8 +66,12 @@ the exact merged build had a median whole 12-step pan gesture of 755 ms
 versus 575 ms for production v3.0.2. The browser recorded 12 geometry
 updates per gesture on both. The workflow's required performance
 gate passed. Exact evidence is in
-`hydra-evidence/v31/benchmark/pan-diagnostic.log`. The cause of the
-local magnitude difference was not isolated.
+`hydra-evidence/v31/benchmark/pan-diagnostic.log`. An additional four-run check aligned both builds to the same 1,190 × 660
+canvas position and confirmed identical compact path sizes. The pan
+observations were 597 and 635 ms on the baseline, and 706 and 746 ms
+on the merged build. Both had 12 geometry updates. The local difference
+remains a measured limitation. It does not change network results or
+the passing hosted performance decision.
 
 Fixed-source confidentiality policy, pinned dependencies, reviewed
 security claims, request guards, no-bypass governance and licensing
