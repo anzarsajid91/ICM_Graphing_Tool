@@ -45,6 +45,8 @@ try{
     assert.ok(Math.abs(before.y-after.y)<2,'Open tools do not move the canvas: '+JSON.stringify({width,before,after}));
     const panel=await page.locator('#nsReviewTools .ns-tool-panel').boundingBox();
     assert.ok(panel.x>=0&&panel.x+panel.width<=width);
+    const headerBottom=await page.locator('.topbar').evaluate(el=>el.getBoundingClientRect().bottom);
+    assert.ok(panel.y>=Math.max(0,headerBottom),'Open tools remain visible below the sticky header');
     const canvasBox=await canvas.boundingBox();
     assert.ok(panel.y+panel.height<=canvasBox.y,'Open tools stay outside the diagram canvas');
     await tools.press('Escape');

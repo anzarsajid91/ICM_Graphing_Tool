@@ -42,10 +42,22 @@ function geographicProjectionLayout(graph,source){
     }
     return [reach.id,points];
   }));
+  const coincident=new Map(),offsets=new Map();
+  for(const [id,points] of routes){
+    const forward=JSON.stringify(points),reverse=JSON.stringify([...points].reverse());
+    const flipped=reverse<forward,key=flipped?reverse:forward;
+    if(!coincident.has(key))coincident.set(key,[]);
+    coincident.get(key).push({id,flipped});
+  }
+  for(const peers of coincident.values())if(peers.length>1){
+    peers.sort((a,b)=>a.id.localeCompare(b.id));
+    for(const [index,{id,flipped}] of peers.entries())
+      offsets.set(id,(index-(peers.length-1)/2)*8*(flipped?-1:1));
+  }
   const parts=R.components(graph.nodes,graph.edges).map((ids,index)=>({
     ids,label:'Component '+(index+1),point:positions.get(ids[0])
   }));
-  return {positions,routes,parts};
+  return {positions,routes,parts,offsets};
 }
 function overviewGraph(){
   const trace=branchIsolated?highlight:null;
@@ -55,7 +67,9 @@ function overviewGraph(){
   // network can otherwise include assets upstream of an interior trace start.
   const source=trace?{...network,nodes:network.nodes.filter(node=>trace.ids.has(node.id)),
     edges:network.edges.filter(edge=>trace.wires.has(edge.id))}:network;
-  const graph=D.project(source,mode,options,prefs().showMonitors);
+  const protectedRefs=hotspots?.ops.stillCurrent()?[...hotspots.matches.mapped.values()]
+    .filter(({row})=>['risk','detriment'].includes(row.metrics[hotspots.criterion]?.status)).map(({ref})=>ref):[];
+  const graph=D.project(source,mode,{...options,protectedRefs},prefs().showMonitors);
   overviewCacheTrace=trace;
   const fitted=mode==='simplified'?geographicProjectionLayout(graph,source):D.layout(graph,options);
   const hidden=new Set(options.hidden.map(R.refKey));
@@ -68,7 +82,7 @@ function overviewGraph(){
   const edges=graph.edges.filter(edge=>visible.has(edge.from)&&visible.has(edge.to)&&
     !edge.sourceEdges.some(id=>hidden.has(R.refKey({kind:'edge',id}))))
     .map(edge=>({...edge,bends:fitted.routes.get(edge.id)?.slice(1,-1)||[]}));
-  return overviewCache={...graph,nodes,edges,routes:fitted.routes,parts:fitted.parts};
+  return overviewCache={...graph,nodes,edges,routes:fitted.routes,parts:fitted.parts,offsets:fitted.offsets};
 }
 const sceneGraph=()=>inOverview()?overviewGraph():network;
 function monitorGroups(){
@@ -111,11 +125,23 @@ function diagramRouteLabel(edge){
   const members=edge.routeKinds?.length>1?' · Members: '+edge.routeKinds.map(item=>routeStyles[item].label).join(' / '):'';
   return routeStyles[kind].label+members;
 }
+function separateCoincidentRoute(points,offset){
+  if(!offset)return points;
+  const start=points[0],end=points.at(-1);
+  // The cartographic offset uses screen pixels and leaves source endpoints fixed.
+  const interior=points.length===2?[{x:(start.x+end.x)/2,y:(start.y+end.y)/2}]:points.slice(1,-1);
+  return [start,...interior.map((p,i)=>{
+    const a=interior[i-1]||start,b=interior[i+1]||end,dx=b.x-a.x,dy=b.y-a.y;
+    const span=Math.hypot(dx,dy);
+    return span?{x:p.x-dy*offset/span,y:p.y+dx*offset/span}:p;
+  }),end];
+}
 function schematicRoutes(graph,edges,scale){
   if(!graph.routes)return C.connectionRoutes(graph.nodes,edges,n=>point(n.x,n.y),scale);
   const routes=new Map();
   for(const edge of edges){
-    const points=graph.routes.get(edge.id)?.map(p=>point(p.x,p.y));if(!points||points.length<2)continue;
+    const projected=graph.routes.get(edge.id)?.map(p=>point(p.x,p.y));if(!projected||projected.length<2)continue;
+    const points=separateCoincidentRoute(projected,graph.offsets?.get(edge.id));
     const segments=points.slice(1).map((b,i)=>{const a=points[i];return {a,b,length:Math.hypot(b.x-a.x,b.y-a.y)};});
     const line=segments.reduce((a,b)=>b.length>a.length?b:a),length=line.length;
     const x=(line.a.x+line.b.x)/2,y=(line.a.y+line.b.y)/2;
@@ -427,10 +453,13 @@ function wrapDiagramWords(value,width,font='14px Inter, system-ui'){
   }
   if(line)lines.push(line);return lines;
 }
-function diagramScope(graph,nodeIds=new Set(graph.nodes.map(node=>node.id)),edgeIds=new Set(graph.edges.map(edge=>edge.id))){
+function diagramScope(graph,nodeIds=new Set(graph.nodes.map(node=>node.id)),edgeIds=new Set(graph.edges.map(edge=>edge.id)),visibleFeederNodes=null){
   const points=graph.nodes.filter(node=>nodeIds.has(node.id)),links=graph.edges.filter(edge=>edgeIds.has(edge.id));
   const sourceNodes=new Set(points.map(node=>node.id)),sourceEdges=new Set();
-  const groups=points.flatMap(node=>node.diagramGroup?[node.diagramGroup]:(node.systemFeeders||[]));
+  const groups=points.flatMap(node=>{
+    if(node.diagramGroup)return [node.diagramGroup];
+    return !visibleFeederNodes||visibleFeederNodes.has(node.id)?(node.systemFeeders||[]):[];
+  });
   for(const edge of links){for(const id of edge.sourceEdges||[edge.id])sourceEdges.add(id);for(const id of edge.sourceNodes||[edge.from,edge.to])sourceNodes.add(id);}
   for(const group of groups){
     for(const id of group.sourceNodes)sourceNodes.add(id);
@@ -602,8 +631,8 @@ function renderScene(includeHandles=true,publicationRoutes=null){
     }else renderIcon(symbol,n.type);
     group.append(symbol);
     if(n.systemFeeders?.length){
-      const y=box.y*scale+18,caption=n.systemFeeders.length+(n.systemFeeders.length===1?' feeder':' feeders');
-      const badge=svgElement('g',{'data-ns-system-feeders':'','pointer-events':'none'});
+      const y=Math.max(box.y*scale+18,44),caption=n.systemFeeders.length+(n.systemFeeders.length===1?' feeder':' feeders');
+      const badge=svgElement('g',{'data-ns-system-feeders':n.id,'pointer-events':'none'});
       const half=diagramTextContext('12px Inter, system-ui').measureText(caption).width/2+6;
       badge.append(svgElement('rect',{x:-half,y:y-13,width:half*2,height:18,rx:4,fill:'#eef5f6',stroke:'#496778'}),
         svgElement('text',{x:0,y,'font-size':12,'text-anchor':'middle',fill:'#294858'},caption));
@@ -841,6 +870,7 @@ function renderCanvas(){
   const focused=svg.contains(active)&&active.closest('[data-ns-node],[data-ns-edge]');
   const d=dimensions();svg.setAttribute('viewBox','0 0 '+d.width+' '+d.height);paintedCamera={...network.camera};
   svg.toggleAttribute('data-ns-labels-hidden',!prefs().showLabels);
+  $('nsCanvas').toggleAttribute('data-ns-derived-view',inOverview());
   svg.replaceChildren(renderScene());
   svg.dataset.nsMarkerScale=sceneMarkerScale();
   declutterLabels(svg);
@@ -882,17 +912,19 @@ function renderGeometry(){
   for(const g of $('nsSvg').querySelectorAll('[data-ns-edge]')){const route=routes.get(g.dataset.nsEdge);if(!route){g.style.visibility='hidden';continue;}g.style.visibility='';for(const path of g.querySelectorAll(':scope > path'))path.setAttribute('d',route.path);g.querySelector('[data-ns-direction]')?.setAttribute('points',polygonPoints(route.arrow));if(g.dataset.nsFlowDirection)positionRecordedDirection(g);g.querySelector('[data-ns-monitor]')?.setAttribute('transform',translate(route.label.x+14,route.label.y-13));g.querySelector('[data-ns-structure]')?.setAttribute('transform',translate(route.label.x,route.label.y+12));const e=edges.get(g.dataset.nsEdge),offset=e.labelOffset||{x:0,y:0},label=g.querySelector('[data-ns-edge-label]');g.querySelector('[data-ns-detriment]')?.setAttribute('transform','translate('+(route.label.x-10)+' '+(route.label.y-5)+')');if(label){label.setAttribute('x',route.label.x+offset.x);label.setAttribute('y',route.label.y+offset.y);}for(const handle of g.querySelectorAll('[data-ns-bend]')){const p=route.points[Number(handle.dataset.nsBend)+1];handle.setAttribute('cx',p.x);handle.setAttribute('cy',p.y);}for(const handle of g.querySelectorAll('[data-ns-add-bend]')){const i=Number(handle.dataset.nsAddBend),a=route.points[i],b=route.points[i+1],x=(a.x+b.x)/2,y=(a.y+b.y)/2;handle.querySelector('circle').setAttribute('cx',x);handle.querySelector('circle').setAttribute('cy',y);handle.querySelector('path').setAttribute('d','M'+(x-3)+' '+y+'h6M'+x+' '+(y-3)+'v6');}}
   if(drag?.kind==='node'||drag?.kind==='bend')renderMinimap();else updateMinimapViewport();
 }
-function fit(){
+function fit(focusPoints){
   const graph=sceneGraph(),d=dimensions();if(!graph.nodes.length){network.camera={x:0,y:0,zoom:1};changed(true);return;}
   const filtered=inOverview()?visibleNodes(graph.nodes):graph.nodes;
   const shown=new Set(filtered.map(node=>node.id));
   const geometry=[...(filtered.length?filtered:graph.nodes),...graph.edges.filter(e=>!inOverview()||shown.has(e.from)&&shown.has(e.to)).flatMap(e=>e.bends||[])];
   const extents=points=>points.reduce(([left,right,top,bottom],p)=>[Math.min(left,p.x),Math.max(right,p.x),Math.min(top,p.y),Math.max(bottom,p.y)],[Infinity,-Infinity,Infinity,-Infinity]);
-  const [left,right,top,bottom]=extents(geometry);
+  const [left,right,top,bottom]=extents(Array.isArray(focusPoints)&&focusPoints.length?focusPoints:geometry);
   if(inOverview()){
-    const z=Math.max(.002,Math.min(1.65,(d.width-110)/Math.max(140,right-left+96),
-      (d.height-100)/Math.max(140,bottom-top+112)));
-    network.camera={zoom:z,x:d.width/2-(left+right)*z/2,y:(d.height-16)/2-(top+bottom)*z/2};changed(true);return;
+    const areaWidth=d.width>=640?d.width-160:d.width;
+    const areaHeight=d.width>=640?d.height:d.height-120;
+    const z=Math.max(.002,Math.min(1.65,(areaWidth-110)/Math.max(140,right-left+96),
+      (areaHeight-100)/Math.max(140,bottom-top+112)));
+    network.camera={zoom:z,x:areaWidth/2-(left+right)*z/2,y:(areaHeight-16)/2-(top+bottom)*z/2};changed(true);return;
   }
   const offsets=new Map([...$('nsSvg').querySelectorAll('[data-ns-node]')].map(el=>[el.dataset.nsNode,el.getBBox()]));
   const scene=z=>{
@@ -1697,7 +1729,7 @@ function renderHotspotControls(){
   $('nsHotspotUp').disabled=!evidence;$('nsHotspotDown').disabled=!evidence;
 }
 function clearHotspots(){
-  hotspots=null;
+  hotspots=null;overviewCache=null;
   if(traceOwner?.startsWith('hotspot:')){highlight=null;traceOwner=null;branchIsolated=false;}
   if($('nsHotspotNote'))$('nsHotspotNote').textContent='';
 }
@@ -1746,7 +1778,7 @@ function mountHotspots(){
     <button type="button" id="nsHotspotEvidence">Open hotspot evidence</button><button type="button" id="nsHideHotspots">Hide hotspots</button></div>
     <p id="nsHotspotNote" role="status"></p></section>`);
   for(const [id,key] of [['nsHotspotCriterion','criterion'],['nsHotspotSeverity','severity']])$(id).onchange=()=>{
-    if(hotspots){hotspots[key]=$(id).value;renderCanvas();renderHotspotControls();}
+    if(hotspots){hotspots[key]=$(id).value;overviewCache=null;renderCanvas();renderHotspotControls();}
   };
   $('nsHotspotUp').onclick=()=>traceHotspot('up');$('nsHotspotDown').onclick=()=>traceHotspot('down');
   $('nsHotspotEvidence').onclick=()=>{
@@ -1933,7 +1965,7 @@ function publicationSvg(options){
   const area=options.scope==='viewport';
   const drawing=svgElement('svg',{overflow:'hidden'}),paper=svgElement('svg',{role:'img','aria-label':'Network diagram'});
   drawing.setAttribute('font-family','Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif');
-  let box,publishedScope,exportedEdges,crowdedLabels=0;
+  let box,publishedScope,exportedEdges,crowdedLabels=0,visibleFeederNodes=null;
   try{
     if(!area)network.camera={x:0,y:0,zoom:1};
     if(options.scope==='branch')branchIsolated=true;
@@ -1957,18 +1989,26 @@ function publicationSvg(options){
           (options.monitors||!element.hasAttribute('data-ns-monitor'))&&within(element)):within(item);
         if(!visible)item.remove();
       }
+      visibleFeederNodes=new Set();
+      for(const badge of drawing.querySelectorAll('[data-ns-system-feeders]')){
+        const bounds=badge.getBoundingClientRect();
+        if(bounds.left>=origin.left&&bounds.right<=origin.right&&bounds.top>=origin.top&&bounds.bottom<=origin.bottom)
+          visibleFeederNodes.add(badge.dataset.nsSystemFeeders);
+        else badge.remove();
+      }
     }
     const publishedEdges=new Set([...drawing.querySelectorAll('[data-ns-edge]')].map(edge=>edge.dataset.nsEdge));
     const graph=sceneGraph();
     exportedEdges=graph.edges.filter(edge=>publishedEdges.has(edge.id));
-    publishedScope=diagramScope(graph,new Set([...drawing.querySelectorAll('[data-ns-node]')].map(node=>node.dataset.nsNode)),new Set([...drawing.querySelectorAll('[data-ns-edge]')].map(edge=>edge.dataset.nsEdge)));
+    const publishedNodes=new Set([...drawing.querySelectorAll('[data-ns-node]')].map(node=>node.dataset.nsNode));
+    publishedScope=diagramScope(graph,publishedNodes,publishedEdges,visibleFeederNodes);
     for(const item of drawing.querySelectorAll('[tabindex],[role="button"]')){
       item.removeAttribute('tabindex');item.removeAttribute('role');
     }
     if(!options.monitors)for(const marker of drawing.querySelectorAll('[data-ns-monitor]'))marker.remove();
     for(const marker of drawing.querySelectorAll('[data-ns-selection],[data-ns-position-pin]'))marker.remove();
     if(!prefs().showLabels)for(const label of drawing.querySelectorAll('[data-ns-label],[data-ns-edge-label]'))label.remove();
-    if(viewMode()==='detailed'&&prefs().showLabels)crowdedLabels=placePublicationLabels(drawing,area);
+    if(['detailed','simplified'].includes(viewMode())&&prefs().showLabels)crowdedLabels=placePublicationLabels(drawing,area);
     box=area?{x:0,y:0,...viewport}:drawing.getBBox();
   }finally{
     drawing.remove();drawing.removeAttribute('style');
@@ -2218,6 +2258,22 @@ function mountReview(){
     '<button type="button" id="nsPdfExport">Diagram PDF</button></div></fieldset><button id="nsReportExport">Annual report / PDF</button>');
   $('nsCanvas').insertAdjacentHTML('beforeend','<aside id="nsHover" hidden></aside>');
   $('nsWorkbench').insertAdjacentHTML('beforeend','<section id="nsMatrix" hidden><div class="ns-matrix-toolbar"><strong>Annual comparison</strong><input id="nsMatrixSearch" type="search" placeholder="Filter assets"><label><input id="nsMatrixSelected" type="checkbox"> Selected only</label><small>Δ = M − O</small><button id="nsCloseMatrix">Close</button></div><div id="nsMatrixBody"></div></section><dialog id="nsAnalysis" role="dialog" aria-modal="true" aria-label="Asset analysis" hidden><div class="ns-analysis-toolbar"><strong id="nsAnalysisTitle"></strong><select id="nsAnalysisYear" aria-label="Graph year"></select><button id="nsAnalysisMode">Show annual spills</button><button id="nsCloseAnalysis">Close</button></div><div class="ns-analysis-body"><details id="nsAnalysisSettings"><summary>Channels, units &amp; thresholds</summary><div id="nsAnalysisSources"></div><button id="nsAnalysisCalculate" class="ns-primary">Apply &amp; recalculate annual spills</button></details><div id="nsAnalysisPlot"></div><small id="nsAnalysisMessage"></small><strong id="nsAnalysisBasis">Annual evidence</strong><div id="nsAnalysisCounts"></div><details><summary>Common-period comparison</summary><div class="ns-tool-row"><select id="nsCommonYear" aria-label="Common period year"></select><select id="nsCommonScenario" aria-label="Common period scenario"></select><button id="nsCommonCalculate">Calculate overlap</button></div><small id="nsCommonMessage">Annual totals remain unchanged.</small><div id="nsCommonResult" hidden></div></details><details><summary>Assessment details</summary><div id="nsAnalysisAudit"></div></details></div></dialog>');
+  const tools=$('nsReviewTools'),toolPanel=tools.querySelector('.ns-tool-panel');
+  const toolbar=tools.closest('.ns-main-toolbar');
+  const toolsSpace=()=>{
+    const top=Math.max(0,document.querySelector('.topbar')?.getBoundingClientRect().bottom||0);
+    return toolbar.getBoundingClientRect().top-top-12;
+  };
+  const sizeTools=()=>{
+    if(tools.open)toolPanel.style.setProperty('--ns-tools-space',Math.max(48,toolsSpace())+'px');
+  };
+  tools.addEventListener('toggle',()=>{
+    if(tools.open&&!tools.closest('.ns-fullscreen')&&toolsSpace()<100)
+      window.scrollBy({top:toolsSpace()-100,behavior:'instant'});
+    sizeTools();
+  });
+  window.addEventListener('resize',sizeTools);
+  window.addEventListener('scroll',sizeTools,{passive:true});
   $('nsReviewTools').querySelector('.ns-tool-panel').insertAdjacentHTML('afterbegin',
     '<label><input id="nsVerificationLayer" type="checkbox"> Verification evidence layer</label> <label><input id="nsFlowSurveyLayer" type="checkbox"> Flow Survey evidence layer</label> <label>Survey week <select id="nsFlowSurveyWeek" aria-label="Survey week"></select></label> <label><input id="nsDetrimentLayer" type="checkbox"> Detriment evidence layer</label> <label>Detriment theme '+selectHtml('id="nsDetrimentKind" aria-label="Detriment theme"',detrimentKinds,detrimentKind())+'</label> <small id="nsDetrimentCaption"></small>');
   window.addEventListener('icm:route-changed',event=>{
@@ -2536,7 +2592,15 @@ function matchingRoute(route,focus){
   return focus?.sourceEdges&&D.routeId(route.key,route.members)===D.routeId(focus.key,focus.sourceEdges);
 }
 function expandDiagram(key,value){
-  changeDiagram(options=>({...options,expanded:value?[...new Set([...options.expanded,key])]:options.expanded.filter(item=>item!==key)}),true);
+  changeDiagram(options=>({...options,expanded:value?[...new Set([...options.expanded,key])]:options.expanded.filter(item=>item!==key)}),!value);
+  if(value){
+    const graph=overviewGraph(),ids=new Set(graph.nodes.filter(node=>graph.expandedByNode.get(node.id)===key).map(node=>node.id));
+    const routePoints=[];
+    for(const link of graph.edges)if(link.sourceEdges.some(id=>graph.expandedByEdge.get(id)===key)){
+      ids.add(link.from);ids.add(link.to);routePoints.push(...(link.bends||[]));
+    }
+    fit([...graph.nodes.filter(node=>ids.has(node.id)),...routePoints]);
+  }
   if($('nsReach'))$('nsReach').hidden=true;
   status(value?'Branch expanded.':'Branch collapsed.');
 }

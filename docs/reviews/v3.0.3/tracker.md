@@ -69,3 +69,53 @@ Publication renders five modes, preserves scope membership and offers portrait/l
 ### Resumption and targeted integration fixes
 
 Recreated the missing RAM worktree from the unchanged remote draft PR 123 at 7545ad7. No source changes from the last session's uncommitted work survived. Hosted run 46954553926 passed Verify, Firefox shell, performance, browser smoke and security. The browser interaction gate rejected the expanded Tools panel because it covered the canvas. The earlier targeted publication replay also found that the overlay covered the selector. Restored bounded normal-flow disclosure so Tools, selection and editing remain accessible, and retained the original workspace-layout assertion. The System projection regression reproduced hiding an inline CSO and now protects all primary nodes and typed link controls independently of secondary endpoint emphasis. The canonical source, calculated hydraulics and publication formats remain unchanged. Next run the exact changed-surface browser checks, resolve any engineering and publication gaps, freeze independent decisions and complete the protected release.
+
+### Independent findings and correction checkpoint
+
+At exact local `e221781e0554a9f290b447b8fd7210104f35d9de`, the guarded
+Chromium and Firefox publication suite passed, including source ownership
+of all 101 links. Chromium layout and route tests passed. Both browsers
+failed the compact detail selector's requirement that opening Tools keep
+the canvas in place. Hosted PR head `7545ad7` has a separate legacy
+browser failure for Tools overlapping the canvas and inspector. Both
+assertions remain in force.
+
+The independent [engineering](integrated-first-pass/engineering.md) and
+[design](integrated-first-pass/design.md) first passes withheld approval.
+The [engineering cross-review](integrated-first-pass/engineering-cross.md)
+and [design cross-review](integrated-first-pass/design-cross.md) agree
+that obscured uncertainty and inaccurate publication scope block release.
+The [design publication supplement](integrated-first-pass/design-publication.md)
+records the baseline exports. These verdicts apply to the reviewed head.
+
+| Finding | Correction under verification |
+| --- | --- |
+| E31-01 | Separate coincident Simplified lines in screen space, preserving original endpoints, typed IDs and direction rules. |
+| E31-02 | Limit viewport feeder membership to actually painted badges. Verify a receiver-only crop and a crop showing its feeder. |
+| E31-03 | Anchor every typed control to its original segment in Simplified, regardless of secondary control emphasis. |
+| Compact tools | Keep the bounded scrollable tools outside the diagram and inspector while preserving canvas position. On the first patched preview both Chromium geometry tests passed and Firefox passed five-level controls. A separate 1024 px screenshot exposed clipping beneath the sticky app header. Bound the popover to actual header clearance and rerun all existing geometry and keyboard assertions plus the new header bound. |
+| Design readability | Move canvas guidance clear of camera controls, reserve space for the derived minimap, fit newly expanded source members and avoid label and badge overlap in publication. |
+| Protected evidence | Preserve uniquely mapped, current adverse detriment assets in derived views. Engineering assessments and source geometry remain tied to original assets. |
+
+The managed launcher requested Sol High for engineering, Terra Medium for
+design and Luna Medium for validation under the repository's three-agent
+limit. Runtime backend telemetry was unavailable. First-pass findings were
+frozen before exchange. Final re-review must use the exact candidate,
+actual browser diagrams and exports, and both independent dispositions.
+
+**Next action** Finish the affected guarded browser regressions and visual
+checks, record exact candidate and checks, then advance the existing
+draft PR through exact-head reassessments. Keep production unchanged
+until all required checks and protected approvals pass.
+
+Patched preview with the final sticky-header bound passed the unchanged
+dense layout regression (400 nodes and 399 wires, 192 ms during restore),
+and the five-level smoke in both Chromium and Firefox. Five-mode counts
+were 101/14/14/11/9 in both. The guarded detail smoke recorded 31 and 32
+requests respectively, with zero violations. Chromium existing diagram
+and source-route smokes passed with 33 and 138 guarded requests and zero
+violations. Source gate, claim review, 28 Python privacy tests, request
+contract tests and projection contracts passed. These runs used a
+provisional build token. Rebuild and bind exact evidence after the
+publication regression commit. PR 123 remains draft at `7545ad7`;
+production was confirmed at v3.0.2 / `a62a282`.

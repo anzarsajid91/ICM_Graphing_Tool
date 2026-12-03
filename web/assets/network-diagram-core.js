@@ -87,7 +87,7 @@ function project(network,mode,settings={},showMonitors=true){
   const edges=network.edges.filter(edge=>ids.has(edge.from)&&ids.has(edge.to)).sort((a,b)=>compare(a.id,b.id));
   const sourceGraph=R.index(nodes,edges),sourceEdges=new Map(edges.map(edge=>[edge.id,edge]));
   const descriptions=new Map(edges.map(edge=>[edge.id,describeLink(edge)]));
-  const pins=new Set((network.overviewPins||[]).map(R.refKey));
+  const pins=new Set([...(network.overviewPins||[]),...(options.protectedRefs||[])].map(R.refKey));
   if(showMonitors&&(network.monitorLocations||[]).length){
     const {byAsset}=R.monitorIndex(network);
     for(const location of network.monitorLocations){
@@ -101,10 +101,10 @@ function project(network,mode,settings={},showMonitors=true){
     const info=descriptions.get(edge.id),pinned=pins.has(R.refKey({kind:'edge',id:edge.id}));
     const operationalRoute=info.kind!=='ordinary'&&info.kind!=='gravity';
     if(info.uncertain||info.structure||operationalRoute||pinned)keepLink.add(edge.id);
-    // Keep typed controls outside feeder groups even when the current view
-    // does not emphasise secondary control endpoints.
-    const expandedControls=(mode==='engineering'||mode==='simplified')&&
-      (info.primary||options.controls&&info.structure||operationalRoute);
+    // Geographic controls must stay on their own source segment. Schematic
+    // views may fold a secondary control into a reach when emphasis is off.
+    const expandedControls=mode==='simplified'&&(info.structure||operationalRoute)||
+      mode==='engineering'&&(info.primary||options.controls&&info.structure||operationalRoute);
     if(info.uncertain||pinned||expandedControls){
       keepNode.add(edge.from);keepNode.add(edge.to);
     }
