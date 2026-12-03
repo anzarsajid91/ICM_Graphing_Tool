@@ -1393,15 +1393,18 @@ def verification_event_comparison(obs_path, obs_col, model_path, model_col, star
     model_source = _require_model_clock(_load(model_path), "Modelled source")
     if any(source.metadata.get("timestamp_convention") != "instantaneous" for source in (obs_source, model_source)):
         raise ValueError("Event Review requires instantaneous hydraulic data.")
+    for role, source in (("Observed", obs_source), ("Modelled", model_source)):
+        times = pd.DatetimeIndex(source.frame["timestamp"])
+        if (any(source.audit.get(key, 0) for key in ("invalid_timestamps", "malformed_rows", "duplicate_timestamps"))
+                or times.empty or times.hasnans or times.has_duplicates or not times.is_monotonic_increasing):
+            raise ValueError(f"{role} source has invalid, malformed, duplicate or unordered timestamps. "
+                             "Correct the entire source and import it again before comparing events.")
     obs, mod = obs_source.frame, model_source.frame
+    start, end = _model_clock_timestamp(start), _model_clock_timestamp(end)
     offset = pd.to_timedelta(offset_minutes, unit="m")
     if window_only:
         def bounded(source, first, last):
-            if any(source.audit.get(key, 0) for key in ("invalid_timestamps", "malformed_rows", "duplicate_timestamps")):
-                raise ValueError("Resolve malformed or repeated source timestamps before using the matrix.")
             times = pd.DatetimeIndex(source.frame["timestamp"])
-            if times.hasnans or times.has_duplicates or not times.is_monotonic_increasing:
-                raise ValueError("The matrix needs unique, ordered source timestamps.")
             left = max(0, int(times.searchsorted(first, side="right")) - 1)
             right = min(len(times), int(times.searchsorted(last, side="left")) + 1)
             return source.frame.iloc[left:right]

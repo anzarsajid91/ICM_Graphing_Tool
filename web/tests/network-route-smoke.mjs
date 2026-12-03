@@ -88,6 +88,11 @@ try{
     assert.match(await page.locator('#nsProfileRows').innerText(),/100 → 220/);
     assert.match(await page.locator('#nsProfileRows tbody tr').first().innerText(),/600 × 600 · CIRC.*0\.002/s);
     assert.match(await page.locator('#nsProfileRows').innerText(),/Missing length · Missing invert/);
+    const reviewedChainage=await page.locator('#nsProfileRows tbody').innerText();
+    for(const id of ['nsDetailed','nsSimplified','nsStrategic','nsSystem','nsOverview']){
+      await page.click('#'+id);
+      assert.equal(await page.locator('#nsProfileRows tbody').innerText(),reviewedChainage,'Original profile geometry stays fixed in '+id);
+    }
     assert.equal(await page.locator('#nsProfilePlot [data-ns-profile-node="00127"]').count(),1);
     assert.match(await page.locator('#nsProfilePlot [data-ns-profile-node="00127"]').getAttribute('aria-label'),/floor 9\.95 m/);
     await page.check('#nsProfileShading');

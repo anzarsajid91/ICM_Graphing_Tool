@@ -1,0 +1,25 @@
+# Engineering cross-review of independent design findings
+
+2026-12-03 UTC. Candidate `e221781e0554a9f290b447b8fd7210104f35d9de`. AI-assisted engineering reviewer `engineering_e221`. Engineering first-pass SHA-256 `cf541a5b8452b7cb1ea61364f4ebeff7a622227e8ce2105e2eda55531d643b10`. Reviewed frozen design first-pass SHA-256 `335c14e5db7183883b19943ee872aac7de75fa21e4fc5b84314282a2bcd27ff4` and design publication supplement SHA-256 `db7cdc2454d74afb128cef08a303751d8d1c96b1ba373b7206c2029145cdcd2e`. This cross-review applies to the original candidate. Working tree fixes await a new exact build and both reviewers' dispositions.
+
+## Findings and acceptance implications
+
+| Design observation | Engineering cross-review |
+| --- | --- |
+| Camera controls obscure the topology and monitor legend at 1024 px | Agree. Both the reference and dense property capture show the covered meaning. The topology limitation helps prevent reading recorded arrows as hydraulic results. Reserve clear space for the full line at supported desktop widths and verify its painted state with the properties pane and wrapping controls present. Retain chart, minimap and camera keyboard access. |
+| Strategic minimap covers a folded feeder count | Agree. The full Strategic SVG and System SVG confirm that feeder counts and receiver anchoring convey source extent. Keep the fitted markings available at overview without panning, and retain the minimap's controls. In System, also reserve space for the monitor and the feeder badge because neither reading substitutes for the other. E31-02 separately concerns a viewport crop claiming source assets its graphic has clipped. |
+| Expanded Strategic branch fit obscures a landmark pair and suppresses interior identifiers | Agree. Collapse and whole-network Fit should remain usable. It is sufficient to give the modeller an immediate readable branch framing containing the root and its receiving context, with a route back to the overview. Verify intermediate IDs and the CSO and outfall with the separate paths still recognisable in the expanded presentation. Equal source membership alone does not establish the success of this task. |
+| Simplified standalone R-04/R-05 labels collide | Agree from the exact rendered reference sheet. Each name must resolve to its own point or monitor host. A leader or offset can distinguish labels without moving the physical nodes. E31-01 independently requires visible representation of coincident unconfirmed and nominal parallel links while preserving both source geometries. |
+| Detailed whole-sheet crowding and useful continuation crops | Agree. The whole sheet reads as an overview, and the default crowded-sheet decision should keep the existing explicit warning. The CSO crops demonstrate that a readable Detailed deliverable is available across overlapping sheets. If a single detailed sheet is part of acceptance, these captures do not meet that condition. Preserve the readable crop workflow and both outgoing routes. Use independent route and identity checks alongside visual label placement. |
+
+## Supplemental exact-candidate engineering finding
+
+### E31-03 · Geographic Simplified control moves to the wrong canonical segment · P1
+
+**Verified in Chromium 140.0.7339.186 and Firefox 141.0.** Import A at x=0, B at x=1000, C at x=1010, and D at x=1020. Use ordinary A→B and C→D conduits and an orifice B→C. With Simplified secondary control endpoints active, the OR marker is centred on B→C at source x=1005. With that control disabled, the three source links form one ordered reach. Both exported SVGs place marker `ICM orifice ["B","O"]` at `translate(510 0)` on A→B despite retaining the correct polyline `M0 0 L1000 0 L1010 0 L1020 0` and typed member identity. The marker location implies a different physical segment. The canonical route and hydraulic data remain intact.
+
+The common marker calculation places the control at the fractional member ordinal along aggregate geometric distance. That maintains ordinal order on a diagram. In a geographic projection with unequal source segment lengths it does not preserve member position. This risk is distinct from the R-04/R-05 text collision and benefits from a separate exact outcome assertion even if the fix is shared with E31-01.
+
+**Acceptance.** In Simplified, keep secondary typed controls associated with their own projected source link segment when controls are de-emphasised or the reach is expanded. Verify canvas and standalone SVG with unequal member distances. Plotted mark location should lie on or be visibly connected to its own B→C source path within drawing tolerance. Keep typed member order, nominal direction and authoritative source positions intact.
+
+Reproduction log `/dev/shm/hb31-engineering-control-location.log`. SVGs `/dev/shm/hb31-eng-chromium-control-location.svg` and `/dev/shm/hb31-eng-firefox-control-location.svg`. Request guard observed 32 and 33 requests respectively with zero violations. Cross-review contact sheet `/tmp/hb31-engineering-cross-review.png` uses frozen design evidence `/dev/shm/hb31-design/` and `/dev/shm/hb31-validation/dense-properties-1024.png`.

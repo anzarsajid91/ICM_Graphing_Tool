@@ -84,3 +84,21 @@ def test_v3_milestone_and_following_releases(monkeypatch):
     assert module.release_version()['app_version'] == 'v3.0.0'
     commits.extend(['Next release (#120)', 'Duplicate marker (#120)'])
     assert module.release_version()['app_version'] == 'v3.0.1'
+
+
+def test_integrated_network_milestone(monkeypatch):
+    import scripts.app_version as module
+
+    commits = ['Hydra Bench 3.0 (#119)', 'Corrective change (#120)', 'Corrective change (#122)']
+    monkeypatch.setattr(module, 'git', lambda *args: '\n'.join(commits) if args[0] == 'log' else '')
+    monkeypatch.setenv('GITHUB_EVENT_NAME', 'pull_request')
+    monkeypatch.setenv('GITHUB_REF', 'refs/pull/123/merge')
+    assert module.release_version()['app_version'] == 'v3.1.0-rc.1'
+
+    monkeypatch.setenv('GITHUB_EVENT_NAME', 'push')
+    monkeypatch.setenv('GITHUB_REF', 'refs/heads/main')
+    assert module.release_version()['app_version'] == 'v3.0.2'
+    commits.append('Merge pull request #123 from anzarsajid91/release/v3.0.3-corrections')
+    assert module.release_version()['app_version'] == 'v3.1.0'
+    commits.append('Subsequent patch (#124)')
+    assert module.release_version()['app_version'] == 'v3.1.1'

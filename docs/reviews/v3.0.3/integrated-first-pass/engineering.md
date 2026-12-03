@@ -1,0 +1,44 @@
+# Independent wastewater hydraulic modelling review
+
+Frozen first pass, 2026-12-03 UTC. AI-assisted engineering reviewer `engineering_e221`, requested Sol High. Runtime allocation was unavailable for verification. Candidate `v3.1.0-rc.1`, source `e221781e0554a9f290b447b8fd7210104f35d9de`, local artifact `/dev/shm/hydra-v303/_site` served at `http://127.0.0.1:8766/`. Git, build metadata, and asset identity agree. Build metadata SHA-256 `93c1f5935cce50a7af7196ba6b45d4c306c748ee35aef6c855125e869668dffe`. Release integrity manifest SHA-256 `748171048312cd976708b8c083784d9bb343565ef362b3ac445787b8db66342a`. Chromium 140.0.7339.186 and Firefox 141.0. Independent findings were reproduced and transmitted before any specialist cross-review, with no previous draft reviewer context available.
+
+**Verdict — withhold on this exact candidate.** E31-01 and E31-02 affect engineering interpretation of two new views in their advertised scope. The tested calculation and source data contracts are intact.
+
+## Outcome matrix
+
+| Surface | Assessment | Outcome and evidence |
+| --- | --- | --- |
+| Five Network Schematic representations | Verified | Inspected the actual Chromium standalone output for all five modes and compared exact Chromium and Firefox SVG membership against the canonical synthetic native CSV. Both produced 101/101 Detailed, 14/14 Simplified, 14/14 Engineering, 11/11 Strategic and 9/9 System displayed points/links. Every entire-sheet SVG represented the same 101 source links. All exported derived reaches began with their authoritative typed ID and preserved endpoint chain continuity. Both native monitor hosts remained represented. The reference CSO, pump and both separate discharge outlets were visible. E31-01 is a separate case involving coincident parallel links. |
+| Protected operational assets and controls | Verified | Targeted topology contracts and built-asset checks covered inline CSO, tank, pump, outlets, isolated nodes, an orifice with secondary emphasis off, uncertain links, loops, parallel links and a pinned branch. The paired tests confirmed no typed control folded into a feeder and each typed link remained a member of a source reach. The representative publication exposed the pump and weir. |
+| Traces and feeders | Verified for full-sheet and traced scope, failed for one viewport case | An independent adjacency walk from `N-04` yielded 84 nominal links and 84 source nodes. Compared exact source-ID sets against all ten browser trace SVGs. Strategic `N-08→SPLIT` and `W-05→W-06` list 9/8 and 6/5 source points/internal links, with one separately drawn nominal exit each. System groups own those two exits and report 9/9 and 6/6. Independently checked every exit against canonical endpoints. E31-02 concerns a clipped System badge and its metadata. |
+| Long section and calculated profile | Verified | The exact runtime returned original typed links `00127.1`, `B.1`, `C.1`, 0–100 m then 100–220 m, then unknown downstream chainage at the link with missing source length and invert. Expected signed gradients from source lengths and inverts are 0.002 and 0.003333333 m/m. The first source floor is 9.95 m. The guarded Chromium route suite passed with 138 observed requests and verified the same rendered profile rows throughout all five representations. |
+| Simulation Results | Verified in Chromium | `simulation-results-smoke.mjs` passed on the exact artifact. Typed source matching, exact-time samples, scenario handling and rendered values were asserted with 33 guarded requests and zero violations. Route/profile and simulation coverage records are exercise-specific. |
+| Verification Event Review and Matrix | Verified to tested depth | The exact guarded Chromium Event Review passed. For three 60 s intervals, independent trapezoidal sums are `60(1.5+1.5+1.5)=270 m³` observed and `60(1.6+1.6+1)=252 m³` modelled. The peaks are 2 and 2.2 m³/s. The observed sample has equal maxima at minutes 1 and 3, so a single peak lag is ambiguous. The duplicate-timestamp case was rejected, previous values and graph were cleared, and choosing the clean source recovered. A disjoint source displayed `Unavailable` without units. The 12 focused native Event and Matrix tests also passed. Browser Event Review observed 103 guarded requests and zero violations. |
+| Detailed large publication | Verified for reference crop | Entire reference sheet is crowded at report scale. A source-anchored CSO viewport is readable in the actual SVG image and preserves the two diverging source runs. Luna's continued crops cover both directions. Viewport scope needs the System correction below. |
+
+Review scope was engineering behavior on this integrated candidate, using synthetic fixtures. No claim is made here about every supported browser zoom, custom saved presentation, other workspaces, independently measured hydraulic capacity, external production, or release-wide confidentiality.
+
+## Release findings
+
+### E31-01 · Simplified geography obscures an uncertain parallel conduit · P1 blocking
+
+**Verified.** Import native synthetic A→B parallel conduits without source bends, suffix 1 with `direction=unknown` and suffix 2 `direction=nominal`. Switch from Detailed to Simplified and export the full view. Both exact browsers draw the same path for both IDs, `M0 0 L180 0` in the SVG. The later nominal route's solid stroke and arrow cover the earlier uncertain route's dotted stroke. The canvas visually presents one directed conduit. Detailed and the three schematic layouts render separate paths for the same source pair. Both Simplified typed IDs survive in metadata, and the uncertain link remains excluded from nominal traversal. The publication makes the direction uncertainty and the second route practically invisible.
+
+**Cause.** `geographicProjectionLayout` directly projects the identical source polylines, and the Simplified SVG renders the nominal link later without a visible coincident route treatment.
+
+**Acceptance.** On the candidate canvas, SVG and corresponding print treatment, distinguish both coincident source links and expose nominal/unknown direction visibly. Cover reversed ordering and opposite-direction parallels. Preserve the canonical IDs, source vertices and rule that uncertain links do not support a nominal trace. A cartographic offset, separation marker, or exact-position callout may satisfy the need when its basis remains clear.
+
+### E31-02 · System visible-area metadata counts an entirely clipped feeder · P1 blocking for publication scope
+
+**Verified.** Import native nominal A→B→C, with C an outfall. System groups A/B and both links onto C. With a viewport height of 660, pan C to SVG y=648 so the receiving symbol is visible. The feeder starts at y=681 and is fully beyond the viewport. In both browsers, the cropped SVG retains the feeder as hidden drawing content and its metadata and public caption report three source nodes and two source links represented. The published figure shows the receiver alone. The full-sheet feeder membership, engineering calculation and underlying network are unaffected.
+
+**Cause.** Viewport membership includes `systemFeeders` whenever its receiving node wrapper survives cropping, regardless of whether any part of the separate feeder mark is visible. The crop clips the nested SVG after its lineage path has claimed the feeder.
+
+**Acceptance.** Receiver-only crops should report the receiver without hidden feeder members, or show a visible scoped feeder/continuation mark and retain those members. Verify exact caption and source-ID sets for receiver-only, receiver-and-feeder, full-sheet and traced-branch exports. Keep both source link IDs when a feeder is visibly represented.
+
+## Evidence
+
+- Exact publication directories `/dev/shm/hb31-validation/chromium-RU8Nqf` and `/dev/shm/hb31-validation/firefox-3VXxQr` contain `review.json`, the five standalone SVGs, and five `*-interior-trace.svg` files. The compact local contact sheet is `/tmp/hb31-engineering-visual-contact.png`.
+- The two reproductions and exact build observations are in `/dev/shm/hb31-engineering-reproduction.log` and `/dev/shm/hb31-engineering-reproduction.mjs`. Both cases have paired `hb31-eng-{chromium,firefox}-{parallel,feeder-viewport}.{png,svg}` outputs. Their guarded flows saw 32 requests in Chromium and 33 in Firefox, with zero violations.
+- Exact browser logs `/dev/shm/hb31-engineering-event.log` and `/dev/shm/hb31-engineering-simulation.log`. Exact visual route evidence `/dev/shm/hb31-validation/chromium-long-section.png` and `chromium-profile-controls.png`.
+- Targeted source topology checks `network-projection-levels-unit.mjs`, `network-projection-contract-unit.mjs` and `network-route-unit.mjs` passed. The artifact topology and long-section checks imported the built JavaScript modules directly and compared their membership, source endpoints, numeric source values, and chainage against the reference fixtures.

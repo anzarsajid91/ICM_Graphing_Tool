@@ -48,3 +48,30 @@ def test_does_not_bridge_invalid_timestep_or_long_gap():
     assert result["observed_integral"] == pytest.approx(60)
     assert result["modelled_integral"] == pytest.approx(120)
     assert result["status"] == "partial"
+
+@pytest.mark.parametrize("observed,model", [
+    ([2, 1, 2, 1], [1, 2.2, 1, 0]),
+    ([1, 2.2, 1, 0], [2, 1, 2, 1]),
+    ([2, 2, 1, 0], [1, 2.2, 1, 0]),
+])
+def test_tied_peak_withholds_lag_but_keeps_independent_metrics(observed, model):
+    result = compare_event_support(series([60, 120, 180, 240], observed),
+                                   series([60, 120, 180, 240], model),
+                                   "q", "q", stamp(60), stamp(240), 60)
+    assert result["peak_time_ambiguous"] is True
+    assert result["peak_lag_minutes"] is None
+    assert result["common_support_seconds"] == 180
+    assert result["observed_integral"] is not None
+    assert result["modelled_integral"] is not None
+
+
+def test_reference_tied_peak_preserves_volumes():
+    result = compare_event_support(series([60, 120, 180, 240], [2, 1, 2, 1]),
+                                   series([60, 120, 180, 240], [1, 2.2, 1, 1]),
+                                   "q", "q", stamp(60), stamp(240), 60)
+    assert result["peak_time_ambiguous"] is True
+    assert result["peak_lag_minutes"] is None
+    assert result["observed_peak"] == 2
+    assert result["modelled_peak"] == 2.2
+    assert result["observed_integral"] == pytest.approx(270)
+    assert result["modelled_integral"] == pytest.approx(252)
