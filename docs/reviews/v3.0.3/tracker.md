@@ -225,3 +225,27 @@ actual merge sequence. Exact Detriment browser regression passed with
 ready, then invoke the ordinary exact-head protected merge. Verify the
 actual merge SHA and submit a fresh owner acknowledgement under the
 documented rules. Wait for Pages and live integrity checks.
+
+### Protected merge and deployment checkpoint
+
+Engineering [cross-review](a011-release-review/engineering-cross.md)
+retained its exact independent approval. The exact coordination record
+is the [PR review comment](https://github.com/anzarsajid91/ICM_Graphing_Tool/pull/123#issuecomment-7373499775).
+GitHub reported aggregate CodeQL success and all 14 required contexts
+passed. The ordinary protected merge produced
+`072c4943f830fe63eeba0ba0c6585a6bd151d208`. The authorized GitHub owner
+account posted the fresh, unedited [acknowledgement](https://github.com/anzarsajid91/ICM_Graphing_Tool/pull/123#issuecomment-7373547210)
+after rereading the complete empty ruleset bypass list and main-only
+deployment settings.
+
+The exact merged tree equals the independently reviewed PR source tree.
+An independent rebuild verified the v3.1.0 version label and integrity
+of all 154 artifact files. The protected [main Pages run](https://github.com/anzarsajid91/ICM_Graphing_Tool/actions/runs/47075237422)
+is in progress. At this checkpoint the public deployment remained
+v3.0.2 / `a62a282`.
+
+**Next action** Monitor run 47075237422 and verify successful protected
+publication. Once public build metadata identifies
+`072c4943f830fe63eeba0ba0c6585a6bd151d208`, verify exact live artifact
+bytes and run guarded production reference diagrams and core correction
+smokes. Publish final evidence after live checks.
