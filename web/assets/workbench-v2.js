@@ -1322,10 +1322,17 @@
     return {valid:hours('valid_hours','valid_seconds'),unknown:hours('unknown_hours','unknown_seconds'),excluded:hours('excluded_hours','excluded_seconds'),requested:hours('requested_hours','analysis_seconds')};
   }
   function spillExclusionMask(result){
-    return (result?.exclusion_audit||[])
+    const ranges=(result?.exclusion_audit||[]).filter(row=>row?.enabled!==false)
       .map(row=>[modelClock(row?.start),modelClock(row?.end)])
       .filter(([start,end])=>start&&end&&end>start)
       .sort((a,b)=>a[0].localeCompare(b[0])||a[1].localeCompare(b[1]));
+    const mask=[];
+    for(const [start,end] of ranges){
+      const previous=mask.at(-1);
+      if(previous&&previous[1]>=start){if(end>previous[1])previous[1]=end;}
+      else mask.push([start,end]);
+    }
+    return mask;
   }
   const spillMatrix={mode:'values',green:5,amber:10,density:'compact',discrepancies:false,selected:null};
   let matrixCache=null;
@@ -1380,7 +1387,16 @@
     return JSON.stringify(mask(observed))===JSON.stringify(mask(model))?support:
       {comparable:false,reason:'Observed and modelled exclusion masks differ in this period.'};
   }
-  function matrixFresh(){return Boolean(state.spillSnapshot&&state.spillSnapshot.signature===analysisSignature());}
+  function matrixFresh(){
+    try{return Boolean(state.spillSnapshot&&state.spillSnapshot.signature===spillInputSignature());}
+    catch{return false;}
+  }
+  diagnostic.spillAssessmentSupport=()=>{
+    const {observed,model}=state.spills;
+    if(!matrixFresh()||!observed||!model)return null;
+    const support=spillComparisonSupport(observed,model,{basis:{comparable:true}});
+    return {...support,observed:spillSupport(observed),model:spillSupport(model)};
+  };
   function assessmentPeriod(year,month){
     const key=periodKey(year,month),{observed,model}=state.spills;
     if(!matrixCache.periods.has(key)){
@@ -1449,19 +1465,25 @@
       const ref=workspaceSeries(snapshot.evidenceSources?.[role]);
       return {role,ref,threshold:analysis[key],bounds:state.spills[role]};
     };
-    return {analysis,sources:[source('observed','observed_threshold'),source('model','model_threshold')],
-      lines:[...(snapshot.evidenceSources?['observed','model'].filter(role=>state.spills[role]).map(role=>{
-        const ref=workspaceSeries(snapshot.evidenceSources[role]);
-        const threshold=analysis[role==='observed'?'observed_threshold':'model_threshold'];
+    const sources=[source('observed','observed_threshold'),source('model','model_threshold')];
+    const checks=matrixCache?.basis?.readiness?.checks;
+    const readiness=checks?[
+      ['quantity','Quantity'],['units','Units'],['clock','Time basis'],['datum','Datum'],['thresholds','Thresholds'],
+    ].map(([id,label])=>label+' '+checks[id].status).join(' · '):'Not applicable';
+    return {analysis,sources,
+      lines:[...sources.filter(({bounds})=>bounds).map(({role,ref,threshold,bounds})=>{
+        const coverage=spillSupport(bounds);
         return (role==='observed'?'Observed':'Modelled')+' · '+(ref?.display_name||ref?.file_name||'Source')+
           (ref?.asset_id?' · Asset '+ref.asset_id:'')+' · '+(ref?.column||'')+
           ' · Threshold '+spillNumber(threshold,3)+' '+(ref?.unit||'unit unresolved')+
-          (ref?.reference?' · Datum '+ref.reference:'')+' · '+state.spills[role].analysis_start+' to '+state.spills[role].analysis_end;
-      }):[]),
+          (ref?.reference?' · Datum '+ref.reference:'')+' · '+bounds.analysis_start+' to '+bounds.analysis_end+
+          ' · Coverage '+spillNumber(coverage?.valid)+' h valid, '+spillNumber(coverage?.unknown)+' h unknown, '+
+          spillNumber(coverage?.excluded)+' h excluded · '+(snapshot.config?.applied_exclusions?.[role]?.length||0)+' configured exclusion periods';
+      }),
       'Source model clock · Interpolation limit '+(analysis.max_gap_seconds??'—')+' s · '+(spillMatrix.discrepancies?'Discrepant years only':'All assessed years'),
-      'Comparison readiness · '+(matrixCache?.basis?.readiness?.checks?.clock?.status||'Not applicable')+' · '+(matrixCache?.basis?.reason||''),
+      'Comparison readiness · '+readiness,
       '12/24 counts use count-block attribution. Duration is physical discharge time. Annual values are canonical annual results.',
-      'RAG uses absolute deviation · Green ≤'+spillMatrix.green+'% · Amber ≤'+spillMatrix.amber+'% · Red above amber. With observed zero, the percentage is undefined.']};
+      'Green ≤'+spillMatrix.green+'% · Amber ≤'+spillMatrix.amber+'% · Red above amber. With observed zero, percentage is undefined. Zero against zero is green and non-zero modelled is red.']};
   }
   function annualComparison(){
     const {observed,model}=state.spills;
@@ -1489,7 +1511,9 @@
   function matrixEvidence(moveFocus=false){
     const target=$('spillMatrixEvidence'),selected=spillMatrix.selected;
     if(!target)return;
-    if(!selected||!matrixFresh()){spillMatrix.selected=null;target.hidden=true;markMatrixSelection();return;}
+    const buttonFor=({year,month,field})=>$('spillComparison').querySelector(
+      '[data-matrix-field="'+field+'"][data-matrix-year="'+year+'"][data-matrix-month="'+month+'"]');
+    if(!selected||!matrixCache.fresh||!buttonFor(selected)){spillMatrix.selected=null;target.hidden=true;markMatrixSelection();return;}
     const {year,month,field}=selected,{o,m,support}=assessmentPeriod(year,month),
       {analysis,sources}=publicationContext(),row=o||m,start=row?.analysis_start,end=row?.analysis_end;
     const period=(month?spillMonths[month-1]+' ': 'Annual ')+year;
@@ -1519,7 +1543,9 @@
       delta.rag+' · Difference '+spillSigned(delta.difference,field==='spill_count'?0:2)+' · '+
       (delta.percent===null?'Percentage undefined':spillSigned(delta.percent,1)+'% signed deviation'):support.reason;
     const scoped=state.spillSnapshot.evidenceSources||{},obs=observedGraphSeries(),models=modelGraphSeries();
-    const onData=(!scoped.observed||obs.some(x=>x.key===scoped.observed))&&(!scoped.model||models.some(x=>x.key===scoped.model));
+    const shows=key=>source=>source.key===key&&(ui.channelMode==='combined'||ui.channelMode===source.quantity);
+    const onData=Number($('offsetInput')?.value||0)===0&&
+      (!scoped.observed||obs.some(shows(scoped.observed)))&&(!scoped.model||models.some(shows(scoped.model)));
     target.innerHTML='<div class="spill-evidence-head"><h3>'+esc(period)+'</h3><button class="btn" type="button" id="spillMatrixEvidenceClose">Close evidence</button></div>'+
       '<p>'+esc((start||'—')+' to '+(end||'—')+' · '+detail)+'</p>'+renderSource('observed',o)+renderSource('model',m)+
       (start&&end?'<button type="button" class="btn" id="spillEvidencePlot">Plot assessed sources</button><div id="spillEvidencePlotOutput" aria-live="polite"></div>':'')+
@@ -1527,7 +1553,7 @@
     target.hidden=false;
     const close=()=>{
       target.hidden=true;spillMatrix.selected=null;markMatrixSelection();
-      $('spillComparison').querySelector('[data-matrix-field="'+field+'"][data-matrix-year="'+year+'"][data-matrix-month="'+month+'"]')?.focus();
+      (buttonFor(selected)||$('spillMatrixMode'))?.focus();
     };
     $('spillMatrixEvidenceClose').onclick=close;
     target.onkeydown=event=>{if(event.key==='Escape'){event.preventDefault();close();}};
@@ -1553,11 +1579,11 @@
   function plotSpillEvidence(output,source,entry,start,end,gap){
     const caption=document.createElement('p');
     const context=(source.role==='observed'?'Observed':'Modelled')+' · '+(source.ref?.column||'')+' · '+(source.ref?.unit||'unit unresolved');
-    caption.textContent=context+' · Dashed line indicates the assessment threshold.';
+    caption.textContent=context+' · Dashed line: threshold. Shading: excluded support. Gaps: unavailable or excluded samples.';
     output.append(caption);
     const values=entry?.data?.value||[],stamps=entry?.data?.timestamp||[],threshold=source.threshold;
     const finite=values.filter(Number.isFinite);
-    if(!finite.length)return;
+    if(!finite.length){caption.textContent=context+' · No displayable samples in this period.';return;}
     if(Number.isFinite(threshold))finite.push(threshold);
     const low=Math.min(...finite),high=Math.max(...finite),spread=high-low||1;
     const modelTime=stamp=>Date.parse(modelClock(stamp)+'Z'),t0=modelTime(start),t1=modelTime(end);
@@ -1575,6 +1601,12 @@
       ctx.strokeStyle='#955a16';ctx.setLineDash([5,4]);ctx.beginPath();
       ctx.moveTo(left,y(threshold));ctx.lineTo(right,y(threshold));ctx.stroke();ctx.setLineDash([]);
     }
+    ctx.save();ctx.beginPath();ctx.rect(left,top,right-left,bottom-top);ctx.clip();
+    ctx.fillStyle='#b453091c';
+    for(const exclusion of source.bounds?.exclusion_audit||[]){
+      const a=Math.max(t0,modelTime(exclusion.start)),b=Math.min(t1,modelTime(exclusion.end));
+      if(a<b)ctx.fillRect(x(a),top,x(b)-x(a),bottom-top);
+    }
     ctx.strokeStyle=source.role==='observed'?'#12619a':'#a42b39';ctx.beginPath();let previous=null;
     values.forEach((value,index)=>{
       const time=modelTime(stamps[index]);
@@ -1582,13 +1614,14 @@
       if(previous===null||time-previous>Number(gap)*1000)ctx.moveTo(x(time),y(value));else ctx.lineTo(x(time),y(value));
       previous=time;
     });
-    ctx.stroke();output.append(canvas);
+    ctx.stroke();ctx.restore();output.append(canvas);
   }
   function exportMatrixCsv(){
     const {sources,analysis}=publicationContext();
     const rows=[['metric','year','month','role','value','count_status','period_start','period_end','source_name','asset','column','sha256',
-      'threshold','unit','datum','valid_hours','unknown_hours','excluded_hours','requested_hours','period_support','absolute_difference',
-      'signed_deviation_percent','rag','green_limit_percent','amber_limit_percent','clock_readiness','datum_readiness','exclusion_basis']];
+      'threshold','unit','datum','valid_hours','unknown_hours','excluded_hours','requested_hours','period_support','model_minus_observed',
+      'signed_deviation_percent','rag','green_limit_percent','amber_limit_percent','clock_readiness','datum_readiness','exclusion_basis',
+      'count_policy','max_interpolation_gap_seconds']];
     for(const [field] of matrixFields){
       const visible=[...$('spillComparison').querySelectorAll('[data-matrix-field="'+field+'"][data-matrix-month="0"]')].map(button=>Number(button.dataset.matrixYear));
       for(const year of visible)for(const month of [1,2,3,4,5,6,7,8,9,10,11,12,0]){
@@ -1600,28 +1633,44 @@
             ref?.display_name||ref?.file_name,ref?.asset_id,ref?.column,ref?.sha256,source.threshold,ref?.unit,ref?.reference,
             hours.valid,hours.unknown,hours.excluded,hours.requested,support.reason,metric?.difference,
             metric?(metric.percent??'Undefined'):null,metric?.rag,spillMatrix.green,spillMatrix.amber,checks?.clock?.status,
-            checks?.datum?.status,JSON.stringify(state.spillSnapshot.config.applied_exclusions?.[source.role]||[])]);
+            checks?.datum?.status,JSON.stringify(state.spillSnapshot.config.applied_exclusions?.[source.role]||[]),
+            source.bounds?.count_policy,analysis.max_gap_seconds]);
         }
       }
     }
     downloadBlob('hydra-spill-assessment.csv',rows.map(row=>row.map(ICMSafeCSV.cell).join(',')).join('\r\n'),'text/csv;charset=utf-8');
   }
   function exportMatrixPng(){
-    const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d'),width=1800,column=125,rowH=76;
+    const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d'),width=1800,column=125;
     if(!ctx)return;
     const wrap=(text,limit)=>{
       const lines=[];let line='';
       for(const token of String(text).split(/\s+/)){
         if(line&&ctx.measureText(line+' '+token).width>limit){lines.push(line);line='';}
-        line+=(line?' ':'')+token;
+        if(ctx.measureText(token).width<=limit){line+=(line?' ':'')+token;continue;}
+        for(const glyph of token){
+          if(line&&ctx.measureText(line+glyph).width>limit){lines.push(line);line='';}
+          line+=glyph;
+        }
       }
       if(line)lines.push(line);
       return lines;
     };
-    const blocks=[...$('spillComparison').querySelectorAll('.spill-matrix-block')];
     ctx.font='17px sans-serif';
     const notes=publicationContext().lines.flatMap(line=>wrap(line,width-56));
-    const height=95+notes.length*23+blocks.reduce((sum,block)=>sum+65+block.querySelectorAll('tr').length*rowH,0);
+    ctx.font='15px sans-serif';
+    const blocks=[...$('spillComparison').querySelectorAll('.spill-matrix-block')].map(block=>({
+      title:block.querySelector('h3').textContent,
+      rows:[...block.querySelectorAll('tr')].map(row=>{
+        const cells=[...row.cells].map(cell=>{
+          const spans=[...cell.querySelectorAll('span')];
+          return {heading:cell.tagName==='TH',tone:[...cell.classList].find(name=>name.startsWith('spill-tone-'))?.slice(11),
+            lines:(spans.length?spans:[cell]).flatMap(item=>wrap(item.textContent,column-10))};
+        });
+        return {cells,height:Math.max(32,...cells.map(cell=>cell.lines.length*16+10))};
+      }),
+    }));
+    const height=95+notes.length*23+blocks.reduce((sum,block)=>sum+65+block.rows.reduce((h,row)=>h+row.height,0),0);
     if(height>10000){$('spillMatrixStatus').textContent='This selection exceeds the PNG size limit. Export CSV or print the assessment.';return;}
     canvas.width=width;canvas.height=height;ctx.fillStyle='#fff';ctx.fillRect(0,0,width,height);
     ctx.fillStyle='#172a39';ctx.font='bold 28px sans-serif';ctx.fillText('Spill assessment matrix',24,42);
@@ -1629,20 +1678,43 @@
     notes.forEach(note=>{ctx.fillText(note,24,y);y+=23;});
     const colours={green:'#e0f3e8',amber:'#fff1c9',red:'#fbe1e0'};
     for(const block of blocks){
-      y+=27;ctx.font='bold 20px sans-serif';ctx.fillStyle='#172a39';ctx.fillText(block.querySelector('h3').textContent,24,y);y+=12;
-      for(const row of block.querySelectorAll('tr')){
-        for(const [index,cell] of [...row.cells].entries()){
-          const x=24+index*column,tone=[...cell.classList].find(name=>name.startsWith('spill-tone-'))?.slice(11);
-          ctx.fillStyle=colours[tone]||(cell.tagName==='TH'?'#f4f7fa':'#fff');ctx.fillRect(x,y,column,rowH);
-          ctx.strokeStyle='#d0dae4';ctx.strokeRect(x,y,column,rowH);
+      y+=27;ctx.font='bold 20px sans-serif';ctx.fillStyle='#172a39';ctx.fillText(block.title,24,y);y+=12;
+      for(const {cells,height:rowHeight} of block.rows){
+        for(const [index,cell] of cells.entries()){
+          const x=24+index*column;
+          ctx.fillStyle=colours[cell.tone]||(cell.heading?'#f4f7fa':'#fff');ctx.fillRect(x,y,column,rowHeight);
+          ctx.strokeStyle='#d0dae4';ctx.strokeRect(x,y,column,rowHeight);
           ctx.fillStyle='#172a39';ctx.font='15px sans-serif';
-          const lines=cell.querySelectorAll('span').length?[...cell.querySelectorAll('span')].flatMap(span=>wrap(span.textContent,column-10)):wrap(cell.textContent,column-10);
-          lines.forEach((line,lineIndex)=>ctx.fillText(line,x+5,y+15+lineIndex*14));
+          cell.lines.forEach((line,lineIndex)=>ctx.fillText(line,x+5,y+16+lineIndex*16));
         }
-        y+=rowH;
+        y+=rowHeight;
       }
     }
     canvas.toBlob(blob=>{if(blob)downloadBlob('hydra-spill-assessment.png',blob,'image/png');},'image/png');
+  }
+  function printMatrix(){
+    const matrix=$('spillComparison'),publication=document.createElement('article');
+    publication.id='spillMatrixPrintDocument';
+    publication.append(...[...matrix.querySelectorAll('.spill-matrix-publication,.spill-matrix-key,.spill-matrix-block')].map(node=>node.cloneNode(true)));
+    document.body.append(publication);
+    document.body.classList.add('spill-matrix-printing');
+    const cleanup=()=>{
+      document.body.classList.remove('spill-matrix-printing');
+      publication.remove();
+    };
+    window.addEventListener('afterprint',cleanup,{once:true});
+    try{window.print();}catch(error){cleanup();throw error;}
+  }
+  function matrixKeyNavigation(event){
+    const button=event.target.closest('[data-matrix-field]');
+    if(!button||!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(event.key))return;
+    const cell=button.closest('td'),row=cell.parentElement;
+    const adjacent={
+      ArrowLeft:cell.previousElementSibling,ArrowRight:cell.nextElementSibling,
+      ArrowUp:row.previousElementSibling?.cells[cell.cellIndex],ArrowDown:row.nextElementSibling?.cells[cell.cellIndex],
+      Home:row.cells[1],End:row.cells[row.cells.length-1],
+    }[event.key]?.querySelector('button');
+    if(adjacent){event.preventDefault();adjacent.focus();}
   }
   function bindSpillMatrix(){
     const root=$('spillComparison'),mode=$('spillMatrixMode');
@@ -1666,15 +1738,13 @@
     const ready=method=>()=>{if(matrixFresh())method();else $('spillMatrixStatus').textContent='Calculate spills for the current inputs before exporting.';};
     $('spillMatrixExport').onclick=ready(exportMatrixCsv);
     $('spillMatrixPng').onclick=ready(exportMatrixPng);
-    $('spillMatrixPrint').onclick=ready(()=>{
-      document.body.classList.add('spill-matrix-printing');
-      try{window.print();}finally{document.body.classList.remove('spill-matrix-printing');}
-    });
+    $('spillMatrixPrint').onclick=ready(printMatrix);
     $('spillMatrixExpand').onclick=()=>{
       const mode=root.classList.toggle('spill-matrix-expanded');
       $('spillMatrixExpand').textContent=mode?'Close expanded view':'Expand';
       $('spillMatrixExpand').setAttribute('aria-pressed',String(mode));
     };
+    root.onkeydown=matrixKeyNavigation;
     root.querySelectorAll('[data-matrix-field]').forEach(button=>button.onclick=()=>{
       if(!matrixFresh()){$('spillMatrixStatus').textContent='Calculate spills for the current inputs before inspecting evidence.';return;}
       spillMatrix.selected={field:button.dataset.matrixField,year:Number(button.dataset.matrixYear),month:Number(button.dataset.matrixMonth)};
@@ -1691,6 +1761,11 @@
     if(state.spills.observed||state.spills.model)renderSpillsV2();
     refreshTimeSeriesComparisonMetrics();
   });
+  for(const name of ['icm:source-pool-changed','icm:comparison-mapping-changed','icm:comparison-interpretation-changed']){
+    window.addEventListener(name,()=>{
+      if($('spillComparison')&&(state.spillSnapshot||$('spillMatrixMode')))renderSpillsV2();
+    });
+  }
   diagnostic.spillMatrixPreferences=()=>({
     mode:spillMatrix.mode,green:spillMatrix.green,amber:spillMatrix.amber,density:spillMatrix.density,discrepancies:spillMatrix.discrepancies,
   });
@@ -1711,14 +1786,24 @@
     $('obsMonthly').innerHTML = annualTable(state.spills.observed);
     $('modelMonthly').innerHTML = annualTable(state.spills.model);
     const matrix=$('spillComparison'),active=document.activeElement;
-    const focusId=matrix.contains(active)&&active.id;
+    const hadFocus=matrix.contains(active),focusId=hadFocus&&active.id;
+    const priorScroll=[...matrix.querySelectorAll('.spill-matrix-scroll')].map(element=>[element.scrollLeft,element.scrollTop]);
     const expanded=matrix.classList.contains('spill-matrix-expanded');
     const criteria=matrix.querySelector('.spill-matrix-toolbar details')?.open;
     matrix.innerHTML=annualComparison();
     bindSpillMatrix();
     if(expanded){$('spillMatrixExpand').textContent='Close expanded view';$('spillMatrixExpand').setAttribute('aria-pressed','true');}
     if(criteria)matrix.querySelector('.spill-matrix-toolbar details').open=true;
-    if(focusId)($(focusId)||$('spillMatrixMode'))?.focus({preventScroll:true});
+    matrix.querySelectorAll('.spill-matrix-scroll').forEach((element,index)=>{
+      if(priorScroll[index])element.scrollTo(...priorScroll[index]);
+    });
+    if(hadFocus){
+      const {matrixField,matrixYear,matrixMonth}=active.dataset;
+      const focusedCell=matrixField&&matrix.querySelector('[data-matrix-field="'+matrixField+'"][data-matrix-year="'+matrixYear+'"][data-matrix-month="'+matrixMonth+'"]');
+      const focusedControl=focusId?$(focusId):null;
+      const restore=focusedCell||(focusedControl?.closest('[hidden]')?null:focusedControl)||$('spillMatrixMode');
+      restore?.focus({preventScroll:true});
+    }
     const rows = [];
     for (const [name,result] of [['Observed',state.spills.observed],['Modelled',state.spills.model]]) {
       for (const e of result?.events || []) rows.push(`<tr><td>${name}</td><td>${esc(e.start)}</td><td>${esc(e.end)}</td><td>${fmt(Number(e.duration_seconds)/3600,3)}</td></tr>`);
@@ -1751,9 +1836,9 @@
     const bounds=analysisBounds();
     const config=JSON.parse(JSON.stringify(workspaceObject()));
     config.applied_exclusions={observed:observedExclusions,model:modelExclusions};
-    const signature=analysisSignature();
+    const signature=spillInputSignature();
     const gap = Number($('gapInput').value || 900);
-    state.spills = {};
+    const results={};
     const started = performance.now();
 
     // Spill assessment is an explicit action. Do not leave it queued behind a
@@ -1766,25 +1851,29 @@
     if (observed && observedThreshold !== null) {
       setOperationStatus('Calculating observed EDM spills…', 'running');
       await nextPaint();
-      state.spills.observed = await engine.call('spill_result',{path:observed.item.virtualPath,column:observed.col,threshold:observedThreshold,exclusions_json:JSON.stringify(observedExclusions),max_gap_seconds:gap,...bounds});
+      results.observed = await engine.call('spill_result',{path:observed.item.virtualPath,column:observed.col,threshold:observedThreshold,exclusions_json:JSON.stringify(observedExclusions),max_gap_seconds:gap,...bounds});
     }
     if (model && modelThreshold !== null) {
       setOperationStatus('Calculating modelled spills…', 'running');
       await nextPaint();
-      state.spills.model = await engine.call('spill_result',{path:model.item.virtualPath,column:model.col,threshold:modelThreshold,exclusions_json:JSON.stringify(modelExclusions),max_gap_seconds:gap,...bounds});
+      results.model = await engine.call('spill_result',{path:model.item.virtualPath,column:model.col,threshold:modelThreshold,exclusions_json:JSON.stringify(modelExclusions),max_gap_seconds:gap,...bounds});
     }
-    if(signature!==analysisSignature()){state.spills={};throw new Error('Spill inputs changed while calculation was running. The late result was discarded.');}
-    const evidenceSources={observed:observed&&sourceKey(observed.item.id,observed.col),model:model&&sourceKey(model.item.id,model.col)};
-    state.spillSnapshot={config,signature,evidenceSources,results:JSON.parse(JSON.stringify(state.spills))};
-    window.dispatchEvent(new Event('icm:spill-assessment-complete'));
+    if(signature!==spillInputSignature())throw new Error('Spill inputs changed while calculation was running. The late result was discarded.');
+    const evidenceSources={
+      observed:results.observed?sourceKey(observed.item.id,observed.col):null,
+      model:results.model?sourceKey(model.item.id,model.col):null,
+    };
+    state.spills=results;spillMatrix.selected=null;
+    state.spillSnapshot={config,signature,evidenceSources,results:JSON.parse(JSON.stringify(results))};
     renderSpillsV2();
+    window.dispatchEvent(new Event('icm:spill-assessment-complete'));
     const elapsed = (performance.now()-started)/1000;
     const excludedHours=result=>Number(result?.excluded_seconds||0)/3600;
     const exclusionAudit=[
       observed?`Observed: ${observedExclusions.length} period(s), ${excludedHours(state.spills.observed).toFixed(3)} h excluded`:null,
       model?`Model: ${modelExclusions.length} period(s), ${excludedHours(state.spills.model).toFixed(3)} h excluded`:null,
     ].filter(Boolean).join(' · ');
-    setOperationStatus(`Completed in ${elapsed.toFixed(1)} s. ${exclusionAudit}. Yearly 12/24 counts and physical durations are shown below.`, 'done');
+    setOperationStatus(`Completed in ${elapsed.toFixed(1)} s. ${exclusionAudit}. Review count and duration in the assessment matrices.`, 'done');
   }
 
   function installHijacks() {
@@ -1813,4 +1902,5 @@
   installSpillStatus();
   configureExistingCopy();
   installHijacks();
+  renderSpillsV2();
 })();

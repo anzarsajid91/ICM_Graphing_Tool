@@ -5,7 +5,7 @@
 const names={clock:'Time basis',quantity:'Hydraulic quantity',units:'Units',datum:'Vertical datum',support:'Common support',thresholds:'Thresholds'};
 const element=(tag,content)=>{const node=document.createElement(tag);if(content!==undefined)node.textContent=content;return node;};
 const refreshEvents=['icm:source-pool-changed','icm:comparison-mapping-changed','icm:assessment-context-restored',
-  'icm:route-changed','icm:comparison-readiness-results','icm:comparison-readiness-changed','icm:comparison-interpretation-changed'];
+  'icm:route-changed','icm:spill-assessment-complete','icm:comparison-readiness-results','icm:comparison-readiness-changed','icm:comparison-interpretation-changed'];
 const watchedControls=new Set(['analysisStart','analysisEnd','offsetInput','gapInput','obsThreshold','modelThreshold','spillModelSelect',
   'spillObservedSelect','verificationEventModel','verificationEventSelect']);
 function mountComparisonReadiness(host,getPairs){
@@ -25,9 +25,18 @@ function mountComparisonReadiness(host,getPairs){
     }
     selected=pair.key;
     const readiness=comparisonReadiness(pair.observed,pair.model,pair.options);
-    const assumed=Object.values(readiness.checks).some(check=>check.status==='Engineer confirmed');
-    const status=readiness.canCalculate&&!readiness.canUseMetrics&&readiness.checks.thresholds.status!=='Incompatible'
-      ?(assumed?'Engineer confirmed · calculate support':'Verified basis · calculate support'):readiness.status;
+    const assessedSupport=pair.getAssessmentSupport?.();
+    const checks={...readiness.checks};
+    if(assessedSupport){
+      checks.support={status:assessedSupport.comparable?'Verified':'Insufficient evidence',reason:assessedSupport.reason};
+    }
+    const assumed=Object.values(checks).some(check=>check.status==='Engineer confirmed');
+    const thresholdReady=['Verified','Engineer confirmed','Not applicable'].includes(checks.thresholds.status);
+    let status=readiness.status;
+    if(readiness.canCalculate&&thresholdReady){
+      if(assessedSupport)status=assessedSupport.comparable?(assumed?'Engineer confirmed':'Verified'):checks.support.status;
+      else if(!readiness.canUseMetrics)status=assumed?'Engineer confirmed · calculate support':'Verified basis · calculate support';
+    }
     summary.textContent='Comparison readiness · '+status+(pairs.length>1?' · '+pairs.length+' scenarios':'');
     if(!details.open)return;
     body.replaceChildren();
@@ -40,7 +49,7 @@ function mountComparisonReadiness(host,getPairs){
       body.append(label);
     }else body.append(element('p',seriesLabel(pair.observed.item,pair.observed.col)+' compared with '+seriesLabel(pair.model.item,pair.model.col)));
     const conditions=element('dl');
-    for(const [id,check] of Object.entries(readiness.checks)){
+    for(const [id,check] of Object.entries(checks)){
       const definition=element('dd',check.reason);
       if(readiness.confirmable.includes(id)){
         const action=element('button',id==='clock'?'Confirm the selected sources share the assessment clock':'Confirm the selected sources share the vertical datum');
@@ -141,7 +150,7 @@ diagnostic.mountSpillConfiguration=(threshold,map,exclude)=>{
   mountComparisonReadiness(basis,()=>{
     const observedSource=mappingObject(findSeriesFromWorkspace(thresholdWorkspaceSeries('observed')));
     const key=model?.value||'',modelSource=mappingObject(key);
-    return [{key,observed:observedSource,model:modelSource,
+    return [{key,observed:observedSource,model:modelSource,getAssessmentSupport:diagnostic.spillAssessmentSupport,
       options:{offsetMinutes:0,thresholds:spillReadinessThresholds(observedSource,modelSource)}}];
   });
 };

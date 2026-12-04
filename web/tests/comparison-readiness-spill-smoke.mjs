@@ -137,6 +137,43 @@ try{
       if(evidence)await page.screenshot({path:evidence+'/'+engine+'-after-'+width+'.png',fullPage:true});
     }
   }
+  if(!baseline){
+    await route('spills','assessment');
+    const configuration=page.locator('details.spill-assessment-configuration');
+    if(!await configuration.evaluate(el=>el.open))await configuration.locator(':scope>summary').click();
+    await page.selectOption('#spillModelSelect',modelKeys[2]);
+    await page.locator('#modelThreshold').fill('0.5');
+    await calculate();
+    const unavailable=page.locator('[data-matrix-field="spill_count"][data-matrix-year="2023"][data-matrix-month="12"]');
+    assert.match(await unavailable.getAttribute('aria-label'),/different project clocks/);
+    assert.match(await unavailable.innerText(),/O 1[\s\S]*M 1/,'Independent canonical results remain visible');
+    assert.doesNotMatch(await unavailable.innerText(),/Green|Amber|Red/);
+
+    await route('reports','report-generation');
+    await page.locator('#reportIncludeSpillsStorage').check();
+    await page.locator('#reportIncludeTimeSeries').uncheck();
+    await page.locator('#reportIncludeComparison').uncheck();
+    const reportDownload=page.waitForEvent('download');
+    await page.locator('#downloadReportBtn').click();
+    const report=await readFile(await (await reportDownload).path(),'utf8');
+    const comparison=report.split('<h3>Observed vs modelled monthly spill comparison</h3>')[1]?.split('</table>')[0];
+    assert.ok(comparison,'Exported report includes monthly comparison evidence');
+    assert.match(comparison,/<td>2023<\/td><td>Dec<\/td><td>1<\/td><td>1<\/td><td>—<\/td><td>Withheld · The selected sources declare different project clocks/);
+    assert.doesNotMatch(comparison,/<td>Matching|<td>Over-predicting|<td>Under-predicting/);
+
+    await route('reports','workspace');
+    const workspaceDownload=page.waitForEvent('download');
+    await page.locator('#downloadWorkspaceBtn').click();
+    const workspaceFile=await readFile(await (await workspaceDownload).path());
+    const saved=JSON.parse(workspaceFile);
+    assert.equal(saved.comparison_readiness_confirmations.length,1);
+    await page.locator('#workspaceInput').setInputFiles({name:'synthetic-pair-review.json',mimeType:'application/json',buffer:workspaceFile});
+    await page.waitForFunction(()=>__ICM_WORKBENCH__.workspaceRestore?.completedAt,null,{timeout:30000});
+    await route('data','time-series');
+    const view=await readiness('#comparisonBasisNotice');
+    await view.getByLabel('Comparison scenario').selectOption(modelKeys[1]);
+    assert.match(await view.innerText(),/Time basis · Engineer confirmed/);
+  }
   if(!baseline&&process.env.ICM_SPILL_SCALE==='1'){
     const start=Date.UTC(2022,0,1),end=Date.UTC(2025,0,1),hour=3600000;
     const header='Timestamp,Depth (m),Hydra Bench fixed model clock';

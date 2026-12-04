@@ -1193,6 +1193,8 @@ async function removeSourceById(sourceId){
   const removedModelKeys=(state.mapping.models||[]).filter(key=>sourceKeyBelongsTo(key,sourceId));
   const rainfallRemoved=sourceKeyBelongsTo(state.mapping.rain,sourceId);
   const mappedChanged=observedRemoved||removedModelKeys.length>0||rainfallRemoved;
+  const spillObservedRemoved=sourceKeyBelongsTo(findSeriesFromWorkspace(thresholdWorkspaceSeries('observed')),sourceId);
+  const spillModelRemoved=sourceKeyBelongsTo($('spillModelSelect')?.value,sourceId);
   const selectionRemoved=id=>sourceKeyBelongsTo($(id)?.value||'',sourceId);
   const ratingAffected=['ratingObsDepth','ratingObsFlow','ratingModelDepth','ratingModelFlow'].some(selectionRemoved);
   const storageAffected=['storageLevelSelect','storageFlowSelect'].some(selectionRemoved);
@@ -1227,18 +1229,20 @@ async function removeSourceById(sourceId){
     diagnostic.errors.push({time:new Date().toISOString(),target:'source-remove-worker',message:String(error?.message||error),file:item.displayName});
   }
 
-  if(observedRemoved){
+  if(spillObservedRemoved){
     for(const id of ['obsThreshold','graphObsThreshold'])if($(id))$(id).value='';
   }
-  if(removedModelKeys.length){
+  if(spillModelRemoved){
     for(const id of ['modelThreshold','graphModelThreshold'])if($(id))$(id).value='';
   }
   if(mappedChanged){
     state.comparisons=[];
     state.comparisonSnapshot=null;
+    for(const id of ['scatterChart','residualChart','cumulativeChart','exceedanceChart'])globalThis.Plotly?.purge(id);
+  }
+  if(spillObservedRemoved||spillModelRemoved){
     state.spills={};
     state.spillSnapshot=null;
-    for(const id of ['scatterChart','residualChart','cumulativeChart','exceedanceChart'])globalThis.Plotly?.purge(id);
     renderSpills();
   }
   if(rainfallAnalysisAffected){
@@ -1529,10 +1533,11 @@ function confirmComparisonReadiness(observed,model,dimension,options={}){
   if(nextSignature!==previousSignature){
     state.comparisonSnapshot=null;
     state.comparisons=[];
-    if(state.spillSnapshot?.signature===previousSignature){
-      const config={...state.spillSnapshot.config,...workspaceObject(false)};
-      state.spillSnapshot={...state.spillSnapshot,signature:nextSignature,config};
-    }
+  }
+  if(state.spillSnapshot?.signature===spillInputSignature()){
+    const applied=state.spillSnapshot.config;
+    const config={...applied,comparison_readiness_confirmations:comparisonConfirmations.slice(),comparison_readiness:comparisonAudit()};
+    state.spillSnapshot={...state.spillSnapshot,config};
   }
   window.dispatchEvent(new Event('icm:comparison-readiness-changed'));
 }
@@ -2407,12 +2412,22 @@ function analysisSignature(){
   };
   return JSON.stringify({mapping:w.mapping,series_quantity_overrides:w.series_quantity_overrides,rainfall_semantics_overrides:w.rainfall_semantics_overrides,analysis:w.analysis,exclusions:w.exclusions,active_spill_observed:w.active_spill_observed,active_spill_model:w.active_spill_model,rain_events:w.rain_events.manual,comparison_readiness:w.comparison_readiness,project_context:projectContext});
 }
+function spillInputSignature(){
+  const channels=['observed','model'].map(role=>{
+    const key=findSeriesFromWorkspace(thresholdWorkspaceSeries(role));
+    const source=mappingObject(key);
+    const threshold=nullableNumber($(role==='observed'?'obsThreshold':'modelThreshold')?.value??'');
+    return {role,source:comparisonSource(source),threshold,
+      exclusions:source&&threshold!==null?exclusionPayload(false,role,key):[]};
+  });
+  return JSON.stringify({channels,bounds:analysisBounds(),maxGapSeconds:Number($('gapInput')?.value||900)});
+}
 function assertFreshResults(options=null){
   const sig=analysisSignature();
   const includeSpills=options?options.include_spills_storage!==false:true;
   const includeComparison=options?options.include_comparison!==false:true;
   const includeSurvey=options?options.include_survey!==false:true;
-  if(includeSpills&&state.spillSnapshot&&state.spillSnapshot.signature!==sig)throw new Error('Spill results are stale. Recalculate after changing analytical inputs before exporting.');
+  if(includeSpills&&state.spillSnapshot&&state.spillSnapshot.signature!==spillInputSignature())throw new Error('Spill results are stale. Recalculate after changing analytical inputs before exporting.');
   if(includeComparison&&state.comparisonSnapshot&&state.comparisonSnapshot.signature!==sig)throw new Error('Comparison results are stale. Recalculate after changing analytical inputs before exporting.');
   if(includeSpills&&state.storage&&state.storageSignature&&state.storageSignature!==storageInputSignature())throw new Error('Storage results are stale. Recalculate after changing storage mappings, units, threshold, target, exclusions or analysis inputs before exporting.');
   if(includeComparison&&state.rating?.signature&&state.rating.signature!==ratingInputSignature())throw new Error('Rating results are stale. Recalculate the fitted relationship after changing mappings, exclusions or analysis inputs before exporting.');
@@ -2724,7 +2739,7 @@ function reportMonthlySpillComparison(observed,modelled){
   const withheld=reason=>'<div class="note"><strong>Monthly comparison withheld.</strong> '+esc(reason)+'</div>';
   if(!observed||!modelled)return withheld('Calculate both observed and modelled spills to compare monthly counts.');
   const snapshot=state.spillSnapshot;
-  if(!snapshot||snapshot.signature!==analysisSignature())return withheld('Recalculate spills for the current assessment basis.');
+  if(!snapshot||snapshot.signature!==spillInputSignature())return withheld('Recalculate spills for the current assessment basis.');
   if(!diagnostic.spillSourceBasis||!diagnostic.spillPeriodSupport)return withheld('Pair readiness and matched support are unavailable.');
   const basis=diagnostic.spillSourceBasis();
   const modelPeriods=new Map((modelled.monthly_summary||[]).map(row=>[row.year+':'+row.month,row]));
@@ -2820,7 +2835,7 @@ async function compileAssessmentReport(){
   if(!mapped&&!network&&!survey&&!professional&&!sheets&&!storageEvidence)
     throw new Error('Apply a series mapping or add current assessment evidence before exporting the report.');
   if(options.include_time_series&&mapped&&!$('timeChart')?.data?.length)await drawTimeChart();
-  const reportSignature=analysisSignature(),period=!mapped&&storageEvidence?
+  const reportSignature=analysisSignature(),reportSpillSignature=spillInputSignature(),period=!mapped&&storageEvidence?
     [state.storage.physical?.analysis_start,state.storage.physical?.analysis_end]:reportAnalysisPeriod();
   const reportSettings=JSON.stringify(options);
   const sections={};
@@ -2912,7 +2927,7 @@ async function compileAssessmentReport(){
     surveyOnly?reportShell('Hydra Bench — Flow Survey Assessment','Association-driven survey QA and flow-continuity review',body,true):
     reportShell('Hydra Bench — Engineering Assessment','Professional hydraulic data review and model-verification output',body,false);
   const html=body.includes('class="report-plot"')?await interactiveReportHtml(shell):shell;
-  if(reportSignature!==analysisSignature()||reportSettings!==JSON.stringify(reportOptions()))
+  if(reportSignature!==analysisSignature()||reportSpillSignature!==spillInputSignature()||reportSettings!==JSON.stringify(reportOptions()))
     throw new Error('Inputs or sections changed during report generation. Generate it again.');
   if(sheets&&JSON.stringify(sheets.revisions)!==JSON.stringify(selectedSheets().reportSheets(options.calculation_sheets,false).revisions))
     throw new Error('Calculation sheets changed during report generation. Generate it again.');

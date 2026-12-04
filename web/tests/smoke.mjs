@@ -852,6 +852,35 @@ async function verifyIndividualSourceRemoval(){
 }
 
 
+// The broad regression imports approved/synthetic pairs whose basis is known
+// to the test. Apply that review through the scoped production gate.
+async function installFixtureComparisonReview(targetPage){
+  await targetPage.evaluate(()=>{
+    const review=(observed,model,options)=>{
+      if(!observed||!model)return;
+      for(const dimension of ['clock','datum'])confirmComparisonReadiness(observed,model,dimension,options);
+    };
+    const compareSelected=()=>{
+      const observed=mappingObject(state.mapping.observed);
+      for(const model of currentModels())review(observed,model);
+    };
+    const compareSpills=()=>review(
+      mappingObject(findSeriesFromWorkspace(thresholdWorkspaceSeries('observed'))),
+      mappingObject(document.getElementById('spillModelSelect').value),
+      {offsetMinutes:0},
+    );
+    window.addEventListener('icm:comparison-mapping-changed',compareSelected);
+    document.addEventListener('click',event=>{
+      if(event.target.closest('#runCompareBtn'))compareSelected();
+      if(event.target.closest('#runSpillsBtn'))compareSpills();
+      if(event.target.closest('#verificationEventRun'))review(
+        mappingObject(state.mapping.observed),
+        mappingObject(document.getElementById('verificationEventModel').value),
+      );
+    },true);
+  });
+}
+
 async function verifyPlotlyEngineeringEnhancements(){
   if(liveMode)return null;
   const probe=await context.newPage(),probeErrors=[];
@@ -862,12 +891,7 @@ async function verifyPlotlyEngineeringEnhancements(){
     await privacy.navigate(probe,baseUrl+'?plotly_engineering='+Date.now(),{waitUntil:'domcontentloaded'});
     await probe.waitForFunction(()=>window.__ICM_WORKBENCH__?.status==='idle'&&window.__ICM_PRECISION_WORKBENCH__?.navigate,null,{timeout:30000});
     await probe.getByRole('button',{name:'Data / time series',exact:true}).click();
-    await probe.evaluate(()=>{
-      const confirm=()=>{for(const id of ['timeBasisConfirmed','levelDatumConfirmed']){
-        const input=document.getElementById(id);input.checked=true;input.dispatchEvent(new Event('change',{bubbles:true}));
-      }};
-      window.addEventListener('icm:source-pool-changed',confirm);confirm();
-    });
+    await installFixtureComparisonReview(probe);
     const fdv=await fs.readFile(path.join(root,'reference/current-tool/sample-data/fdv/FM7413.fdv'));
     const rain=await fs.readFile(path.join(root,'reference/current-tool/sample-data/rainfall/RG5097.R'));
     await probe.setInputFiles('#fileInput',[
@@ -1039,9 +1063,9 @@ async function verifyPlotlyEngineeringEnhancements(){
     await probe.waitForFunction(()=>document.querySelector('#spillRunStatus')?.textContent.includes('Completed in')&&Boolean(state.spills?.observed)&&Boolean(state.spills?.model),null,{timeout:120000});
     const rag=await probe.evaluate(()=>({
       applied:state.spillSnapshot?.config?.applied_exclusions||{},
-      green:[...document.querySelectorAll('#spillComparison .spill-rag-green')].map(x=>x.textContent),
-      annualHeaders:[...document.querySelectorAll('#spillComparison .spill-annual-compare th')].map(x=>x.textContent),
-      monthlyGrids:document.querySelectorAll('#spillComparison .spill-month-grid').length,
+      green:[...document.querySelectorAll('#spillComparison .spill-tone-green')].map(x=>x.textContent),
+      annualHeaders:[...document.querySelector('#spillComparison .spill-matrix-table').querySelectorAll('thead th')].map(x=>x.textContent),
+      monthlyGrids:document.querySelectorAll('#spillComparison .spill-matrix-table').length,
       summaryCards:document.querySelectorAll('#obsSpillSummary .summary-box,#modelSpillSummary .summary-box').length,
       cases:[
         window.__ICM_WORKBENCH__.spillDeviationRag(100,105),
@@ -1053,19 +1077,19 @@ async function verifyPlotlyEngineeringEnhancements(){
       ],
       overlapSupport:{
         overall:window.__ICM_WORKBENCH__.spillComparisonSupport(
-          {count_status:'definitive',valid_hours:8760,unknown_hours:0,excluded_hours:0,requested_hours:8760},
-          {count_status:'definitive',valid_hours:17520,unknown_hours:0,excluded_hours:0,requested_hours:17520},
-          {requireMask:false}
+          {count_status:'definitive',valid_hours:8760,unknown_hours:0,excluded_hours:0,requested_hours:8760,analysis_start:'2025-01-01',analysis_end:'2026-01-01'},
+          {count_status:'definitive',valid_hours:17520,unknown_hours:0,excluded_hours:0,requested_hours:17520,analysis_start:'2025-01-01',analysis_end:'2027-01-01'},
+          {requireMask:false,basis:{comparable:true}}
         ),
         sharedYear:window.__ICM_WORKBENCH__.spillComparisonSupport(
-          {count_status:'definitive',valid_hours:8760,unknown_hours:0,excluded_hours:0,requested_hours:8760},
-          {count_status:'definitive',valid_hours:8760,unknown_hours:0,excluded_hours:0,requested_hours:8760},
-          {requireMask:false}
+          {count_status:'definitive',valid_hours:8760,unknown_hours:0,excluded_hours:0,requested_hours:8760,analysis_start:'2025-01-01',analysis_end:'2026-01-01'},
+          {count_status:'definitive',valid_hours:8760,unknown_hours:0,excluded_hours:0,requested_hours:8760,analysis_start:'2025-01-01',analysis_end:'2026-01-01'},
+          {requireMask:false,basis:{comparable:true}}
         ),
       },
     }));
     if((rag.applied.observed||[]).length!==2||(rag.applied.model||[]).length!==2)throw new Error('Both spill calculations must consume both graph-created exclusions: '+JSON.stringify(rag.applied));
-    if(rag.annualHeaders.length!==7||rag.annualHeaders.some(x=>/deviation/i.test(x))||rag.monthlyGrids!==2||rag.summaryCards!==0)throw new Error('Compact spill evidence layout failed: '+JSON.stringify(rag));
+    if(rag.annualHeaders.length!==14||rag.annualHeaders.some(x=>/deviation/i.test(x))||rag.monthlyGrids!==2||rag.summaryCards!==0)throw new Error('Compact spill evidence layout failed: '+JSON.stringify(rag));
     if(rag.green.length<2)throw new Error('Identical FM7413 observed/model results must produce Green count and duration RAG: '+JSON.stringify(rag.green));
     const expected=['Green','Amber','Amber','Red','Green','Red'];
     if(rag.cases.map(x=>x.rag).join('|')!==expected.join('|'))throw new Error('Spill RAG boundary criteria are incorrect: '+JSON.stringify(rag.cases));
@@ -1259,12 +1283,7 @@ async function verifySpillCalendarAllocation(){
     await privacy.navigate(probe,baseUrl+'?spill_calendar='+Date.now(),{waitUntil:'domcontentloaded'});
     await probe.waitForFunction(()=>window.__ICM_WORKBENCH__?.status==='idle'&&window.__ICM_PRECISION_WORKBENCH__?.navigate,null,{timeout:30000});
     await probe.getByRole('button',{name:'Data / time series',exact:true}).click();
-    await probe.evaluate(()=>{
-      const confirm=()=>{for(const id of ['timeBasisConfirmed','levelDatumConfirmed']){
-        const input=document.getElementById(id);input.checked=true;input.dispatchEvent(new Event('change',{bubbles:true}));
-      }};
-      window.addEventListener('icm:source-pool-changed',confirm);confirm();
-    });
+    await installFixtureComparisonReview(probe);
     const origin=Date.parse('2025-10-01T00:00:00Z'),start=Date.parse('2025-10-24T14:37:12Z'),stop=Date.parse('2025-12-26T01:16:12Z');
     const shortStart=origin+15*60000,shortStop=origin+75*60000,times=new Set([start,stop]);
     for(let t=origin;t<stop;t+=15*60000)times.add(t);
@@ -1290,10 +1309,10 @@ async function verifySpillCalendarAllocation(){
     await probe.click('#runSpillsBtn');
     await probe.waitForFunction(()=>document.querySelector('#spillRunStatus')?.textContent.includes('Completed in')&&state.spills?.observed&&state.spills?.model,null,{timeout:120000});
     const evidence=await probe.evaluate(()=>{
-      const counts=document.querySelector('#spillComparison .spill-month-grid');
+      const cells=[10,11,12].map(month=>document.querySelector('[data-matrix-field="spill_count"][data-matrix-year="2025"][data-matrix-month="'+month+'"]'));
       return {
         observed:state.spills.observed,modelled:state.spills.model,
-        rendered:[...counts.querySelectorAll('tbody tr')].map(row=>[...row.querySelectorAll('td')].slice(-3).map(cell=>cell.childNodes[0]?.textContent?.trim())),
+        rendered:cells.map(cell=>Array.from(cell?.querySelectorAll('span')||[]).slice(0,2).map(value=>value.textContent)),
         title:document.title,route:window.__ICM_PRECISION_WORKBENCH__.route()
       };
     });
@@ -1303,7 +1322,7 @@ async function verifySpillCalendarAllocation(){
       if(rows.some((r,i)=>Math.abs(r.duration_hours-[178.38,720,601.27][i])>1e-8))throw new Error('Physical durations changed for '+role+': '+JSON.stringify(rows));
       if(result.counting_windows.some(row=>row.count_timestamps.length!==row.spills))throw new Error('Count timestamp audit does not reconcile for '+role);
     }
-    if(JSON.stringify(evidence.rendered)!=='[["9","30","25"],["9","30","25"]]')throw new Error('Rendered monthly comparison disagrees with calculation: '+JSON.stringify(evidence.rendered));
+    if(JSON.stringify(evidence.rendered)!=='[["O 9","M 9"],["O 30","M 30"],["O 25","M 25"]]')throw new Error('Rendered monthly comparison disagrees with calculation: '+JSON.stringify(evidence.rendered));
     if(errors.length)throw new Error('Calendar spill browser errors: '+errors.join(' | '));
     if(process.env.ICM_EVIDENCE_DIR){
       await fs.mkdir(process.env.ICM_EVIDENCE_DIR,{recursive:true});
@@ -1406,12 +1425,7 @@ try{
   await privacy.navigate(page,baseUrl+(liveMode?`?live_verify=${Date.now()}`:''),{waitUntil:'domcontentloaded'});
   performanceEvidence.applicationDomReadyMs=Date.now()-applicationNavigationStart;
   await waitShellReady();
-  await page.evaluate(()=>{
-    const confirm=()=>{for(const id of ['timeBasisConfirmed','levelDatumConfirmed']){
-      const input=document.getElementById(id);input.checked=true;input.dispatchEvent(new Event('change',{bubbles:true}));
-    }};
-    window.addEventListener('icm:source-pool-changed',confirm);confirm();
-  });
+  await installFixtureComparisonReview(page);
   performanceEvidence.applicationShellReadyMs=Date.now()-applicationNavigationStart;
   await page.waitForFunction(()=>Boolean(window.__ICM_PRECISION_WORKBENCH__?.navigate&&document.querySelector('.pw-rail')&&document.querySelector('.pw-inspector')),null,{timeout:30000});
   stage='Precision Workbench shell and responsive layout';
@@ -2167,7 +2181,7 @@ try{
   }
   await precisionRoute('graphs','comparison');
   await page.click('#runCompareBtn');
-  await page.waitForFunction(()=>document.querySelector('#metricGrid')?.textContent.includes('Depth and absolute Level remain distinct'),null,{timeout:30000});
+  await page.waitForFunction(()=>/depth and absolute level/i.test(document.querySelector('#metricGrid')?.textContent||''),null,{timeout:30000});
   const mismatchComparisonText=((await page.locator('#metricGrid').textContent())||'')+' '+((await page.locator('#scenarioBody').textContent())||'');
   if(/Traceback|pyodide|browser_api\.py/i.test(mismatchComparisonText))throw new Error('Quantity mismatch UI leaked a raw Python traceback: '+mismatchComparisonText);
 
@@ -2837,7 +2851,7 @@ try{
   const workspaceDownload=await downloadFrom('#downloadWorkspaceBtn');
   const workspacePath=await workspaceDownload.path();
   const workspace=JSON.parse(await fs.readFile(workspacePath,'utf8'));
-  if(workspace.schema_version!==3||workspace.time_basis!=='model clock/engineer-confirmed'||!workspace.level_datum_confirmed)throw new Error(`Unexpected workspace schema/time basis: ${JSON.stringify(workspace)}`);
+  if(workspace.schema_version!==3||workspace.time_basis!=='model clock/source-specific readiness'||!workspace.comparison_readiness_confirmations?.length||Object.hasOwn(workspace,'level_datum_confirmed')||Object.hasOwn(workspace,'time_basis_confirmed'))throw new Error(`Unexpected workspace schema/time basis: ${JSON.stringify(workspace)}`);
   if(workspace.report_options?.scatter_scale!=='current'||workspace.report_options?.include_time_series!==true||workspace.report_options?.include_spills_storage!==true||workspace.report_options?.include_comparison!==true||workspace.report_options?.include_survey!==true||!workspace.report_options?.scenarios?.length)throw new Error('Workspace did not persist report section/scatter/scenario options: '+JSON.stringify(workspace.report_options));
   if(workspace.exclusions?.[0]?.start!=='2026-01-01T00:08')throw new Error(`Exclusion wall clock shifted in Asia/Kolkata: ${JSON.stringify(workspace.exclusions)}`);
   if(workspace.exclusions?.[0]?.end!=='2026-01-01T00:10')throw new Error(`Exclusion end shifted in Asia/Kolkata: ${JSON.stringify(workspace.exclusions)}`);

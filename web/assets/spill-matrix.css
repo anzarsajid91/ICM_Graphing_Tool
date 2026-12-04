@@ -33,20 +33,21 @@
 .spill-tone-red{background:#fbe1e0;color:#8d2523}
 .spill-tone-neutral{background:#f8fafc}
 .spill-matrix-evidence{border:1px solid #d8e1e9;background:#f8fafc;padding:12px;margin-top:12px}
-.spill-matrix-evidence[hidden],.spill-matrix-publication{display:none}
+.spill-matrix-evidence[hidden],.spill-matrix-publication,#spillMatrixPrintDocument{display:none}
 .spill-evidence-head{display:flex;justify-content:space-between;gap:8px;align-items:center}
 .spill-evidence-head h3{margin:0}
 .spill-evidence-plot{display:block;max-width:100%;width:900px;height:auto;border:1px solid #d8e1e9}
 .spill-matrix-stale{background:#fff4d7;color:#6b4000;padding:8px;border-inline-start:3px solid #a15b00}
 #spillComparison.spill-matrix-expanded{position:fixed;inset:0;z-index:1000;padding:16px;background:#fff;overflow:auto}
 @media print{
-  body.spill-matrix-printing *{visibility:hidden}
-  body.spill-matrix-printing #spillComparison,body.spill-matrix-printing #spillComparison *{visibility:visible}
-  body.spill-matrix-printing #spillComparison{position:absolute;inset:0;width:100%;padding:0;overflow:visible}
-  body.spill-matrix-printing .spill-matrix-toolbar,body.spill-matrix-printing .spill-matrix-evidence{display:none}
-  body.spill-matrix-printing .spill-matrix-publication{display:block}
-  .spill-matrix-scroll{overflow:visible}.spill-matrix-table{min-width:0;font-size:7pt}
-  .spill-matrix-table thead th,.spill-matrix-table th:first-child{position:static}
-  .spill-matrix-cell button span{white-space:normal}
-  .spill-matrix-table tr{break-inside:avoid}
+  body.spill-matrix-printing> :not(#spillMatrixPrintDocument){display:none!important}
+  body.spill-matrix-printing #spillMatrixPrintDocument{display:block;color:#172a39;background:#fff}
+  #spillMatrixPrintDocument .spill-matrix-publication{display:block;overflow-wrap:anywhere}
+  #spillMatrixPrintDocument .spill-matrix-publication p{margin:.3em 0;font-size:9pt}
+  #spillMatrixPrintDocument .spill-matrix-scroll{overflow:visible}
+  #spillMatrixPrintDocument .spill-matrix-table{min-width:0;font-size:7pt;print-color-adjust:exact}
+  #spillMatrixPrintDocument .spill-matrix-table thead th,#spillMatrixPrintDocument .spill-matrix-table th:first-child{position:static}
+  #spillMatrixPrintDocument .spill-matrix-table thead{display:table-header-group}
+  #spillMatrixPrintDocument .spill-matrix-cell button span{white-space:normal}
+  #spillMatrixPrintDocument .spill-matrix-table tr{break-inside:avoid}
 }
