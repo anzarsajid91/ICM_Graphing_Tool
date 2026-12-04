@@ -129,6 +129,42 @@ try{
     await page.locator('#spillMatrixPng').click();
     const png=await readFile(await (await pngDownload).path());
     assert.equal(png.subarray(1,4).toString(),'PNG');
+    if(evidence)await writeFile(evidence+'/'+engine+'-matrix.png',png);
+    await page.locator('#spillMatrixDensity').selectOption('comfortable');
+    assert.equal(await page.locator('#spillComparison').evaluate(root=>root.classList.contains('spill-matrix-comfortable')),true);
+    await page.locator('#spillMatrixExpand').click();
+    assert.equal(await page.locator('#spillMatrixExpand').getAttribute('aria-pressed'),'true');
+    await page.locator('#spillMatrixExpand').click();
+    assert.equal(await page.locator('#spillMatrixExpand').getAttribute('aria-pressed'),'false');
+    await page.locator('#spillMatrixDiscrepancies').check();
+    assert.equal(await matrices.count(),0,'Identical results disappear from the discrepancy-only view');
+    await page.locator('#spillMatrixDiscrepancies').uncheck();
+    assert.equal(await matrices.count(),2);
+    await page.getByText('Comparison criteria',{exact:true}).click();
+    await page.locator('#spillMatrixGreen').fill('4');
+    await page.locator('#spillMatrixGreen').press('Tab');
+    assert.equal(await page.locator('#spillMatrixGreen').inputValue(),'4');
+    await page.locator('#spillMatrixAmber').fill('3');
+    await page.locator('#spillMatrixAmber').press('Tab');
+    assert.match(await page.locator('#spillMatrixStatus').innerText(),/green no greater than amber/);
+    await page.locator('#spillMatrixAmber').fill('10');
+    await page.locator('#spillMatrixAmber').press('Tab');
+
+    // Prepare the normal print document without invoking the native print dialog.
+    await page.evaluate(()=>{window.print=()=>{};});
+    await page.locator('#spillMatrixPrint').click();
+    const printDocument=page.locator('#spillMatrixPrintDocument');
+    assert.equal(await printDocument.locator('.spill-matrix-table').count(),2);
+    assert.equal(await printDocument.locator('.spill-matrix-toolbar').count(),0);
+    if(engine==='chromium'){
+      const pdf=await page.pdf({format:'A4',landscape:true,printBackground:true});
+      assert.equal(pdf.subarray(0,5).toString(),'%PDF-');
+      if(evidence)await writeFile(evidence+'/'+engine+'-matrix.pdf',pdf);
+    }
+    await page.evaluate(()=>window.dispatchEvent(new Event('afterprint')));
+    assert.equal(await printDocument.count(),0);
+    await page.locator('#spillMatrixDensity').selectOption('compact');
+    assert.equal(await page.evaluate(()=>state.spillSnapshot.signature),signature,'Presentation changes preserve canonical calculation');
     const widths=evidence?[1024,1280,1440,1920,390]:[1024,1440];
     for(const width of widths){
       await page.setViewportSize({width,height:900});
@@ -167,6 +203,7 @@ try{
     const workspaceFile=await readFile(await (await workspaceDownload).path());
     const saved=JSON.parse(workspaceFile);
     assert.equal(saved.comparison_readiness_confirmations.length,1);
+    assert.equal(saved.spill_matrix.green,4);
     await page.locator('#workspaceInput').setInputFiles({name:'synthetic-pair-review.json',mimeType:'application/json',buffer:workspaceFile});
     await page.waitForFunction(()=>__ICM_WORKBENCH__.workspaceRestore?.completedAt,null,{timeout:30000});
     await route('data','time-series');
@@ -216,6 +253,63 @@ try{
     assert.match(await duration.innerText(),/Red/i);
     if(evidence)await page.screenshot({path:evidence+'/'+engine+'-three-year-matrix.png',fullPage:true});
     console.log('SPILL_SCALE_PASS',data[0].length-1,'samples per channel');
+  }
+  if(!baseline){
+    const level=(name,low,datum)=>{
+      const header='Timestamp,Level (m),Hydra Bench fixed model clock,Hydra Bench vertical datum';
+      const lines=timestamps.map((stamp,index)=>[stamp,low+(index===1||index===2?1:0),'synth-level-clock',datum].join(','));
+      return {name:'SYNTH-SPILL-YEAR-EDGE-'+name+'.csv',mimeType:'text/csv',buffer:Buffer.from([header,...lines].join('\n'))};
+    };
+    await route('data','time-series');
+    await page.setInputFiles('#fileInput',[
+      level('observed-level',10,'Project datum A'),
+      level('first-level-scenario',10,'Project datum A'),
+      level('second-level-scenario',20,'Project datum B'),
+    ]);
+    await waitReady(process.env.ICM_SPILL_SCALE==='1'?10:8);
+    const observedLevel=await selectSource('#observedSelect','-observed-level');
+    const firstLevel=await selectSource('#modelSelect','-first-level-scenario');
+    const secondLevel=await selectSource('#modelSelect','-second-level-scenario');
+    await page.selectOption('#observedSelect',observedLevel);
+    await page.selectOption('#modelSelect',[firstLevel,secondLevel]);
+    await page.locator('#applyMappingBtn').click();
+
+    await route('spills','assessment');
+    const openConfiguration=async()=>{
+      const configuration=page.locator('details.spill-assessment-configuration');
+      if(!await configuration.evaluate(el=>el.open))await configuration.locator(':scope>summary').click();
+    };
+    const observedOnly=page.locator('#spillObservedSelect'),modelOnly=page.locator('#spillModelSelect');
+    const count=page.locator('[data-matrix-field="spill_count"][data-matrix-year="2023"][data-matrix-month="12"]');
+    await openConfiguration();
+    await observedOnly.selectOption(observedLevel);
+    await modelOnly.selectOption('');
+    await page.locator('#obsThreshold').fill('10.5');
+    await calculate();
+    assert.match(await count.getAttribute('aria-label'),/Observed 1, modelled —/);
+    assert.doesNotMatch(await count.innerText(),/Green|Amber|Red/);
+    assert.deepEqual(await page.evaluate(()=>[Boolean(state.spills.observed),Boolean(state.spills.model)]),[true,false]);
+
+    await openConfiguration();
+    await observedOnly.selectOption('');
+    await modelOnly.selectOption(firstLevel);
+    await page.locator('#modelThreshold').fill('10.5');
+    await calculate();
+    assert.match(await count.getAttribute('aria-label'),/Observed —, modelled 1/);
+    assert.doesNotMatch(await count.innerText(),/Green|Amber|Red/);
+    assert.deepEqual(await page.evaluate(()=>[Boolean(state.spills.observed),Boolean(state.spills.model)]),[false,true]);
+
+    await openConfiguration();
+    await modelOnly.selectOption(secondLevel);
+    assert.equal(await page.locator('#modelThreshold').inputValue(),'','Changing named vertical datum requires a fresh threshold');
+    assert.match(await page.locator('#spillRunStatus').innerText(),/enter the model threshold.*reference/i);
+    await observedOnly.selectOption(observedLevel);
+    await page.locator('#obsThreshold').fill('10.5');
+    await page.locator('#modelThreshold').fill('20.5');
+    await calculate();
+    assert.match(await count.getAttribute('aria-label'),/Observed 1, modelled 1/);
+    assert.match(await count.getAttribute('aria-label'),/different vertical datums/i);
+    assert.doesNotMatch(await count.innerText(),/Green|Amber|Red/);
   }
   if(evidence)await writeFile(evidence+'/'+engine+'-'+(baseline?'baseline':'candidate')+'-numeric.json',
     JSON.stringify({observed:results.observed.yearly_summary,model:results.model.yearly_summary},null,2)+'\n');

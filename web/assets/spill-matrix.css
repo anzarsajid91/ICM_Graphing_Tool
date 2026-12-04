@@ -10,7 +10,9 @@
 .spill-matrix-criteria{padding-block:4px}
 .spill-matrix-key{font-size:.8rem;color:#506276}
 #spillComparison,.spill-matrix-block{min-width:0;max-width:100%}
-.spill-matrix-block{margin-block:12px 20px}
+.spill-matrix-block{margin-block:12px 20px;container-type:inline-size}
+.spill-matrix-overflow-hint{display:none;margin:0 0 6px;font-size:.8rem;color:#506276}
+@container (max-width: 901px){.spill-matrix-overflow-hint{display:block}}
 .spill-matrix-block h3{margin:0 0 6px}
 .spill-matrix-scroll{max-inline-size:100%;overflow:auto}
 .spill-matrix-table{width:100%;min-width:900px;table-layout:fixed;font-size:.76rem;font-variant-numeric:tabular-nums}
@@ -44,6 +46,7 @@
   body.spill-matrix-printing #spillMatrixPrintDocument{display:block;color:#172a39;background:#fff}
   #spillMatrixPrintDocument .spill-matrix-publication{display:block;overflow-wrap:anywhere}
   #spillMatrixPrintDocument .spill-matrix-publication p{margin:.3em 0;font-size:9pt}
+  #spillMatrixPrintDocument .spill-matrix-overflow-hint{display:none}
   #spillMatrixPrintDocument .spill-matrix-scroll{overflow:visible}
   #spillMatrixPrintDocument .spill-matrix-table{min-width:0;font-size:7pt;print-color-adjust:exact}
   #spillMatrixPrintDocument .spill-matrix-table thead th,#spillMatrixPrintDocument .spill-matrix-table th:first-child{position:static}

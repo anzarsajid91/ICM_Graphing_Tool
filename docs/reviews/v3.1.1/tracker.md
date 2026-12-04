@@ -58,7 +58,31 @@ allocation telemetry is unavailable.
   Medium for product design. Managed model telemetry is unavailable.
   No approval is recorded for the integration checkpoint.
 
-**Next action** Run the populated Chromium and Firefox matrix and
-Verification browser checks against the new integration artifact.
-Reproduce datum conflict and scoped exclusions, record independent
-first-pass findings, then correct failures before exact-head review.
+## Integrated build and first-pass review
+
+- `ff650e70955d71aa570c91e839cbe8d4afe07565` built successfully.
+  564 Python tests and 111 subtests passed, with 28 Python privacy tests,
+  the fixed-resource source/claims gates and staged secret scan also passing.
+- Guarded Chromium ran the populated matrix at five widths and tested actual
+  CSV, PNG and print PDF exports, restore, linked keyboard investigation,
+  conflicting clock/report withholding and 26,305 samples per source over
+  three years. 107 requests, zero confidentiality violations.
+- Verification Matrix/calibration passed in Chromium with 108 requests
+  and zero confidentiality violations. Recheck affected workflows at final head.
+- Production comparison fixture passed under the guarded browser at 103
+  requests and zero violations. The Dec/Jan canonical count was one/zero,
+  with physical durations 0.375/0.125 hours in both builds.
+- [First-pass design and synthetic exports](https://github.com/anzarsajid91/ICM_Graphing_Tool/tree/evidence/v3.1.1/docs/reviews/v3.1.1/first-pass)
+  record the independent product-design changes request for the clipped
+  Annual column at 1024 px. This implementation adds a width-aware scroll
+  cue and clarifies zero-denominator wording. Reassessment pending.
+- The report prerequisite browser check exposed a consumer using the old
+  freshness signature. Report readiness, discharge investigation and
+  revision evidence now call the scoped spill signature. Rerun these
+  browsers. The model selector also clears a threshold when its previous
+  quantity or reference cannot safely carry forward.
+
+**Next action** Test the corrected prerequisites, report and inquiry
+against the next build, run the focused suite in both browsers and
+review engineering first-pass findings. Candidate review and protected
+deployment remain open.

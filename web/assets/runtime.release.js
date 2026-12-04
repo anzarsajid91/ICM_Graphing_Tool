@@ -2758,7 +2758,8 @@ function reportMonthlySpillComparison(observed,modelled){
   }
   if(!rows.length)return withheld('No assessed monthly periods are available.');
   return '<div class="table-wrap"><table><thead><tr><th>Year</th><th>Month</th><th>Observed spills</th><th>Modelled spills</th>'+
-    '<th>Difference</th><th>Assessment</th></tr></thead><tbody>'+rows.join('')+'</tbody></table></div>';
+    '<th>Difference</th><th>Assessment</th></tr></thead><tbody>'+rows.join('')+'</tbody></table></div>'+
+    '<p class="muted">The matrix audit export retains the separate count and duration RAG results and their applied criteria.</p>';
 }
 function chartHasReportData(id){
   const chart=$(id);

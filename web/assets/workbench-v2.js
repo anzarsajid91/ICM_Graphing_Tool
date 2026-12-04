@@ -1417,6 +1417,7 @@
     const {o,m,support}=assessmentPeriod(year,month),metric=spillMetric(o,m,field,support);
     const digits=field==='spill_count'?0:2;
     const signed=metric?.percent==null?'Percentage undefined':spillSigned(metric.percent,1)+'%';
+    const deviationLabel=metric?.percent===null?(metric.difference===0?'Both zero':'No %'):signed;
     const values=[['O',o],['M',m]];
     const coverage=row=>{
       const hours=spillSupport(row);
@@ -1431,9 +1432,9 @@
           spillNumber(hours.valid,1)+' valid, '+spillNumber(hours.unknown,1)+' unknown and '+spillNumber(hours.excluded,1)+' excluded hours':'unavailable');
       }).join('. ');
     }else{
-      lines=spillMatrix.mode==='deviation'?(metric?[metric.percent===null?'Undefined':signed,'Δ '+spillSigned(metric.difference,digits),metric.rag]:['—']):
+      lines=spillMatrix.mode==='deviation'?(metric?[deviationLabel,'Δ '+spillSigned(metric.difference,digits),metric.rag]:['—']):
         [...values.map(([label,row])=>label+' '+spillNumber(row?.[field],digits)),
-          ...(metric?[metric.percent===null?'Undefined':signed,metric.rag]:[])];
+          ...(metric?[deviationLabel,metric.rag]:[])];
       announcement='Observed '+spillNumber(o?.[field],digits)+', modelled '+spillNumber(m?.[field],digits)+'. '+
         (metric?signed+', difference '+spillSigned(metric.difference,digits)+', '+metric.rag:support.reason);
     }
@@ -1455,7 +1456,7 @@
       }).join('')+'</tr>').join('');
     const headers=['Year',...spillMonths,'Annual'].map(label=>'<th scope="col">'+label+'</th>').join('');
     return '<section class="spill-matrix-block"><h3>'+title+'</h3>'+
-      (rows?'<div class="table-wrap spill-matrix-scroll" tabindex="0" role="region" aria-label="'+title+
+      (rows?'<p class="spill-matrix-overflow-hint">Scroll right to see later months and annual totals.</p><div class="table-wrap spill-matrix-scroll" tabindex="0" role="region" aria-label="'+title+
       ' matrix"><table class="data-table spill-matrix-table"><thead><tr>'+headers+'</tr></thead><tbody>'+rows+
       '</tbody></table></div>':'<p class="v2-empty">'+(matrixCache.years.length?'No years match the filter.':'Calculate spills to populate this matrix.')+'</p>')+'</section>';
   }

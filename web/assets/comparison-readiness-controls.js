@@ -90,6 +90,7 @@ diagnostic.mountSpillConfiguration=(threshold,map,exclude)=>{
   config.append(summary,map);threshold.append(config);
   observed.id='spillObservedSelect';label.append(observed);map.prepend(label);
   const model=$('spillModelSelect');
+  let previousModelKey=model?.value||'';
   if(model?.closest('label')?.firstChild)model.closest('label').firstChild.textContent='Model scenario';
   const note=element('p'),advanced=element('details'),basis=element('div');
   note.className='spill-basis-note';basis.id='spillComparisonReadiness';
@@ -130,6 +131,7 @@ diagnostic.mountSpillConfiguration=(threshold,map,exclude)=>{
       const desired=state.spillModelKey??model.value;
       model.replaceChildren(new Option('No model selected',''),...available.map(row=>new Option(row.label,row.key)));
       model.value=available.some(row=>row.key===desired)?desired:'';
+      previousModelKey=model.value;
     }
     updateSummary();
   }
@@ -138,7 +140,22 @@ diagnostic.mountSpillConfiguration=(threshold,map,exclude)=>{
     $('obsThreshold').value='';
     $('obsThreshold').dispatchEvent(new Event('change',{bubbles:true}));
   });
-  model?.addEventListener('change',()=>{state.spillModelKey=model.value;updateSummary();});
+  model?.addEventListener('change',()=>{
+    const previous=comparisonSource(mappingObject(previousModelKey)),next=comparisonSource(mappingObject(model.value));
+    if(previousModelKey&&previousModelKey!==model.value&&$('modelThreshold').value!==''){
+      const keep=previous&&next&&previous.quantity===next.quantity&&previous.canonicalUnit===next.canonicalUnit&&
+        !previous.datumConflict&&!next.datumConflict&&
+        (next.quantity!=='level'||previous.datum&&next.datum&&previous.datum.toLowerCase()===next.datum.toLowerCase());
+      if(!keep){
+        $('modelThreshold').value='';
+        if($('graphModelThreshold'))$('graphModelThreshold').value='';
+        $('spillRunStatus').textContent='Review and enter the model threshold for the selected scenario and reference.';
+      }
+    }
+    state.spillModelKey=model.value;
+    previousModelKey=model.value;
+    updateSummary();
+  });
   for(const type of ['icm:source-pool-changed','icm:comparison-mapping-changed','icm:assessment-context-restored',
     'icm:comparison-interpretation-changed'])window.addEventListener(type,refreshChoices);
   window.addEventListener('icm:route-changed',({detail})=>{if(detail.workspace==='spills')refreshChoices();});

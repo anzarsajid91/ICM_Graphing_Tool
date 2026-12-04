@@ -187,4 +187,9 @@ try{
   assert(await root.locator('[name=depth_peak_error_m]').isVisible());assert(await root.locator('[name=flow_peak_error_percent]').isHidden());
   assert.equal(await root.getByRole('combobox',{name:'Observed record 1',exact:true}).inputValue(),'');
   assert.deepEqual(errors,[]);guard.assertClean();console.log('VERIFICATION_MATRIX_PASS '+engine);
+}catch(error){
+  console.error('Verification matrix status:',await status.textContent().catch(()=>''),'Calibration status:',
+    await root.getByRole('region',{name:'Calibration investigation'}).getByRole('status').textContent({timeout:1000}).catch(()=>''),
+    'Page errors:',errors);
+  throw error;
 }finally{await browser.close();}

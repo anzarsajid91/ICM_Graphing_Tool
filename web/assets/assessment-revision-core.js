@@ -349,7 +349,7 @@ async function collectAssessment(name,note,action,assetId,monitorId){
     actions:[['Recalculate','Verification evidence is stale for the current inputs.']]}));
 
   const spills=state.spillSnapshot;
-  if(spills?.signature===signature){
+  if(spills?.signature===spillInputSignature()){
     for(const [key,label] of [['observed','Observed EDM'],['model','Modelled spill']]){
       const result=spills.results[key];
       for(const year of result?.yearly_summary||[]){
