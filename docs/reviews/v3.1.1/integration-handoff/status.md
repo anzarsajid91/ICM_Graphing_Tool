@@ -88,3 +88,53 @@ does not establish an exact combined-candidate performance limit.
 The reviewed schematic working file still awaits the explicit
 maintainer evidence-digest approval listed above. No production
 deployment was initiated.
+
+## Integrated checkpoint at d047ffb
+
+PR #124 is open and draft at `d047ffb2001c63504d60d4bd03d89a0fe040296e`.
+Production build metadata still identifies
+`072c4943f830fe63eeba0ba0c6585a6bd151d208` (v3.1.0).
+
+The broader Chromium smoke on the signed 13e2507 precursor reached
+Depth Agreement and exposed a mismatch between the shared readiness
+gate and the canonical solver. The solver honors an explicit unit
+selected in Depth Agreement when the source unit is unknown. Readiness
+had rejected that same selection before the solver could apply it.
+The pending correction carries effective local units and the existing
+zero model-time shift into the shared contract, exposes contextual
+clock and datum review, and includes the readiness scope in the
+diagnostic freshness signature. Known source units keep precedence.
+Paired metrics still require authoritative common support. The
+canonical solver and its calculation rules were reused.
+
+The candidate source-contract check passed for the mm-to-m factor,
+known-source precedence and confirmation invalidation on an effective
+unit change. This is source-level evidence. An exact guarded browser
+run must still exercise the corrected workflow in the combined build.
+
+The pending files are in the existing feature worktree at
+`/dev/shm/hydra-comparison`. The seven-file binary-safe diff is
+`/dev/shm/hb311-combined-pending.patch`, SHA-256
+`0827b42064c42da4a2e1e9d819c03dea37e4210fab57d22b9815866bcd6dd44d`.
+Exact sources awaiting maintainer approval to update evidence:
+
+- `web/assets/network-schematic.js` —
+  `735cc6567f31d6efc4e12dc1f4a86af7d8dd7ff82e10a4ec61a7ed7b827828e2`.
+  The changes gate existing controls by local state. The chooser and
+  editable JSON/PNG exporters use the existing local paths and add no
+  request destination.
+- `web/assets/runtime.release.js` —
+  `4f4be12202a1eced62ac2c749b8634060eb08da12a155c4bd50b19b0f952c07a`.
+  The changes read local selections and feed the existing readiness
+  and solver paths. No request destination or request handling changed.
+
+At this checkpoint, PR CI had passed the tracked security, Python,
+CodeQL and Firefox shell jobs. Browser interactions, browser smoke and
+baseline performance were still pending on the test-only head.
+
+Resume by verifying the worktree, exact hashes and owner decision. Once
+approval is recorded, update the two source evidence records and claims,
+commit the schematic separately, build the exact combined head, and run
+the guarded Comparison Readiness, Spill Assessment, Network Schematic
+and Depth Agreement browser journeys. Obtain both specialists' exact-head
+verdicts and follow protected merge and Pages verification.
