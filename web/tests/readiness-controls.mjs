@@ -19,3 +19,9 @@ export async function confirmReviewedClock(page, { target = '#comparisonBasisNot
     }
   }
 }
+
+
+export async function openSpillExclusions(page) {
+  const summary=page.getByText('Exclusions and interpolation',{exact:true});
+  if(!await summary.evaluate(element=>element.parentElement.open))await summary.click();
+}

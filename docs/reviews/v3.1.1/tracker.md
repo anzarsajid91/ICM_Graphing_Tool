@@ -198,6 +198,29 @@ allocation telemetry is unavailable.
   the Pages release environment accepts only main and admin bypass
   is disabled. Production main remains `072c4943`.
 
-**Next action** Verify the scoped corrections in actual guarded browser
-workflows and obtain both renewed exact-head reviews. Continue monitoring
-required GitHub checks, then use protected merge and live verification.
+## Combined release handoff
+
+- The maintainer handoff at the top of PR #124 adds the Network
+  Schematic toolbar to the same release. Its exact four-file patch
+  passed the recorded SHA-256 and apply checks against `13e2507`.
+- Engineering review reproduced a code-path defect after deletion
+  of the only asset. The local adjustment moves empty-toolbar
+  refresh into the canvas render. Source review found no new network
+  destination or changed topology. Local schematic tests and static
+  gates are recorded in the [separate evidence branch](https://github.com/anzarsajid91/ICM_Graphing_Tool/tree/evidence/v3.1.1/docs/reviews/v3.1.1/integration-handoff).
+- The Pages run for `13e2507` stopped when legacy browser selectors
+  expected hidden annual tables and exclusions. Test-only updates
+  exercise visible annual matrix cells and open the relevant
+  disclosures. Their numerical, privacy and keyboard assertions are
+  retained. Guarded Chromium rainfall, common support and
+  accessibility flows passed on the signed predecessor artifact.
+- The exact revised `web/assets/network-schematic.js` has SHA-256
+  `735cc6567f31d6efc4e12dc1f4a86af7d8dd7ff82e10a4ec61a7ed7b827828e2`.
+  Maintainer approval for its two evidence-record digest updates
+  is pending under the explicit handoff policy. The feature patch
+  remains local until that authorization and the precommit checks.
+
+**Next action** Continue the scoped browser regression replay, then
+apply the authorised source evidence records, run the exact combined
+browser and security checks, bind the two independent reviews to
+the combined revision and release through PR #124.

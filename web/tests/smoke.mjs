@@ -1,3 +1,4 @@
+import {openSpillExclusions} from './readiness-controls.mjs';
 import {trackControls} from './control-evidence.mjs';
 import {recordControls,observeControls} from './uiux-evidence.mjs';
 import {installPrivacyGuard,resourcePaths} from './privacy-network.mjs';
@@ -2037,9 +2038,12 @@ try{
   await page.click('#runSpillsBtn');
   await page.waitForFunction(()=>document.querySelector('#spillRunStatus')?.textContent.includes('Completed in'),null,{timeout:60000});
   await precisionRoute('spills','results');
-  await page.waitForSelector('#obsMonthly .v2-yearly-title',{timeout:60000});
-  if(await page.locator('#obsMonthly tbody tr').count()<1)throw new Error('Observed yearly spill table missing');
-  if(!((await page.locator('#spillComparison').textContent())||'').includes('model result is optional'))throw new Error('Observed-only spill workflow should not require a model');
+  const observedOnlyAnnual=page.locator('[data-matrix-field="spill_count"][data-matrix-month="0"]').first();
+  await observedOnlyAnnual.waitFor({timeout:60000});
+  if(!/Observed \d+, modelled —/.test(await observedOnlyAnnual.getAttribute('aria-label')||''))
+    throw new Error('Observed-only annual spill evidence must show an observed count and unavailable model.');
+  if(!await page.evaluate(()=>Boolean(state.spills.observed)&&!state.spills.model))
+    throw new Error('Observed-only spill assessment must run without model evidence.');
 
   stage='map comparison scenario for calibration workflows';
   await precisionRoute('data','series-mapping');
@@ -2802,6 +2806,7 @@ try{
   await page.selectOption('#spillModelSelect',modelDepth);
   await page.fill('#obsThreshold','1.0');
   await page.fill('#modelThreshold','1.0');
+  await openSpillExclusions(page);
   // Install the complete fixture in one browser task, so a pending threshold
   // redraw cannot evaluate a half-entered exclusion between separate RPCs.
   await page.evaluate(()=>{
@@ -2818,14 +2823,17 @@ try{
   if(!exclusionLayout.reasonBelow||exclusionLayout.checkboxWidth>22)throw new Error('Exclusion editor did not resolve to the intended two-row hierarchy: '+JSON.stringify(exclusionLayout));
   await captureEvidence('04-spill-thresholds-exclusions');
   await precisionRoute('spills','results');
-  await page.waitForSelector('#obsMonthly .v2-yearly-title',{timeout:60000});
-  await page.waitForSelector('#modelMonthly .v2-yearly-title',{timeout:60000});
-  if(await page.locator('#spillComparison tbody tr').count()<1)throw new Error('Annual observed/model spill comparison missing');
+  const annualCount=page.locator('[data-matrix-field="spill_count"][data-matrix-month="0"]').first();
+  const annualDuration=page.locator('[data-matrix-field="duration_hours"][data-matrix-month="0"]').first();
+  await annualCount.waitFor({timeout:60000});
+  await annualDuration.waitFor({timeout:60000});
+  if(!/Observed \d+, modelled \d+/.test(await annualCount.getAttribute('aria-label')||''))
+    throw new Error('Annual observed/model spill comparison missing numeric results.');
   const spillDiag=await page.evaluate(()=>window.__ICM_WORKBENCH__.lastSpills);
   const spillStatusText=(await page.locator('#spillRunStatus').textContent())||'';
   if(!spillDiag?.observed)throw new Error(`Observed spill diagnostic missing: ${JSON.stringify(spillDiag)}`);
   if(Math.abs(Number(spillDiag.observed.excluded_seconds)-120)>0.001)throw new Error(`Expected 120 seconds excluded in model clock, got ${JSON.stringify(spillDiag)}`);
-  if(Number(spillDiag.observed.applied_exclusion_count)!==1||!spillStatusText.includes('Observed: 1 period(s), 0.033 h excluded'))throw new Error('Spill exclusion audit must show exactly what was applied: '+JSON.stringify({spillDiag,spillStatusText}));
+  if(Number(spillDiag.observed.applied_exclusion_count)!==1||!spillStatusText.includes('Observed: 1 exclusion periods, 0.033 h excluded'))throw new Error('Spill exclusion audit must show exactly what was applied: '+JSON.stringify({spillDiag,spillStatusText}));
   if(!spillDiag.observed.yearly?.length)throw new Error('Yearly spill summary missing from browser diagnostic');
   console.log('NUMERICAL_PARITY '+JSON.stringify({rainfall_totals_mm:totals.map(x=>Number(x.total_mm)),fm03_balance_ratio:Number(fm03Balance.balance_ratio),fm03_rag:fm03Balance.rag,fm03_legacy:fm03Balance.legacy_fsat_status,excluded_seconds:Number(spillDiag.observed.excluded_seconds)}));
 
@@ -3006,7 +3014,7 @@ try{
   await page.click('#runSpillsBtn');
   await page.waitForFunction(()=>Boolean(state.spillSnapshot)&&state.spillSnapshot.signature===spillInputSignature(),null,{timeout:60000});
   await precisionRoute('spills','results');
-  const spillLayout=await page.evaluate(()=>{const panel=document.querySelector('#tab-spills .panel')?.getBoundingClientRect();const wraps=[...document.querySelectorAll('#tab-spills .two-col .table-wrap')].map(x=>x.getBoundingClientRect());return {panelRight:panel?.right||0,wraps:wraps.map(x=>({left:x.left,right:x.right,width:x.width}))};});
+  const spillLayout=await page.evaluate(()=>{const panel=document.querySelector('#tab-spills .panel')?.getBoundingClientRect();const wraps=[...document.querySelectorAll('#spillComparison .spill-matrix-scroll')].map(x=>x.getBoundingClientRect());return {panelRight:panel?.right||0,wraps:wraps.map(x=>({left:x.left,right:x.right,width:x.width}))};});
   if(spillLayout.wraps.some(x=>x.right>spillLayout.panelRight+1))throw new Error(`Spill yearly tables escape the panel: ${JSON.stringify(spillLayout)}`);
 
   // Workspace import invalidates derived storage evidence as well. Re-run Storage
