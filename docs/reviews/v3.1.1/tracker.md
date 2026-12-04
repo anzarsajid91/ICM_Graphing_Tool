@@ -119,7 +119,21 @@ allocation telemetry is unavailable.
   the unsupported RMSE and other paired statistics.
 - Proposed release remains v3.1.1. Draft PR #124 is not a deployed build.
 
-**Next action** Rebuild current HEAD and repeat the affected populated
-Chromium and Firefox checks, including observed-only and modelled-only.
-Complete exact specialist cross-review and protected CI. Then merge via
-the approved GitHub route and verify the production build.
+## Paired withholding and scenario review
+
+- Chromium Verification overview passed on `e418e763` with 110
+  guarded requests and zero violations. It retained one coincident
+  sample and zero interval support with the unsupported error withheld.
+- Chromium and Firefox focused runs reached the separate scenario level
+  checks. Both reproduced failure to clear the previous model threshold.
+  The independent design review reproduced this failure. Threshold reset
+  now uses exact selected scenario identity. Repeat its real UI test.
+- Independent design at `e418e763` confirmed the 1024 scroll cue and
+  the contextual withheld reason. It requested a direct reason next to
+  the matrices and clearer exclusion wording. Both corrections are
+  implemented. Configuration remains manually collapsible with its
+  current summary and stays open for engineers performing repeated runs.
+
+**Next action** Build the latest committed HEAD. Rerun focused tests for
+both browser engines, threshold switching, spill inquiry and exclusion
+evidence. Continue with exact dual-expert review and protected checks.

@@ -1499,7 +1499,15 @@
     matrixCache={years,observed:indexedSpillRows(observed),model:indexedSpillRows(model),periods:new Map(),fresh,basis:fresh?spillSourceBasis():null};
     const publication=publicationContext().lines.map(line=>'<p>'+esc(line)+'</p>').join('');
     const stale=(observed||model)&&!fresh?'<p class="spill-matrix-stale" role="status">Results are stale. Recalculate for the current inputs.</p>':'';
-    return '<div class="spill-matrix-publication"><h2>Spill assessment matrix</h2>'+publication+'</div>'+stale+
+    let comparison='';
+    if(fresh&&observed&&model){
+      const basis=matrixCache.basis;
+      const support=spillComparisonSupport(observed,model,{basis});
+      if(!support.comparable)comparison='<p class="spill-matrix-comparison-note"><strong>'+
+        (basis.comparable?'Whole-period comparison withheld.':'Paired comparison withheld.')+'</strong> '+
+        esc(support.reason)+(basis.comparable?' Months with matched support may still be comparable.':'')+'</p>';
+    }
+    return '<div class="spill-matrix-publication"><h2>Spill assessment matrix</h2>'+publication+'</div>'+stale+comparison+
       '<div class="spill-matrix-toolbar"><label>Display<select id="spillMatrixMode"><option value="values">Comparison</option><option value="deviation">Deviation</option><option value="coverage">Coverage</option></select></label>'+
       '<label>Density<select id="spillMatrixDensity"><option value="compact">Compact</option><option value="comfortable">Comfortable</option></select></label>'+
       '<label class="spill-matrix-check"><input type="checkbox" id="spillMatrixDiscrepancies"> Discrepant years only</label>'+
@@ -1877,8 +1885,8 @@
     const elapsed = (performance.now()-started)/1000;
     const excludedHours=result=>Number(result?.excluded_seconds||0)/3600;
     const exclusionAudit=[
-      observed?`Observed: ${observedExclusions.length} period(s), ${excludedHours(state.spills.observed).toFixed(3)} h excluded`:null,
-      model?`Model: ${modelExclusions.length} period(s), ${excludedHours(state.spills.model).toFixed(3)} h excluded`:null,
+      observed?`Observed: ${observedExclusions.length} exclusion periods, ${excludedHours(state.spills.observed).toFixed(3)} h excluded`:null,
+      model?`Model: ${modelExclusions.length} exclusion periods, ${excludedHours(state.spills.model).toFixed(3)} h excluded`:null,
     ].filter(Boolean).join(' · ');
     setOperationStatus(`Completed in ${elapsed.toFixed(1)} s. ${exclusionAudit}. Review count and duration in the assessment matrices.`, 'done');
   }

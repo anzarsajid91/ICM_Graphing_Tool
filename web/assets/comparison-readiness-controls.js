@@ -151,16 +151,12 @@ diagnostic.mountSpillConfiguration=(threshold,map,exclude)=>{
     $('obsThreshold').dispatchEvent(new Event('change',{bubbles:true}));
   });
   model?.addEventListener('change',()=>{
-    const previous=comparisonSource(mappingObject(previousModelKey)),next=comparisonSource(mappingObject(model.value));
-    if(previousModelKey&&previousModelKey!==model.value&&$('modelThreshold').value!==''){
-      const keep=previous&&next&&previous.quantity===next.quantity&&previous.canonicalUnit===next.canonicalUnit&&
-        !previous.datumConflict&&!next.datumConflict&&
-        (next.quantity!=='level'||previous.datum&&next.datum&&previous.datum.toLowerCase()===next.datum.toLowerCase());
-      if(!keep){
-        $('modelThreshold').value='';
-        if($('graphModelThreshold'))$('graphModelThreshold').value='';
-        $('spillRunStatus').textContent='Review and enter the model threshold for the selected scenario and reference.';
-      }
+    const appliedKey=state.spillSnapshot?.evidenceSources?.model;
+    const priorKey=state.spillModelKey??appliedKey??previousModelKey;
+    if(priorKey&&priorKey!==model.value&&$('modelThreshold').value!==''){
+      $('modelThreshold').value='';
+      if($('graphModelThreshold'))$('graphModelThreshold').value='';
+      $('spillRunStatus').textContent='Review and enter the model threshold for the selected scenario and reference.';
     }
     state.spillModelKey=model.value;
     previousModelKey=model.value;
@@ -169,7 +165,7 @@ diagnostic.mountSpillConfiguration=(threshold,map,exclude)=>{
   for(const type of ['icm:source-pool-changed','icm:comparison-mapping-changed','icm:assessment-context-restored',
     'icm:comparison-interpretation-changed'])window.addEventListener(type,refreshChoices);
   window.addEventListener('icm:route-changed',({detail})=>{if(detail.workspace==='spills')refreshChoices();});
-  window.addEventListener('icm:spill-assessment-complete',()=>{updateSummary();config.open=false;});
+  window.addEventListener('icm:spill-assessment-complete',updateSummary);
   for(const id of ['analysisStart','analysisEnd','offsetInput','gapInput','modelThreshold','obsThreshold','spillModelSelect'])
     $(id)?.addEventListener('change',()=>{updateSummary();diagnostic.renderSpillsV2?.();});
   exclude?.addEventListener('change',()=>diagnostic.renderSpillsV2?.());

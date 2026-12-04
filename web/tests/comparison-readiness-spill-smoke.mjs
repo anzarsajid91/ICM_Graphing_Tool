@@ -316,6 +316,7 @@ try{
     await calculate();
     assert.match(await count.getAttribute('aria-label'),/Observed 1, modelled 1/);
     assert.match(await count.getAttribute('aria-label'),/different vertical datums/i);
+    assert.match(await page.locator('.spill-matrix-comparison-note').innerText(),/Paired comparison withheld.*different vertical datums/i);
     assert.doesNotMatch(await count.innerText(),/Green|Amber|Red/);
   }
   if(evidence)await writeFile(evidence+'/'+engine+'-'+(baseline?'baseline':'candidate')+'-numeric.json',
