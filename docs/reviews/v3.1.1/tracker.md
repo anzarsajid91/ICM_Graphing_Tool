@@ -101,8 +101,25 @@ allocation telemetry is unavailable.
   verdict is recorded. Test delegation reached its usage limit during
   this checkpoint. The focused case and root-cause probe are preserved.
 
-**Next action** Build the engineering correction head. Replay synthetic
-rainfall conflict, sub-second periods, observed/modelled-only modes and
-source threshold resets, then run both browsers and the exact protected
-checks. Complete specialist cross-review and release approval after the
-remaining findings are resolved.
+## Guarded engineering correction tests
+
+- `de3d1b4763cd67078bcfabbd6ce8308a6dcf8b0a` passed 565 Python
+  tests and 122 subtests. Source and security claim gates, 28 privacy
+  tests, network guard units and staged secret detection passed.
+- Chromium passed report prerequisites (112 fixed requests), Event Review
+  (106), multi-event Verification and calibration (108), and the
+  independent review rainfall and timezone reproduction (107). Each
+  observed zero confidentiality violations. The event worker was withheld
+  when the rainfall source named a different project clock.
+- Two additional regressions identified on `de3d1b4` have corrective
+  changes: calculation status remained hidden when the legacy section
+  closed, and the support-only overview substituted zero interval-supported
+  samples for one coincident sample. The new status stays visible and
+  the overview retains the raw count and duration support while withholding
+  the unsupported RMSE and other paired statistics.
+- Proposed release remains v3.1.1. Draft PR #124 is not a deployed build.
+
+**Next action** Rebuild current HEAD and repeat the affected populated
+Chromium and Firefox checks, including observed-only and modelled-only.
+Complete exact specialist cross-review and protected CI. Then merge via
+the approved GitHub route and verify the production build.

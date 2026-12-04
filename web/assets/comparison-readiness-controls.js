@@ -37,7 +37,13 @@ function mountComparisonReadiness(host,getPairs){
       if(assessedSupport)status=assessedSupport.comparable?(assumed?'Engineer confirmed':'Verified'):checks.support.status;
       else if(!readiness.canUseMetrics)status=assumed?'Engineer confirmed · calculate support':'Verified basis · calculate support';
     }
-    summary.textContent='Comparison readiness · '+status+(pairs.length>1?' · '+pairs.length+' scenarios':'');
+    const rainfallChecks=pairs.filter(item=>item.options?.purpose==='event-clock').map(item=>
+      item===pair?readiness:comparisonReadiness(item.observed,item.model,item.options));
+    const rainfallStatus=rainfallChecks.find(item=>item.status==='Incompatible')||
+      rainfallChecks.find(item=>!item.canCalculate);
+    if(rainfallStatus&&readiness.canCalculate)status=rainfallStatus.status+' · rainfall clock';
+    summary.textContent='Comparison readiness · '+status+
+      (pairs.length>1?' · '+pairs.length+(rainfallChecks.length?' evidence sources':' scenarios'):'');
     if(!details.open)return;
     body.replaceChildren();
     if(pairs.length>1){
@@ -90,6 +96,8 @@ diagnostic.mountSpillConfiguration=(threshold,map,exclude)=>{
   const config=element('details'),summary=element('summary'),observed=element('select'),label=element('label','Observed depth or level');
   config.className='spill-assessment-configuration';config.open=true;
   config.append(summary,map);threshold.append(config);
+  const status=$('spillRunStatus');
+  if(status){status.setAttribute('role','status');config.after(status);}
   observed.id='spillObservedSelect';label.append(observed);map.prepend(label);
   const model=$('spillModelSelect');
   let previousModelKey=model?.value||'';

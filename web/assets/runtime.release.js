@@ -1622,7 +1622,7 @@ async function ensureComparisonResults({background=false}={}){
         else if(result.coverage){
           results.push({model:m,result:{
             coverage:result.coverage,coverage_fraction:result.coverage_fraction,
-            calculation_status:'insufficient',metrics:{pairs:result.coverage.supported_pairs??0},
+            calculation_status:'insufficient',metrics:{pairs:result.metrics?.pairs??0},
             observed_quantity:result.observed_quantity,modelled_quantity:result.modelled_quantity,
             comparison_unit:result.comparison_unit,pairing_method:result.pairing_method,
             support_only:true,reason:readiness.checks.support.reason,
