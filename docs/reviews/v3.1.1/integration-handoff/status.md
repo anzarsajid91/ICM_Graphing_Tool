@@ -54,3 +54,37 @@ precommit confidentiality gates, push a separate schematic commit,
 run the complete exact browser checks, finalize independent reviews
 and follow the protected release workflow. No production change has
 been made during this checkpoint.
+
+## Browser test repair and matched precursor benchmark
+
+The GitHub connector recovered the predecessor job logs. The broad
+smoke waited for an annual table now inside the independent-evidence
+disclosure. The interactions job tried to click Add period while the
+advanced exclusion disclosure was closed. The updated tests exercise
+the visible annual matrix and open the disclosures for the detailed
+and exclusion tests. The test-only checkpoint is
+`54f4a290c3faf14e1e73d8d5846f83297e173355` on PR #124.
+
+Guarded Chromium rainfall/spatial suitability, survey common support,
+and accessibility passed on the predecessor application with 110,
+107 and 109 requests respectively and zero confidentiality violations.
+Firefox data-process acceptance passed with 104 requests and zero
+violations, including keyboard operation for independent monthly
+detail, physical spill records, Remove and Undo.
+
+A matched loopback Chromium 140 benchmark compared actual production
+v3.1.0 with the 13e2507 Comparison/Spill precursor. Five alternating
+cold contexts gave median shell readiness of 511.0 and 611.8 ms.
+The small samples varied and overlapped. One three-year trial per
+build imported two 999,639-byte CSVs with 26,305 samples per channel.
+Import to authoritative readiness took 28.79 and 30.52 s, and spill
+calculation took 3.65 and 2.38 s. Main-thread JavaScript heap was 18.55
+and 19.19 MB. This memory measure excludes worker and process memory.
+Counts were 12 in each year for each source. The modelled and observed
+durations remained 36 h and 24 h. The benchmark is exploratory with
+single large trials and shares a runner with other browser work. It
+does not establish an exact combined-candidate performance limit.
+
+The reviewed schematic working file still awaits the explicit
+maintainer evidence-digest approval listed above. No production
+deployment was initiated.

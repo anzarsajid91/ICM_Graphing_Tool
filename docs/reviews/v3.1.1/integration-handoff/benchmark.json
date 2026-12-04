@@ -1,0 +1,150 @@
+{
+  "browser": "140.0.7339.186",
+  "sampleCount": 26305,
+  "bytes": [
+    999639,
+    999639
+  ],
+  "cold": [
+    {
+      "name": "production",
+      "revision": "072c4943f830fe63eeba0ba0c6585a6bd151d208",
+      "milliseconds": 756.1
+    },
+    {
+      "name": "candidate",
+      "revision": "13e25072391e830d19ec14c488e9fca7b0cbd34a",
+      "milliseconds": 690.6
+    },
+    {
+      "name": "candidate",
+      "revision": "13e25072391e830d19ec14c488e9fca7b0cbd34a",
+      "milliseconds": 327.4
+    },
+    {
+      "name": "production",
+      "revision": "072c4943f830fe63eeba0ba0c6585a6bd151d208",
+      "milliseconds": 473.8
+    },
+    {
+      "name": "production",
+      "revision": "072c4943f830fe63eeba0ba0c6585a6bd151d208",
+      "milliseconds": 511
+    },
+    {
+      "name": "candidate",
+      "revision": "13e25072391e830d19ec14c488e9fca7b0cbd34a",
+      "milliseconds": 834
+    },
+    {
+      "name": "candidate",
+      "revision": "13e25072391e830d19ec14c488e9fca7b0cbd34a",
+      "milliseconds": 611.8
+    },
+    {
+      "name": "production",
+      "revision": "072c4943f830fe63eeba0ba0c6585a6bd151d208",
+      "milliseconds": 366.9
+    },
+    {
+      "name": "production",
+      "revision": "072c4943f830fe63eeba0ba0c6585a6bd151d208",
+      "milliseconds": 514.5
+    },
+    {
+      "name": "candidate",
+      "revision": "13e25072391e830d19ec14c488e9fca7b0cbd34a",
+      "milliseconds": 517.2
+    }
+  ],
+  "large": [
+    {
+      "name": "production",
+      "revision": "072c4943f830fe63eeba0ba0c6585a6bd151d208",
+      "importMilliseconds": 28791.1,
+      "mappingMilliseconds": 1667.5,
+      "spillMilliseconds": 3654.4,
+      "mainThreadJsHeapBytes": 18545976,
+      "canonical": [
+        [
+          [
+            2022,
+            12,
+            24
+          ],
+          [
+            2023,
+            12,
+            24
+          ],
+          [
+            2024,
+            12,
+            24
+          ]
+        ],
+        [
+          [
+            2022,
+            12,
+            36
+          ],
+          [
+            2023,
+            12,
+            36
+          ],
+          [
+            2024,
+            12,
+            36
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "candidate",
+      "revision": "13e25072391e830d19ec14c488e9fca7b0cbd34a",
+      "importMilliseconds": 30517.1,
+      "mappingMilliseconds": 1598.5,
+      "spillMilliseconds": 2383.9,
+      "mainThreadJsHeapBytes": 19189700,
+      "canonical": [
+        [
+          [
+            2022,
+            12,
+            24
+          ],
+          [
+            2023,
+            12,
+            24
+          ],
+          [
+            2024,
+            12,
+            24
+          ]
+        ],
+        [
+          [
+            2022,
+            12,
+            36
+          ],
+          [
+            2023,
+            12,
+            36
+          ],
+          [
+            2024,
+            12,
+            36
+          ]
+        ]
+      ]
+    }
+  ]
+}
