@@ -127,6 +127,13 @@ try{
     await page.locator('#spillMatrixEvidenceClose').press('Escape');
     assert.equal(await page.locator('#spillMatrixEvidence').isVisible(),false);
     assert.equal(await cell.evaluate(el=>el===document.activeElement),true,'Closing evidence returns to the selected cell');
+    await cell.click();
+    await page.locator('#obsThreshold').fill('0.6');
+    assert.equal(await page.locator('#spillMatrixEvidence').isVisible(),false,'Editing a threshold withdraws the previous evidence');
+    assert.match(await page.locator('.spill-matrix-stale').innerText(),/Results are stale/);
+    await page.locator('#obsThreshold').fill('0.5');
+    assert.equal(await page.locator('.spill-matrix-stale').count(),0,'Restoring the exact threshold restores freshness');
+
     const csvDownload=page.waitForEvent('download');
     await page.locator('#spillMatrixExport').click();
     const csv=await readFile(await (await csvDownload).path(),'utf8');

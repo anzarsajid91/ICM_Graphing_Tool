@@ -155,6 +155,24 @@ allocation telemetry is unavailable.
 - Design confirmed the visible withholding reason and 1024 px cue.
   Both specialist verdicts require re-evaluation after the selector fix.
 
-**Next action** Test the pushed selector fix in both browsers, repeat
-the independent review at the same SHA, then complete protected CI and
-release procedures. v3.1.0 is still the confirmed production build.
+## Exact scenario correction and stale evidence
+
+- `391f73e7c5edd6bb9e47f295e2b2d2b0282fd6d9` passed the full
+  focused synthetic workflow on Chromium (107 fixed requests) and
+  Firefox (177). Chromium included 26,305 samples per series. All had
+  zero confidentiality violations.
+- Independent design approved the reviewed scope at `391f73e`,
+  including AOD-to-NAVD88 threshold reset, a visible Incompatible
+  state, keyboard evidence and export/restore. Its prior first-pass
+  blockers were resolved. Approval must be bound to the final head.
+- The independent engineering probe confirmed current spill evidence
+  and applied masks survived source-scoped confirmation. It found that
+  a genuine input and change event could leave the prior drawer
+  visible after a threshold edit, despite its underlying signature
+  becoming stale. Delegated live input checks resolve that lifecycle.
+  A provisional guarded replay showed the stale banner, closed drawer
+  and unchanged applied exclusion audit. Exact replay pending.
+
+**Next action** Verify the new head's stale-evidence and protected
+browser results, obtain both exact-revision verdicts and record them
+on the separate evidence branch before merging.

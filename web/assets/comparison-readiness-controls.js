@@ -72,7 +72,7 @@ function mountComparisonReadiness(host,getPairs){
   }
   details.addEventListener('toggle',refresh);
   for(const event of refreshEvents)window.addEventListener(event,refresh);
-  document.addEventListener('change',({target})=>{
+  for(const type of ['input','change'])document.addEventListener(type,({target})=>{
     if(watchedControls.has(target.id)||target.closest?.('#exclusionRows'))refresh();
   });
   refresh();
@@ -110,9 +110,16 @@ diagnostic.mountSpillConfiguration=(threshold,map,exclude)=>{
   function linkedField(id,caption){
     const input=$(id),copy=input.cloneNode(),field=element('label',caption);
     copy.id='spill-'+id;field.append(copy);
-    const sync=()=>{copy.value=input.value;};
-    copy.addEventListener('change',()=>{input.value=copy.value;input.dispatchEvent(new Event('change',{bubbles:true}));});
-    input.addEventListener('change',sync);
+    const sync=()=>{copy.value=$(id)?.value??'';};
+    for(const type of ['input','change']){
+      copy.addEventListener(type,()=>{
+        const original=$(id);
+        if(!original)return;
+        original.value=copy.value;
+        original.dispatchEvent(new Event(type,{bubbles:true}));
+      });
+      document.addEventListener(type,event=>{if(event.target.id===id)sync();});
+    }
     for(const type of ['icm:assessment-context-restored','icm:route-changed'])window.addEventListener(type,sync);
     sync();return field;
   }
@@ -171,9 +178,13 @@ diagnostic.mountSpillConfiguration=(threshold,map,exclude)=>{
     'icm:comparison-interpretation-changed'])window.addEventListener(type,refreshChoices);
   window.addEventListener('icm:route-changed',({detail})=>{if(detail.workspace==='spills')refreshChoices();});
   window.addEventListener('icm:spill-assessment-complete',updateSummary);
-  for(const id of ['analysisStart','analysisEnd','offsetInput','gapInput','modelThreshold','obsThreshold'])
-    $(id)?.addEventListener('change',()=>{updateSummary();diagnostic.renderSpillsV2?.();});
-  exclude?.addEventListener('change',()=>diagnostic.renderSpillsV2?.());
+  const spillInputs=new Set(['analysisStart','analysisEnd','offsetInput','gapInput','modelThreshold','obsThreshold']);
+  for(const type of ['input','change'])document.addEventListener(type,event=>{
+    if(spillInputs.has(event.target.id)||event.target.closest?.('#exclusionRows')){
+      updateSummary();
+      if(state.spillSnapshot)diagnostic.renderSpillsV2?.();
+    }
+  });
   refreshChoices();
   mountComparisonReadiness(basis,()=>{
     const observedSource=mappingObject(findSeriesFromWorkspace(thresholdWorkspaceSeries('observed')));
