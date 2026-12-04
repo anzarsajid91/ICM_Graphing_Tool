@@ -874,10 +874,16 @@ async function installFixtureComparisonReview(targetPage){
     document.addEventListener('click',event=>{
       if(event.target.closest('#runCompareBtn'))compareSelected();
       if(event.target.closest('#runSpillsBtn'))compareSpills();
-      if(event.target.closest('#verificationEventRun'))review(
-        mappingObject(state.mapping.observed),
-        mappingObject(document.getElementById('verificationEventModel').value),
-      );
+      if(event.target.closest('#verificationEventRun')){
+        const observed=mappingObject(state.mapping.observed);
+        const model=mappingObject(document.getElementById('verificationEventModel').value);
+        review(observed,model);
+        const rainfall=[mappingObject(state.mapping.rain)];
+        const offset=Number(document.getElementById('offsetInput').value||0);
+        for(const pair of eventRainfallClockPairs(observed,model,rainfall,offset)){
+          confirmComparisonReadiness(pair.observed,pair.model,'clock',pair.options);
+        }
+      }
     },true);
   });
 }
@@ -2210,6 +2216,9 @@ try{
   await page.evaluate(index=>{const errors=window.__ICM_WORKBENCH__?.errors;if(Array.isArray(errors)&&errors.length>index)errors.splice(index);},expectedErrorCount);
 
   await precisionRoute('data','series-mapping');
+  await page.evaluate(async keys=>{
+    for(const key of keys)await applySeriesQuantityOverride(key,'depth',{unit:'m'});
+  },[obsDepth,modelDepth]);
   await page.selectOption('#observedSelect',obsDepth);
   await page.selectOption('#modelSelect',[modelDepth]);
   await page.selectOption('#rainSelect',rain);
@@ -2310,6 +2319,7 @@ try{
   await precisionRoute('data','series-mapping');
   const variantDepth=await optionValue('#modelSelect',longScenarioName+' — depth');
   if(!variantDepth)throw new Error('Second long-named model scenario did not expose a depth series.');
+  await page.evaluate(key=>applySeriesQuantityOverride(key,'depth',{unit:'m'}),variantDepth);
   await page.selectOption('#observedSelect',obsDepth);
   await page.selectOption('#modelSelect',[modelDepth,variantDepth]);
   await page.selectOption('#rainSelect',rain);
@@ -2379,7 +2389,7 @@ try{
   if(!multiScenario.rows.some(x=>x.includes(longScenarioName))||multiScenario.documentOverflow>2||!multiScenario.legendWithinPanel||!multiScenario.legendClearsAxisTitle||!multiScenario.legendWithinChart)throw new Error('Long multi-scenario legend/table containment failed: '+JSON.stringify(multiScenario));
   await captureEvidence('08b-graphs-multiple-scenarios');
 
-  stage='generic observed/modelled scatter without quantity classification';
+  stage='raw generic records remain viewable while paired statistics require quantities';
   const genericObsName='generic-observed-values.csv',genericModelName='generic-model-values.csv';
   const genericObsBytes=Buffer.from('timestamp,Value\n2026-01-01T00:00:00,1.0\n2026-01-01T00:15:00,2.0\n2026-01-01T00:30:00,3.0\n','utf8');
   const genericModelBytes=Buffer.from('timestamp,Value\n2026-01-01T00:00:00,1.1\n2026-01-01T00:15:00,1.9\n2026-01-01T00:30:00,3.2\n','utf8');
@@ -2396,38 +2406,34 @@ try{
   await page.selectOption('#rainSelect','');
   await page.click('#applyMappingBtn');
   await page.waitForFunction(()=>document.querySelector('#mappingStatus')?.textContent.includes('1 comparison scenario'),null,{timeout:60000});
-  await precisionRoute('graphs','comparison');
-  await page.click('#runCompareBtn');
-  await page.waitForFunction(()=>document.querySelector('#scatterChart')?.data?.some(t=>t.mode==='markers')&&document.querySelector('#metricGrid')?.textContent.includes('Pairs')&&document.querySelectorAll('#scenarioBody tr').length===1,null,{timeout:60000});
-  const genericScatter=await page.evaluate(()=>({
-    method:document.querySelector('#comparisonMethodNote')?.textContent||'',
-    xTitle:document.querySelector('#scatterChart')?.layout?.xaxis?.title?.text||'',
-    yTitle:document.querySelector('#scatterChart')?.layout?.yaxis?.title?.text||'',
-    pairs:window.__ICM_WORKBENCH__?.lastComparisonValidity?.population,
-    rows:[...document.querySelectorAll('#scenarioBody tr')].map(row=>row.textContent),
-  }));
-  if(!genericScatter.method.includes('raw numeric comparison')||!genericScatter.xTitle.includes('unit unresolved')||!genericScatter.yTitle.includes('unit unresolved')||genericScatter.rows.length!==1){
-    throw new Error('Generic Value↔Value scatter workflow failed: '+JSON.stringify(genericScatter));
+  await precisionRoute('data','time-series');
+  await page.waitForFunction(()=>{
+    const traces=document.querySelector('#timeChart')?.data||[];
+    return traces.some(trace=>JSON.stringify(trace.y)==='[1,2,3]')&&
+      traces.some(trace=>JSON.stringify(trace.y)==='[1.1,1.9,3.2]');
+  },null,{timeout:60000});
+  async function checkUnresolvedPair(){
+    await precisionRoute('graphs','comparison');
+    await page.click('#runCompareBtn');
+    await page.waitForFunction(()=>document.querySelector('#metricGrid')?.textContent.includes('supported engineering quantity')&&
+      document.querySelectorAll('#scenarioBody tr').length===1,null,{timeout:60000});
+    const presented=await page.evaluate(()=>({
+      pairs:state.comparisons[0]?.result?.metrics??null,
+      plotted:document.querySelector('#scatterChart')?.data?.some(trace=>trace.mode==='markers')??false,
+    }));
+    if(presented.pairs!==null||presented.plotted)
+      throw new Error('Unresolved hydraulic quantities must withhold paired diagnostics: '+JSON.stringify(presented));
   }
+  await checkUnresolvedPair();
 
-  stage='known observed quantity with unresolved model scatter';
+  stage='known observed quantity with unresolved model';
   await precisionRoute('data','series-mapping');
   await page.selectOption('#observedSelect',obsDepth);
   await page.selectOption('#modelSelect',[genericModelValue]);
   await page.selectOption('#rainSelect','');
   await page.click('#applyMappingBtn');
   await page.waitForFunction(()=>document.querySelector('#mappingStatus')?.textContent.includes('1 comparison scenario'),null,{timeout:60000});
-  await precisionRoute('graphs','comparison');
-  await page.click('#runCompareBtn');
-  await page.waitForFunction(()=>document.querySelector('#scatterChart')?.data?.some(t=>t.mode==='markers')&&document.querySelector('#comparisonMethodNote')?.textContent.includes('raw numeric comparison')&&document.querySelectorAll('#scenarioBody tr').length===1,null,{timeout:60000});
-  const unresolvedCounterpartScatter=await page.evaluate(()=>({
-    xTitle:document.querySelector('#scatterChart')?.layout?.xaxis?.title?.text||'',
-    yTitle:document.querySelector('#scatterChart')?.layout?.yaxis?.title?.text||'',
-    rows:[...document.querySelectorAll('#scenarioBody tr')].map(row=>row.textContent),
-  }));
-  if(!unresolvedCounterpartScatter.xTitle.includes('value')||!unresolvedCounterpartScatter.xTitle.includes('unit unresolved')||!unresolvedCounterpartScatter.yTitle.includes('unit unresolved')||unresolvedCounterpartScatter.rows.length!==1){
-    throw new Error('Known observed ↔ unresolved model raw numeric scatter failed: '+JSON.stringify(unresolvedCounterpartScatter));
-  }
+  await checkUnresolvedPair();
 
   await precisionRoute('data','series-mapping');
   await page.selectOption('#observedSelect',obsDepth);

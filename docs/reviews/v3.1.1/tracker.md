@@ -220,6 +220,19 @@ allocation telemetry is unavailable.
   is pending under the explicit handoff policy. The feature patch
   remains local until that authorization and the precommit checks.
 
+## Broad comparison regression checkpoint
+
+The guarded broad suite advanced through the old annual table wait.
+It then exposed legacy calibration assumptions. The synthetic demo
+now explicitly reviews its metre depths and the source-specific clock.
+An isolated Chromium run first withheld the result without units,
+then measured 600 of 840 supported seconds, unit m and RMSE
+0.054902511 m after review. The generic fixtures retain their raw
+time-series traces while withholding the unsupported paired statistics
+and scatter. The matching positive and negative Chromium fixtures
+each passed with 106 guarded requests and zero violations. The broad
+suite requires its full protected run after these test-only changes.
+
 **Next action** Continue the scoped browser regression replay, then
 apply the authorised source evidence records, run the exact combined
 browser and security checks, bind the two independent reviews to
