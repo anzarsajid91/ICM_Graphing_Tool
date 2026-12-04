@@ -1,5 +1,5 @@
 // Use the same contextual confirmation controls as an engineer reviewing synthetic records.
-export async function confirmReviewedClock(page, { target = '#comparisonBasisNotice', scenarios = [] } = {}) {
+export async function confirmReviewedClock(page, { target = '#comparisonBasisNotice', scenarios = [], rainfall = false } = {}) {
   const panel = page.locator(target);
   const details = panel.locator('details');
   await details.waitFor();
@@ -8,7 +8,9 @@ export async function confirmReviewedClock(page, { target = '#comparisonBasisNot
 
   const confirmation = panel.locator('[data-readiness-confirm="clock"]');
   const scenario = panel.getByLabel('Comparison scenario');
-  for (const key of scenarios.length ? scenarios : [null]) {
+  let keys=scenarios.length?scenarios:[null];
+  if(rainfall&&await scenario.count())keys=await scenario.locator('option').evaluateAll(options=>options.map(option=>option.value));
+  for (const key of keys) {
     if (key && await scenario.count()) await scenario.selectOption(key);
     if (await confirmation.count()) {
       if (!await details.evaluate(element => element.open)) await details.locator('summary').click();

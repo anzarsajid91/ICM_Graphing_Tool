@@ -146,3 +146,17 @@ test('absolute level threshold follows its exact source and requires consistent 
   assert.equal(evaluate({...input, thresholds: [{...threshold, datum: 'NAVD88'}]}, [record]).checks.thresholds.status, 'Incompatible');
   assert.equal(evaluate({...input, thresholds: [{...threshold, column: 'another asset'}]}, [record]).checks.thresholds.status, 'Incompatible');
 });
+
+test('event rainfall clock is independently scoped and cannot override a declared conflict', () => {
+  const eventClock = pair({}, {quantity:'rainfall',unit:'mm/h',canonicalUnit:'mm/h',timestampConvention:'interval-end'},
+    {purpose:'event-clock',transform:{scenario:'first'}});
+  assert.equal(evaluate(eventClock).status,'Verified');
+  const conflict={...eventClock,model:{...eventClock.model,clock:'Separate rainfall clock'}};
+  assert.equal(evaluate(conflict).status,'Incompatible');
+  assert.equal(recordConfirmation(conflict,['clock']),null);
+  const unnamed={...eventClock,model:{...eventClock.model,clock:null}};
+  const confirmation=recordConfirmation(unnamed,['clock']);
+  assert.equal(evaluate(unnamed,[confirmation]).status,'Engineer confirmed');
+  assert.equal(evaluate({...unnamed,transform:{scenario:'second'}},[confirmation]).status,'Review required');
+  assert.notEqual(scopeKey(unnamed),scopeKey({...unnamed,purpose:undefined}));
+});

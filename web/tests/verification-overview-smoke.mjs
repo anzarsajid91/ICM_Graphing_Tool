@@ -180,7 +180,7 @@ try{
   await page.getByRole('tab',{name:'Overview',exact:true}).click();
   assert.equal(await row.locator('td').nth(1).innerText(),'1');
   assert.match(await row.locator('td').nth(2).innerText(),/0 \/ 240 s common \/ requested/);
-  assert.equal(await row.locator('td').nth(3).innerText(),'0 m³/s');
+  assert.equal(await row.locator('td').nth(3).innerText(),'—','A single common sample cannot support MAE without joint duration');
   for(const label of ['Acceptable','Acceptable with caveats']){
     // isDisabled() follows the enclosing label to its enabled select.
     // For a native option, inspect its own disabled state.

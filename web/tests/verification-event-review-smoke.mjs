@@ -35,7 +35,7 @@ try {
   await page.evaluate(()=>window.__ICM_PRECISION_WORKBENCH__.navigate('graphs','events'));
   const result=page.locator('#verificationEventResult'),run=page.locator('#verificationEventRun'),graph=page.locator('#verificationEventGraph');
   await page.selectOption('#verificationEventModel',await option('#verificationEventModel','SYNTHETIC-EVENT-REVIEW-clean'));
-  await confirmReviewedClock(page,{target:'#eventComparisonReadiness'});
+  await confirmReviewedClock(page,{rainfall:true,target:'#eventComparisonReadiness'});
   await run.click();await result.getByText('Observed volume',{exact:true}).waitFor({timeout:120000});
   const text=await result.innerText();
   assert.match(text,/Ambiguous \(tied peak\)[\s\S]*Peak lag/);
@@ -50,11 +50,11 @@ try {
   await run.click();await page.waitForFunction(()=>/conflicting or duplicate timestamps|Modelled source has invalid/.test(document.querySelector('#verificationEventResult').textContent),null,{timeout:120000});
   assert.equal(await graph.isDisabled(),true);assert.doesNotMatch(await result.innerText(),/Observed volume/);
   await page.selectOption('#verificationEventModel',await option('#verificationEventModel','SYNTHETIC-EVENT-REVIEW-clean'));
-  await confirmReviewedClock(page,{target:'#eventComparisonReadiness'});
+  await confirmReviewedClock(page,{rainfall:true,target:'#eventComparisonReadiness'});
   await run.click();await result.getByText('Observed volume',{exact:true}).waitFor({timeout:120000});
   assert.equal(await graph.isEnabled(),true);
   await page.selectOption('#verificationEventModel',await option('#verificationEventModel','SYNTHETIC-EVENT-REVIEW-nonoverlap'));
-  await confirmReviewedClock(page,{target:'#eventComparisonReadiness'});
+  await confirmReviewedClock(page,{rainfall:true,target:'#eventComparisonReadiness'});
   await run.click();await result.getByText('Observed peak',{exact:true}).waitFor({timeout:30000});
   for(const caption of ['Observed peak','Modelled peak','Peak error (model − observed)','Peak lag (model − observed)']){
     const value=result.locator('div').filter({has:page.getByText(caption,{exact:true})}).locator('strong');

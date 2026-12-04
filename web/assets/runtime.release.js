@@ -86,7 +86,13 @@ function plotConfig(name='icm-graph',extra={}){
   };
 }
 const sourceKey=(id,col)=>JSON.stringify([id,col]);
-const parseSourceKey=(v)=>{try{return JSON.parse(v)}catch{return['','']}};
+const parseSourceKey=value=>{
+  try{
+    const parsed=JSON.parse(value);
+    if(Array.isArray(parsed)&&parsed.length===2&&parsed.every(part=>typeof part==='string'))return parsed;
+  }catch{}
+  return ['',''];
+};
 const seriesLabel=(item,col)=>`${item.displayName} — ${col}`;
 const baseFileName=(item)=>String(item?.displayName||item?.file?.name||'source').split(/[\\/]/).pop();
 function seriesMetadata(item,col){
@@ -1472,7 +1478,8 @@ function comparisonSource(selection){
   const quantity=seriesQuantity(item,col),canonicalUnit=seriesUnit(item,col);
   const key=sourceKey(item.id,col),assigned=state.seriesUnitOverrides.get(key),audit=item.parsed?.audit||{};
   return {
-    fingerprint:item.hash,column:col,quantity,unit:assigned||detail.original_unit||metadata.original_unit||canonicalUnit,
+    fingerprint:item.hash,column:col,quantity,
+    unit:normaliseDisplayUnit(quantity,detail.original_unit||metadata.original_unit||assigned||canonicalUnit),
     canonicalUnit,datum:seriesReference(item,col),clock:detail.project_clock||metadata.project_clock,
     clockBasis:detail.time_basis||metadata.time_basis,
     timestampConvention:detail.timestamp_convention||metadata.timestamp_convention,
@@ -1493,6 +1500,16 @@ function comparisonReadinessInput(observed,model,options={}){
 }
 function comparisonReadiness(observed,model,options={}){
   return ICMComparisonReadiness.evaluate(comparisonReadinessInput(observed,model,options),comparisonConfirmations);
+}
+function eventRainfallClockPairs(observed,scenario,rainfall,offsetMinutes=0){
+  if(!observed||!scenario)return [];
+  const source=comparisonSource(scenario);
+  return rainfall.filter(Boolean).map(gauge=>({
+    key:'rainfall:'+sourceKey(gauge.item.id,gauge.col),
+    label:'Rainfall clock · '+seriesLabel(gauge.item,gauge.col),
+    observed,model:gauge,options:{purpose:'event-clock',offsetMinutes:0,
+      transform:{scenario:source,offsetMinutes}},
+  }));
 }
 function spillReadinessThresholds(observed,model){
   return [['observed',observed,'obsThreshold'],['model',model,'modelThreshold']]
@@ -1601,7 +1618,16 @@ async function ensureComparisonResults({background=false}={}){
         },'python_bridge',background?'background':'normal');
         if(cancellationGeneration!==comparisonCancellationGeneration)throw new Error('Background comparison superseded by an interactive graph request.');
         const readiness=comparisonReadiness(obs,m,{coverage:result.coverage});
-        results.push(readiness.canUseMetrics?{model:m,result}:{model:m,error:readiness.checks.support.reason});
+        if(readiness.canUseMetrics)results.push({model:m,result});
+        else if(result.coverage){
+          results.push({model:m,result:{
+            coverage:result.coverage,coverage_fraction:result.coverage_fraction,
+            calculation_status:'insufficient',metrics:{pairs:result.coverage.supported_pairs??0},
+            observed_quantity:result.observed_quantity,modelled_quantity:result.modelled_quantity,
+            comparison_unit:result.comparison_unit,pairing_method:result.pairing_method,
+            support_only:true,reason:readiness.checks.support.reason,
+          }});
+        }else results.push({model:m,error:readiness.checks.support.reason});
       }catch(err){
         if(cancellationGeneration!==comparisonCancellationGeneration)throw err;
         results.push({model:m,error:conciseErrorMessage(err)});
@@ -1706,7 +1732,7 @@ function regressionLinePoints(metrics,pairs,log=false){
 function comparisonUnit(result){return result?.comparison_unit||'';}
 function comparisonQuantity(result){return result?.generic_numeric_comparison?'value':(result?.observed_quantity||result?.modelled_quantity||'value');}
 async function renderComparisons(){
-  const ok=state.comparisons.filter(x=>x.result),first=ok[0];
+  const available=state.comparisons.filter(x=>x.result),ok=available.filter(x=>!x.result.support_only),first=ok[0]||available[0];
   if(!first){
     const issues=state.comparisons.map(x=>({name:`${x.model?.item?.displayName||'Model'} · ${x.model?.col||'series'}`,error:x.error||'Comparison returned no usable result.'}));
     $('metricGrid').innerHTML='<div class="pool-summary audit-bad"><strong>Comparison could not be calculated.</strong><br>'+issues.map(x=>esc(x.name)+': '+esc(x.error)).join('<br>')+'<br><small>Check quantity mapping, the shared analysis period, exclusions and the maximum interpolation gap. The error above is retained instead of hiding it behind a generic “no pairs” message.</small></div>';
@@ -1716,12 +1742,12 @@ async function renderComparisons(){
     return;
   }
   await loadVendorScript('Plotly');
-  if(state.comparisons.find(x=>x.result)!==first)return;
+  if(!state.comparisons.includes(first))return;
   const log=$('scatterScale').value==='log',firstPopulation=scatterPopulation(first.result,log),m=firstPopulation.metrics||{};
   const status=first.result.calculation_status||'unavailable',coverage=first.result.coverage_fraction,unit=comparisonUnit(first.result);
   const metric=(label,key,withUnit=false)=>{const p=metricPresentation(m,key,withUnit?unit:'');return metricCard(label,p.text,p.reason);};
   $('metricGrid').innerHTML=[
-    metricCard('Calculation status',status),
+    metricCard('Calculation status',status,first.result.reason||''),
     metricCard('Valid support',coverage===null||coverage===undefined?'Not available':fmt(Number(coverage)*100,2)+'%',coverage===null||coverage===undefined?'paired temporal support is unavailable':''),
     metricCard(log?'Positive pairs':'Pairs',m.pairs??firstPopulation.pairs.length),
     ...(log?[metricCard('Removed ≤0 pairs',firstPopulation.removed_count)]:[]),
@@ -1776,7 +1802,7 @@ async function renderComparisons(){
 
   const rawFirst=scatterPopulation(first.result,false).pairs;
   await Plotly.react('residualChart',[{x:rawFirst.map(x=>x.timestamp),y:rawFirst.map(x=>x.residual),mode:'lines',name:'Model − observed',line:{color:'#a62929',width:1.4}}],{template:'plotly_white',...(window.HydraDesign?.chartLayout()||{}),title:'Residual through time · all valid pairs',xaxis:{title:'Time'},yaxis:{title:`Residual${unitSuffix}`},margin:{l:60,r:20,t:50,b:50}},plotConfig('engineering-graph'));
-  const obs=mappingObject(state.mapping.observed),d=await engine.call('diagnostic_result',{obs_path:obs.item.virtualPath,obs_col:obs.col,model_path:first.model.item.virtualPath,model_col:first.model.col,max_gap_seconds:Number($('gapInput').value||900),offset_minutes:Number($('offsetInput').value||0),...analysisBounds(),exclusions_json:JSON.stringify([...exclusionPayload(true,'observed',state.mapping.observed),...exclusionPayload(true,'model',sourceKey(first.model.id,first.model.col))])}),cum=d.cumulative||[];
+  const obs=mappingObject(state.mapping.observed),d=first.result.support_only?{}:await engine.call('diagnostic_result',{obs_path:obs.item.virtualPath,obs_col:obs.col,model_path:first.model.item.virtualPath,model_col:first.model.col,max_gap_seconds:Number($('gapInput').value||900),offset_minutes:Number($('offsetInput').value||0),...analysisBounds(),exclusions_json:JSON.stringify([...exclusionPayload(true,'observed',state.mapping.observed),...exclusionPayload(true,'model',sourceKey(first.model.id,first.model.col))])}),cum=d.cumulative||[];
   await Plotly.react('cumulativeChart',[{x:cum.map(x=>x.timestamp),y:cum.map(x=>x.obs_cumulative_m3),name:'Observed cumulative',mode:'lines',line:{color:$('obsColor').value}},{x:cum.map(x=>x.timestamp),y:cum.map(x=>x.sim_cumulative_m3),name:'Model cumulative',mode:'lines',line:{color:state.modelColours[sourceKey(first.model.id,first.model.col)]||palette[0]}}],{template:'plotly_white',...(window.HydraDesign?.chartLayout()||{}),title:d.flow_diagnostics_available?'Cumulative volume':'Unavailable — flow inputs and unmasked support required',xaxis:{title:'Time'},yaxis:{title:/flow/i.test(obs.col)?'m³':'value × s'},margin:{l:55,r:20,t:45,b:50}},plotConfig('engineering-graph'));
   const oe=d.observed_exceedance||[],me=d.modelled_exceedance||[],okey=oe.length?Object.keys(oe[0]).find(k=>!['exceedance_fraction','weight'].includes(k)):null,mkey=me.length?Object.keys(me[0]).find(k=>!['exceedance_fraction','weight'].includes(k)):null;
   await Plotly.react('exceedanceChart',[{x:oe.map(x=>100*x.exceedance_fraction),y:oe.map(x=>x[okey]),name:'Observed',mode:'lines',line:{color:$('obsColor').value}},{x:me.map(x=>100*x.exceedance_fraction),y:me.map(x=>x[mkey]),name:'Modelled',mode:'lines',line:{color:state.modelColours[sourceKey(first.model.id,first.model.col)]||palette[0]}}],{template:'plotly_white',...(window.HydraDesign?.chartLayout()||{}),title:d.flow_diagnostics_available?'Flow duration — left-support time weighting':'Unavailable — flow inputs and unmasked support required',xaxis:{title:'Exceedance %'},yaxis:{title:'Value'},margin:{l:55,r:20,t:45,b:50}},plotConfig('engineering-graph'));

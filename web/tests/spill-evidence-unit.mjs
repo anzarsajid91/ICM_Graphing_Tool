@@ -34,6 +34,14 @@ assert.equal(run('spillDeviationRag(0,1).rag'),'Red');
 assert.equal(run("spillMetric({spill_count:0},{spill_count:1},'spill_count',fixtureBasis).percent"),null);
 assert.equal(run("spillMetric({spill_count:100},{spill_count:105},'spill_count',fixtureBasis).rag"),'Green');
 assert.equal(run("spillMetric({spill_count:100},{spill_count:110},'spill_count',fixtureBasis).rag"),'Amber');
+assert.match(run(`spillComparisonSupport(
+  {...row,analysis_start:'2025-01-01T00:00:00.100000'},
+  {...row,analysis_start:'2025-01-01T00:00:00.500000'},
+  {basis:fixtureBasis}
+).reason`),/assessment periods differ/);
+assert.match(run(`spillComparisonSupport(
+  {...row,unknown_hours:.2/3600},{...row,unknown_hours:.2/3600},{basis:fixtureBasis}
+).reason`),/unknown coverage/);
 run('state.spills.observed.yearly_summary[0].unknown_hours=1; state.spills.model.yearly_summary[0].unknown_hours=1');
 assert.match(run('annualComparison()'),/unexcluded unknown coverage/i);
 run('state.spills.observed.yearly_summary[0].unknown_hours=0; state.spills.model.yearly_summary[0].unknown_hours=0; state.spills.model.exclusion_audit=[{start:"2025-03-01",end:"2025-03-02"}]');

@@ -92,6 +92,12 @@ function mount(){
     if(options.some(row=>row.key===before))select.value=before;
   }
   const pairOptions=window=>({offsetMinutes:fields.offset.valueAsNumber,maxGapSeconds:fields.gap.valueAsNumber,start:window?.start,end:window?.end});
+  function eventRainfallPairs(observed,model){
+    const gaugeSources=fields.rain.value==='data'?[mappingObject(state.mapping.rain)]:
+      (window.__ICM_WORKBENCH__.surveyRainSources?.()||[]).map(gauge=>allSeries().find(
+        row=>row.item.virtualPath===gauge.path&&row.col===gauge.column));
+    return eventRainfallClockPairs(observed,model,gaugeSources,fields.offset.valueAsNumber);
+  }
   function addPair(){
     const row=node('div');row.className='mapping-grid hb-verification-pair';
     const controls={row,observed:node('select'),model:node('select'),remove:node('button','Remove')};
@@ -105,10 +111,11 @@ function mount(){
     };
     const readiness=node('div');
     row.append(controls.remove,readiness);$('hbVerifyPairs').append(row);pairControls.push(controls);
-    controls.readiness=diagnostic.mountComparisonReadiness(readiness,()=>[{
-      key:controls.observed.value+'|'+controls.model.value,
-      observed:mappingObject(controls.observed.value),model:mappingObject(controls.model.value),options:pairOptions(),
-    }]);
+    controls.readiness=diagnostic.mountComparisonReadiness(readiness,()=>{
+      const observed=mappingObject(controls.observed.value),model=mappingObject(controls.model.value);
+      return [{key:controls.observed.value+'|'+controls.model.value,observed,model,options:pairOptions()},
+        ...eventRainfallPairs(observed,model)];
+    });
     updatePairs();return controls;
   }
   function updatePairs(){
@@ -182,7 +189,16 @@ function mount(){
         const readiness=comparisonReadiness(observed,model,pairOptions(window));
         if(!readiness.canCalculate&&!readiness.emptySupport)throw new Error(readiness.reason+' Review Comparison readiness for the affected pairing.');
       }
+      const rainfall=eventRainfallPairs(observed,model).map(source=>({
+        source:workspaceSeries(sourceKey(source.model.item.id,source.model.col)),
+        readiness:comparisonReadiness(source.observed,source.model,source.options),
+      }));
+      if(!rainfall.length)throw new Error('Reattach the rainfall sources used for event qualification.');
+      const blockedRainfall=rainfall.find(entry=>!entry.readiness.canCalculate);
+      if(blockedRainfall)throw new Error('Rainfall clock · '+blockedRainfall.readiness.reason+' Review Comparison readiness for the affected pairing.');
       pair.comparison_readiness=comparisonReadiness(observed,model,pairOptions()).checks;
+      pair.rainfall_clock=rainfall.map(({source,readiness})=>({source,clock:readiness.checks.clock}));
+
     }
     const identity=pairs.map(pair=>JSON.stringify([pair.observed.sha256,pair.observed.column,pair.scenario.sha256,pair.scenario.column]));
     if(new Set(identity).size!==pairs.length)throw new Error('Remove duplicate observed and modelled pairings.');
@@ -513,6 +529,12 @@ function mountCalibration(root, context, plan){
     const preceding=period('pre','preceding'),recovery=period('post','recovery');
     const rain=preceding?chosen('rain','rainfall'):null,observedDepth=chosen('obs_depth','observed'),modelDepth=chosen('model_depth','model');
     if(preceding&&(!rain||!fields.rain_confirmed.checked))throw new Error('Confirm the appropriate rainfall source and review preceding conditions.');
+    if(rain){
+      const [pair]=eventRainfallClockPairs(mappingObject(cell.pair.observed.source_key),mappingObject(cell.pair.scenario.source_key),
+        [mappingObject(rain.key)],result.input.offset_minutes);
+      const readiness=pair&&comparisonReadiness(pair.observed,pair.model,pair.options);
+      if(!readiness?.canCalculate)throw new Error('Rainfall clock · '+(readiness?.reason||'Reattach the rainfall source.'));
+    }
     if(Boolean(observedDepth)!==Boolean(modelDepth))throw new Error('Select both depth records for the same flow location.');
     if(observedDepth&&(observedDepth.key===modelDepth.key||!fields.depth_confirmed.checked))throw new Error('Confirm distinct compatible depth records for the flow location.');
     if(observedDepth){
@@ -534,7 +556,14 @@ function mountCalibration(root, context, plan){
         exclusions:unique([...observedDepth.exclusions,...modelDepth.exclusions])}:null};
     return {worker,signature:result.signature};
   }
-  const depthBasis=node('div');
+  const rainBasis=node('div'),depthBasis=node('div');
+  fields.rain.closest('label').after(rainBasis);
+  const rainReadiness=diagnostic.mountComparisonReadiness(rainBasis,()=>{
+    const {activeCell:cell,result}=context();
+    if(!cell||!result||!fields.pre_start.value||!fields.pre_end.value)return [];
+    return eventRainfallClockPairs(mappingObject(cell.pair.observed.source_key),mappingObject(cell.pair.scenario.source_key),
+      [mappingObject(fields.rain.value)],result.input.offset_minutes);
+  });
   fields.model_depth.closest('label').after(depthBasis);
   const depthReadiness=diagnostic.mountComparisonReadiness(depthBasis,()=>{
     const {activeCell:cell,result}=context();
@@ -543,7 +572,7 @@ function mountCalibration(root, context, plan){
       model:mappingObject(fields.model_depth.value),options:{start:cell.window.start,end:cell.window.end,
         offsetMinutes:result.input.offset_minutes,maxGapSeconds:result.input.max_gap_seconds}}];
   });
-  form.addEventListener('change',depthReadiness.refresh);
+  form.addEventListener('change',()=>{depthReadiness.refresh();rainReadiness.refresh();});
   form.oninput=()=>{if(record)clear('Inputs changed. Review the selected evidence again.');};
   form.onsubmit=async event=>{
     event.preventDefault();clear('Reviewing the selected periods in the local worker…');const run=sequence;submit.disabled=true;

@@ -1380,10 +1380,13 @@ function wireVerificationEvents(){
   const readinessHost=document.createElement('div');
   readinessHost.id='eventComparisonReadiness';
   output.before(readinessHost);
-  const readinessView=diagnostic.mountComparisonReadiness(readinessHost,()=>[{
-    key:models.value,observed:mappingObject(state.mapping.observed),model:mappingObject(models.value),
-    options:{start:state.rainEvents[Number(events.value)]?.start,end:state.rainEvents[Number(events.value)]?.end},
-  }]);
+  const rainfallPairs=(observed,model)=>eventRainfallClockPairs(observed,model,[mappingObject(state.mapping.rain)],Number($('offsetInput').value||0));
+  const readinessView=diagnostic.mountComparisonReadiness(readinessHost,()=>{
+    const observed=mappingObject(state.mapping.observed),model=mappingObject(models.value);
+    return [{key:models.value,observed,model,
+      options:{start:state.rainEvents[Number(events.value)]?.start,end:state.rainEvents[Number(events.value)]?.end}},
+      ...rainfallPairs(observed,model)];
+  });
   let generation=0,plottedEvent=null;
   function clearGraph(){plottedEvent=null;graph.disabled=true;}
   const active=()=>current.workspace==='graphs'&&current.page==='events';
@@ -1412,7 +1415,13 @@ function wireVerificationEvents(){
     if(!obs||!model||!event)return;
     const readiness=comparisonReadiness(obs,model,{start:event.start,end:event.end});
     if(!readiness.canCalculate&&!readiness.emptySupport){
-      ++generation;clearGraph();output.textContent=readiness.reason;readinessView.open();return;
+      ++generation;clearGraph();output.textContent=readiness.reason;readinessView.open(models.value);return;
+    }
+    for(const pair of rainfallPairs(obs,model)){
+      const gauge=comparisonReadiness(pair.observed,pair.model,pair.options);
+      if(!gauge.canCalculate){
+        ++generation;clearGraph();output.textContent='Rainfall clock · '+gauge.reason;readinessView.open(pair.key);return;
+      }
     }
     const request=++generation,signature=analysisSignature(),rainfall=state.rainEventSignature;
     clearGraph();run.disabled=true;output.textContent='Comparing event…';

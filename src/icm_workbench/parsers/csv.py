@@ -44,7 +44,15 @@ def is_icm_hyd_csv(path):
 def _detect_time_basis(values):
     """Classify explicit timezone/offset timestamps before model-clock use."""
     raw = pd.Series(values, dtype="string").str.strip()
-    aware = raw.str.contains(r"(?:Z|[+-]\d{2}:?\d{2})$", regex=True, na=False)
+    # Require a time before numeric offsets so an ISO date ending in -DD
+    # remains a naive date. Pandas also accepts short offsets and common
+    # written timezone tokens, which must not become a model clock.
+    aware = raw.str.contains(
+        r"(?:[T ]\d{1,2}:\d{2}(?::\d{2}(?:[.,]\d+)?)?\s*"
+        r"(?:[+-]\d{2}(?::?\d{2})?|(?!(?:am|pm)$)[a-z][a-z_/]{0,31})"
+        r"|\s(?:utc|gmt)(?:[+-]\d{1,2}(?::?\d{2})?)?)$",
+        case=False, regex=True, na=False,
+    )
     return "timezone-aware/unresolved" if bool(aware.any()) else "model clock/unspecified"
 
 

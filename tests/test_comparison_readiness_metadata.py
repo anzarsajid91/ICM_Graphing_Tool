@@ -4,7 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from icm_workbench.parsers.csv import parse_tabular_csv
+from icm_workbench.parsers.csv import _detect_time_basis, parse_tabular_csv
 
 
 def parse_csv(text):
@@ -15,6 +15,15 @@ def parse_csv(text):
 
 
 class ComparisonReadinessMetadataTests(unittest.TestCase):
+    def test_explicit_zone_spellings_do_not_become_naive_model_clock(self):
+        for suffix in ("z", "+01", "-0100", "+01:00", " UTC", " GMT", " BST", " Europe/London"):
+            with self.subTest(suffix=suffix):
+                self.assertEqual(_detect_time_basis(["2026-10-25 01:10:00" + suffix]),
+                                 "timezone-aware/unresolved")
+        for timestamp in ("2026-10-25", "2026-10-25 01:10:00", "25/10/2026 01:10 PM"):
+            with self.subTest(timestamp=timestamp):
+                self.assertEqual(_detect_time_basis([timestamp]), "model clock/unspecified")
+
     def test_explicit_metadata_is_not_a_data_series(self):
         parsed = parse_csv(
             "Timestamp,Level (m),Depth (mm),Hydra Bench fixed model clock,Hydra Bench vertical datum\n"

@@ -48,7 +48,7 @@
     if (!observed || !model || !Number.isFinite(offsetMinutes)) return null;
     return stableJson({
       observed, model, offsetMinutes, interpolation:text(input.interpolation),
-      transform:input.transform ?? null, schemaVersion:1,
+      transform:input.transform ?? null, ...(input.purpose==='event-clock'?{purpose:input.purpose}:{}), schemaVersion:1,
     });
   }
 
@@ -82,7 +82,7 @@
     return /^(?:model clock|project clock|engineer.confirmed|timezone.aware)(?:$|\/)/i.test(name) ? '' : name;
   }
 
-  function clockCheck(observed, model, offsetMinutes, confirmed) {
+  function clockCheck(observed, model, offsetMinutes, confirmed, eventClock=false) {
     const sources = [observed, model];
     if (sources.some(source => fault(source.timestampConflict))) {
       return check(INCOMPATIBLE, 'Resolve conflicting or duplicate timestamps in the selected sources.');
@@ -98,10 +98,10 @@
       return check(INSUFFICIENT, 'Review invalid timestamps in the source before comparing.');
     }
     const conventions = sources.map(source => word(source.timestampConvention));
-    if (conventions.some(convention => declared(convention) && convention !== 'instantaneous')) {
+    if (!eventClock && conventions.some(convention => declared(convention) && convention !== 'instantaneous')) {
       return check(INCOMPATIBLE, 'The paired method requires instantaneous observations and model samples.');
     }
-    if (conventions.some(convention => !declared(convention))) {
+    if (!eventClock && conventions.some(convention => !declared(convention))) {
       return check(INSUFFICIENT, 'Establish how both sources label their timestamps before comparing.');
     }
     const [observedClock, modelClock] = sources.map(clockName);
@@ -112,7 +112,7 @@
       return check(INCOMPATIBLE, 'Enter a finite model time offset.');
     }
     if (observedClock && modelClock && offsetMinutes === 0) {
-      return check(VERIFIED, 'Both sources declare the same project clock and use instantaneous timestamps.');
+      return check(VERIFIED, eventClock?'The hydraulic record and rainfall evidence declare the same project clock.':'Both sources declare the same project clock and use instantaneous timestamps.');
     }
     if (confirmed) return check(CONFIRMED, 'The engineer confirmed this source pair and its applied model time offset.');
     const reason = offsetMinutes
@@ -283,8 +283,16 @@
     const scope = scopeKey(input);
     const confirmed = new Set(scope ? restoreConfirmations(records).find(record => record.scope === scope)?.dimensions : []);
     const observed = input.observed || {}, model = input.model || {};
+    const eventClock=input.purpose==='event-clock';
+    const clock = clockCheck(observed, model, input.offsetMinutes ?? 0, confirmed.has('clock'),eventClock);
+    if(eventClock){
+      const status=scope?clock.status:INSUFFICIENT;
+      const reason=scope?clock.reason:'Reattach the exact rainfall and hydraulic sources before using event windows.';
+      const confirmable=scope&&clock.confirmable?['clock']:[];
+      return {status,reason,checks:{clock},scope,canCalculate:Boolean(scope&&accepted(clock)),
+        canUseMetrics:false,emptySupport:false,canConfirm:confirmable.length>0,confirmable};
+    }
     const quantity = quantityCheck(observed, model);
-    const clock = clockCheck(observed, model, input.offsetMinutes ?? 0, confirmed.has('clock'));
     const datum = datumCheck(observed, model, quantity, confirmed.has('datum'));
     const disjoint = accepted(clock) && disjointExtents(observed, model, input.offsetMinutes ?? 0);
     const checks = {

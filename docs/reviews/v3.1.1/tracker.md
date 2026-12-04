@@ -82,7 +82,27 @@ allocation telemetry is unavailable.
   browsers. The model selector also clears a threshold when its previous
   quantity or reference cannot safely carry forward.
 
-**Next action** Test the corrected prerequisites, report and inquiry
-against the next build, run the focused suite in both browsers and
-review engineering first-pass findings. Candidate review and protected
-deployment remain open.
+## Engineering and usability corrections
+
+- Exact design reassessment at `5f16109` confirmed the 1024 px
+  overflow cue, complete wider matrix, clarified zero pairs and readable
+  PNG/PDF. A subsequent independent observed-only run failed. Root cause
+  was a null stored source reference entering the shared mapping helper.
+- Exact independent engineering reproduction verified the contradictory
+  datum guard at `ff650e7` with 106 fixed requests and zero violations.
+  Additional findings rejected mismatched rainfall project clocks,
+  timezone text masked as naive time, sub-second spill-period mismatch,
+  and unsafe threshold reuse when replacing an absolute-level source.
+- Corrections distinguish event rainfall clocks from hydraulic pair units,
+  retain measured support with paired metrics withheld, recognise explicit
+  timezone suffixes, reject unequal spill period bounds at full precision
+  and support blank source selection. Exact browser validation pending.
+- Both specialist first passes are recorded as AI-assisted. No final
+  verdict is recorded. Test delegation reached its usage limit during
+  this checkpoint. The focused case and root-cause probe are preserved.
+
+**Next action** Build the engineering correction head. Replay synthetic
+rainfall conflict, sub-second periods, observed/modelled-only modes and
+source threshold resets, then run both browsers and the exact protected
+checks. Complete specialist cross-review and release approval after the
+remaining findings are resolved.

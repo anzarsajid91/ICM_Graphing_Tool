@@ -34,7 +34,7 @@ try{
   await page.locator('button[data-workspace="spills"]').click();
   await page.locator('#obsThreshold').fill('1');
   await page.locator('#runSpillsBtn').click();
-  await page.getByRole('region',{name:'Annual spill evidence table'}).waitFor({timeout:60000});
+  await page.getByRole('region',{name:'12/24 spill count matrix'}).getByRole('row',{name:/2025|2026/}).first().waitFor({timeout:60000});
   await open.click();
   const review=dialog.getByRole('button',{name:'Review discharge intervals'}),table=dialog.getByRole('table');
   await review.click();await status.getByText('Discharge evidence is ready',{exact:false}).waitFor();

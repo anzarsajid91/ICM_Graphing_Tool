@@ -31,9 +31,9 @@ function mountComparisonReadiness(host,getPairs){
       checks.support={status:assessedSupport.comparable?'Verified':'Insufficient evidence',reason:assessedSupport.reason};
     }
     const assumed=Object.values(checks).some(check=>check.status==='Engineer confirmed');
-    const thresholdReady=['Verified','Engineer confirmed','Not applicable'].includes(checks.thresholds.status);
+    const thresholdReady=!checks.thresholds||['Verified','Engineer confirmed','Not applicable'].includes(checks.thresholds.status);
     let status=readiness.status;
-    if(readiness.canCalculate&&thresholdReady){
+    if(readiness.canCalculate&&thresholdReady&&checks.support){
       if(assessedSupport)status=assessedSupport.comparable?(assumed?'Engineer confirmed':'Verified'):checks.support.status;
       else if(!readiness.canUseMetrics)status=assumed?'Engineer confirmed · calculate support':'Verified basis · calculate support';
     }
@@ -42,7 +42,7 @@ function mountComparisonReadiness(host,getPairs){
     body.replaceChildren();
     if(pairs.length>1){
       const label=element('label','Comparison scenario'),select=element('select');
-      for(const item of pairs)select.add(new Option(seriesLabel(item.model.item,item.model.col),item.key));
+      for(const item of pairs)select.add(new Option(item.label||seriesLabel(item.model.item,item.model.col),item.key));
       select.value=selected;
       select.onchange=()=>{selected=select.value;refresh();body.querySelector('select')?.focus();};
       label.append(select);
@@ -52,7 +52,9 @@ function mountComparisonReadiness(host,getPairs){
     for(const [id,check] of Object.entries(checks)){
       const definition=element('dd',check.reason);
       if(readiness.confirmable.includes(id)){
-        const action=element('button',id==='clock'?'Confirm the selected sources share the assessment clock':'Confirm the selected sources share the vertical datum');
+        const action=element('button',id==='clock'?(pair.options?.purpose==='event-clock'?
+          'Confirm the rainfall evidence shares the hydraulic project clock':'Confirm the selected sources share the assessment clock'):
+          'Confirm the selected sources share the vertical datum');
         action.type='button';action.className='btn';
         action.dataset.readinessConfirm=id;
         action.onclick=()=>{confirmComparisonReadiness(pair.observed,pair.model,id,pair.options);summary.focus();};
@@ -68,7 +70,7 @@ function mountComparisonReadiness(host,getPairs){
     if(watchedControls.has(target.id)||target.closest?.('#exclusionRows'))refresh();
   });
   refresh();
-  return {refresh,open(){details.open=true;refresh();summary.focus();}};
+  return {refresh,open(key){if(key)selected=key;details.open=true;refresh();summary.focus();}};
 }
 diagnostic.mountComparisonReadiness=mountComparisonReadiness;
 diagnostic.mountDataComparisonReadiness=()=>{

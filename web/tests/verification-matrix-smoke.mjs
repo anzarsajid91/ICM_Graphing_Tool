@@ -48,7 +48,7 @@ try{
   for(const [name,value] of Object.entries({gap:'60',minimum_coverage_percent:'90',peak_offset_minutes:'.5',flow_peak_error_percent:'10',
     flow_volume_error_percent:'5',flow_peak_floor_m3_s:'.0001',flow_volume_floor_m3:'.01'}))await root.locator('[name='+name+']').fill(value);
   await root.getByRole('checkbox',{name:/Confirm each pair/}).check();
-  const pairReadiness=pair=>confirmReviewedClock(page,{target:'.hb-verification-pair:nth-child('+pair+') .comparison-readiness'});
+  const pairReadiness=pair=>confirmReviewedClock(page,{rainfall:true,target:'.hb-verification-pair:nth-child('+pair+') .comparison-readiness'});
   await pairReadiness(1);
   await pairReadiness(2);
   const run=root.getByRole('button',{name:'Calculate verification matrix',exact:true});await run.click();
@@ -91,7 +91,7 @@ try{
   await calibration.getByText('Paired depth evidence',{exact:true}).click();
   await select('Observed depth','SYNTHETIC-VERIFY-MONITOR-A');await select('Modelled depth','SYNTHETIC-model-A');
   await calibration.getByRole('checkbox',{name:/Confirmed the same site/}).check();
-  await confirmReviewedClock(page,{target:'#tab-verification-matrix [aria-labelledby="hbCalibrationTitle"] .comparison-readiness'});
+  await confirmReviewedClock(page,{target:'#tab-verification-matrix [aria-labelledby="hbCalibrationTitle"] label:has([name="model_depth"]) + .comparison-readiness'});
   await calibration.getByText('Optional project tolerances',{exact:true}).click();
   for(const [name,value] of Object.entries({dry_mean_m3_s:'.02',storm_excess_m3:'10',recovery_mean_m3_s:'.02',depth_difference_m:'.1'}))
     await calibration.locator('[name='+name+']').fill(value);

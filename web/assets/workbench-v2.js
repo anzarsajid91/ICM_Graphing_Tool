@@ -1321,9 +1321,15 @@
     };
     return {valid:hours('valid_hours','valid_seconds'),unknown:hours('unknown_hours','unknown_seconds'),excluded:hours('excluded_hours','excluded_seconds'),requested:hours('requested_hours','analysis_seconds')};
   }
+  function spillClock(value){
+    const raw=String(value||'').trim().replace(' ','T');
+    const date=/^\d{4}-\d{2}-\d{2}$/.test(raw)?raw+'T00:00:00':raw;
+    const parts=date.match(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,9}))?$/);
+    return parts?parts[1]+'.'+(parts[2]||'').padEnd(9,'0'):'';
+  }
   function spillExclusionMask(result){
     const ranges=(result?.exclusion_audit||[]).filter(row=>row?.enabled!==false)
-      .map(row=>[modelClock(row?.start),modelClock(row?.end)])
+      .map(row=>[spillClock(row?.start),spillClock(row?.end)])
       .filter(([start,end])=>start&&end&&end>start)
       .sort((a,b)=>a[0].localeCompare(b[0])||a[1].localeCompare(b[1]));
     const mask=[];
@@ -1362,12 +1368,12 @@
     if([observed,model].some(item=>String(item.count_status||item.status).toLowerCase()==='unavailable')){
       return withheld('One or both spill results are unavailable.');
     }
-    const start=modelClock(observed.analysis_start),end=modelClock(observed.analysis_end);
+    const start=spillClock(observed.analysis_start),end=spillClock(observed.analysis_end);
     if(!start||!end||start>=end)return withheld('Period boundaries are unavailable.');
-    if(start!==modelClock(model.analysis_start)||end!==modelClock(model.analysis_end)){
+    if(start!==spillClock(model.analysis_start)||end!==spillClock(model.analysis_end)){
       return withheld('Observed and modelled assessment periods differ.');
     }
-    const a=spillSupport(observed),b=spillSupport(model),tolerance=1/3600;
+    const a=spillSupport(observed),b=spillSupport(model),tolerance=1e-6/3600;
     for(const key of ['valid','unknown','excluded','requested']){
       if(![a[key],b[key]].every(value=>Number.isFinite(value)&&value>=0))return withheld('Assessment support is unavailable.');
       if(Math.abs(a[key]-b[key])>tolerance)return withheld('Observed and modelled assessment support differs.');
@@ -1382,7 +1388,7 @@
   function spillPeriodSupport(o,m,observed,model,basis=spillSourceBasis()){
     const support=spillComparisonSupport(o,m,{requireMask:false,basis});
     if(!support.comparable)return support;
-    const start=modelClock(o.analysis_start),end=modelClock(o.analysis_end);
+    const start=spillClock(o.analysis_start),end=spillClock(o.analysis_end);
     const mask=result=>spillExclusionMask(result).map(([a,b])=>[a<start?start:a,b>end?end:b]).filter(([a,b])=>a<b);
     return JSON.stringify(mask(observed))===JSON.stringify(mask(model))?support:
       {comparable:false,reason:'Observed and modelled exclusion masks differ in this period.'};

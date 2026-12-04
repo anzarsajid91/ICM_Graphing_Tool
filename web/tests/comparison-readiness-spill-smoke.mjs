@@ -42,7 +42,14 @@ async function readiness(id){
 }
 async function calculate(){
   await page.locator('#runSpillsBtn').click();
-  await page.waitForFunction(()=>document.getElementById('spillRunStatus').textContent.includes('Completed in'),null,{timeout:120000});
+  const status=page.locator('#spillRunStatus');
+  try{
+    await status.getByText(/Completed in|Calculation failed|Operation failed/).waitFor({timeout:120000});
+  }catch(error){
+    console.error('Spill operation status:',await status.textContent(), 'Page errors:',errors);
+    throw error;
+  }
+  assert.match(await status.textContent(),/Completed in/);
 }
 function closeTo(actual,expected,message){assert.ok(Math.abs(actual-expected)<1e-9,message+' · '+actual);}
 
