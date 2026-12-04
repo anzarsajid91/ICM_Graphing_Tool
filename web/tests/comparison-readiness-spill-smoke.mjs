@@ -83,6 +83,15 @@ try{
     const saved=await page.evaluate(()=>workspaceObject(false));
     assert.equal(saved.comparison_readiness_confirmations.length,1);
     assert.equal(Object.hasOwn(saved,'time_basis_confirmed'),false);
+    assert.equal(await page.evaluate(()=>{
+      const original=comparisonInputSignature();
+      const storage=document.getElementById('storageThreshold');
+      const previous=storage.value;
+      storage.value='11';
+      const fresh=comparisonInputSignature()===original;
+      storage.value=previous;
+      return fresh;
+    }),true,'Unrelated storage settings preserve the authoritative paired assessment scope');
   }
   await route('spills','assessment');
   await page.locator('#spillModelSelect').selectOption(modelKeys[0]);
@@ -133,6 +142,24 @@ try{
     assert.match(await page.locator('.spill-matrix-stale').innerText(),/Results are stale/);
     await page.locator('#obsThreshold').fill('0.5');
     assert.equal(await page.locator('.spill-matrix-stale').count(),0,'Restoring the exact threshold restores freshness');
+
+    const advanced=page.getByText('Exclusions and interpolation',{exact:true});
+    await advanced.click();
+    await page.locator('#addExclusionBtn').click();
+    const exclusions=page.locator('#exclusionRows');
+    await exclusions.locator('[data-field=start]').fill('2023-12-31T23:31');
+    await exclusions.locator('[data-field=end]').fill('2023-12-31T23:33');
+    await exclusions.locator('[data-field=reason]').fill('SYNTH-SPILL-YEAR-EDGE maintenance window');
+    await calculate();
+    await cell.click();
+    await exclusions.getByRole('button',{name:'Remove',exact:true}).click();
+    assert.equal(await page.locator('#spillMatrixEvidence').isVisible(),false,'Removing an applied exclusion withdraws evidence');
+    assert.match(await page.locator('.spill-matrix-stale').innerText(),/Results are stale/);
+    await page.getByRole('button',{name:'Undo removal',exact:true}).click();
+    assert.equal(await page.locator('.spill-matrix-stale').count(),0,'Restoring the applied exclusion restores freshness');
+    await exclusions.getByRole('button',{name:'Remove',exact:true}).click();
+    await calculate();
+    await advanced.click();
 
     const csvDownload=page.waitForEvent('download');
     await page.locator('#spillMatrixExport').click();

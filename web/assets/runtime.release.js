@@ -1241,7 +1241,7 @@ async function removeSourceById(sourceId){
   if(spillModelRemoved){
     for(const id of ['modelThreshold','graphModelThreshold'])if($(id))$(id).value='';
   }
-  if(mappedChanged){
+  if(observedRemoved||removedModelKeys.length){
     state.comparisons=[];
     state.comparisonSnapshot=null;
     for(const id of ['scatterChart','residualChart','cumulativeChart','exceedanceChart'])globalThis.Plotly?.purge(id);
@@ -1542,11 +1542,11 @@ function confirmComparisonReadiness(observed,model,dimension,options={}){
   const input=comparisonReadinessInput(observed,model,options);
   const readiness=ICMComparisonReadiness.evaluate(input,comparisonConfirmations);
   if(!readiness.confirmable.includes(dimension))return;
-  const previousSignature=analysisSignature();
+  const previousSignature=comparisonInputSignature();
   comparisonConfirmations=ICMComparisonReadiness.restoreConfirmations([
     ...comparisonConfirmations,ICMComparisonReadiness.recordConfirmation(input,[dimension]),
   ]);
-  const nextSignature=analysisSignature();
+  const nextSignature=comparisonInputSignature();
   if(nextSignature!==previousSignature){
     state.comparisonSnapshot=null;
     state.comparisons=[];
@@ -1596,7 +1596,7 @@ window.__ICM_WORKBENCH__.interruptBackgroundComparison=restoreAnalysisWorkerAfte
 async function ensureComparisonResults({background=false}={}){
   const obs=mappingObject(state.mapping.observed),models=currentModels();
   if(!obs||!models.length)throw new Error('Apply an observed and at least one modelled series first.');
-  const signature=analysisSignature();
+  const signature=comparisonInputSignature();
   if(state.comparisonSnapshot?.signature===signature&&(state.comparisons||[]).length)return;
   if(comparisonCalculation?.signature===signature){
     await comparisonCalculation.promise;
@@ -1634,7 +1634,7 @@ async function ensureComparisonResults({background=false}={}){
       }
     }
     if(cancellationGeneration!==comparisonCancellationGeneration)throw new Error('Background comparison superseded by an interactive graph request.');
-    if(signature!==analysisSignature())throw new Error('Comparison inputs changed while calculation was running. The late result was discarded.');
+    if(signature!==comparisonInputSignature())throw new Error('Comparison inputs changed while calculation was running. The late result was discarded.');
     state.comparisons=results;
     state.comparisonSnapshot={signature,config,results:JSON.parse(JSON.stringify(results.map(x=>({model:workspaceSeries(sourceKey(x.model.id,x.model.col)),result:x.result,error:x.error}))))};
     window.dispatchEvent(new Event('icm:comparison-readiness-results'));
@@ -1681,7 +1681,7 @@ async function ensureTimeSeriesComparisonMetrics(){
 }
 window.__ICM_WORKBENCH__.ensureTimeSeriesComparisonMetrics=ensureTimeSeriesComparisonMetrics;
 window.__ICM_WORKBENCH__.readVerificationEvidence=()=>
-  window.ICMProjectRegistry?.readAssessment('verification:comparison','verification-joint-v2:'+analysisSignature())??null;
+  window.ICMProjectRegistry?.readAssessment('verification:comparison','verification-joint-v2:'+comparisonInputSignature())??null;
 function verificationSupportText(c){
   if(c?.comparison_method!=='joint-support-v2')return 'Joint support unavailable. Recalculate the comparison.';
   return c.common_support_seconds+' / '+c.requested_seconds+' s common / requested · '+
@@ -2021,12 +2021,12 @@ function exclusionPayload(strict=true,role=null,key=null){
   syncExclusionsFromEditor();
   const rows=[];
   for(const x of state.exclusions){
+    const scope=x.scope||'both';
+    if(role && (x.enabled===false || !(scope===role || (scope==='both'&&['observed','model'].includes(role)) || scope===key || (x.target && key && JSON.stringify(x.target)===JSON.stringify(workspaceSeries(key))))))continue;
     if(!x.start&&!x.end&&!String(x.reason||'').trim())continue;
     if(!x.start||!x.end||!String(x.reason||'').trim()){if(strict)throw new Error('Every exclusion requires start, end and a reason.');continue;}
     const start=modelClock(x.start),end=modelClock(x.end);
     if(end<=start)throw new Error('Exclusion end must be after start.');
-    const scope=x.scope||'both';
-    if(role && (x.enabled===false || !(scope===role || (scope==='both'&&['observed','model'].includes(role)) || scope===key || (x.target && key && JSON.stringify(x.target)===JSON.stringify(workspaceSeries(key))))))continue;
     rows.push({...x,id:x.id,start,end,reason:x.reason.trim(),source:'user',scope,enabled:x.enabled!==false,time_basis:'model clock/unspecified',target:scope.startsWith('[')?workspaceSeries(scope):null});
   }
   return rows;
@@ -2048,6 +2048,7 @@ function renderExclusions(){
   $('exclusionRows').innerHTML=state.exclusions.length?state.exclusions.map(e=>`<div class="ex-row" data-id="${esc(e.id)}"><label>Enabled<input type="checkbox" data-field="enabled" ${e.enabled!==false?'checked':''}></label><label>Start<input type="datetime-local" step="1" data-field="start" value="${esc(modelClock(e.start))}"></label><label>End<input type="datetime-local" step="1" data-field="end" value="${esc(modelClock(e.end))}"></label><label>Scope<select data-field="scope">${([...(scopes),...(!scopes.some(([v])=>v===(e.scope||'both'))?[[(e.scope||'both'),'Saved survey scope']]:[])]).map(([v,n])=>`<option value="${esc(v)}" ${(e.scope||'both')===v?'selected':''}>${esc(n)}</option>`).join('')}</select></label><label>Reason<input type="text" data-field="reason" value="${esc(e.reason)}"></label><button class="btn quiet remove-ex" data-id="${esc(e.id)}">Remove</button></div>`).join(''):'<div class="pool-summary">No exclusion periods.</div>';
   document.querySelectorAll('.ex-row input,.ex-row select').forEach(inp=>inp.addEventListener('change',()=>{const e=state.exclusions.find(x=>x.id===inp.closest('.ex-row').dataset.id);if(e){state.exclusionHistory??=[];state.exclusionHistory.push({...e,changed_at:new Date().toISOString()});e[inp.dataset.field]=inp.type==='checkbox'?inp.checked:inp.value;}try{exclusionPayload(true);}catch{return;}void drawTimeChart().catch(err=>showError('mappingStatus',err?.message||err));}));
   document.querySelectorAll('.remove-ex').forEach(b=>b.addEventListener('click',()=>{state.deletedExclusions??=[];state.deletedExclusions.push(state.exclusions.find(x=>x.id===b.dataset.id));state.exclusions=state.exclusions.filter(x=>x.id!==b.dataset.id);renderExclusions();void guarded('spillRunStatus',()=>drawTimeChart());}));
+  window.dispatchEvent(new CustomEvent('icm:exclusions-changed',{detail:{}}));
 }
 
 async function runRainEvents(){
@@ -2438,6 +2439,23 @@ function analysisSignature(){
   };
   return JSON.stringify({mapping:w.mapping,series_quantity_overrides:w.series_quantity_overrides,rainfall_semantics_overrides:w.rainfall_semantics_overrides,analysis:w.analysis,exclusions:w.exclusions,active_spill_observed:w.active_spill_observed,active_spill_model:w.active_spill_model,rain_events:w.rain_events.manual,comparison_readiness:w.comparison_readiness,project_context:projectContext});
 }
+function comparisonInputSignature(observed=mappingObject(state.mapping.observed),models=currentModels()){
+  const read=(series,role)=>{
+    if(!series)return null;
+    const key=sourceKey(series.item.id,series.col);
+    return {key,source:comparisonSource(series),exclusions:exclusionPayload(false,role,key)};
+  };
+  return JSON.stringify({
+    observed:read(observed,'observed'),
+    models:models.map(model=>({
+      ...read(model,'model'),
+      basis:observed?Object.fromEntries(Object.entries(comparisonReadiness(observed,model).checks)
+        .filter(([name])=>name!=='support'&&name!=='thresholds').map(([name,check])=>[name,check.status])):null,
+    })),
+    bounds:analysisBounds(),maxGapSeconds:Number($('gapInput')?.value||900),
+    offsetMinutes:Number($('offsetInput')?.value||0),
+  });
+}
 function spillInputSignature(){
   const channels=['observed','model'].map(role=>{
     const key=findSeriesFromWorkspace(thresholdWorkspaceSeries(role));
@@ -2449,12 +2467,11 @@ function spillInputSignature(){
   return JSON.stringify({channels,bounds:analysisBounds(),maxGapSeconds:Number($('gapInput')?.value||900)});
 }
 function assertFreshResults(options=null){
-  const sig=analysisSignature();
   const includeSpills=options?options.include_spills_storage!==false:true;
   const includeComparison=options?options.include_comparison!==false:true;
   const includeSurvey=options?options.include_survey!==false:true;
   if(includeSpills&&state.spillSnapshot&&state.spillSnapshot.signature!==spillInputSignature())throw new Error('Spill results are stale. Recalculate after changing analytical inputs before exporting.');
-  if(includeComparison&&state.comparisonSnapshot&&state.comparisonSnapshot.signature!==sig)throw new Error('Comparison results are stale. Recalculate after changing analytical inputs before exporting.');
+  if(includeComparison&&state.comparisonSnapshot&&state.comparisonSnapshot.signature!==comparisonInputSignature())throw new Error('Comparison results are stale. Recalculate after changing analytical inputs before exporting.');
   if(includeSpills&&state.storage&&state.storageSignature&&state.storageSignature!==storageInputSignature())throw new Error('Storage results are stale. Recalculate after changing storage mappings, units, threshold, target, exclusions or analysis inputs before exporting.');
   if(includeComparison&&state.rating?.signature&&state.rating.signature!==ratingInputSignature())throw new Error('Rating results are stale. Recalculate the fitted relationship after changing mappings, exclusions or analysis inputs before exporting.');
   if(includeSurvey&&diagnostic.lastProfessionalSurvey&&diagnostic.professionalSurveyFresh&&!diagnostic.professionalSurveyFresh())throw new Error('Professional flow-survey results are stale. Re-run before exporting.');

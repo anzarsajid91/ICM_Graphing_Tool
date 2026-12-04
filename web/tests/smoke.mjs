@@ -2216,7 +2216,7 @@ try{
   await page.fill('#graphModelThreshold','1.1');
   await page.waitForFunction(()=> {
     const panel=document.querySelector('#v2CalibrationMetrics'),body=document.querySelector('#v2CalibrationMetricsBody');
-    return panel&&!panel.hidden&&body?.querySelector('tbody tr')&&state.comparisonSnapshot?.signature===analysisSignature();
+    return panel&&!panel.hidden&&body?.querySelector('tbody tr')&&state.comparisonSnapshot?.signature===comparisonInputSignature();
   },null,{timeout:60000});
   const automaticCalibration=await page.evaluate(()=>({
     route:window.__ICM_PRECISION_WORKBENCH__?.route?.(),
@@ -2992,7 +2992,7 @@ try{
   // analysis used by the report rather than weakening stale-result export guards.
   await clickTab('compare');
   await page.click('#runCompareBtn');
-  await page.waitForFunction(()=>Boolean(state.comparisonSnapshot)&&state.comparisonSnapshot.signature===analysisSignature());
+  await page.waitForFunction(()=>Boolean(state.comparisonSnapshot)&&state.comparisonSnapshot.signature===comparisonInputSignature());
   await precisionRoute('spills','thresholds');
   await page.click('#runSpillsBtn');
   await page.waitForFunction(()=>Boolean(state.spillSnapshot)&&state.spillSnapshot.signature===spillInputSignature(),null,{timeout:60000});

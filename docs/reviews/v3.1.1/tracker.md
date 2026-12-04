@@ -173,6 +173,31 @@ allocation telemetry is unavailable.
   A provisional guarded replay showed the stale banner, closed drawer
   and unchanged applied exclusion audit. Exact replay pending.
 
-**Next action** Verify the new head's stale-evidence and protected
-browser results, obtain both exact-revision verdicts and record them
-on the separate evidence branch before merging.
+## Exclusion edits and unrelated assessment inputs
+
+- Exact `5c49ee9550e048a15a21be2734f3ccca786883b1` passed focused
+  Chromium and Firefox, including immediate stale handling on threshold
+  edits. Engineering independently observed the open drawer close
+  before blur and the case completed with 213 guarded requests and
+  zero violations. Design approved the tested threshold interaction.
+- Engineering then reproduced an open stale drawer after clicking
+  Remove on an applied exclusion in Firefox. The editor now emits a
+  payload-free local change notification for programmatic mutations
+  including Remove and Undo. Shared graph threshold edits and route
+  entry also refresh applicable evidence.
+- Data and verification freshness now compare only mapped source
+  identities, interpretations, clock and datum readiness, the
+  actual time window, gap, offsets and applicable exclusions.
+  Unrelated storage and rainfall settings do not invalidate paired
+  hydraulic results. Event replay validates the source selected in
+  its saved context and independently qualifies the rainfall clock.
+- Authenticated alert inventory endpoints for Dependabot, CodeQL
+  and secret scanning returned HTTP 403. Required CI, CodeQL and
+  confidentiality checks remain release gates. Owner administrative
+  reads confirmed the active main ruleset has an empty bypass list,
+  the Pages release environment accepts only main and admin bypass
+  is disabled. Production main remains `072c4943`.
+
+**Next action** Verify the scoped corrections in actual guarded browser
+workflows and obtain both renewed exact-head reviews. Continue monitoring
+required GitHub checks, then use protected merge and live verification.

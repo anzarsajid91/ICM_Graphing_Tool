@@ -104,7 +104,7 @@ try {
   await page.waitForFunction(
     () =>
       state.comparisons.length === 2 &&
-      state.comparisonSnapshot?.signature === analysisSignature() &&
+      state.comparisonSnapshot?.signature === comparisonInputSignature() &&
       !document.body.classList.contains("operation-busy"),
     null,
     { timeout: 120000 },
@@ -121,7 +121,7 @@ try {
   await page.locator("#runCompareBtn").click();
   await page.waitForFunction(
     () =>
-      state.comparisonSnapshot?.signature === analysisSignature() &&
+      state.comparisonSnapshot?.signature === comparisonInputSignature() &&
       state.comparisons[0]?.result?.metrics?.mae < 1e-12 &&
       !document.body.classList.contains("operation-busy"),
     null,

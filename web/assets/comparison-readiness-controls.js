@@ -5,9 +5,9 @@
 const names={clock:'Time basis',quantity:'Hydraulic quantity',units:'Units',datum:'Vertical datum',support:'Common support',thresholds:'Thresholds'};
 const element=(tag,content)=>{const node=document.createElement(tag);if(content!==undefined)node.textContent=content;return node;};
 const refreshEvents=['icm:source-pool-changed','icm:comparison-mapping-changed','icm:assessment-context-restored',
-  'icm:route-changed','icm:spill-assessment-complete','icm:comparison-readiness-results','icm:comparison-readiness-changed','icm:comparison-interpretation-changed'];
+  'icm:route-changed','icm:exclusions-changed','icm:spill-assessment-complete','icm:comparison-readiness-results','icm:comparison-readiness-changed','icm:comparison-interpretation-changed'];
 const watchedControls=new Set(['analysisStart','analysisEnd','offsetInput','gapInput','obsThreshold','modelThreshold','spillModelSelect',
-  'spillObservedSelect','verificationEventModel','verificationEventSelect']);
+  'spillObservedSelect','graphObsThreshold','graphModelThreshold','verificationEventModel','verificationEventSelect']);
 function mountComparisonReadiness(host,getPairs){
   const details=element('details'),summary=element('summary'),body=element('div');
   host.classList.add('comparison-readiness');
@@ -85,7 +85,7 @@ diagnostic.mountDataComparisonReadiness=()=>{
   host.dataset.readinessMounted='true';
   mountComparisonReadiness(host,()=>{
     const observed=mappingObject(state.mapping.observed);
-    const fresh=state.comparisonSnapshot&&state.comparisonSnapshot.signature===analysisSignature();
+    const fresh=state.comparisonSnapshot&&state.comparisonSnapshot.signature===comparisonInputSignature();
     return currentModels().map(model=>({
       key:sourceKey(model.id,model.col),observed,model,
       options:{coverage:fresh?state.comparisons.find(row=>row.model.id===model.id&&row.model.col===model.col)?.result?.coverage:null},
@@ -176,14 +176,21 @@ diagnostic.mountSpillConfiguration=(threshold,map,exclude)=>{
   });
   for(const type of ['icm:source-pool-changed','icm:comparison-mapping-changed','icm:assessment-context-restored',
     'icm:comparison-interpretation-changed'])window.addEventListener(type,refreshChoices);
-  window.addEventListener('icm:route-changed',({detail})=>{if(detail.workspace==='spills')refreshChoices();});
+  window.addEventListener('icm:route-changed',({detail})=>{
+    if(detail.workspace!=='spills')return;
+    refreshChoices();
+    refreshSpillEvidence();
+  });
   window.addEventListener('icm:spill-assessment-complete',updateSummary);
-  const spillInputs=new Set(['analysisStart','analysisEnd','offsetInput','gapInput','modelThreshold','obsThreshold']);
+  const spillInputs=new Set(['analysisStart','analysisEnd','offsetInput','gapInput','modelThreshold','obsThreshold',
+    'graphObsThreshold','graphModelThreshold']);
+  function refreshSpillEvidence(){
+    updateSummary();
+    if(state.spillSnapshot)diagnostic.renderSpillsV2?.();
+  }
+  window.addEventListener('icm:exclusions-changed',refreshSpillEvidence);
   for(const type of ['input','change'])document.addEventListener(type,event=>{
-    if(spillInputs.has(event.target.id)||event.target.closest?.('#exclusionRows')){
-      updateSummary();
-      if(state.spillSnapshot)diagnostic.renderSpillsV2?.();
-    }
+    if(spillInputs.has(event.target.id)||event.target.closest?.('#exclusionRows'))refreshSpillEvidence();
   });
   refreshChoices();
   mountComparisonReadiness(basis,()=>{

@@ -993,7 +993,7 @@
     return {state:'current',label:'Current',reason:defaultReason};
   }
 
-  function readinessState(snapshot,currentSignature=analysisSignature) {
+  function readinessState(snapshot,currentSignature=comparisonInputSignature) {
     if (!snapshot) return { state:'not-run',label:'Not run',reason:'This analysis has not been calculated for the current workspace.' };
     if (snapshot.signature && typeof currentSignature === 'function' && snapshot.signature !== currentSignature()) {
       return { state:'stale',label:'Stale',reason:'One or more analytical dependencies changed; recalculate before export.' };

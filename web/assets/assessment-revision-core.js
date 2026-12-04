@@ -315,7 +315,7 @@ function* surveyAssessmentRecords(batch,balance,context,analysisBasis,monitorId,
 async function collectAssessment(name,note,action,assetId,monitorId){
   text(name,'revision name',160);
   const verification=await window.HydraVerificationMatrix?.assessmentSnapshot(name);
-  const settings=workspaceObject(false),analysis=settings.analysis||{},signature=analysisSignature();
+  const settings=workspaceObject(false),analysis=settings.analysis||{},signature=comparisonInputSignature();
   const analysisBasis=[['Project clock',settings.time_basis],['Start',analysis.analysis_start],['End',analysis.analysis_end],
     ['Maximum sample gap',analysis.max_gap_seconds,'s'],['Applied exclusions',JSON.stringify(settings.exclusions||[])]];
   const sourceMetadata=source=>JSON.stringify([source?.sha256,source?.column,source?.quantity,source?.unit,source?.reference]);

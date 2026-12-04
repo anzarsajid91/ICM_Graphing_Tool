@@ -60,6 +60,12 @@ try {
     const value=result.locator('div').filter({has:page.getByText(caption,{exact:true})}).locator('strong');
     assert.equal(await value.innerText(),'Unavailable','No-support result has no numeric quantity or unit for '+caption);
   }
+  const reviewed=await page.evaluate(()=>__ICM_WORKBENCH__.resumeVerificationEvent.capture());
+  assert.equal(reviewed.reviewed,true);
+  await page.selectOption('#verificationEventModel',await option('#verificationEventModel','SYNTHETIC-EVENT-REVIEW-clean'));
+  await page.evaluate(context=>__ICM_WORKBENCH__.resumeVerificationEvent.restore(context),reviewed);
+  await result.getByText('Observed peak',{exact:true}).waitFor({timeout:30000});
+  assert.equal(await page.locator('#verificationEventModel').inputValue(),reviewed.model,'Event Review restores the saved non-default model');
   assert.deepEqual(errors,[]);guard.assertClean();
   console.log('Event Review cleared invalid results and recovered on a clean source.');
 } finally {await browser.close();}

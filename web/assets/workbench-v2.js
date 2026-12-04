@@ -571,6 +571,7 @@
 
   async function v2ApplyMapping({allowEmpty=false}={}) {
     const previousMapping=JSON.stringify(state.mapping);
+    const previousComparisonKeys=JSON.stringify([state.mapping.observed,state.mapping.models]);
     const previousObservedContext=thresholdContext(observedThresholdSelection(state.mapping.observed));
     const previousModelContext=thresholdContext(modelThresholdSelection(state.mapping.models));
     state.mapping.observed = $('observedSelect').value;
@@ -581,7 +582,7 @@
       reconcileThresholdContext('model',previousModelContext,thresholdContext(modelThresholdSelection())),
     ].filter(Boolean);
     const mappingChanged=previousMapping!==JSON.stringify(state.mapping);
-    if(mappingChanged){
+    if(previousComparisonKeys!==JSON.stringify([state.mapping.observed,state.mapping.models])){
       state.comparisons=[];
       state.comparisonSnapshot=null;
       diagnostic.lastComparisonValidity=null;
@@ -800,7 +801,7 @@
     const hasObserved=Boolean(state.mapping.observed),hasModels=Boolean((state.mapping.models||[]).length);
     panel.hidden=!(hasObserved&&hasModels);
     if(panel.hidden){target.innerHTML='';return;}
-    const currentSignature=analysisSignature();
+    const currentSignature=comparisonInputSignature();
     const comparisons=state.comparisonSnapshot?.signature===currentSignature?(state.comparisons||[]):[];
     if(!comparisons.length){
       target.innerHTML='<div class="v2-empty">Calibration statistics are calculated automatically from the complete common series unless an analysis period has been explicitly set.</div>';
@@ -855,7 +856,7 @@
     }
     const ensure=window.__ICM_WORKBENCH__.ensureTimeSeriesComparisonMetrics;
     if(typeof ensure!=='function')return;
-    const signature=analysisSignature();
+    const signature=comparisonInputSignature();
     if(state.comparisonSnapshot?.signature===signature&&(state.comparisons||[]).length){
       ui.timeSeriesComparisonSignature=signature;
       renderTimeSeriesComparisonMetrics();
@@ -884,7 +885,7 @@
     // worker while adaptive display requests are still being refined.
     ui.timeSeriesComparisonTimer=setTimeout(()=>{
       ui.timeSeriesComparisonTimer=null;
-      if(generation!==ui.timeSeriesComparisonGeneration||signature!==analysisSignature()||ui.graphRefreshing||ui.graphTimer){
+      if(generation!==ui.timeSeriesComparisonGeneration||signature!==comparisonInputSignature()||ui.graphRefreshing||ui.graphTimer){
         if(generation===ui.timeSeriesComparisonGeneration&&timeSeriesRouteActive())refreshTimeSeriesComparisonMetrics();
         return;
       }
@@ -895,18 +896,18 @@
       ui.timeSeriesComparisonPending=pending;
       promise
         .then(()=>{
-          if(generation===ui.timeSeriesComparisonGeneration&&signature===analysisSignature())renderTimeSeriesComparisonMetrics();
+          if(generation===ui.timeSeriesComparisonGeneration&&signature===comparisonInputSignature())renderTimeSeriesComparisonMetrics();
         })
         .catch(err=>{
           failed=true;
           if(generation===ui.timeSeriesComparisonGeneration)ui.timeSeriesComparisonSignature=null;
-          if(generation===ui.timeSeriesComparisonGeneration&&signature===analysisSignature()&&target){
+          if(generation===ui.timeSeriesComparisonGeneration&&signature===comparisonInputSignature()&&target){
             target.innerHTML='<div class="v2-empty">Calibration statistics unavailable: '+esc(String(err?.message||err))+'</div>';
           }
         })
         .finally(()=>{
           if(ui.timeSeriesComparisonPending===pending)ui.timeSeriesComparisonPending=null;
-          if(timeSeriesRouteActive()&&(generation!==ui.timeSeriesComparisonGeneration||signature!==analysisSignature())){
+          if(timeSeriesRouteActive()&&(generation!==ui.timeSeriesComparisonGeneration||signature!==comparisonInputSignature())){
             refreshTimeSeriesComparisonMetrics();
           }
         });

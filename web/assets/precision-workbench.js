@@ -1387,6 +1387,10 @@ function wireVerificationEvents(){
       options:{start:state.rainEvents[Number(events.value)]?.start,end:state.rainEvents[Number(events.value)]?.end}},
       ...rainfallPairs(observed,model)];
   });
+  const selectedComparisonSignature=(modelKey=models.value)=>{
+    const observed=mappingObject(state.mapping.observed),model=mappingObject(modelKey);
+    return comparisonInputSignature(observed,model?[model]:[]);
+  };
   let generation=0,plottedEvent=null;
   function clearGraph(){plottedEvent=null;graph.disabled=true;}
   const active=()=>current.workspace==='graphs'&&current.page==='events';
@@ -1423,7 +1427,7 @@ function wireVerificationEvents(){
         ++generation;clearGraph();output.textContent='Rainfall clock · '+gauge.reason;readinessView.open(pair.key);return;
       }
     }
-    const request=++generation,signature=analysisSignature(),rainfall=state.rainEventSignature;
+    const request=++generation,signature=selectedComparisonSignature(),rainfall=state.rainEventSignature;
     clearGraph();run.disabled=true;output.textContent='Comparing event…';
     try{
       const values=await engine.call('verification_event_comparison',{
@@ -1433,7 +1437,7 @@ function wireVerificationEvents(){
         exclusions_json:JSON.stringify([...exclusionPayload(true,'observed',state.mapping.observed),...exclusionPayload(true,'model',models.value)]),
       });
       if(request!==generation||!active())return;
-      if(!rainEventsFresh()||rainfall!==state.rainEventSignature||signature!==analysisSignature()){
+      if(!rainEventsFresh()||rainfall!==state.rainEventSignature||signature!==selectedComparisonSignature()){
         refresh();output.textContent='Event inputs changed. Recalculate before using the result.';return;
       }
       plottedEvent={range:[event.start,event.end],signature,rainfall};graph.disabled=false;
@@ -1461,7 +1465,7 @@ function wireVerificationEvents(){
   });
   graph.addEventListener('click',async()=>{
     if(!plottedEvent||!rainEventsFresh()||plottedEvent.rainfall!==state.rainEventSignature||
-       plottedEvent.signature!==analysisSignature()){
+       plottedEvent.signature!==selectedComparisonSignature()){
       refresh();output.textContent='Event inputs changed. Recalculate before opening the graph.';return;
     }
     const {range}=plottedEvent;
@@ -1472,13 +1476,13 @@ function wireVerificationEvents(){
   diagnostic.resumeVerificationEvent={
     capture(){
       if(!rainEventsFresh()||!events.value||!models.value)return null;
-      const signature=analysisSignature(),rainfall=state.rainEventSignature;
+      const signature=selectedComparisonSignature(),rainfall=state.rainEventSignature;
       return {event:events.value,model:models.value,signature,rainfall,
         reviewed:plottedEvent?.signature===signature&&plottedEvent?.rainfall===rainfall};
     },
     restore(context){
       if(!active()||!rainEventsFresh()||state.rainEventSignature!==context.rainfall||
-         analysisSignature()!==context.signature)return;
+         selectedComparisonSignature(context.model)!==context.signature)return;
       if(![...events.options].some(option=>option.value===context.event)||
          ![...models.options].some(option=>option.value===context.model))return;
       events.value=context.event;models.value=context.model;
