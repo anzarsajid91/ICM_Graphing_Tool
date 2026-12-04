@@ -99,9 +99,8 @@ diagnostic.mountSpillConfiguration=(threshold,map,exclude)=>{
   const status=$('spillRunStatus');
   if(status){status.setAttribute('role','status');config.after(status);}
   observed.id='spillObservedSelect';label.append(observed);map.prepend(label);
-  const model=$('spillModelSelect');
-  let previousModelKey=model?.value||'';
-  if(model?.closest('label')?.firstChild)model.closest('label').firstChild.textContent='Model scenario';
+  const modelSelect=()=>$('spillModelSelect');
+  let previousModelKey=modelSelect()?.value||'';
   const note=element('p'),advanced=element('details'),basis=element('div');
   note.className='spill-basis-note';basis.id='spillComparisonReadiness';
   advanced.append(element('summary','Exclusions and interpolation'),linkedField('gapInput','Maximum interpolation gap (s)'));
@@ -136,7 +135,10 @@ diagnostic.mountSpillConfiguration=(threshold,map,exclude)=>{
       ...eligible.filter(row=>row.role!=='model').map(row=>new Option(row.label,row.key)));
     observed.value=state.spillObservedKey??'inherit';
     if(observed.selectedIndex<0){state.spillObservedKey=undefined;observed.value='inherit';}
+    const model=modelSelect();
     if(model){
+      const caption=model.closest('label')?.firstChild;
+      if(caption?.nodeType===Node.TEXT_NODE)caption.textContent='Model scenario';
       const available=eligible.filter(row=>row.role!=='observed'||state.mapping.models.includes(row.key));
       const desired=state.spillModelKey??model.value;
       model.replaceChildren(new Option('No model selected',''),...available.map(row=>new Option(row.label,row.key)));
@@ -150,7 +152,9 @@ diagnostic.mountSpillConfiguration=(threshold,map,exclude)=>{
     $('obsThreshold').value='';
     $('obsThreshold').dispatchEvent(new Event('change',{bubbles:true}));
   });
-  model?.addEventListener('change',()=>{
+  config.addEventListener('change',event=>{
+    const model=event.target;
+    if(model.id!=='spillModelSelect')return;
     const appliedKey=state.spillSnapshot?.evidenceSources?.model;
     const priorKey=state.spillModelKey??appliedKey??previousModelKey;
     if(priorKey&&priorKey!==model.value&&$('modelThreshold').value!==''){
@@ -161,18 +165,19 @@ diagnostic.mountSpillConfiguration=(threshold,map,exclude)=>{
     state.spillModelKey=model.value;
     previousModelKey=model.value;
     updateSummary();
+    diagnostic.renderSpillsV2?.();
   });
   for(const type of ['icm:source-pool-changed','icm:comparison-mapping-changed','icm:assessment-context-restored',
     'icm:comparison-interpretation-changed'])window.addEventListener(type,refreshChoices);
   window.addEventListener('icm:route-changed',({detail})=>{if(detail.workspace==='spills')refreshChoices();});
   window.addEventListener('icm:spill-assessment-complete',updateSummary);
-  for(const id of ['analysisStart','analysisEnd','offsetInput','gapInput','modelThreshold','obsThreshold','spillModelSelect'])
+  for(const id of ['analysisStart','analysisEnd','offsetInput','gapInput','modelThreshold','obsThreshold'])
     $(id)?.addEventListener('change',()=>{updateSummary();diagnostic.renderSpillsV2?.();});
   exclude?.addEventListener('change',()=>diagnostic.renderSpillsV2?.());
   refreshChoices();
   mountComparisonReadiness(basis,()=>{
     const observedSource=mappingObject(findSeriesFromWorkspace(thresholdWorkspaceSeries('observed')));
-    const key=model?.value||'',modelSource=mappingObject(key);
+    const key=modelSelect()?.value||'',modelSource=mappingObject(key);
     return [{key,observed:observedSource,model:modelSource,getAssessmentSupport:diagnostic.spillAssessmentSupport,
       options:{offsetMinutes:0,thresholds:spillReadinessThresholds(observedSource,modelSource)}}];
   });

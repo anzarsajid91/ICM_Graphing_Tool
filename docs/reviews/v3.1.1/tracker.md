@@ -134,6 +134,27 @@ allocation telemetry is unavailable.
   implemented. Configuration remains manually collapsible with its
   current summary and stays open for engineers performing repeated runs.
 
-**Next action** Build the latest committed HEAD. Rerun focused tests for
-both browser engines, threshold switching, spill inquiry and exclusion
-evidence. Continue with exact dual-expert review and protected checks.
+## Selector lifecycle root cause and replay
+
+- A browser event probe on `3b2137c` showed change events reaching
+  the document while the app held an older selector element. Readiness
+  said Not applicable although a real pair was present. The new local
+  wiring resolves the attached scenario selector on each refresh and
+  delegates changes from its containing configuration.
+- Provisional guarded Chromium replay of the correction detected the
+  AOD-to-NAVD88 reference change, cleared the prior threshold and
+  displayed Incompatible. It retained independent spill counts and
+  withheld the 400 ms mismatched period in the matrix and HTML report.
+  107 fixed requests, zero violations. Rebuild and repeat against the
+  committed candidate before release.
+- Independent `3b2137c` engineering replays confirmed the sub-second
+  exclusion/support boundary and a one-minute exact offset across the
+  DST date. An alternate offset did not inherit the clock confirmation.
+  Inquiry and scenario comparisons each passed 107 fixed requests,
+  and assessment revision passed 111, all with zero violations.
+- Design confirmed the visible withholding reason and 1024 px cue.
+  Both specialist verdicts require re-evaluation after the selector fix.
+
+**Next action** Test the pushed selector fix in both browsers, repeat
+the independent review at the same SHA, then complete protected CI and
+release procedures. v3.1.0 is still the confirmed production build.
