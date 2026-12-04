@@ -2,7 +2,7 @@ import vm from 'node:vm';
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 
-const elements={engineStatus:{innerHTML:''},poolSummary:{textContent:''},timeBasisConfirmed:{checked:true},levelDatumConfirmed:{checked:true}};
+const elements={engineStatus:{innerHTML:''},poolSummary:{textContent:''}};
 const events=[];
 class FakeWorker{
   static instances=[];
@@ -23,7 +23,7 @@ class FakeWorker{
   }
   terminate(){this.terminated=true;}
 }
-const sandbox={window:{dispatchEvent:event=>events.push(event)},document:{getElementById:id=>elements[id]||null,querySelector:()=>({content:'test'}),body:{classList:{remove(){}}}},console,setTimeout,clearTimeout,requestAnimationFrame:fn=>fn(),performance,Worker:FakeWorker,CustomEvent:class{constructor(type,options){this.type=type;this.detail=options.detail;}},localStorage:{getItem:()=>null},crypto:globalThis.crypto};
+const sandbox={window:{dispatchEvent:event=>events.push(event)},document:{getElementById:id=>elements[id]||null,querySelector:()=>({content:'test'}),body:{classList:{remove(){}}}},console,setTimeout,clearTimeout,requestAnimationFrame:fn=>fn(),performance,Worker:FakeWorker,Event:class{constructor(type){this.type=type;}},CustomEvent:class{constructor(type,options){this.type=type;this.detail=options.detail;}},localStorage:{getItem:()=>null},crypto:globalThis.crypto};
 vm.createContext(sandbox);
 vm.runInContext(fs.readFileSync('web/assets/runtime.release.js','utf8').replace(/start\(\);\s*$/,''),sandbox);
 vm.runInContext(`
@@ -32,6 +32,7 @@ vm.runInContext(`
     state.files.set(id,{id,status,reportKind,advancedUnavailable:status==='error',virtualPath:'/data/'+id,file:{arrayBuffer:async()=>new ArrayBuffer(4)},parsed:{columns:['Value']}});
   }
   state.mapping.observed=sourceKey('hydraulic','Value');
+  comparisonConfirmations=[{schemaVersion:1,scope:'synthetic-pair-scope',dimensions:['clock']}];
   state.seriesQuantityOverrides.set(sourceKey('hydraulic','Value'),'flow');
   state.seriesUnitOverrides.set(sourceKey('hydraulic','Value'),'L/s');
   state.seriesUnitOverrides.set(sourceKey('preview','Value'),'mm');
@@ -51,8 +52,8 @@ assert.deepEqual(overrides.map(x=>[x.path,x.quantity,x.unit]),[['/data/hydraulic
 assert.equal(vm.runInContext('[...state.files.values()].every(x=>x.status===\'ready\')',sandbox),true);
 assert.equal(vm.runInContext('state.mapping.observed',sandbox),'["hydraulic","Value"]');
 assert.equal(vm.runInContext("seriesUnit(state.files.get('hydraulic'),'Value')",sandbox),'m³/s','Canonical metadata restored alongside overrides');
-assert.equal(elements.timeBasisConfirmed.checked,true);
-assert.equal(elements.levelDatumConfirmed.checked,true);
+assert.deepEqual(JSON.parse(vm.runInContext('JSON.stringify(comparisonConfirmations)',sandbox)),
+  [{schemaVersion:1,scope:'synthetic-pair-scope',dimensions:['clock']}]);
 oldWorker.emit('error',{message:'Late error from terminated worker'});
 assert.equal(vm.runInContext('engine.ready',sandbox),true);
 FakeWorker.failBoot=true;

@@ -388,20 +388,20 @@ function ensureSpillSurfaces(){
       finally{button.removeAttribute('aria-busy');}
     };
   }
-  const map=qs('#tab-spills .mapping-grid.compact'),exclude=$('exclusionRows')?.closest('.subpanel');if(map)threshold.appendChild(map);if(exclude)threshold.appendChild(exclude);
-  const basis=document.createElement('div');basis.className='spill-local-basis';
-  for(const [id,text] of [['timeBasisConfirmed','Sources share the same model-clock time basis'],['levelDatumConfirmed','Absolute levels share a unit and datum (if undeclared)']]){
-    const original=$(id);if(!original)continue;
-    const label=document.createElement('label'),input=document.createElement('input');
-    input.type='checkbox';input.id='spill-'+id;input.checked=original.checked;
-    input.addEventListener('change',()=>{original.checked=input.checked;original.dispatchEvent(new Event('change',{bubbles:true}));});
-    original.addEventListener('change',()=>{input.checked=original.checked;});
-    label.append(input,document.createTextNode(text));basis.appendChild(label);
-  }
-  threshold.appendChild(basis);
+  const map=qs('#tab-spills .mapping-grid.compact'),exclude=$('exclusionRows')?.closest('.subpanel');
+  if(map)diagnostic.mountSpillConfiguration(threshold,map,exclude);
   const resultNodes=[];
-  const two=qs('#tab-spills .two-col');if(two)resultNodes.push(two);
-  const cmp=$('spillComparison');if(cmp){const h=cmp.previousElementSibling;if(h?.matches('h3'))resultNodes.push(h);resultNodes.push(cmp);}
+  const two=qs('#tab-spills .two-col'),cmp=$('spillComparison');
+  if(cmp){
+    const heading=cmp.previousElementSibling;
+    if(heading?.matches('h3'))heading.remove();
+    resultNodes.push(cmp);
+  }
+  if(two){
+    const details=document.createElement('details'),summary=document.createElement('summary');
+    summary.textContent='Independent annual and monthly evidence';
+    details.className='pw-evidence-details';details.append(summary,two);resultNodes.push(details);
+  }
   const event=$('eventBody')?.closest('.table-wrap');if(event){
     const heading=event.previousElementSibling;if(heading?.matches('h3'))heading.remove();
     const records=document.createElement('details');records.id='spillRecordDetails';records.className='pw-evidence-details spill-record-details';
@@ -602,7 +602,7 @@ function installRainfallReviewActions(){
   }
 }
 function preparePageComposition(){
-  ensureDataTimeSeriesSurface();ensureDataHealthSurface();ensureSpillSurfaces();ensureReportSurfaces();installRainfallReviewActions();
+  ensureDataTimeSeriesSurface();diagnostic.mountDataComparisonReadiness();ensureDataHealthSurface();ensureSpillSurfaces();ensureReportSurfaces();installRainfallReviewActions();
   const professional=qs('.survey-professional');
   const completeSurvey=$('completeSurveyPanel');
   own($('pwDataSetupSurface'),['data/time-series']);
@@ -1377,6 +1377,13 @@ function wireVerificationEvents(){
   const events=$('verificationEventSelect'),models=$('verificationEventModel');
   const run=$('verificationEventRun'),output=$('verificationEventResult');
   const graph=$('verificationEventGraph');
+  const readinessHost=document.createElement('div');
+  readinessHost.id='eventComparisonReadiness';
+  output.before(readinessHost);
+  const readinessView=diagnostic.mountComparisonReadiness(readinessHost,()=>[{
+    key:models.value,observed:mappingObject(state.mapping.observed),model:mappingObject(models.value),
+    options:{start:state.rainEvents[Number(events.value)]?.start,end:state.rainEvents[Number(events.value)]?.end},
+  }]);
   let generation=0,plottedEvent=null;
   function clearGraph(){plottedEvent=null;graph.disabled=true;}
   const active=()=>current.workspace==='graphs'&&current.page==='events';
@@ -1392,6 +1399,7 @@ function wireVerificationEvents(){
       models.add(new Option(model.item.displayName+' · '+model.col,key));
     }
     run.disabled=!events.options.length||!models.options.length||!state.mapping.observed;
+    readinessView.refresh();
     output.textContent=run.disabled?'Apply an observed and modelled mapping, then calculate rainfall events in Time series.':'Choose a rainfall event and modelled scenario.';
   }
   for(const control of [events,models])control.addEventListener('change',()=>{
@@ -1402,8 +1410,9 @@ function wireVerificationEvents(){
     const obs=mappingObject(state.mapping.observed),model=mappingObject(models.value);
     const event=state.rainEvents[Number(events.value)];
     if(!obs||!model||!event)return;
-    if(!$('timeBasisConfirmed').checked){
-      ++generation;clearGraph();output.textContent='Confirm the comparison time basis in Data / Time series first.';return;
+    const readiness=comparisonReadiness(obs,model,{start:event.start,end:event.end});
+    if(!readiness.canCalculate&&!readiness.emptySupport){
+      ++generation;clearGraph();output.textContent=readiness.reason;readinessView.open();return;
     }
     const request=++generation,signature=analysisSignature(),rainfall=state.rainEventSignature;
     clearGraph();run.disabled=true;output.textContent='Comparing event…';

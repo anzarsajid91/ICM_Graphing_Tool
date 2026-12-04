@@ -1,0 +1,148 @@
+/* SPDX-FileCopyrightText: 2026 Anzar Sajid and other applicable rights holders
+ * SPDX-License-Identifier: AGPL-3.0-only */
+(function(){
+'use strict';
+const names={clock:'Time basis',quantity:'Hydraulic quantity',units:'Units',datum:'Vertical datum',support:'Common support',thresholds:'Thresholds'};
+const element=(tag,content)=>{const node=document.createElement(tag);if(content!==undefined)node.textContent=content;return node;};
+const refreshEvents=['icm:source-pool-changed','icm:comparison-mapping-changed','icm:assessment-context-restored',
+  'icm:route-changed','icm:comparison-readiness-results','icm:comparison-readiness-changed','icm:comparison-interpretation-changed'];
+const watchedControls=new Set(['analysisStart','analysisEnd','offsetInput','gapInput','obsThreshold','modelThreshold','spillModelSelect',
+  'spillObservedSelect','verificationEventModel','verificationEventSelect']);
+function mountComparisonReadiness(host,getPairs){
+  const details=element('details'),summary=element('summary'),body=element('div');
+  host.classList.add('comparison-readiness');
+  body.className='comparison-readiness-body';
+  details.append(summary,body);
+  host.replaceChildren(details);
+  let selected='';
+  function refresh(){
+    const pairs=getPairs().filter(pair=>pair.observed&&pair.model);
+    const pair=pairs.find(item=>item.key===selected)||pairs[0];
+    if(!pair){
+      summary.textContent='Comparison readiness · Not applicable';
+      body.replaceChildren(element('p','Select both observed and modelled sources to assess a pair. Independent assessments remain available.'));
+      return;
+    }
+    selected=pair.key;
+    const readiness=comparisonReadiness(pair.observed,pair.model,pair.options);
+    const assumed=Object.values(readiness.checks).some(check=>check.status==='Engineer confirmed');
+    const status=readiness.canCalculate&&!readiness.canUseMetrics&&readiness.checks.thresholds.status!=='Incompatible'
+      ?(assumed?'Engineer confirmed · calculate support':'Verified basis · calculate support'):readiness.status;
+    summary.textContent='Comparison readiness · '+status+(pairs.length>1?' · '+pairs.length+' scenarios':'');
+    if(!details.open)return;
+    body.replaceChildren();
+    if(pairs.length>1){
+      const label=element('label','Comparison scenario'),select=element('select');
+      for(const item of pairs)select.add(new Option(seriesLabel(item.model.item,item.model.col),item.key));
+      select.value=selected;
+      select.onchange=()=>{selected=select.value;refresh();body.querySelector('select')?.focus();};
+      label.append(select);
+      body.append(label);
+    }else body.append(element('p',seriesLabel(pair.observed.item,pair.observed.col)+' compared with '+seriesLabel(pair.model.item,pair.model.col)));
+    const conditions=element('dl');
+    for(const [id,check] of Object.entries(readiness.checks)){
+      const definition=element('dd',check.reason);
+      if(readiness.confirmable.includes(id)){
+        const action=element('button',id==='clock'?'Confirm the selected sources share the assessment clock':'Confirm the selected sources share the vertical datum');
+        action.type='button';action.className='btn';
+        action.dataset.readinessConfirm=id;
+        action.onclick=()=>{confirmComparisonReadiness(pair.observed,pair.model,id,pair.options);summary.focus();};
+        definition.append(' ',action);
+      }
+      conditions.append(element('dt',(names[id]||id)+' · '+check.status),definition);
+    }
+    body.append(conditions);
+  }
+  details.addEventListener('toggle',refresh);
+  for(const event of refreshEvents)window.addEventListener(event,refresh);
+  document.addEventListener('change',({target})=>{
+    if(watchedControls.has(target.id)||target.closest?.('#exclusionRows'))refresh();
+  });
+  refresh();
+  return {refresh,open(){details.open=true;refresh();summary.focus();}};
+}
+diagnostic.mountComparisonReadiness=mountComparisonReadiness;
+diagnostic.mountDataComparisonReadiness=()=>{
+  const host=$('comparisonBasisNotice');
+  if(!host||host.dataset.readinessMounted)return;
+  host.dataset.readinessMounted='true';
+  mountComparisonReadiness(host,()=>{
+    const observed=mappingObject(state.mapping.observed);
+    const fresh=state.comparisonSnapshot&&state.comparisonSnapshot.signature===analysisSignature();
+    return currentModels().map(model=>({
+      key:sourceKey(model.id,model.col),observed,model,
+      options:{coverage:fresh?state.comparisons.find(row=>row.model.id===model.id&&row.model.col===model.col)?.result?.coverage:null},
+    }));
+  });
+};
+diagnostic.mountSpillConfiguration=(threshold,map,exclude)=>{
+  const config=element('details'),summary=element('summary'),observed=element('select'),label=element('label','Observed depth or level');
+  config.className='spill-assessment-configuration';config.open=true;
+  config.append(summary,map);threshold.append(config);
+  observed.id='spillObservedSelect';label.append(observed);map.prepend(label);
+  const model=$('spillModelSelect');
+  if(model?.closest('label')?.firstChild)model.closest('label').firstChild.textContent='Model scenario';
+  const note=element('p'),advanced=element('details'),basis=element('div');
+  note.className='spill-basis-note';basis.id='spillComparisonReadiness';
+  advanced.append(element('summary','Exclusions and interpolation'),linkedField('gapInput','Maximum interpolation gap (s)'));
+  if(exclude)advanced.append(exclude);
+  map.append(linkedField('analysisStart','Assessment start'),linkedField('analysisEnd','Assessment end'));
+  config.append(note,basis,advanced);
+  function linkedField(id,caption){
+    const input=$(id),copy=input.cloneNode(),field=element('label',caption);
+    copy.id='spill-'+id;field.append(copy);
+    const sync=()=>{copy.value=input.value;};
+    copy.addEventListener('change',()=>{input.value=copy.value;input.dispatchEvent(new Event('change',{bubbles:true}));});
+    input.addEventListener('change',sync);
+    for(const type of ['icm:assessment-context-restored','icm:route-changed'])window.addEventListener(type,sync);
+    sync();return field;
+  }
+  function updateSummary(){
+    const selections=[['Observed',thresholdWorkspaceSeries('observed'),'obsThreshold'],
+      ['Model',thresholdWorkspaceSeries('model'),'modelThreshold']].filter(([,ref])=>ref);
+    const labels=selections.map(([role,ref,id])=>role+' '+(ref.asset_id||ref.display_name)+' · '+ref.column+
+      ($(id).value!==''?' · threshold '+$(id).value+' '+(ref.unit||'unit unresolved'):'')+
+      (ref.reference?' · '+ref.reference:''));
+    const bounds=analysisBounds();
+    summary.textContent='Assessment configuration'+(labels.length?' · '+labels.join(' / '):'')+
+      (bounds.start||bounds.end?' · '+(bounds.start||'First sample')+' to '+(bounds.end||'Last sample'):' · Available period');
+    note.textContent=Number($('offsetInput')?.value||0)
+      ?'Spill assessment uses source model-clock timestamps. The Data time offset applies to paired graph metrics.'
+      :'Thresholds use each series’ analysis unit and reference. Coverage separates missing and excluded time.';
+  }
+  function refreshChoices(){
+    const eligible=allSeries().filter(row=>['depth','level'].includes(seriesQuantity(row.item,row.col)));
+    observed.replaceChildren(new Option('Use the Data observed mapping','inherit'),new Option('No observed series',''),
+      ...eligible.filter(row=>row.role!=='model').map(row=>new Option(row.label,row.key)));
+    observed.value=state.spillObservedKey??'inherit';
+    if(observed.selectedIndex<0){state.spillObservedKey=undefined;observed.value='inherit';}
+    if(model){
+      const available=eligible.filter(row=>row.role!=='observed'||state.mapping.models.includes(row.key));
+      const desired=state.spillModelKey??model.value;
+      model.replaceChildren(new Option('No model selected',''),...available.map(row=>new Option(row.label,row.key)));
+      model.value=available.some(row=>row.key===desired)?desired:'';
+    }
+    updateSummary();
+  }
+  observed.addEventListener('change',()=>{
+    state.spillObservedKey=observed.value==='inherit'?undefined:observed.value;
+    $('obsThreshold').value='';
+    $('obsThreshold').dispatchEvent(new Event('change',{bubbles:true}));
+  });
+  model?.addEventListener('change',()=>{state.spillModelKey=model.value;updateSummary();});
+  for(const type of ['icm:source-pool-changed','icm:comparison-mapping-changed','icm:assessment-context-restored',
+    'icm:comparison-interpretation-changed'])window.addEventListener(type,refreshChoices);
+  window.addEventListener('icm:route-changed',({detail})=>{if(detail.workspace==='spills')refreshChoices();});
+  window.addEventListener('icm:spill-assessment-complete',()=>{updateSummary();config.open=false;});
+  for(const id of ['analysisStart','analysisEnd','offsetInput','gapInput','modelThreshold','obsThreshold','spillModelSelect'])
+    $(id)?.addEventListener('change',()=>{updateSummary();diagnostic.renderSpillsV2?.();});
+  exclude?.addEventListener('change',()=>diagnostic.renderSpillsV2?.());
+  refreshChoices();
+  mountComparisonReadiness(basis,()=>{
+    const observedSource=mappingObject(findSeriesFromWorkspace(thresholdWorkspaceSeries('observed')));
+    const key=model?.value||'',modelSource=mappingObject(key);
+    return [{key,observed:observedSource,model:modelSource,
+      options:{offsetMinutes:0,thresholds:spillReadinessThresholds(observedSource,modelSource)}}];
+  });
+};
+})();

@@ -1,0 +1,52 @@
+/* SPDX-FileCopyrightText: 2026 Anzar Sajid and other applicable rights holders
+ * SPDX-License-Identifier: AGPL-3.0-only */
+.spill-matrix-toolbar,.spill-matrix-criteria{display:flex;flex-wrap:wrap;align-items:end;gap:8px}
+.spill-matrix-toolbar{margin:8px 0}
+.spill-matrix-toolbar label{display:grid;gap:4px;font-size:.8rem;font-weight:600}
+.spill-matrix-toolbar .spill-matrix-check{display:flex;align-items:center;gap:5px;align-self:center}
+.spill-matrix-toolbar input[type="number"]{width:6rem}
+.spill-matrix-toolbar details{align-self:center;max-width:100%}
+.spill-matrix-toolbar summary{cursor:pointer}
+.spill-matrix-criteria{padding-block:4px}
+.spill-matrix-key{font-size:.8rem;color:#506276}
+#spillComparison,.spill-matrix-block{min-width:0;max-width:100%}
+.spill-matrix-block{margin-block:12px 20px}
+.spill-matrix-block h3{margin:0 0 6px}
+.spill-matrix-scroll{max-inline-size:100%;overflow:auto}
+.spill-matrix-table{width:100%;min-width:900px;table-layout:fixed;font-size:.76rem;font-variant-numeric:tabular-nums}
+.spill-matrix-table thead th{position:sticky;top:0;z-index:2;background:#f4f7fa}
+.spill-matrix-table th:first-child{width:3.5rem;position:sticky;left:0;z-index:1;background:#f4f7fa}
+.spill-matrix-table thead th:first-child{z-index:3}
+.spill-matrix-table th,.spill-matrix-table td{text-align:center;border:1px solid #d8e1e9}
+.spill-matrix-table td.spill-matrix-cell{padding:0}
+.spill-matrix-cell[data-quarter]{border-inline-end:2px solid #9fb0c0}
+.spill-matrix-cell[data-annual]{border-inline-start:2px solid #829ab1;font-weight:600}
+.spill-matrix-cell button{display:flex;gap:1px;flex-direction:column;justify-content:center;align-items:center;
+  cursor:pointer;width:100%;min-height:3.3rem;padding:3px;border:0;background:transparent;color:inherit;line-height:1.16}
+.spill-matrix-cell button span{white-space:nowrap;word-break:normal;overflow-wrap:normal}
+.spill-matrix-cell button:hover,.spill-matrix-cell button:focus-visible,.spill-matrix-cell button[aria-pressed="true"]{
+  outline:2px solid #12619a;outline-offset:-2px}
+.spill-matrix-comfortable .spill-matrix-cell button{min-height:4.4rem;padding-block:6px}
+.spill-matrix-coverage .spill-matrix-cell button span{white-space:normal}
+.spill-tone-green{background:#e0f3e8;color:#165c36}
+.spill-tone-amber{background:#fff1c9;color:#704900}
+.spill-tone-red{background:#fbe1e0;color:#8d2523}
+.spill-tone-neutral{background:#f8fafc}
+.spill-matrix-evidence{border:1px solid #d8e1e9;background:#f8fafc;padding:12px;margin-top:12px}
+.spill-matrix-evidence[hidden],.spill-matrix-publication{display:none}
+.spill-evidence-head{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.spill-evidence-head h3{margin:0}
+.spill-evidence-plot{display:block;max-width:100%;width:900px;height:auto;border:1px solid #d8e1e9}
+.spill-matrix-stale{background:#fff4d7;color:#6b4000;padding:8px;border-inline-start:3px solid #a15b00}
+#spillComparison.spill-matrix-expanded{position:fixed;inset:0;z-index:1000;padding:16px;background:#fff;overflow:auto}
+@media print{
+  body.spill-matrix-printing *{visibility:hidden}
+  body.spill-matrix-printing #spillComparison,body.spill-matrix-printing #spillComparison *{visibility:visible}
+  body.spill-matrix-printing #spillComparison{position:absolute;inset:0;width:100%;padding:0;overflow:visible}
+  body.spill-matrix-printing .spill-matrix-toolbar,body.spill-matrix-printing .spill-matrix-evidence{display:none}
+  body.spill-matrix-printing .spill-matrix-publication{display:block}
+  .spill-matrix-scroll{overflow:visible}.spill-matrix-table{min-width:0;font-size:7pt}
+  .spill-matrix-table thead th,.spill-matrix-table th:first-child{position:static}
+  .spill-matrix-cell button span{white-space:normal}
+  .spill-matrix-table tr{break-inside:avoid}
+}

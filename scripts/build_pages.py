@@ -26,10 +26,10 @@ def _inject_v2_assets(build_token: str) -> None:
     html = index.read_text(encoding="utf-8")
     html = html.replace(
         '<link rel="stylesheet" href="assets/app.css" />',
-        '<link rel="stylesheet" href="assets/app.css" />\n  <link rel="stylesheet" href="assets/workbench-v2.css" />\n  <link rel="stylesheet" href="assets/workbench-survey.css" />\n  <link rel="stylesheet" href="assets/workflow-26.css" />\n  <link rel="stylesheet" href="assets/detriment-workspace.css" />\n  <link rel="stylesheet" href="assets/precision-workbench.css" />\n  <link rel="stylesheet" href="assets/network-schematic.css" />',
+        '<link rel="stylesheet" href="assets/app.css" />\n  <link rel="stylesheet" href="assets/workbench-v2.css" />\n  <link rel="stylesheet" href="assets/workbench-survey.css" />\n  <link rel="stylesheet" href="assets/workflow-26.css" />\n  <link rel="stylesheet" href="assets/detriment-workspace.css" />\n  <link rel="stylesheet" href="assets/precision-workbench.css" />\n  <link rel="stylesheet" href="assets/spill-matrix.css" />\n  <link rel="stylesheet" href="assets/network-schematic.css" />',
     )
     scripts = (
-        "csv-output.js", "design-system.js", "domain-registry.js", "runtime.js",
+        "csv-output.js", "design-system.js", "domain-registry.js", "comparison-readiness-core.js", "runtime.js", "comparison-readiness-controls.js",
         "workbench-v2.js", "fastpath-preview.js", "workbench-v2-domfix.js",
         "workbench-v3.js", "workbook-reader.js", "workbench-survey.js",
         "workflow-26.js", "detriment-workspace.js", "network-schematic-loader.js",
@@ -50,7 +50,7 @@ def _inject_v2_assets(build_token: str) -> None:
         '\n  '.join(f'<script defer src="assets/{name}"></script>' for name in scripts),
     )
     required = ["csv-output.js", "design-system.js", "domain-registry.js", "workbench-v2.css", "workbench-v2.js", "fastpath-preview.js", "workbench-v2-domfix.js", "workbench-v3.js", "workbench-survey.css", "workbench-survey.js", "workflow-26.css", "workflow-26.js", "precision-workbench.css", "precision-workbench.js", "detriment-workspace.css", "detriment-workspace.js", "vendor/sheetjs-0.20.3/xlsx.full.min.js"]
-    required.extend(["network-schematic.css", "network-schematic-loader.js", "project-home.js", "method-library.js"])
+    required.extend(["comparison-readiness-core.js", "comparison-readiness-controls.js", "spill-matrix.css", "network-schematic.css", "network-schematic-loader.js", "project-home.js", "method-library.js"])
     if not all(name in html for name in required):
         raise RuntimeError("Could not inject all browser UX assets into Pages index")
     for name in ("hydraulic-design.js", "simulation-results.js", "series-quality.js", "assessment-revision-core.js"):
@@ -71,11 +71,14 @@ def _inject_v2_assets(build_token: str) -> None:
         "assets/detriment-workspace.css",
         "assets/precision-workbench.css",
         "assets/network-schematic.css",
+        "assets/spill-matrix.css",
         "assets/workbook-reader.js",
         "assets/csv-output.js",
         "assets/design-system.js",
         "assets/domain-registry.js",
+        "assets/comparison-readiness-core.js",
         "assets/runtime.js",
+        "assets/comparison-readiness-controls.js",
         "assets/workbench-v2.js",
         "assets/fastpath-preview.js",
         "assets/workbench-v2-domfix.js",

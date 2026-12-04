@@ -1,3 +1,4 @@
+import {confirmReviewedClock} from "./readiness-controls.mjs";
 // Shared fields: real source registry filtering and notes carried through exports.
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
@@ -210,60 +211,6 @@ try {
   await page.evaluate(() =>
     window.__ICM_PRECISION_WORKBENCH__.navigate("data", "time-series", false),
   );
-  for (const [id, key] of [
-    ["timeBasisConfirmed", "time_basis_confirmed"],
-    ["levelDatumConfirmed", "level_datum_confirmed"],
-  ]) {
-    await page.locator("#" + id).check();
-    assert.equal(
-      await page.evaluate((key) => workspaceObject()[key], key),
-      true,
-    );
-    await page.locator("#" + id).uncheck();
-    assert.equal(
-      await page.evaluate((key) => workspaceObject()[key], key),
-      false,
-    );
-    outcomes.push({
-      route: "data/time-series",
-      control: "#" + id,
-      status: "PASS",
-      expected:
-        "Record checked and unchecked engineer-confirmation metadata in the exported workspace",
-      observed: { key, checked: true, unchecked: false },
-    });
-  }
-  await page.evaluate(() =>
-    window.__ICM_PRECISION_WORKBENCH__.navigate("spills", "assessment", false),
-  );
-  for (const [id, key] of [
-    ["timeBasisConfirmed", "time_basis_confirmed"],
-    ["levelDatumConfirmed", "level_datum_confirmed"],
-  ]) {
-    await page.locator("#spill-" + id).check();
-    assert.equal(await page.locator("#" + id).isChecked(), true);
-    assert.equal(
-      await page.evaluate((key) => workspaceObject()[key], key),
-      true,
-    );
-    await page.locator("#spill-" + id).uncheck();
-    assert.equal(await page.locator("#" + id).isChecked(), false);
-    assert.equal(
-      await page.evaluate((key) => workspaceObject()[key], key),
-      false,
-    );
-    outcomes.push({
-      route: "spills/assessment",
-      control: "#spill-" + id,
-      status: "PASS",
-      expected:
-        "Synchronize mirrored confirmation controls with original fields and workspace metadata",
-      observed: { key, checked: true, unchecked: false },
-    });
-  }
-  await page.evaluate(() =>
-    window.__ICM_PRECISION_WORKBENCH__.navigate("data", "time-series", false),
-  );
   const option = async (selector, text) =>
     page
       .locator(selector + " option")
@@ -272,6 +219,36 @@ try {
           options.find((option) => option.textContent.includes(text))?.value,
         text,
       );
+  const observed = await option("#observedSelect", "Alpha-synthetic");
+  const model = await option("#modelSelect", "Beta-synthetic");
+  await page.selectOption("#observedSelect", observed);
+  await page.selectOption("#modelSelect", [model]);
+  await page.locator("#applyMappingBtn").click();
+  await confirmReviewedClock(page,{scenarios:[model]});
+  const savedPair=await page.evaluate(()=>workspaceObject(false));
+  assert.equal(savedPair.comparison_readiness_confirmations.length,1);
+  const [receipt]=savedPair.comparison_readiness_confirmations;
+  assert.deepEqual(receipt.dimensions,["clock"]);
+  const pair=JSON.parse(receipt.scope);
+  assert.equal(pair.observed.fingerprint,sourceIdentity[0].hash);
+  assert.equal(pair.model.fingerprint,sourceIdentity[1].hash);
+  assert.equal(pair.observed.quantity,"flow");
+  for(const obsolete of ["time_basis_confirmed","level_datum_confirmed"]){
+    assert.equal(Object.hasOwn(savedPair,obsolete),false);
+  }
+  const legacy={...savedPair,time_basis_confirmed:true,level_datum_confirmed:true};
+  delete legacy.comparison_readiness_confirmations;
+  await page.evaluate(workspace=>applyWorkspace(workspace),legacy);
+  assert.equal(await page.evaluate(()=>workspaceObject(false).comparison_readiness_confirmations.length),0);
+  await page.evaluate(workspace=>applyWorkspace(workspace),savedPair);
+  assert.deepEqual(await page.evaluate(()=>workspaceObject(false).comparison_readiness_confirmations),[receipt]);
+  outcomes.push({
+    route:"data/time-series",
+    control:"#comparisonBasisNotice",
+    status:"PASS",
+    expected:"Persist a clock receipt scoped to the reviewed pair and withhold legacy global confirmations",
+    observed:{clockDimensions:receipt.dimensions,legacyReceipts:0},
+  });
   await page.selectOption(
     "#observedSelect",
     await option("#observedSelect", "Alpha-synthetic"),

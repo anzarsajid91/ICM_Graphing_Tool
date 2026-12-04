@@ -1,3 +1,4 @@
+import {confirmReviewedClock} from "./readiness-controls.mjs";
 import {trackControls} from './control-evidence.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -44,9 +45,9 @@ try{
   await review.getByRole('button',{name:'Apply suggested setup'}).click();
   assert.match(await page.locator('#guidedImportStatus').textContent(),/Selections staged/);
   assert.equal(await page.evaluate(()=>JSON.stringify(state.mapping)),before);
-  await page.locator('#timeBasisConfirmed').check();
   await page.locator('#applyMappingBtn').click();
   await page.waitForFunction(()=>state.mapping.observed&&state.mapping.models.length===1);
+  await confirmReviewedClock(page);
   await page.evaluate(()=>window.__ICM_WORKBENCH__.ensureTimeSeriesComparisonMetrics());
   await page.evaluate(()=>window.__ICM_PRECISION_WORKBENCH__.navigate('graphs','overview'));
   const row=page.locator('#verificationEvidenceTable tbody tr');
@@ -171,9 +172,9 @@ try{
   await review.getByRole('combobox',{name:/Role for A-TECH-observed/}).selectOption('observed');
   await review.getByRole('combobox',{name:/Role for A-TECH-model/}).selectOption('model');
   await review.getByRole('button',{name:'Apply suggested setup'}).click();
-  await page.locator('#timeBasisConfirmed').check();
   await page.locator('#applyMappingBtn').click();
   await page.waitForFunction(()=>state.mapping.observed&&state.mapping.models.length===1);
+  await confirmReviewedClock(page);
   await page.evaluate(()=>window.__ICM_WORKBENCH__.ensureTimeSeriesComparisonMetrics());
   await page.locator('.pw-primary-nav [data-workspace="graphs"]').click();
   await page.getByRole('tab',{name:'Overview',exact:true}).click();

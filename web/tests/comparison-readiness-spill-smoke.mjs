@@ -1,0 +1,191 @@
+import assert from 'node:assert/strict';
+import {mkdir,readFile,writeFile} from 'node:fs/promises';
+import {chromium,firefox} from 'playwright';
+import {browserLaunchOptions,browserContextOptions} from './browser-environment.mjs';
+import {installPrivacyGuard} from './privacy-network.mjs';
+
+const engine=process.env.ICM_BROWSER||'chromium';
+const base=process.env.ICM_BASE_URL||'http://127.0.0.1:8000/';
+const baseline=process.env.ICM_SPILL_BASELINE==='1';
+const evidence=process.env.ICM_EVIDENCE_DIR;
+if(evidence)await mkdir(evidence,{recursive:true});
+const browser=await (engine==='firefox'?firefox:chromium).launch(browserLaunchOptions());
+const context=await browser.newContext({...browserContextOptions(),viewport:{width:1280,height:900},acceptDownloads:true,reducedMotion:'reduce'});
+const guard=installPrivacyGuard(context,base,{canaries:['SYNTH-SPILL-YEAR-EDGE']});
+const page=await context.newPage();
+const errors=[];
+page.on('pageerror',error=>errors.push(error.message));
+const timestamps=['2023-12-31T23:30:00','2023-12-31T23:45:00','2024-01-01T00:00:00',
+  '2024-01-01T00:15:00','2024-01-01T00:30:00'];
+
+function input(name,values,unit,clock){
+  const header='Timestamp,Depth ('+unit+')'+(clock?',Hydra Bench fixed model clock':'');
+  const rows=timestamps.map((time,index)=>time+','+values[index]+(clock?','+clock:''));
+  return {name:'SYNTH-SPILL-YEAR-EDGE-'+name+'.csv',mimeType:'text/csv',buffer:Buffer.from([header,...rows].join('\n'))};
+}
+
+const observed=input('observed',[0,1000,1000,0,0],'mm','synth-fixed-clock');
+const nominal=input('model-baseline',[0,1,1,0,0],'m','synth-fixed-clock');
+const unknown=input('model-review',[0,1,0,0,0],'m');
+const incompatible=input('model-incompatible',[0,1,1,0,0],'m','synth-other-clock');
+const sourceFiles=[observed,nominal,unknown,incompatible];
+const selectSource=(id,text)=>page.locator(id+' option').filter({hasText:text}).first().getAttribute('value');
+const route=(workspace,subpage)=>page.evaluate(([workspace,subpage])=>__ICM_PRECISION_WORKBENCH__.navigate(workspace,subpage,true),[workspace,subpage]);
+
+async function waitReady(count){
+  await page.waitForFunction(count=>__ICM_WORKBENCH__.stateSummary().readyFiles===count,count,{timeout:120000});
+}
+async function readiness(id){
+  const box=page.locator(id);
+  if(!await box.locator('details').evaluate(el=>el.open))await box.locator('summary').click();
+  return box;
+}
+async function calculate(){
+  await page.locator('#runSpillsBtn').click();
+  await page.waitForFunction(()=>document.getElementById('spillRunStatus').textContent.includes('Completed in'),null,{timeout:120000});
+}
+function closeTo(actual,expected,message){assert.ok(Math.abs(actual-expected)<1e-9,message+' · '+actual);}
+
+try{
+  await guard.navigate(page,base);
+  await route('data','time-series');
+  await page.setInputFiles('#fileInput',sourceFiles);
+  await waitReady(4);
+  const obsKey=await selectSource('#observedSelect','-observed');
+  const modelKeys=await Promise.all(['-model-baseline','-model-review','-model-incompatible'].map(name=>selectSource('#modelSelect',name)));
+  await page.selectOption('#observedSelect',obsKey);
+  await page.selectOption('#modelSelect',modelKeys);
+  if(baseline)await page.locator('#timeBasisConfirmed').check();
+  await page.locator('#applyMappingBtn').click();
+  await page.waitForFunction(()=>__ICM_WORKBENCH__.stateSummary().modelCount===3);
+  if(!baseline){
+    const view=await readiness('#comparisonBasisNotice');
+    const scenario=view.getByLabel('Comparison scenario');
+    await scenario.selectOption(modelKeys[0]);
+    assert.equal(await view.locator('[data-readiness-confirm]').count(),0,'Explicit fixed project clocks need no attestation');
+    assert.match(await view.innerText(),/Time basis · Verified/);
+    await scenario.selectOption(modelKeys[2]);
+    assert.match(await view.innerText(),/different project clocks/);
+    assert.equal(await view.locator('[data-readiness-confirm]').count(),0,'Conflicting clocks cannot be confirmed away');
+    await scenario.selectOption(modelKeys[1]);
+    await view.locator('[data-readiness-confirm="clock"]').click();
+    assert.match(await view.innerText(),/Time basis · Engineer confirmed/);
+    await page.setInputFiles('#fileInput',input('unrelated',[0,0,0,0,0],'m','synth-unrelated'));
+    await waitReady(5);
+    assert.match(await view.innerText(),/Time basis · Engineer confirmed/,'An unrelated source preserves the exact-pair record');
+    const saved=await page.evaluate(()=>workspaceObject(false));
+    assert.equal(saved.comparison_readiness_confirmations.length,1);
+    assert.equal(Object.hasOwn(saved,'time_basis_confirmed'),false);
+  }
+  await route('spills','assessment');
+  await page.locator('#spillModelSelect').selectOption(modelKeys[0]);
+  await page.locator('#obsThreshold').fill('0.5');
+  await page.locator('#modelThreshold').fill('0.5');
+  await calculate();
+  const results=await page.evaluate(()=>({observed:state.spills.observed,model:state.spills.model}));
+  for(const result of [results.observed,results.model]){
+    const annual=new Map(result.yearly_summary.map(row=>[row.year,row]));
+    // Threshold crossings at 23:37:30 and 00:07:30 give 22.5 min in
+    // 2023 and 7.5 min in 2024. The first 12/24 count starts in 2023.
+    closeTo(annual.get(2023).duration_hours,.375,'2023 clipped physical duration');
+    closeTo(annual.get(2024).duration_hours,.125,'2024 clipped physical duration');
+    assert.equal(annual.get(2023).spill_count,1);
+    assert.equal(annual.get(2024).spill_count,0);
+  }
+  if(baseline){
+    if(evidence)await page.screenshot({path:evidence+'/'+engine+'-before-1280.png',fullPage:true});
+  }else{
+    const matrices=page.locator('#spillComparison .spill-matrix-table');
+    assert.equal(await matrices.count(),2);
+    for(const table of await matrices.all()){
+      assert.equal(await table.locator('thead th').count(),14);
+      assert.equal(await table.locator('tbody tr').count(),2,'One row per assessed year contains paired values');
+      assert.match(await table.locator('tbody').innerText(),/2023/);
+      assert.match(await table.locator('tbody').innerText(),/2024/);
+    }
+    const signature=await page.evaluate(()=>state.spillSnapshot.signature);
+    for(const mode of ['deviation','coverage','values']){
+      await page.locator('#spillMatrixMode').selectOption(mode);
+      assert.equal(await page.evaluate(()=>state.spillSnapshot.signature),signature,'View changes do not recalculate');
+    }
+    const cell=page.locator('[data-matrix-field="spill_count"][data-matrix-year="2023"][data-matrix-month="12"]');
+    assert.equal(await page.locator('#spillMatrixEvidence').isVisible(),false,'Evidence is closed by default');
+    await cell.focus();
+    await cell.press('Enter');
+    assert.match(await page.locator('#spillMatrixEvidence').innerText(),/2023/);
+    const linked=page.locator('[data-matrix-field="duration_hours"][data-matrix-year="2023"][data-matrix-month="12"]');
+    assert.equal(await linked.getAttribute('aria-pressed'),'true','The matching duration cell shares the selected period');
+    await page.locator('#spillEvidencePlot').click();
+    await page.locator('#spillMatrixEvidence canvas').first().waitFor({timeout:30000});
+    await page.locator('#spillMatrixEvidenceClose').press('Escape');
+    assert.equal(await page.locator('#spillMatrixEvidence').isVisible(),false);
+    assert.equal(await cell.evaluate(el=>el===document.activeElement),true,'Closing evidence returns to the selected cell');
+    const csvDownload=page.waitForEvent('download');
+    await page.locator('#spillMatrixExport').click();
+    const csv=await readFile(await (await csvDownload).path(),'utf8');
+    assert.match(csv,/spill_count/);
+    assert.match(csv,/duration_hours/);
+    const pngDownload=page.waitForEvent('download');
+    await page.locator('#spillMatrixPng').click();
+    const png=await readFile(await (await pngDownload).path());
+    assert.equal(png.subarray(1,4).toString(),'PNG');
+    const widths=evidence?[1024,1280,1440,1920,390]:[1024,1440];
+    for(const width of widths){
+      await page.setViewportSize({width,height:900});
+      const view=await page.locator('#spillComparison').boundingBox();
+      assert.ok(view.width<=width,'Matrix scroll remains contained at '+width);
+      if(evidence)await page.screenshot({path:evidence+'/'+engine+'-after-'+width+'.png',fullPage:true});
+    }
+  }
+  if(!baseline&&process.env.ICM_SPILL_SCALE==='1'){
+    const start=Date.UTC(2022,0,1),end=Date.UTC(2025,0,1),hour=3600000;
+    const header='Timestamp,Depth (m),Hydra Bench fixed model clock';
+    const data=[[header],[header]];
+    for(let stamp=start;stamp<=end;stamp+=hour){
+      const date=new Date(stamp),time=date.toISOString().slice(0,19),h=date.getUTCHours();
+      for(const [index,stop] of [[0,7],[1,8]]){
+        const value=date.getUTCDate()===15&&h>=6&&h<=stop?1:0;
+        data[index].push(time+','+value+',synth-three-year-clock');
+      }
+    }
+    await route('data','time-series');
+    await page.setInputFiles('#fileInput',data.map((lines,index)=>({name:'SYNTH-SPILL-YEAR-EDGE-'+(index?'model-scale':'observed-scale')+'.csv',
+      mimeType:'text/csv',buffer:Buffer.from(lines.join('\n'))})));
+    await waitReady(7);
+    await page.selectOption('#observedSelect',await selectSource('#observedSelect','-observed-scale'));
+    const model=await selectSource('#modelSelect','-model-scale');
+    await page.selectOption('#modelSelect',model);
+    await page.locator('#gapInput').fill('3600');
+    await page.locator('#applyMappingBtn').click();
+    await route('spills','assessment');
+    const configuration=page.locator('details.spill-assessment-configuration');
+    if(!await configuration.evaluate(el=>el.open))await configuration.locator(':scope>summary').click();
+    await page.selectOption('#spillModelSelect',model);
+    await page.locator('#obsThreshold').fill('0.5');
+    await page.locator('#modelThreshold').fill('0.5');
+    await calculate();
+    const annual=await page.evaluate(()=>[state.spills.observed.yearly_summary,state.spills.model.yearly_summary]);
+    // Each month has one event. Linear interpolation contributes half an
+    // hour at each end, so two observed high samples give two hours and
+    // three model high samples give three hours per event.
+    for(const [index,hours] of [[0,24],[1,36]])for(const year of [2022,2023,2024]){
+      const row=annual[index].find(item=>item.year===year);
+      assert.equal(row.spill_count,12);
+      closeTo(row.duration_hours,hours,'Three-year fixture annual duration in '+year);
+    }
+    const count=page.locator('[data-matrix-field="spill_count"][data-matrix-year="2022"][data-matrix-month="0"]');
+    const duration=page.locator('[data-matrix-field="duration_hours"][data-matrix-year="2022"][data-matrix-month="0"]');
+    assert.match(await count.innerText(),/Green/i);
+    assert.match(await duration.innerText(),/Red/i);
+    if(evidence)await page.screenshot({path:evidence+'/'+engine+'-three-year-matrix.png',fullPage:true});
+    console.log('SPILL_SCALE_PASS',data[0].length-1,'samples per channel');
+  }
+  if(evidence)await writeFile(evidence+'/'+engine+'-'+(baseline?'baseline':'candidate')+'-numeric.json',
+    JSON.stringify({observed:results.observed.yearly_summary,model:results.model.yearly_summary},null,2)+'\n');
+  assert.deepEqual(errors,[]);
+  guard.assertClean();
+  console.log('SPILL_COMPARISON_READINESS_PASS',engine,baseline?'baseline':'candidate');
+}finally{
+  if(evidence&&errors.length)await writeFile(evidence+'/'+engine+'-errors.json',JSON.stringify(errors));
+  await browser.close();
+}
