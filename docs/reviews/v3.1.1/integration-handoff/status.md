@@ -138,3 +138,40 @@ commit the schematic separately, build the exact combined head, and run
 the guarded Comparison Readiness, Spill Assessment, Network Schematic
 and Depth Agreement browser journeys. Obtain both specialists' exact-head
 verdicts and follow protected merge and Pages verification.
+
+## Checkpoint at 6622760
+
+Hosted interactions failed at the signed predecessor's Network Tools
+placement assertion before the popover's toggle and sizing completed.
+The test now waits for the actual placement condition. It still checks
+that the panel clears the sticky header and the canvas and that opening
+it preserves canvas dimensions. On the exact signed 13e2507 build,
+guarded Chromium passed all five levels of the 101-node reference fixture
+(101, 14, 14, 11 and 9 visible nodes). The guard recorded 34 requests
+and zero violations. Test-only commit `6622760` is on PR #124.
+
+Independent engineering review reproduced a Depth Agreement display
+defect using the canonical Python solver. The case used unresolved
+millimetre/metre feeds, a 300 s exclusion and a constant observed
+depth. The solver returned 1,200 s of common support, five valid
+pairs, one null pair, and null regression coefficients. The previous
+display could coerce the null pair and coefficients into zeroes.
+The corrected display passes through only finite canonical pairs and
+coefficients. It updates readiness with fresh support and clears the
+display when the comparison basis changes. The change is local to this
+diagnostic, preserving nulls on the separate residual time-series plot.
+
+The current backup diff on the executor is
+`/dev/shm/hb311-combined-pending.patch`, SHA-256
+`9b84541288545a62567fdf9f050c43ca68bc40cc89309d8462e424182d2fae88`.
+The current pending source digests supersede the earlier runtime hash:
+
+- `web/assets/network-schematic.js` —
+  `735cc6567f31d6efc4e12dc1f4a86af7d8dd7ff82e10a4ec61a7ed7b827828e2`.
+- `web/assets/runtime.release.js` —
+  `734697ae512bab3b2b4129d82f13d3b1deffe149bdd02bc801a279d9187f687f`.
+
+Fifteen focused readiness, spill, network, recovery and privacy contract
+tests passed on the reviewed local scope. The full artifact, combined
+browser checks, specialist exact-head approval, merge and production
+verification remain pending. No approval digest was changed.
