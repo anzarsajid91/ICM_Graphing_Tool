@@ -40,6 +40,11 @@ try{
     await page.setViewportSize({width,height:900});
     const before=await metrics();
     await tools.click();
+    await page.waitForFunction(()=>{
+      const panel=document.querySelector('#nsReviewTools[open] .ns-tool-panel');
+      const header=document.querySelector('.topbar');
+      return panel&&panel.getBoundingClientRect().top>=Math.max(0,header.getBoundingClientRect().bottom);
+    });
     const after=await metrics();
     assert.ok(Math.abs(before.height-after.height)<1,'Open tools retain canvas height');
     assert.ok(Math.abs(before.y-after.y)<2,'Open tools do not move the canvas: '+JSON.stringify({width,before,after}));
