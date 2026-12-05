@@ -1,0 +1,730 @@
+{
+  "sha": "a2839cbe6c19dc39d234409eb8d7cd83b6c3c7d0",
+  "observedMillimetres": 100,
+  "browser": "chromium",
+  "browserVersion": "140.0.7339.186",
+  "base": "http://127.0.0.1:8806/",
+  "viewport": {
+    "width": 1440,
+    "height": 1000
+  },
+  "stage": "completed",
+  "findings": [],
+  "consoleErrors": [
+    "Depth / level agreement requires like-for-like vertical quantities and a reviewed basis. Declare or assign an engineering unit for each source.",
+    "Depth / level agreement requires like-for-like vertical quantities and a reviewed basis. Confirm a common model-clock time basis for this pair using source records, including the handling of daylight-saving changes.",
+    "Paired results require consistent coverage, positive common duration, and at least two supported pairs."
+  ],
+  "pageErrors": [],
+  "failedRequests": [],
+  "build": {
+    "build_schema_version": 2,
+    "app_version": "v3.1.1-preview",
+    "release_iteration": 84,
+    "version_policy": "one-per-merged-main-pr",
+    "commit": "a2839cbe6c19dc39d234409eb8d7cd83b6c3c7d0",
+    "runtime": "worker-isolated Python kernel + canonical project registry + current engineering UX",
+    "python_module_count": 62,
+    "ux_release": "v9-fastpath-preview",
+    "architecture_version": 9,
+    "execution_model": "fastpath-preview-worker + authoritative-pyodide-worker",
+    "engineering_api": "icm_workbench.browser_api+advanced_api",
+    "domain_registry": "icm-project-registry-v1",
+    "asset_version": "a2839cbe6c19dc39d234409eb8d7cd83b6c3c7d0",
+    "cache_coherence": "sha-versioned-local-assets",
+    "live_verification_contract": 2
+  },
+  "sourceUnits": [
+    {
+      "unit": null,
+      "quantity": "depth"
+    },
+    {
+      "unit": null,
+      "quantity": "depth"
+    }
+  ],
+  "confirmation": [
+    {
+      "schemaVersion": 1,
+      "scope": "{\"interpolation\":\"\",\"model\":{\"canonicalUnit\":\"m\",\"clock\":\"\",\"clockBasis\":\"model clock/unspecified\",\"column\":\"Depth\",\"datum\":\"\",\"datumConflict\":false,\"fingerprint\":\"8cd4328a829a140d8722d1fcb16c1a5157a1cec0bfd17bb5acc4cbb73e49ae6f\",\"interpretation\":{\"asset\":\"SYNTH-DEPTH-INDEPENDENT-modelled\",\"quantity\":null,\"unit\":\"m\"},\"quantity\":\"depth\",\"timestampAmbiguous\":false,\"timestampConflict\":false,\"timestampConvention\":\"instantaneous\",\"timestampInvalid\":false,\"transform\":null,\"unit\":\"m\",\"unitFactor\":null},\"observed\":{\"canonicalUnit\":\"m\",\"clock\":\"\",\"clockBasis\":\"model clock/unspecified\",\"column\":\"Depth\",\"datum\":\"\",\"datumConflict\":false,\"fingerprint\":\"443db5722daad35c759f9b9514307fe3135bfac59fbc97bdcaaab5e9e3338028\",\"interpretation\":{\"asset\":\"SYNTH-DEPTH-INDEPENDENT-observed\",\"quantity\":null,\"unit\":\"mm\"},\"quantity\":\"depth\",\"timestampAmbiguous\":false,\"timestampConflict\":false,\"timestampConvention\":\"instantaneous\",\"timestampInvalid\":false,\"transform\":null,\"unit\":\"mm\",\"unitFactor\":null},\"offsetMinutes\":0,\"schemaVersion\":1,\"transform\":null}",
+      "dimensions": [
+        "clock"
+      ]
+    }
+  ],
+  "unexcluded": {
+    "kind": "depth-agreement",
+    "summary": "6Valid paired points0.3055 mRMSE0.2333 mMean error (model − observed)—Regression R²UnavailableAuthoritative Python least-squares fitDepth/level agreement fit from canonical bounded pairs. Add observed and model flow selections to switch to the empirical Q–H rating diagnostic.",
+    "readiness": "Comparison readiness · Engineer confirmed\n\nSYNTH-DEPTH-INDEPENDENT-observed.csv — Depth compared with SYNTH-DEPTH-INDEPENDENT-modelled.csv — Depth\n\nTime basis · Engineer confirmed\nThe engineer confirmed this source pair and its applied model time offset.\nHydraulic quantity · Verified\nThe selected sources use the same hydraulic quantity.\nUnits · Verified\nThe selected units convert to the same calculation unit.\nVertical datum · Not applicable\nA common absolute vertical datum is only required for level comparisons.\nCommon support · Verified\nThe sources have joint valid support throughout the full requested period.\nThresholds · Not applicable\nNo comparison thresholds are configured.",
+    "fresh": true,
+    "result": {
+      "metrics": {
+        "pairs": 6,
+        "rmse": 0.30550504633038933,
+        "mae": 0.26666666666666666,
+        "mean_bias": 0.2333333333333333,
+        "obs_mean": 0.09999999999999999,
+        "sim_mean": 0.3333333333333333,
+        "obs_peak": 0.1,
+        "sim_peak": 0.6,
+        "regression_slope": null,
+        "regression_intercept": null,
+        "regression_r2": null,
+        "correlation": null,
+        "r2_correlation": null,
+        "kge_2009": null,
+        "nse": null,
+        "peak_timing_minutes_model_minus_observed": 25,
+        "unavailable_reasons": {
+          "regression_slope": "requires at least two pairs and non-constant observed values",
+          "regression_intercept": "requires at least two pairs and non-constant observed values",
+          "regression_r2": "requires at least two pairs and non-constant observed values",
+          "correlation": "requires at least two pairs with non-zero variance in both observed and modelled values",
+          "r2_correlation": "requires at least two pairs with non-zero variance in both observed and modelled values",
+          "nse": "undefined because observed values have zero variance",
+          "kge_2009": "requires non-zero variance in both observed and modelled values"
+        }
+      },
+      "positive_metrics": {
+        "pairs": 5,
+        "rmse": 0.33166247903554,
+        "mae": 0.3,
+        "mean_bias": 0.3,
+        "obs_mean": 0.1,
+        "sim_mean": 0.4,
+        "obs_peak": 0.1,
+        "sim_peak": 0.6,
+        "regression_slope": null,
+        "regression_intercept": null,
+        "regression_r2": null,
+        "correlation": null,
+        "r2_correlation": null,
+        "kge_2009": null,
+        "nse": null,
+        "peak_timing_minutes_model_minus_observed": 20,
+        "unavailable_reasons": {
+          "regression_slope": "requires at least two pairs and non-constant observed values",
+          "regression_intercept": "requires at least two pairs and non-constant observed values",
+          "regression_r2": "requires at least two pairs and non-constant observed values",
+          "correlation": "requires at least two pairs with non-zero variance in both observed and modelled values",
+          "r2_correlation": "requires at least two pairs with non-zero variance in both observed and modelled values",
+          "nse": "undefined because observed values have zero variance",
+          "kge_2009": "requires non-zero variance in both observed and modelled values"
+        }
+      },
+      "positive_removed_count": 1,
+      "paired": [
+        {
+          "timestamp": "2026-04-11T00:00:00",
+          "obs": 0.1,
+          "sim": 0,
+          "residual_model_minus_observed": -0.1,
+          "residual": -0.1
+        },
+        {
+          "timestamp": "2026-04-11T00:05:00",
+          "obs": 0.1,
+          "sim": 0.2,
+          "residual_model_minus_observed": 0.1,
+          "residual": 0.1
+        },
+        {
+          "timestamp": "2026-04-11T00:10:00",
+          "obs": 0.1,
+          "sim": 0.3,
+          "residual_model_minus_observed": 0.19999999999999998,
+          "residual": 0.19999999999999998
+        },
+        {
+          "timestamp": "2026-04-11T00:15:00",
+          "obs": 0.1,
+          "sim": 0.4,
+          "residual_model_minus_observed": 0.30000000000000004,
+          "residual": 0.30000000000000004
+        },
+        {
+          "timestamp": "2026-04-11T00:20:00",
+          "obs": 0.1,
+          "sim": 0.5,
+          "residual_model_minus_observed": 0.4,
+          "residual": 0.4
+        },
+        {
+          "timestamp": "2026-04-11T00:25:00",
+          "obs": 0.1,
+          "sim": 0.6,
+          "residual_model_minus_observed": 0.5,
+          "residual": 0.5
+        }
+      ],
+      "calculation_status": "complete",
+      "coverage_fraction": 1,
+      "coverage": {
+        "status": "complete",
+        "coverage_fraction": 1,
+        "requested_start": "2026-04-11T00:00:00",
+        "requested_end": "2026-04-11T00:25:00",
+        "requested_seconds": 1500,
+        "excluded_seconds": 0,
+        "eligible_seconds": 1500,
+        "requested_coverage_fraction": 1,
+        "common_support_seconds": 1500,
+        "supported_pairs": 6,
+        "full_requested_support": true,
+        "observed": {
+          "requested_seconds": 1500,
+          "valid_seconds": 1500,
+          "missing_seconds": 0,
+          "unknown_seconds": 0,
+          "excluded_seconds": 0,
+          "uncovered_seconds": 0,
+          "coverage_fraction": 1,
+          "status": "complete",
+          "validity": {
+            "model": "validity-v1",
+            "states": {
+              "valid": 1500,
+              "suspect": 0,
+              "invalid": 0,
+              "excluded": 0,
+              "missing": 0,
+              "unknown": 0
+            },
+            "requested_seconds": 1500,
+            "assessable_seconds": 1500,
+            "valid_seconds": 1500,
+            "suspect_seconds": 0,
+            "invalid_seconds": 0,
+            "excluded_seconds": 0,
+            "missing_seconds": 0,
+            "unknown_seconds": 0,
+            "uncovered_seconds": 0,
+            "coverage_fraction": 1,
+            "requested_coverage_fraction": 1,
+            "calculation_status": "complete"
+          }
+        },
+        "modelled": {
+          "requested_seconds": 1500,
+          "valid_seconds": 1500,
+          "missing_seconds": 0,
+          "unknown_seconds": 0,
+          "excluded_seconds": 0,
+          "uncovered_seconds": 0,
+          "coverage_fraction": 1,
+          "status": "complete",
+          "validity": {
+            "model": "validity-v1",
+            "states": {
+              "valid": 1500,
+              "suspect": 0,
+              "invalid": 0,
+              "excluded": 0,
+              "missing": 0,
+              "unknown": 0
+            },
+            "requested_seconds": 1500,
+            "assessable_seconds": 1500,
+            "valid_seconds": 1500,
+            "suspect_seconds": 0,
+            "invalid_seconds": 0,
+            "excluded_seconds": 0,
+            "missing_seconds": 0,
+            "unknown_seconds": 0,
+            "uncovered_seconds": 0,
+            "coverage_fraction": 1,
+            "requested_coverage_fraction": 1,
+            "calculation_status": "complete"
+          }
+        },
+        "validity_model": "validity-v1",
+        "comparison_method": "joint-support-v2",
+        "coverage_basis": "intersection of native valid intervals after exclusions; point metrics use all bounded valid pairs",
+        "comparable_quantities": true
+      },
+      "validity_model": "validity-v1",
+      "observed_quantity": "depth",
+      "modelled_quantity": "depth",
+      "source_observed_quantity": "depth",
+      "source_modelled_quantity": "depth",
+      "observed_unit": "m",
+      "modelled_unit": "m",
+      "comparison_unit": "m",
+      "generic_numeric_comparison": false,
+      "pairing_method": "observed timestamps with exact or bounded linear model interpolation; no extrapolation across disallowed gaps",
+      "metric_weighting": "sample-weighted paired values"
+    },
+    "traces": [
+      {
+        "name": "Paired depth / level",
+        "x": [
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.1
+        ],
+        "y": [
+          0,
+          0.2,
+          0.3,
+          0.4,
+          0.5,
+          0.6
+        ],
+        "timestamps": [
+          "2026-04-11T00:00:00",
+          "2026-04-11T00:05:00",
+          "2026-04-11T00:10:00",
+          "2026-04-11T00:15:00",
+          "2026-04-11T00:20:00",
+          "2026-04-11T00:25:00"
+        ]
+      },
+      {
+        "name": "1:1",
+        "x": [
+          0,
+          0.6
+        ],
+        "y": [
+          0,
+          0.6
+        ],
+        "timestamps": []
+      }
+    ],
+    "axis": [
+      "Observed (m)",
+      "Modelled (m)"
+    ]
+  },
+  "afterExclusionEdit": {
+    "kind": null,
+    "summary": "Depth / level agreement inputs changed. Recalculate to refresh the assessment.",
+    "readiness": "Comparison readiness · Engineer confirmed · calculate supportSYNTH-DEPTH-INDEPENDENT-observed.csv — Depth compared with SYNTH-DEPTH-INDEPENDENT-modelled.csv — DepthTime basis · Engineer confirmedThe engineer confirmed this source pair and its applied model time offset.Hydraulic quantity · VerifiedThe selected sources use the same hydraulic quantity.Units · VerifiedThe selected units convert to the same calculation unit.Vertical datum · Not applicableA common absolute vertical datum is only required for level comparisons.Common support · Insufficient evidenceCalculate the comparison to establish paired support.Thresholds · Not applicableNo comparison thresholds are configured.",
+    "fresh": false,
+    "traces": [],
+    "axis": [
+      null,
+      null
+    ]
+  },
+  "excluded": {
+    "kind": "depth-agreement",
+    "summary": "5Valid paired points0.3317 mRMSE0.26 mMean error (model − observed)—Regression R²UnavailableAuthoritative Python least-squares fitDepth/level agreement fit from canonical bounded pairs. Add observed and model flow selections to switch to the empirical Q–H rating diagnostic.",
+    "readiness": "Comparison readiness · Review required\n\nSYNTH-DEPTH-INDEPENDENT-observed.csv — Depth compared with SYNTH-DEPTH-INDEPENDENT-modelled.csv — Depth\n\nTime basis · Engineer confirmed\nThe engineer confirmed this source pair and its applied model time offset.\nHydraulic quantity · Verified\nThe selected sources use the same hydraulic quantity.\nUnits · Verified\nThe selected units convert to the same calculation unit.\nVertical datum · Not applicable\nA common absolute vertical datum is only required for level comparisons.\nCommon support · Review required\nExclusions mask part of the requested period. Review support before relying on the paired diagnostics.\nThresholds · Not applicable\nNo comparison thresholds are configured.",
+    "fresh": true,
+    "result": {
+      "metrics": {
+        "pairs": 5,
+        "rmse": 0.33166247903554,
+        "mae": 0.3,
+        "mean_bias": 0.26,
+        "obs_mean": 0.1,
+        "sim_mean": 0.36,
+        "obs_peak": 0.1,
+        "sim_peak": 0.6,
+        "regression_slope": null,
+        "regression_intercept": null,
+        "regression_r2": null,
+        "correlation": null,
+        "r2_correlation": null,
+        "kge_2009": null,
+        "nse": null,
+        "peak_timing_minutes_model_minus_observed": 25,
+        "unavailable_reasons": {
+          "regression_slope": "requires at least two pairs and non-constant observed values",
+          "regression_intercept": "requires at least two pairs and non-constant observed values",
+          "regression_r2": "requires at least two pairs and non-constant observed values",
+          "correlation": "requires at least two pairs with non-zero variance in both observed and modelled values",
+          "r2_correlation": "requires at least two pairs with non-zero variance in both observed and modelled values",
+          "nse": "undefined because observed values have zero variance",
+          "kge_2009": "requires non-zero variance in both observed and modelled values"
+        }
+      },
+      "positive_metrics": {
+        "pairs": 4,
+        "rmse": 0.3674234614174767,
+        "mae": 0.35,
+        "mean_bias": 0.35,
+        "obs_mean": 0.1,
+        "sim_mean": 0.44999999999999996,
+        "obs_peak": 0.1,
+        "sim_peak": 0.6,
+        "regression_slope": null,
+        "regression_intercept": null,
+        "regression_r2": null,
+        "correlation": null,
+        "r2_correlation": null,
+        "kge_2009": null,
+        "nse": null,
+        "peak_timing_minutes_model_minus_observed": 15,
+        "unavailable_reasons": {
+          "regression_slope": "requires at least two pairs and non-constant observed values",
+          "regression_intercept": "requires at least two pairs and non-constant observed values",
+          "regression_r2": "requires at least two pairs and non-constant observed values",
+          "correlation": "requires at least two pairs with non-zero variance in both observed and modelled values",
+          "r2_correlation": "requires at least two pairs with non-zero variance in both observed and modelled values",
+          "nse": "undefined because observed values have zero variance",
+          "kge_2009": "requires non-zero variance in both observed and modelled values"
+        }
+      },
+      "positive_removed_count": 1,
+      "paired": [
+        {
+          "timestamp": "2026-04-11T00:00:00",
+          "obs": 0.1,
+          "sim": 0,
+          "residual_model_minus_observed": -0.1,
+          "residual": -0.1
+        },
+        {
+          "timestamp": "2026-04-11T00:05:00",
+          "obs": null,
+          "sim": null,
+          "residual_model_minus_observed": null,
+          "residual": null
+        },
+        {
+          "timestamp": "2026-04-11T00:10:00",
+          "obs": 0.1,
+          "sim": 0.3,
+          "residual_model_minus_observed": 0.19999999999999998,
+          "residual": 0.19999999999999998
+        },
+        {
+          "timestamp": "2026-04-11T00:15:00",
+          "obs": 0.1,
+          "sim": 0.4,
+          "residual_model_minus_observed": 0.30000000000000004,
+          "residual": 0.30000000000000004
+        },
+        {
+          "timestamp": "2026-04-11T00:20:00",
+          "obs": 0.1,
+          "sim": 0.5,
+          "residual_model_minus_observed": 0.4,
+          "residual": 0.4
+        },
+        {
+          "timestamp": "2026-04-11T00:25:00",
+          "obs": 0.1,
+          "sim": 0.6,
+          "residual_model_minus_observed": 0.5,
+          "residual": 0.5
+        }
+      ],
+      "calculation_status": "complete",
+      "coverage_fraction": 1,
+      "coverage": {
+        "status": "complete",
+        "coverage_fraction": 1,
+        "requested_start": "2026-04-11T00:00:00",
+        "requested_end": "2026-04-11T00:25:00",
+        "requested_seconds": 1500,
+        "excluded_seconds": 300,
+        "eligible_seconds": 1200,
+        "requested_coverage_fraction": 0.8,
+        "common_support_seconds": 1200,
+        "supported_pairs": 5,
+        "full_requested_support": false,
+        "observed": {
+          "requested_seconds": 1500,
+          "valid_seconds": 1200,
+          "missing_seconds": 0,
+          "unknown_seconds": 0,
+          "excluded_seconds": 300,
+          "uncovered_seconds": 0,
+          "coverage_fraction": 1,
+          "status": "complete",
+          "validity": {
+            "model": "validity-v1",
+            "states": {
+              "valid": 1200,
+              "suspect": 0,
+              "invalid": 0,
+              "excluded": 300,
+              "missing": 0,
+              "unknown": 0
+            },
+            "requested_seconds": 1500,
+            "assessable_seconds": 1200,
+            "valid_seconds": 1200,
+            "suspect_seconds": 0,
+            "invalid_seconds": 0,
+            "excluded_seconds": 300,
+            "missing_seconds": 0,
+            "unknown_seconds": 0,
+            "uncovered_seconds": 0,
+            "coverage_fraction": 1,
+            "requested_coverage_fraction": 0.8,
+            "calculation_status": "complete"
+          }
+        },
+        "modelled": {
+          "requested_seconds": 1500,
+          "valid_seconds": 1200,
+          "missing_seconds": 0,
+          "unknown_seconds": 0,
+          "excluded_seconds": 300,
+          "uncovered_seconds": 0,
+          "coverage_fraction": 1,
+          "status": "complete",
+          "validity": {
+            "model": "validity-v1",
+            "states": {
+              "valid": 1200,
+              "suspect": 0,
+              "invalid": 0,
+              "excluded": 300,
+              "missing": 0,
+              "unknown": 0
+            },
+            "requested_seconds": 1500,
+            "assessable_seconds": 1200,
+            "valid_seconds": 1200,
+            "suspect_seconds": 0,
+            "invalid_seconds": 0,
+            "excluded_seconds": 300,
+            "missing_seconds": 0,
+            "unknown_seconds": 0,
+            "uncovered_seconds": 0,
+            "coverage_fraction": 1,
+            "requested_coverage_fraction": 0.8,
+            "calculation_status": "complete"
+          }
+        },
+        "validity_model": "validity-v1",
+        "comparison_method": "joint-support-v2",
+        "coverage_basis": "intersection of native valid intervals after exclusions; point metrics use all bounded valid pairs",
+        "comparable_quantities": true
+      },
+      "validity_model": "validity-v1",
+      "observed_quantity": "depth",
+      "modelled_quantity": "depth",
+      "source_observed_quantity": "depth",
+      "source_modelled_quantity": "depth",
+      "observed_unit": "m",
+      "modelled_unit": "m",
+      "comparison_unit": "m",
+      "generic_numeric_comparison": false,
+      "pairing_method": "observed timestamps with exact or bounded linear model interpolation; no extrapolation across disallowed gaps",
+      "metric_weighting": "sample-weighted paired values"
+    },
+    "traces": [
+      {
+        "name": "Paired depth / level",
+        "x": [
+          0.1,
+          0.1,
+          0.1,
+          0.1,
+          0.1
+        ],
+        "y": [
+          0,
+          0.3,
+          0.4,
+          0.5,
+          0.6
+        ],
+        "timestamps": [
+          "2026-04-11T00:00:00",
+          "2026-04-11T00:10:00",
+          "2026-04-11T00:15:00",
+          "2026-04-11T00:20:00",
+          "2026-04-11T00:25:00"
+        ]
+      },
+      {
+        "name": "1:1",
+        "x": [
+          0,
+          0.6
+        ],
+        "y": [
+          0,
+          0.6
+        ],
+        "timestamps": []
+      }
+    ],
+    "axis": [
+      "Observed (m)",
+      "Modelled (m)"
+    ]
+  },
+  "zeroSupport": {
+    "kind": null,
+    "summary": "Operation failed: Paired results require consistent coverage, positive common duration, and at least two supported pairs.",
+    "readiness": "Comparison readiness · Engineer confirmed · calculate support\n\nSYNTH-DEPTH-INDEPENDENT-observed.csv — Depth compared with SYNTH-DEPTH-INDEPENDENT-modelled.csv — Depth\n\nTime basis · Engineer confirmed\nThe engineer confirmed this source pair and its applied model time offset.\nHydraulic quantity · Verified\nThe selected sources use the same hydraulic quantity.\nUnits · Verified\nThe selected units convert to the same calculation unit.\nVertical datum · Not applicable\nA common absolute vertical datum is only required for level comparisons.\nCommon support · Insufficient evidence\nCalculate the comparison to establish paired support.\nThresholds · Not applicable\nNo comparison thresholds are configured.",
+    "fresh": false,
+    "traces": [],
+    "axis": [
+      null,
+      null
+    ]
+  },
+  "flowDepth": {
+    "kind": "flow-depth",
+    "obs": {
+      "method": "log10-least-squares-power-law",
+      "equation_form": "Q = a H^b",
+      "rating_mode": "data-fitted-generic",
+      "depth_unit": "m",
+      "flow_unit": "m³/s",
+      "source_resolution": "authoritative paired source data; display downsampling not used",
+      "ok": true,
+      "n": 6,
+      "a": 0.1,
+      "b": 1.0000000000000013,
+      "r2": 1,
+      "depth_min": 0.1,
+      "depth_max": 0.6,
+      "flow_min": 0.01,
+      "flow_max": 0.06,
+      "points": [
+        {
+          "timestamp": "2026-04-11T00:00:00",
+          "depth": 0.1,
+          "flow": 0.01
+        },
+        {
+          "timestamp": "2026-04-11T00:05:00",
+          "depth": 0.2,
+          "flow": 0.02
+        },
+        {
+          "timestamp": "2026-04-11T00:10:00",
+          "depth": 0.3,
+          "flow": 0.03
+        },
+        {
+          "timestamp": "2026-04-11T00:15:00",
+          "depth": 0.4,
+          "flow": 0.04
+        },
+        {
+          "timestamp": "2026-04-11T00:20:00",
+          "depth": 0.5,
+          "flow": 0.05
+        },
+        {
+          "timestamp": "2026-04-11T00:25:00",
+          "depth": 0.6,
+          "flow": 0.06
+        }
+      ],
+      "paired_count": 6,
+      "excluded_period_count": 0,
+      "contracts": {
+        "depth": {
+          "quantity": "depth",
+          "original_unit": "mm",
+          "canonical_unit": "m",
+          "unit_status": "resolved-by-user",
+          "scale_to_canonical": 0.001,
+          "unit_source": "user override",
+          "non_finite_values": 0
+        },
+        "flow": {
+          "quantity": "flow",
+          "original_unit": "m3/s",
+          "canonical_unit": "m³/s",
+          "unit_status": "resolved",
+          "scale_to_canonical": 1,
+          "unit_source": "metadata",
+          "non_finite_values": 0
+        }
+      },
+      "pairing_method": "depth timestamps with exact or bounded linear flow interpolation; no extrapolation across disallowed gaps",
+      "analysis_period": {
+        "start": null,
+        "end": null
+      },
+      "calculation_status": "complete"
+    },
+    "model": {
+      "method": "log10-least-squares-power-law",
+      "equation_form": "Q = a H^b",
+      "rating_mode": "data-fitted-generic",
+      "depth_unit": "m",
+      "flow_unit": "m³/s",
+      "source_resolution": "authoritative paired source data; display downsampling not used",
+      "ok": true,
+      "n": 5,
+      "a": 0.19999999999999998,
+      "b": 0.9999999999999998,
+      "r2": 1,
+      "depth_min": 0.2,
+      "depth_max": 0.6,
+      "flow_min": 0.04,
+      "flow_max": 0.12,
+      "points": [
+        {
+          "timestamp": "2026-04-11T00:00:00",
+          "depth": 0,
+          "flow": 0.02
+        },
+        {
+          "timestamp": "2026-04-11T00:05:00",
+          "depth": 0.2,
+          "flow": 0.04
+        },
+        {
+          "timestamp": "2026-04-11T00:10:00",
+          "depth": 0.3,
+          "flow": 0.06
+        },
+        {
+          "timestamp": "2026-04-11T00:15:00",
+          "depth": 0.4,
+          "flow": 0.08
+        },
+        {
+          "timestamp": "2026-04-11T00:20:00",
+          "depth": 0.5,
+          "flow": 0.1
+        },
+        {
+          "timestamp": "2026-04-11T00:25:00",
+          "depth": 0.6,
+          "flow": 0.12
+        }
+      ],
+      "paired_count": 6,
+      "excluded_period_count": 0,
+      "contracts": {
+        "depth": {
+          "quantity": "depth",
+          "original_unit": "m",
+          "canonical_unit": "m",
+          "unit_status": "resolved-by-user",
+          "scale_to_canonical": 1,
+          "unit_source": "user override",
+          "non_finite_values": 0
+        },
+        "flow": {
+          "quantity": "flow",
+          "original_unit": "m3/s",
+          "canonical_unit": "m³/s",
+          "unit_status": "resolved",
+          "scale_to_canonical": 1,
+          "unit_source": "metadata",
+          "non_finite_values": 0
+        }
+      },
+      "pairing_method": "depth timestamps with exact or bounded linear flow interpolation; no extrapolation across disallowed gaps",
+      "analysis_period": {
+        "start": null,
+        "end": null
+      },
+      "calculation_status": "complete"
+    },
+    "readiness": "Comparison readiness · Not applicable\n\nSelect both observed and modelled sources to assess a pair. Independent assessments remain available."
+  },
+  "privacy": "zero violations"
+}

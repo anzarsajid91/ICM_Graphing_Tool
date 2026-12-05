@@ -288,3 +288,29 @@ Resume at the corrective exact head. GitHub Pages Workbench check run
 47479325661 is pending. Engineering and design reviewers are validating
 the corrected browser result and will bind their signed-off dispositions
 to this head before any ready-for-review or merge action.
+
+## Exact-head specialist approvals and current release gate
+
+Both independent AI specialists approve the changed scope for
+`a2839cbe6c19dc39d234409eb8d7cd83b6c3c7d0`. Their exact verdicts,
+before/after synthetic screenshots and browser evidence are under
+`exact-a2839cb`. Technical and product design reviewers cross-reviewed
+the constant-depth correction and zero-support messaging before
+reaffirming their decisions. Both identify the readiness message as a
+bounded improvement because unsupported metrics are correctly withheld.
+The product reviewer also records 1024 px toolbar density, detailed PNG
+label overlap and insufficient explanation of undefined fit as P2.
+
+Both exact-head browsers passed guarded schematic and Comparison
+Readiness/Spill journeys, with zero network violations. The Chromium
+large fixture passed for 26,305 samples per channel. On the same
+synthetic 101-node network the v3.1.0 public production guard recorded
+30 fixed requests and zero violations. Its screenshots and the
+candidate screenshots use the same 1024 px viewport.
+
+The required GitHub checks on `a2839cb` are still running. The user
+also requested additional matched pre-release, candidate and
+post-deployment spill-count verification. Baseline/candidate numerical
+parity operations are underway. After passes, verify protection and
+merge through PR #124, then verify the deployed SHA and repeat the
+guarded results on Pages.
