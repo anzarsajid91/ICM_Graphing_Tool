@@ -263,3 +263,28 @@ here is `8b70b99010b105ae8ceecfff86f8c10fb6365e49`.
 
 Hosted checks and exact-head engineering and design reviews are still
 running. Production has not been changed during this checkpoint.
+
+## Canonical constant-depth correction
+
+Independent browser review of `8b70b99` found an exactly flat observed
+series could produce a false fit after 100 mm was converted to the
+non-binary-exact decimal 0.1 m. Six repeated samples averaged slightly
+below the sample value. The variance-dependent metrics used that rounding
+residual as evidence of real variability. The first-pass technical
+disposition was to correct and retest. The first independent design
+verdict is preserved with its screenshots and nonblocking findings.
+
+The corrective head is `a2839cbe6c19dc39d234409eb8d7cd83b6c3c7d0`.
+It checks actual variation before computing statistics that require it.
+Error and bias metrics remain available. The existing authoritative
+equations still apply when inputs vary, and spill assessment methods
+are unchanged. The original approved JavaScript bytes are unchanged.
+All 567 Python tests and 122 subtests passed on the corrective head.
+The pre-correction actual publication suite passed in Chromium and
+Firefox for all five schematic modes, with 44 and 35 guarded requests
+and zero violations.
+
+Resume at the corrective exact head. GitHub Pages Workbench check run
+47479325661 is pending. Engineering and design reviewers are validating
+the corrected browser result and will bind their signed-off dispositions
+to this head before any ready-for-review or merge action.
