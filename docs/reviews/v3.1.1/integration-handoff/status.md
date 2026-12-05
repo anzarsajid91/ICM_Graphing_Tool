@@ -314,3 +314,23 @@ post-deployment spill-count verification. Baseline/candidate numerical
 parity operations are underway. After passes, verify protection and
 merge through PR #124, then verify the deployed SHA and repeat the
 guarded results on Pages.
+
+## Protected release handoff after matched validation
+
+PR #124 is ready for review at the same approved head
+`a2839cbe6c19dc39d234409eb8d7cd83b6c3c7d0`. The versioned
+[matched spill evidence](matched-spill/README.md) verifies the live
+pre-release and combined candidate in Chromium and Firefox. The
+independent 11-case hand calculation harness matches every canonical
+worker payload. Agent reviews and exact PR release records are complete.
+No automatic merge is enabled.
+
+The next executable step is to poll the required checks on GitHub
+Pages Workbench run 47479325661, then confirm the exact PR head, base,
+resolved conversations, active ruleset 25314721 details and empty
+bypass list, and the main-only Pages environment. Merge through PR #124
+only after all required checks and the CodeQL aggregate pass.
+Freshly verify the post-merge owner administrative record, follow the
+production Pages run and live verification workflow, then rerun the
+saved matched spill harness and guarded acceptance on the deployed
+SHA. Preserve exact post-deployment results in this dossier.
