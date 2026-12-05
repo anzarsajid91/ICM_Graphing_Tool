@@ -1,0 +1,445 @@
+diff --git a/web/assets/comparison-readiness-controls.js b/web/assets/comparison-readiness-controls.js
+index d1bd58e..1758446 100644
+--- a/web/assets/comparison-readiness-controls.js
++++ b/web/assets/comparison-readiness-controls.js
+@@ -7,7 +7,8 @@ const element=(tag,content)=>{const node=document.createElement(tag);if(content!
+ const refreshEvents=['icm:source-pool-changed','icm:comparison-mapping-changed','icm:assessment-context-restored',
+   'icm:route-changed','icm:exclusions-changed','icm:spill-assessment-complete','icm:comparison-readiness-results','icm:comparison-readiness-changed','icm:comparison-interpretation-changed'];
+ const watchedControls=new Set(['analysisStart','analysisEnd','offsetInput','gapInput','obsThreshold','modelThreshold','spillModelSelect',
+-  'spillObservedSelect','graphObsThreshold','graphModelThreshold','verificationEventModel','verificationEventSelect']);
++  'spillObservedSelect','graphObsThreshold','graphModelThreshold','verificationEventModel','verificationEventSelect',
++  'ratingObsDepth','ratingModelDepth','ratingObsDepthUnit','ratingModelDepthUnit','ratingObsFlow','ratingModelFlow']);
+ function mountComparisonReadiness(host,getPairs){
+   const details=element('details'),summary=element('summary'),body=element('div');
+   host.classList.add('comparison-readiness');
+@@ -92,6 +93,32 @@ diagnostic.mountDataComparisonReadiness=()=>{
+     }));
+   });
+ };
++document.addEventListener('DOMContentLoaded',()=>{
++  const result=$('ratingSummary');
++  if(!result)return;
++  const host=element('div');
++  host.id='ratingComparisonReadiness';
++  result.before(host);
++  diagnostic.ratingComparisonReadiness=mountComparisonReadiness(host,()=>{
++    if($('ratingObsFlow').value&&$('ratingModelFlow').value)return [];
++    const observed=mappingObject($('ratingObsDepth').value),model=mappingObject($('ratingModelDepth').value);
++    const fresh=state.rating?.kind==='depth-agreement'&&state.rating.signature===ratingInputSignature();
++    return [{key:$('ratingModelDepth').value,observed,model,options:{...ratingAgreementOptions(),
++      coverage:fresh?state.rating.result.coverage:null}}];
++  });
++  const invalidateAgreement=()=>{
++    if(state.rating?.kind!=='depth-agreement'||state.rating.signature===ratingInputSignature())return;
++    state.rating=null;
++    diagnostic.lastRating=null;
++    globalThis.Plotly?.purge('ratingChart');
++    result.textContent='Depth / level agreement inputs changed. Recalculate to refresh the assessment.';
++    diagnostic.ratingComparisonReadiness.refresh();
++  };
++  for(const event of refreshEvents)window.addEventListener(event,invalidateAgreement);
++  for(const type of ['input','change'])document.addEventListener(type,({target})=>{
++    if(watchedControls.has(target.id)||target.closest?.('#exclusionRows'))invalidateAgreement();
++  },true);
++});
+ diagnostic.mountSpillConfiguration=(threshold,map,exclude)=>{
+   const config=element('details'),summary=element('summary'),observed=element('select'),label=element('label','Observed depth or level');
+   config.className='spill-assessment-configuration';config.open=true;
+diff --git a/web/assets/network-schematic.css b/web/assets/network-schematic.css
+index c1bf85e..2ee93ad 100644
+--- a/web/assets/network-schematic.css
++++ b/web/assets/network-schematic.css
+@@ -296,3 +296,15 @@
+ }
+ 
+ #nsWorkbench #nsCanvas[data-ns-derived-view] #nsMinimap{left:auto;right:12px;bottom:64px}
++
++
++/* Stable file actions; evidence stays in a separate, compact control group. */
++#nsWorkbench :is(.ns-file-actions,.ns-evidence-filters){display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0;max-width:100%}
++#nsWorkbench .ns-file-actions{padding-inline-end:8px;border-inline-end:1px solid var(--hb-border)}
++#nsWorkbench .ns-file-actions .ns-primary-action{background:#164d58;border-color:#164d58;color:#fff}
++#nsWorkbench .ns-file-actions .ns-primary-action:hover{background:#123c45;border-color:#123c45}
++#nsWorkbench :is(.ns-file-actions,.ns-evidence-filters) :focus-visible{outline:2px solid var(--hb-action);outline-offset:2px}
++#nsWorkbench .ns-evidence-filters{padding-inline:8px;border-inline-start:1px solid var(--hb-border)}
++#nsWorkbench :is(.ns-empty-hint,.ns-mode-hint){margin:0;color:var(--hb-muted);font-size:12px}
++#nsWorkbench .ns-empty-hint{flex:0 0 100%;order:10}
++#nsWorkbench[data-ns-empty] :is(.ns-network-legend,.ns-engineering-controls){display:none}
+diff --git a/web/assets/network-schematic.js b/web/assets/network-schematic.js
+index 7ab2684..4bf1d0b 100644
+--- a/web/assets/network-schematic.js
++++ b/web/assets/network-schematic.js
+@@ -884,6 +884,13 @@ function endTouch(event){
+ }
+ function renderCanvas(){
+   const svg=$('nsSvg');if(!svg)return;
++  const hasNetwork=network.nodes.length>0;
++  $('nsWorkbench').toggleAttribute('data-ns-empty',!hasNetwork);
++  $('nsStartImport').classList.toggle('ns-primary-action',!hasNetwork);
++  for(const id of ['nsExportNetwork','nsCapture'])$(id).disabled=!hasNetwork;
++  $('nsEmptyHint').hidden=hasNetwork;
++  $('nsAssetSearch').hidden=!hasNetwork;
++  $('nsModeHint').hidden=hasNetwork;
+   const active=document.activeElement;
+   const focused=svg.contains(active)&&active.closest('[data-ns-node],[data-ns-edge]');
+   const d=dimensions();svg.setAttribute('viewBox','0 0 '+d.width+' '+d.height);paintedCamera={...network.camera};
+@@ -903,7 +910,12 @@ function renderCanvas(){
+   $('nsClearMap').disabled=!canClearMap();
+   renderPopup();renderReviewControls();
+   applyDecorations();simulationView?.decorate(true);renderMinimap();
+-  $('nsFocusSelected').disabled=!node()&&!edge();
++  const hasSelection=Boolean(node()||edge());
++  $('nsFocusSelected').disabled=!hasSelection;
++  for(const button of $('nsReviewTools').querySelectorAll('[data-ns-trace]')){
++    button.disabled=!hasSelection;
++    button.title=hasSelection?'':'Select an asset to trace the network.';
++  }
+   $('nsIsolateBranch').disabled=!highlight;
+   $('nsIsolateBranch').setAttribute('aria-pressed',String(branchIsolated));
+ }
+@@ -1288,7 +1300,6 @@ function renderPopup(previous){
+ }
+ function render(){
+   if(!mounted)return;
+-  $('nsStartImport').hidden=Boolean(network.nodes.length);
+   $('nsModeLabel').textContent=editing?'Edit mode':'Explore mode';
+   $('nsEdit').textContent=editing?'Done editing':'Edit network';$('nsEdit').setAttribute('aria-pressed',String(editing));
+   $('nsEditTools').hidden=!editing;$('nsLayout').classList.toggle('ns-editing',editing);
+@@ -1714,6 +1725,9 @@ function annualTable(n,differences=false,scenarios=prefs().scenarios,interactive
+ }
+ function renderReview(){
+   if(!$('nsReviewTools'))return;
++  const hasEvidence=network.nodes.some(asset=>asset.bindings.length||asset.applied?.rows?.length);
++  $('nsEvidenceFilters').hidden=!hasEvidence;
++  $('nsEvidenceHint').hidden=hasEvidence;
+   const p=prefs(),names=[...new Set(network.nodes.flatMap(n=>n.bindings.filter(b=>b.role==='model').map(b=>b.scenario)))].sort();
+   $('nsTypeFilter').value=p.type;$('nsHealthFilter').value=p.health;$('nsResultFilter').value=p.result;$('nsDetail').value=p.detail;$('nsSnap').checked=p.snap;$('nsLocked').checked=p.locked;$('nsVerificationLayer').checked=p.verification===true;
+   $('nsFlowSurveyLayer').checked=p.flowSurvey===true;
+@@ -2260,7 +2274,7 @@ async function calculateCommon(){
+   finally{busy=false;$('nsCommonCalculate').disabled=false;renderReview();}
+ }
+ function mountReview(){
+-  $('nsWorkbench').querySelector('.ns-main-toolbar').insertAdjacentHTML('afterbegin','<input id="nsAssetSearch" type="search" placeholder="Find asset" aria-label="Find asset" list="nsAssetNames"><datalist id="nsAssetNames"></datalist>');
++  $('nsWorkbench').querySelector('.ns-file-actions').insertAdjacentHTML('afterend','<input id="nsAssetSearch" type="search" placeholder="Find asset" aria-label="Find asset" list="nsAssetNames" hidden><datalist id="nsAssetNames"></datalist>');
+   $('nsWorkbench').querySelector('.ns-main-toolbar').insertAdjacentHTML('beforeend','<button id="nsAnnualTable">Annual table</button><details id="nsReviewTools"><summary>Tools</summary><div class="ns-tool-panel"><div class="ns-tool-row"><label>Type'+selectHtml('id="nsTypeFilter"',[['all','All assets'],...Object.entries(C.types)],'all')+'</label><label>Evidence'+selectHtml('id="nsHealthFilter"',[['all','Any'],...['ready','missing','stale','provisional','short','unassigned','uncalculated'].map(s=>[s,healthLabel(s)])],'all')+'</label><label>Result'+selectHtml('id="nsResultFilter"',[['all','Any'],['green','Green'],['amber','Amber'],['red','Red'],['neutral','Neutral']],'all')+'</label><label>Detail'+selectHtml('id="nsDetail"',[['auto','Automatic'],['full','Full'],['minimal','Minimal']],'auto')+'</label></div><div class="ns-tool-row"><button data-ns-trace="up">Upstream</button><button data-ns-trace="down">Downstream</button><button id="nsIsolateBranch" aria-pressed="false">Isolate branch</button><button id="nsClearTrace">Clear trace</button><button id="nsAudit">Connectivity</button><span id="nsHiddenCount"></span></div><details><summary>Scenarios</summary><div id="nsScenarioChoices"></div></details><details><summary>Layout</summary><div class="ns-tool-row"><label><input id="nsSnap" type="checkbox"> Snap</label><label><input id="nsLocked" type="checkbox"> Lock</label><button data-ns-arrange="auto">Auto layout</button><button data-ns-arrange="left">Align left</button><button data-ns-arrange="top">Align top</button><button data-ns-arrange="horizontal">Distribute horizontally</button><button data-ns-arrange="vertical">Distribute vertically</button><button id="nsRedo">Redo</button><span id="nsSelectionCount"></span></div><small>Shift-click to select several assets. Pinned assets stay in place.</small></details><details><summary>Views & snapshots</summary><div class="ns-tool-row"><input id="nsViewName" placeholder="View / review name" maxlength="100"><button id="nsSaveView">Save view</button><select id="nsViewSelect"></select><button id="nsSaveSnapshot">Save review snapshot</button><select id="nsSnapshotSelect"></select></div></details><p id="nsAuditResult"></p></div></details>');
+   $('nsWorkbench').querySelector('.ns-export-actions').insertAdjacentHTML('beforeend',
+     '<fieldset class="ns-publication-options"><legend>Publish diagram</legend>'+
+@@ -2293,7 +2307,7 @@ function mountReview(){
+   window.addEventListener('resize',sizeTools);
+   window.addEventListener('scroll',sizeTools,{passive:true});
+   $('nsReviewTools').querySelector('.ns-tool-panel').insertAdjacentHTML('afterbegin',
+-    '<label><input id="nsVerificationLayer" type="checkbox"> Verification evidence layer</label> <label><input id="nsFlowSurveyLayer" type="checkbox"> Flow Survey evidence layer</label> <label>Survey week <select id="nsFlowSurveyWeek" aria-label="Survey week"></select></label> <label><input id="nsDetrimentLayer" type="checkbox"> Detriment evidence layer</label> <label>Detriment theme '+selectHtml('id="nsDetrimentKind" aria-label="Detriment theme"',detrimentKinds,detrimentKind())+'</label> <small id="nsDetrimentCaption"></small>');
++    '<p id="nsEvidenceHint" class="ns-mode-hint">Assign evidence to an asset to show the year, scenario and metric filters.</p><label><input id="nsVerificationLayer" type="checkbox"> Verification evidence layer</label> <label><input id="nsFlowSurveyLayer" type="checkbox"> Flow Survey evidence layer</label> <label>Survey week <select id="nsFlowSurveyWeek" aria-label="Survey week"></select></label> <label><input id="nsDetrimentLayer" type="checkbox"> Detriment evidence layer</label> <label>Detriment theme '+selectHtml('id="nsDetrimentKind" aria-label="Detriment theme"',detrimentKinds,detrimentKind())+'</label> <small id="nsDetrimentCaption"></small>');
+   window.addEventListener('icm:route-changed',event=>{
+     if(event.detail.workspace==='network'){renderCanvas();renderReview();renderDrawer();}
+   });
+@@ -3937,7 +3951,8 @@ function mountRouteReview(){
+   const controls=inspectorElement('div',undefined,'ns-review-actions ns-view-controls');
+   controls.innerHTML='<div class="ns-view-picker" role="group" aria-label="Network detail">'+
+     detailLevels.map(([key,id,label])=>'<button type="button" id="'+id+'" aria-pressed="'+(key==='detailed')+'">'+label+'</button>').join('')+
+-    '</div><div class="ns-engineering-controls" role="group" aria-label="Network engineering controls">'+
++    '</div><small id="nsModeHint" class="ns-mode-hint">Import or draw a network to unlock the other detail views.</small>'+
++    '<div class="ns-engineering-controls" role="group" aria-label="Network engineering controls">'+
+     '<label><input id="nsShowLabels" type="checkbox" role="switch"> Show labels</label>'+
+     '<label><input id="nsShowMonitors" type="checkbox" role="switch"> Flow monitors</label>'+
+     '<button type="button" id="nsLongSection">Long section</button>'+
+@@ -4398,7 +4413,7 @@ function renderRevisionComparison(comparison){
+ 
+ function mount(){
+   const container=root();if(!container)return;
+-  container.innerHTML='<div id="nsWorkbench"><div class="ns-main-toolbar"><label>Year<select id="nsYear"></select></label><label>Evidence<select id="nsScenario"></select></label><label>Metric<select id="nsMetric"><option value="spill_count">Spill count</option><option value="duration_hours">Duration (h)</option></select></label><span id="nsModeLabel">Explore mode</span><button id="nsEdit">Edit network</button><button id="nsCapture">Capture PNG</button><details class="ns-export-menu"><summary>Save / Export / Load</summary><div class="ns-export-actions"><button id="nsSave">Save network</button><button id="nsLoad">Load network or context CSV</button><button id="nsCsv">Export evidence CSV</button></div></details><button id="nsClearMap" type="button">Clear map</button><input id="nsLoadInput" type="file" accept=".csv,.json" multiple hidden><span class="ns-network-legend">Network: <i class="ns-red"></i>Red <i class="ns-amber"></i>Amber <i class="ns-blue"></i>Blue</span></div>'+
++  container.innerHTML='<div id="nsWorkbench"><div class="ns-main-toolbar"><div class="ns-file-actions" role="group" aria-label="Network file actions"><button id="nsStartImport" type="button">Import Network</button><button id="nsExportNetwork" type="button" title="Save an editable network JSON file" disabled>Export Network</button><button id="nsCapture" type="button" title="Save the current diagram as a PNG image" disabled>Save as PNG</button></div><span id="nsModeLabel">Explore mode</span><button id="nsEdit">Edit network</button><div id="nsEvidenceFilters" class="ns-evidence-filters" role="group" aria-label="Network evidence filters" hidden><label>Year<select id="nsYear"></select></label><label>Evidence<select id="nsScenario"></select></label><label>Metric<select id="nsMetric"><option value="spill_count">Spill count</option><option value="duration_hours">Duration (h)</option></select></label></div><details class="ns-export-menu"><summary>Save / Export / Load</summary><div class="ns-export-actions"><button id="nsSave">Save network</button><button id="nsLoad">Load network or context CSV</button><button id="nsCsv">Export evidence CSV</button></div></details><button id="nsClearMap" type="button">Clear map</button><input id="nsLoadInput" type="file" accept=".csv,.json" multiple hidden><span class="ns-network-legend">Network: <i class="ns-red"></i>Red <i class="ns-amber"></i>Amber <i class="ns-blue"></i>Blue</span><p id="nsEmptyHint" class="ns-empty-hint">Import InfoWorks ICM CSV or a saved network JSON. To draw a network from scratch, choose Edit network.</p></div>'+
+     '<div id="nsEditTools" class="ns-edit-tools" hidden>'+selectHtml('id="nsAddType"',Object.entries(C.types).filter(([key])=>!['manhole','label'].includes(key)),'cso')+'<button id="nsAddAsset">+ Asset</button><button id="nsAddManhole">+ Manhole</button><button id="nsAddLabel">+ Label</button><button id="nsConnect" aria-pressed="false">Connect</button><span id="nsColourChoices"></span><button id="nsUndo" aria-label="Undo last edit">Undo</button><button id="nsDelete">Delete selected</button></div>'+
+     '<div id="nsLayout"><div id="nsCanvas" tabindex="0" aria-label="Network schematic. Drag the background or use the middle mouse button to pan. Turn on Zoom to use the mouse wheel."><svg id="nsSvg" xmlns="'+NS+'" aria-label="Site network overview"></svg><section id="nsPicker" role="dialog" aria-label="Assign imported datasets" hidden></section><div class="ns-canvas-note">Connections show topology only</div><svg id="nsMinimap" viewBox="0 0 160 100" tabindex="0" role="img" aria-label="Network minimap. Click or drag to move the view. Arrow keys pan; Enter fits the network." hidden></svg><div id="nsContextActions" aria-label="Asset actions" hidden><button type="button" data-ns-context="focus">Focus selected</button><button type="button" data-ns-context="up">Trace upstream</button><button type="button" data-ns-context="down">Trace downstream</button><button type="button" data-ns-context="isolate">Isolate branch</button></div><div class="ns-camera-tools"><button id="nsPan" aria-pressed="false">Pan</button><button id="nsZoomMode" aria-pressed="false" title="Use the mouse wheel to zoom at the pointer. Drag with the middle mouse button to pan.">Zoom</button><button id="nsZoomOut" aria-label="Zoom out">−</button><span id="nsZoom">100%</span><button id="nsZoomIn" aria-label="Zoom in">+</button><button id="nsFit">Fit</button><button id="nsFocusSelected">Focus selected</button><button id="nsResetView">Reset view</button></div></div><aside id="nsPopup" aria-label="Selected asset evidence" hidden></aside><aside id="nsDrawer" aria-label="Asset properties" hidden></aside></div><p id="nsStatus" role="status" aria-live="polite">Create your site overview, then assign evidence to individual assets.</p></div>';
+   mounted=true;container.addEventListener('click',onClick);container.addEventListener('change',event=>updateField(event.target));
+@@ -4414,11 +4429,12 @@ function mount(){
+   $('nsFocusSelected').onclick=focusSelected;$('nsResetView').onclick=resetView;
+   for(const [id,key] of [['nsYear','year'],['nsMetric','metric']])$(id).onchange=()=>{network[key]=$(id).value;changed(true);};
+   $('nsScenario').onchange=()=>{const value=$('nsScenario').value;network.evidenceMode=value==='combined'?'combined':'single';if(value!=='combined')network.scenario=value==='observed'?'observed':value.slice(6);changed(true);};
+-  const startImport=document.createElement('button');
+-  startImport.type='button';startImport.id='nsStartImport';startImport.textContent='Import network';
+-  $('nsEdit').before(startImport);
+-  startImport.onclick=()=>$('nsLoadInput').click();
+-  $('nsSave').onclick=()=>downloadBlob('hydra-network-schematic.json',JSON.stringify(snapshot(),null,2),'application/json');$('nsLoad').onclick=()=>$('nsLoadInput').click();
++  const openNetworkFile=()=>$('nsLoadInput').click();
++  const saveNetworkFile=()=>downloadBlob('hydra-network-schematic.json',JSON.stringify(snapshot(),null,2),'application/json');
++  $('nsStartImport').onclick=openNetworkFile;
++  $('nsLoad').onclick=openNetworkFile;
++  $('nsExportNetwork').onclick=saveNetworkFile;
++  $('nsSave').onclick=saveNetworkFile;
+   const importDialog=document.createElement('dialog');
+   importDialog.setAttribute('aria-labelledby','nsContextTitle');
+   importDialog.innerHTML='<h3 id="nsContextTitle">Model Context Import Audit</h3><p id="nsContextAudit"></p><ul id="nsContextWarnings"></ul><details id="nsRevisionComparison" hidden></details><label id="nsContextUnitsLabel"><input id="nsContextUnits" type="checkbox"> Export uses metres for coordinates, lengths and levels, and millimetres for conduit dimensions and Colebrook–White roughness.</label><label id="nsContextLayoutLabel">Layout <select id="nsContextLayout"><option value="geographic">Geographic coordinates</option><option value="schematic">Engineering schematic</option></select></label><p id="nsContextMessage" role="status"></p><div class="actions"><button id="nsContextApply" type="button">Apply network context</button><button id="nsContextCancel" type="button">Cancel</button></div>';
+diff --git a/web/assets/runtime.release.js b/web/assets/runtime.release.js
+index 00e6651..e1323a4 100644
+--- a/web/assets/runtime.release.js
++++ b/web/assets/runtime.release.js
+@@ -1472,14 +1472,16 @@ diagnostic.dwfFresh=dwfFresh;
+ Object.defineProperty(diagnostic,'dwfResult',{get:()=>state.dwfResult});
+ diagnostic.healthFresh=healthFresh;
+ let comparisonConfirmations=[];
+-function comparisonSource(selection){
++function comparisonSource(selection,unitOverride){
+   if(!selection)return null;
+   const {item,col}=selection,metadata=item.parsed?.metadata||{},detail=seriesMetadata(item,col);
+-  const quantity=seriesQuantity(item,col),canonicalUnit=seriesUnit(item,col);
++  const quantity=seriesQuantity(item,col),sourceUnit=seriesUnit(item,col);
++  const localUnit=!sourceUnit&&unitOverride&&['depth','level'].includes(quantity)&&unitToCanonicalFactor(quantity,unitOverride)!=null?unitOverride:null;
++  const canonicalUnit=sourceUnit||(localUnit?'m':null);
+   const key=sourceKey(item.id,col),assigned=state.seriesUnitOverrides.get(key),audit=item.parsed?.audit||{};
+   return {
+     fingerprint:item.hash,column:col,quantity,
+-    unit:normaliseDisplayUnit(quantity,detail.original_unit||metadata.original_unit||assigned||canonicalUnit),
++    unit:normaliseDisplayUnit(quantity,localUnit||detail.original_unit||metadata.original_unit||assigned||canonicalUnit),
+     canonicalUnit,datum:seriesReference(item,col),clock:detail.project_clock||metadata.project_clock,
+     clockBasis:detail.time_basis||metadata.time_basis,
+     timestampConvention:detail.timestamp_convention||metadata.timestamp_convention,
+@@ -1487,14 +1489,14 @@ function comparisonSource(selection){
+     timestampConflict:Number(audit.duplicate_timestamps||0)>0,
+     timestampAmbiguous:metadata.timestamp_ambiguous===true,
+     datumConflict:quantity==='level'&&(metadata.vertical_datum_conflict===true||detail.vertical_datum_conflict===true),
+-    interpretation:{quantity:state.seriesQuantityOverrides.get(key)||null,unit:assigned||null,
++    interpretation:{quantity:state.seriesQuantityOverrides.get(key)||null,unit:assigned||localUnit||null,
+       asset:window.ICMProjectRegistry?.getSeries(key)?.assetId||null},
+     transform:metadata.transform_provenance||metadata.transformation||null,
+     start:item.parsed?.start,end:item.parsed?.end,
+   };
+ }
+ function comparisonReadinessInput(observed,model,options={}){
+-  return {observed:comparisonSource(observed),model:comparisonSource(model),
++  return {observed:comparisonSource(observed,options.observedUnit),model:comparisonSource(model,options.modelUnit),
+     offsetMinutes:Number($('offsetInput')?.value||0),maxGapSeconds:Number($('gapInput')?.value||900),
+     ...analysisBounds(),...options};
+ }
+@@ -1832,9 +1834,16 @@ function storageInputSignature(){
+     exclusions:exclusionPayload(false,'model',levelKey),
+   });
+ }
++function ratingAgreementOptions(){
++  return {offsetMinutes:0,observedUnit:$('ratingObsDepthUnit')?.value||null,
++    modelUnit:$('ratingModelDepthUnit')?.value||null};
++}
+ function ratingInputSignature(){
++  const observed=mappingObject($('ratingObsDepth')?.value),model=mappingObject($('ratingModelDepth')?.value);
++  const agreement=observed&&model&&(!$('ratingObsFlow')?.value||!$('ratingModelFlow')?.value)
++    ?comparisonReadiness(observed,model,ratingAgreementOptions()):null;
+   return JSON.stringify({
+-    analysis:analysisSignature(),
++    analysis:analysisSignature(),agreement:agreement?{scope:agreement.scope,checks:agreement.checks}:null,
+     observedDepth:$('ratingObsDepth')?.value||'',
+     observedDepthUnit:$('ratingObsDepthUnit')?.value||'',
+     observedFlow:$('ratingObsFlow')?.value||'',
+@@ -1900,8 +1909,12 @@ async function runRating(){
+   // Depth/level agreement uses the canonical Python comparison regression. Do
+   // not create a second JavaScript regression implementation.
+   if(md && (!of || !mf)){
+-    const mismatch=comparisonQuantityMismatch(od,md);
+-    if(mismatch)throw new Error('Depth / level agreement requires like-for-like vertical quantities. '+mismatch);
++    const options=ratingAgreementOptions();
++    const readiness=comparisonReadiness(od,md,options);
++    if(!readiness.canCalculate){
++      diagnostic.ratingComparisonReadiness?.open();
++      throw new Error('Depth / level agreement requires like-for-like vertical quantities and a reviewed basis. '+readiness.reason);
++    }
+     const depth=await engine.call('compare_series',{
+       obs_path:od.item.virtualPath,obs_col:od.col,
+       model_path:md.item.virtualPath,model_col:md.col,
+@@ -1913,22 +1926,26 @@ async function runRating(){
+         ...ratingExclusions('model',[md]),
+       ]),
+     });
+-    const points=(depth.paired||[]).map(x=>({x:Number(x.obs),y:Number(x.sim)})).filter(p=>Number.isFinite(p.x)&&Number.isFinite(p.y));
++    const support=comparisonReadiness(od,md,{...options,coverage:depth.coverage});
++    if(!support.canUseMetrics)throw new Error(support.checks.support.reason);
++    const points=(depth.paired||[]).filter(row=>Number.isFinite(row.obs)&&Number.isFinite(row.sim));
++    const metrics=depth.metrics||{};
+     if(points.length<2)throw new Error('Depth/level comparison has fewer than 2 bounded valid pairs in the selected analysis period.');
+-    const metrics=depth.metrics||{},slope=Number(metrics.regression_slope),intercept=Number(metrics.regression_intercept);
+-    const xs=points.map(p=>p.x),ys=points.map(p=>p.y);
++    const slope=metrics.regression_slope,intercept=metrics.regression_intercept;
++    const xs=points.map(p=>p.obs),ys=points.map(p=>p.sim);
+     const [obsLo,obsHi]=finiteBounds(xs),[simLo,simHi]=finiteBounds(ys),lo=Math.min(obsLo,simLo),hi=Math.max(obsHi,simHi);
+     const fitAvailable=Number.isFinite(slope)&&Number.isFinite(intercept);
+     const unit=depth.observed_unit||seriesUnit(od.item,od.col)||'';
++    if(requestSignature!==ratingInputSignature())throw new Error('Rating inputs changed while calculation was running. The late result was discarded.');
+     $('ratingSummary').innerHTML=`<div class="summary-box"><div><strong>${fmt(points.length,0)}</strong><span>Valid paired points</span></div><div><strong>${fmt(metrics.rmse,4)}${unit?' '+esc(unit):''}</strong><span>RMSE</span></div><div><strong>${fmt(metrics.mean_bias,4)}${unit?' '+esc(unit):''}</strong><span>Mean error (model − observed)</span></div><div><strong>${fmt(metrics.regression_r2,4)}</strong><span>Regression R²</span></div><div><strong>${fitAvailable?'Hmodel = '+fmt(intercept,4)+' + '+fmt(slope,4)+' Hobs':'Unavailable'}</strong><span>Authoritative Python least-squares fit</span></div></div><div class="pool-summary">Depth/level agreement fit from canonical bounded pairs. Add observed and model flow selections to switch to the empirical Q–H rating diagnostic.</div>`;
+     const traces=[
+       {x:xs,y:ys,mode:'markers',name:'Paired depth / level',marker:{size:5,opacity:.38,color:$('obsColor').value},
+-       customdata:(depth.paired||[]).map(x=>x.timestamp),hovertemplate:'Observed %{x:.4g}<br>Modelled %{y:.4g}<extra></extra>'},
++       customdata:points.map(x=>x.timestamp),hovertemplate:'Observed %{x:.4g}<br>Modelled %{y:.4g}<extra></extra>'},
+       {x:[lo,hi],y:[lo,hi],mode:'lines',name:'1:1',line:{dash:'dash',color:'#667085'}},
+     ];
+     if(fitAvailable)traces.push({x:[lo,hi],y:[intercept+slope*lo,intercept+slope*hi],mode:'lines',name:'Python fitted relationship',line:{width:2,color:state.modelColours[state.mapping.models[0]]||palette[0]}});
+-    if(requestSignature!==ratingInputSignature())throw new Error('Rating inputs changed while calculation was running. The late result was discarded.');
+     state.rating={kind:'depth-agreement',result:depth,context:null,signature:requestSignature};
++    diagnostic.ratingComparisonReadiness?.refresh();
+     await Plotly.react('ratingChart',traces,{template:'plotly_white',...(window.HydraDesign?.chartLayout()||{}),title:'Observed vs modelled depth / level agreement',xaxis:{title:'Observed'+(unit?' ('+unit+')':'')},yaxis:{title:'Modelled'+(unit?' ('+unit+')':'')},margin:{l:65,r:24,t:48,b:58},legend:{orientation:'h',y:1.13}},plotConfig('engineering-graph'));
+     return;
+   }
+diff --git a/web/tests/network-detail-levels-smoke.mjs b/web/tests/network-detail-levels-smoke.mjs
+index c0df46e..4cfc657 100644
+--- a/web/tests/network-detail-levels-smoke.mjs
++++ b/web/tests/network-detail-levels-smoke.mjs
+@@ -21,8 +21,40 @@ try{
+   await page.locator('#nsDetailed').waitFor();
+   const controls=page.getByRole('group',{name:'Network detail'});
+   assert.equal(await controls.getByRole('button').count(),5);
++  const primary=page.getByRole('group',{name:'Network file actions'});
++  const importNetwork=primary.getByRole('button',{name:'Import Network',exact:true});
++  const exportNetwork=primary.getByRole('button',{name:'Export Network',exact:true});
++  const savePng=primary.getByRole('button',{name:'Save as PNG',exact:true});
++  assert.equal(await importNetwork.isVisible(),true,'Import is visible before any network is loaded');
++  assert.equal(await exportNetwork.isVisible(),true,'Export is visible on the empty workspace');
++  assert.equal(await savePng.isVisible(),true,'PNG is visible on the empty workspace');
++  assert.equal(await exportNetwork.isEnabled(),false,'Empty network cannot be exported');
++  assert.equal(await savePng.isEnabled(),false,'Empty diagram cannot be saved as PNG');
++  assert.equal(await page.locator('#nsEditTools').isVisible(),false,'Editing tools start hidden');
++  const findAsset=page.locator('#nsAssetSearch');
++  assert.equal(await findAsset.isVisible(),false);
++  await page.locator('#nsEdit').click();
++  assert.equal(await page.locator('#nsEditTools').isVisible(),true);
++  await page.locator('#nsAddManhole').click();
++  assert.equal(await exportNetwork.isEnabled(),true);
++  assert.equal(await savePng.isEnabled(),true);
++  assert.equal(await findAsset.isVisible(),true);
++  await page.locator('#nsDelete').click();
++  assert.equal(await exportNetwork.isEnabled(),false,'Deleting the only asset returns to empty export availability');
++  assert.equal(await savePng.isEnabled(),false);
++  assert.equal(await findAsset.isVisible(),false);
++  assert.equal(await page.locator('#nsEmptyHint').isVisible(),true);
++  await page.locator('#nsUndo').click();
++  assert.equal(await exportNetwork.isEnabled(),true,'Undo restores the schematic file actions');
++  await page.locator('#nsUndo').click();
++  assert.equal(await exportNetwork.isEnabled(),false);
++  await page.locator('#nsEdit').click();
++  assert.equal(await page.locator('#nsEditTools').isVisible(),false);
++  const primaryOrder=await primary.getByRole('button').allTextContents();
+   const fixture=new URL('../../docs/reviews/v3.0.1/evidence/branched-network.csv',import.meta.url);
+-  await page.setInputFiles('#nsLoadInput',{name:'branched-network.csv',mimeType:'text/csv',buffer:await readFile(fixture)});
++  const chooser=page.waitForEvent('filechooser');
++  await importNetwork.click();
++  await (await chooser).setFiles({name:'branched-network.csv',mimeType:'text/csv',buffer:await readFile(fixture)});
+   await page.locator('#nsContextUnits').check();
+   await page.locator('#nsContextApply').click();
+   await page.locator('#nsContextApply').waitFor({state:'hidden'});
+@@ -34,18 +66,55 @@ try{
+   const snapshot=()=>page.evaluate(()=>ICMNetworkSchematic.snapshot());
+   const {nodes,edges}=await snapshot();
+   assert.equal(nodes.length,101);
++  const evidenceFilters=page.getByRole('group',{name:'Network evidence filters'});
++  assert.equal(await evidenceFilters.isVisible(),false,'Geometry alone does not expose annual evidence filters');
++  assert.deepEqual(await primary.getByRole('button').allTextContents(),primaryOrder);
++  assert.equal(await importNetwork.isEnabled(),true,'Import remains available for a revised network');
++  assert.equal(await exportNetwork.isEnabled(),true);
++  assert.equal(await savePng.isEnabled(),true);
++  const networkDownload=page.waitForEvent('download');
++  await exportNetwork.click();
++  const savedNetwork=await networkDownload;
++  assert.equal(savedNetwork.suggestedFilename(),'hydra-network-schematic.json');
++  const editableBytes=await readFile(await savedNetwork.path());
++  const editable=JSON.parse(editableBytes.toString('utf8'));
++  assert.deepEqual(editable.nodes,nodes);
++  assert.deepEqual(editable.edges,edges);
++  const pngDownload=page.waitForEvent('download');
++  await savePng.click();
++  const savedPng=await pngDownload;
++  assert.ok(savedPng.suggestedFilename().endsWith('.png'));
++  const pngBytes=await readFile(await savedPng.path());
++  assert.equal(pngBytes.subarray(1,4).toString(),'PNG');
++  assert.ok(pngBytes.readUInt32BE(16)>0&&pngBytes.readUInt32BE(20)>0);
++  assert.deepEqual((await snapshot()).nodes,nodes,'File actions do not change canonical nodes');
++  const reimport=page.waitForEvent('filechooser');
++  await importNetwork.click();
++  await (await reimport).setFiles({name:savedNetwork.suggestedFilename(),mimeType:'application/json',buffer:editableBytes});
++  await page.getByRole('status').filter({hasText:'Network restored.'}).waitFor();
++  const roundTrip=await snapshot();
++  assert.deepEqual(roundTrip.nodes,nodes,'Reimporting the editable file preserves original assets');
++  assert.deepEqual(roundTrip.edges,edges,'Reimporting the editable file preserves directed source connections');
+   const canvas=page.locator('#nsCanvas'),tools=page.locator('#nsReviewTools > summary');
+   const metrics=()=>canvas.evaluate(el=>({y:el.getBoundingClientRect().top+scrollY,height:el.getBoundingClientRect().height}));
+   for(const width of [1024,1280,1440]){
+     await page.setViewportSize({width,height:900});
+-    const before=await metrics();
++    const before=await metrics(),beforeView=await snapshot();
++    const beforePrimary=await primary.boundingBox();
++    assert.ok(beforePrimary.x>=0&&beforePrimary.x+beforePrimary.width<=width,'File actions fit within the desktop viewport');
+     await tools.click();
++    const toolPanel=page.locator('#nsReviewTools .ns-tool-panel');
+     await page.waitForFunction(()=>{
+       const panel=document.querySelector('#nsReviewTools[open] .ns-tool-panel');
+       const header=document.querySelector('.topbar');
+       return panel&&panel.getBoundingClientRect().top>=Math.max(0,header.getBoundingClientRect().bottom);
+     });
++    assert.equal(await toolPanel.getByRole('button',{name:'Upstream',exact:true}).isEnabled(),false,
++      'Tracing is unavailable until an asset is selected');
+     const after=await metrics();
++    assert.deepEqual((await snapshot()).camera,beforeView.camera,'Opening tools preserves the camera');
++    for(const control of [importNetwork,exportNetwork,savePng])
++      await control.click({trial:true});
+     assert.ok(Math.abs(before.height-after.height)<1,'Open tools retain canvas height');
+     assert.ok(Math.abs(before.y-after.y)<2,'Open tools do not move the canvas: '+JSON.stringify({width,before,after}));
+     const panel=await page.locator('#nsReviewTools .ns-tool-panel').boundingBox();
+@@ -58,7 +127,10 @@ try{
+     assert.equal(await page.locator('#nsReviewTools').evaluate(el=>el.open),false);
+     assert.equal(await tools.evaluate(el=>el===document.activeElement),true);
+   }
++  await findAsset.fill(nodes[0].name);
++  await findAsset.press('Enter');
+   await tools.click();
++  assert.equal(await page.getByRole('button',{name:'Upstream',exact:true}).isEnabled(),true);
+   await controls.locator('#nsSimplified').click();
+   assert.equal(await controls.locator('#nsSimplified').getAttribute('aria-pressed'),'true');
+   await tools.press('Escape');
+diff --git a/web/tests/network-review-smoke.mjs b/web/tests/network-review-smoke.mjs
+index 1154f9f..d9362b1 100644
+--- a/web/tests/network-review-smoke.mjs
++++ b/web/tests/network-review-smoke.mjs
+@@ -19,11 +19,14 @@ async function assign(role,names){await page.click('[data-ns-add-sources="'+role
+ try{
+   await page.goto(base,{waitUntil:'domcontentloaded'});assert.match(await page.title(),/Hydra Bench/);await page.waitForFunction(()=>window.__ICM_PRECISION_WORKBENCH__?.navigate);
+   await page.setInputFiles('#fileInput',files);await page.waitForFunction(()=>[...state.files.values()].filter(x=>x.status==='ready').length===6,null,{timeout:120000});
+-  await page.evaluate(()=>__ICM_PRECISION_WORKBENCH__.navigate('spills','network',true));await page.waitForSelector('#nsAssetSearch');await page.click('#nsEdit');await page.click('#nsAddAsset');await field('nsName','Annual review CSO');
++  await page.evaluate(()=>__ICM_PRECISION_WORKBENCH__.navigate('spills','network',true));await page.waitForSelector('#nsStartImport');await page.click('#nsEdit');await page.click('#nsAddAsset');await field('nsName','Annual review CSO');
++  const evidenceFilters=page.getByRole('group',{name:'Network evidence filters'});
++  assert.equal(await evidenceFilters.isVisible(),false);
+   await field('nsObservedDefault','1.2');await assign('observed',['ReviewObserved2023.csv','ReviewObserved2024.csv']);await field('nsModelDefault','1.2');await assign('model',['ReviewBaseline2023.csv','ReviewBaseline2024.csv']);await field('nsNewScenario','Update');await assign('model',['ReviewUpdate2024.csv']);
+   await page.locator('#nsDrawer details summary').first().click();await field('nsGap','3700');await page.locator('#nsConfirmed').check();
+   const sharedBefore=await page.evaluate(()=>JSON.stringify({mapping:state.mapping,spills:state.spills,exclusions:state.exclusions,obs:document.getElementById('obsThreshold').value,model:document.getElementById('modelThreshold').value}));
+   await page.click('#nsCalculate');await page.waitForFunction(()=>ICMNetworkSchematic.snapshot().nodes[0].applied,null,{timeout:120000});let network=await snapshot(),asset=network.nodes[0];
++  assert.equal(await evidenceFilters.isVisible(),true);
+   assert.equal(asset.applied.rows.find(r=>r.role==='observed'&&r.year===2024).spill_count,20);
+   for(const label of ['Upstream pump','Downstream works']){await page.click('#nsAddAsset');await field('nsName',label);}
+   network=await snapshot();const [a,b,c]=network.nodes;a.x=480;a.y=300;b.x=180;b.y=300;c.x=790;c.y=300;network.edges=[{id:'up',from:b.id,to:a.id,colour:'blue',name:'Rising main',arrow:true},{id:'down',from:a.id,to:c.id,colour:'red',arrow:true}];await page.evaluate(n=>ICMNetworkSchematic.restore(n),network);await page.click('#nsFit');await page.click('#nsEdit');
+diff --git a/web/tests/smoke.mjs b/web/tests/smoke.mjs
+index 244e0ba..27e473d 100644
+--- a/web/tests/smoke.mjs
++++ b/web/tests/smoke.mjs
+@@ -1,4 +1,4 @@
+-import {openSpillExclusions} from './readiness-controls.mjs';
++import {confirmReviewedClock,openSpillExclusions} from './readiness-controls.mjs';
+ import {trackControls} from './control-evidence.mjs';
+ import {recordControls,observeControls} from './uiux-evidence.mjs';
+ import {installPrivacyGuard,resourcePaths} from './privacy-network.mjs';
+@@ -2457,11 +2457,22 @@ try{
+     modelled:document.querySelector('#ratingModelFlow')?.value||'',
+   }));
+   if(optionalRatingFlows.observed||optionalRatingFlows.modelled)throw new Error('Explicitly cleared optional rating-flow inputs must remain clear for depth-only agreement: '+JSON.stringify(optionalRatingFlows));
++  await confirmReviewedClock(page,{target:'#ratingComparisonReadiness'});
+   await page.click('#runRatingBtn');
+   await page.waitForFunction(()=>document.querySelector('#ratingSummary')?.textContent.includes('Valid paired points'),null,{timeout:60000});
+   await page.waitForFunction(()=>document.querySelector('#ratingChart')?.data?.length>=3,null,{timeout:60000});
+   const depthOnlyRatingKind=await page.evaluate(()=>state.rating?.kind||null);
+   if(depthOnlyRatingKind!=='depth-agreement')throw new Error('Cleared optional flow inputs must execute the depth-agreement path, got '+JSON.stringify(depthOnlyRatingKind));
++  const ratingPairs=await page.evaluate(()=>{
++    const trace=document.querySelector('#ratingChart').data[0];
++    const valid=state.rating.result.paired.filter(row=>Number.isFinite(row.obs)&&Number.isFinite(row.sim));
++    return {actual:[...trace.customdata],expected:valid.map(row=>row.timestamp)};
++  });
++  if(JSON.stringify(ratingPairs.actual)!==JSON.stringify(ratingPairs.expected))
++    throw new Error('Depth agreement markers must show only canonical valid pairs and matching timestamps.');
++  await page.selectOption('#ratingObsDepthUnit','mm');
++  await page.waitForFunction(()=>!document.querySelector('#ratingChart')?.data?.length,null,{timeout:5000});
++  await page.selectOption('#ratingObsDepthUnit','m');
+ 
+   stage='flow-depth rating';
+   await precisionRoute('verification','rating');

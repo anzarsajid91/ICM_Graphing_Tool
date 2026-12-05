@@ -175,3 +175,42 @@ Fifteen focused readiness, spill, network, recovery and privacy contract
 tests passed on the reviewed local scope. The full artifact, combined
 browser checks, specialist exact-head approval, merge and production
 verification remain pending. No approval digest was changed.
+
+## Executor recovery and exact source review checkpoint
+
+PR #124 remains draft at `6622760ace0961ecdcc8648981f9d8eb05ae1937`.
+Hosted browser interactions, Firefox shell, baseline performance, CodeQL,
+Python and security checks passed on that head. Hosted browser smoke failed
+at Depth Agreement on that same head, reproducing the known missing local
+unit/readiness fix. Details are in Actions job 145163011554.
+
+The executor restarted and lost the RAM-only checkout. The PR handoff restored
+the reviewed Network Schematic bytes, and the recovery recreated the diagnosed
+Depth Agreement behaviour. The runtime was reconstituted from the earlier
+review and does not byte-match the earlier runtime. The recovery preserves the
+exact patch as a nonexecuted text artifact on this evidence branch. It does
+not alter the PR branch, production or any approval record.
+
+- Base commit `6622760ace0961ecdcc8648981f9d8eb05ae1937`.
+- `pending-integration.patch` SHA-256
+  `c97d83a28d671be72b7e0e04d31857593932acd8e28e648c13edddc18dd166c9`.
+- `web/assets/network-schematic.js` SHA-256
+  `735cc6567f31d6efc4e12dc1f4a86af7d8dd7ff82e10a4ec61a7ed7b827828e2`.
+- `web/assets/runtime.release.js` SHA-256
+  `1311233871a148a3806baca92b472ea9460b98766bd80474d27e92b791a80757`.
+
+The reconstructed runtime passed the targeted VM contract covering zero
+solver offset, explicit mm/m selections, trusted unit precedence,
+different confirmation scope on an effective unit change, and the
+exclusion of null markers. Fifteen focused readiness, spill, network,
+recovery and privacy contracts passed. Earlier independent review of
+canonical Python support and missing regressions applies as methodology
+evidence. The recovered exact runtime still needs final review and
+guarded browser verification.
+
+Recover by checking out the base, downloading this review artifact,
+verifying the patch checksum, running `git apply --check`, applying
+once and verifying both source digests. Do not alter either approval
+record until the maintainer explicitly approves the current digests.
+Then commit the schematic separately and run exact integrated checks
+and dual-specialist review before protected merge and deployment.
