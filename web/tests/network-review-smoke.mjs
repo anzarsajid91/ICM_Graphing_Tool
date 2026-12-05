@@ -19,11 +19,14 @@ async function assign(role,names){await page.click('[data-ns-add-sources="'+role
 try{
   await page.goto(base,{waitUntil:'domcontentloaded'});assert.match(await page.title(),/Hydra Bench/);await page.waitForFunction(()=>window.__ICM_PRECISION_WORKBENCH__?.navigate);
   await page.setInputFiles('#fileInput',files);await page.waitForFunction(()=>[...state.files.values()].filter(x=>x.status==='ready').length===6,null,{timeout:120000});
-  await page.evaluate(()=>__ICM_PRECISION_WORKBENCH__.navigate('spills','network',true));await page.waitForSelector('#nsAssetSearch');await page.click('#nsEdit');await page.click('#nsAddAsset');await field('nsName','Annual review CSO');
+  await page.evaluate(()=>__ICM_PRECISION_WORKBENCH__.navigate('spills','network',true));await page.waitForSelector('#nsStartImport');await page.click('#nsEdit');await page.click('#nsAddAsset');await field('nsName','Annual review CSO');
+  const evidenceFilters=page.getByRole('group',{name:'Network evidence filters'});
+  assert.equal(await evidenceFilters.isVisible(),false);
   await field('nsObservedDefault','1.2');await assign('observed',['ReviewObserved2023.csv','ReviewObserved2024.csv']);await field('nsModelDefault','1.2');await assign('model',['ReviewBaseline2023.csv','ReviewBaseline2024.csv']);await field('nsNewScenario','Update');await assign('model',['ReviewUpdate2024.csv']);
   await page.locator('#nsDrawer details summary').first().click();await field('nsGap','3700');await page.locator('#nsConfirmed').check();
   const sharedBefore=await page.evaluate(()=>JSON.stringify({mapping:state.mapping,spills:state.spills,exclusions:state.exclusions,obs:document.getElementById('obsThreshold').value,model:document.getElementById('modelThreshold').value}));
   await page.click('#nsCalculate');await page.waitForFunction(()=>ICMNetworkSchematic.snapshot().nodes[0].applied,null,{timeout:120000});let network=await snapshot(),asset=network.nodes[0];
+  assert.equal(await evidenceFilters.isVisible(),true);
   assert.equal(asset.applied.rows.find(r=>r.role==='observed'&&r.year===2024).spill_count,20);
   for(const label of ['Upstream pump','Downstream works']){await page.click('#nsAddAsset');await field('nsName',label);}
   network=await snapshot();const [a,b,c]=network.nodes;a.x=480;a.y=300;b.x=180;b.y=300;c.x=790;c.y=300;network.edges=[{id:'up',from:b.id,to:a.id,colour:'blue',name:'Rising main',arrow:true},{id:'down',from:a.id,to:c.id,colour:'red',arrow:true}];await page.evaluate(n=>ICMNetworkSchematic.restore(n),network);await page.click('#nsFit');await page.click('#nsEdit');

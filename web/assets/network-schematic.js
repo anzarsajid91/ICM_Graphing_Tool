@@ -884,6 +884,13 @@ function endTouch(event){
 }
 function renderCanvas(){
   const svg=$('nsSvg');if(!svg)return;
+  const hasNetwork=network.nodes.length>0;
+  $('nsWorkbench').toggleAttribute('data-ns-empty',!hasNetwork);
+  $('nsStartImport').classList.toggle('ns-primary-action',!hasNetwork);
+  for(const id of ['nsExportNetwork','nsCapture'])$(id).disabled=!hasNetwork;
+  $('nsEmptyHint').hidden=hasNetwork;
+  $('nsAssetSearch').hidden=!hasNetwork;
+  $('nsModeHint').hidden=hasNetwork;
   const active=document.activeElement;
   const focused=svg.contains(active)&&active.closest('[data-ns-node],[data-ns-edge]');
   const d=dimensions();svg.setAttribute('viewBox','0 0 '+d.width+' '+d.height);paintedCamera={...network.camera};
@@ -903,7 +910,12 @@ function renderCanvas(){
   $('nsClearMap').disabled=!canClearMap();
   renderPopup();renderReviewControls();
   applyDecorations();simulationView?.decorate(true);renderMinimap();
-  $('nsFocusSelected').disabled=!node()&&!edge();
+  const hasSelection=Boolean(node()||edge());
+  $('nsFocusSelected').disabled=!hasSelection;
+  for(const button of $('nsReviewTools').querySelectorAll('[data-ns-trace]')){
+    button.disabled=!hasSelection;
+    button.title=hasSelection?'':'Select an asset to trace the network.';
+  }
   $('nsIsolateBranch').disabled=!highlight;
   $('nsIsolateBranch').setAttribute('aria-pressed',String(branchIsolated));
 }
@@ -1288,7 +1300,6 @@ function renderPopup(previous){
 }
 function render(){
   if(!mounted)return;
-  $('nsStartImport').hidden=Boolean(network.nodes.length);
   $('nsModeLabel').textContent=editing?'Edit mode':'Explore mode';
   $('nsEdit').textContent=editing?'Done editing':'Edit network';$('nsEdit').setAttribute('aria-pressed',String(editing));
   $('nsEditTools').hidden=!editing;$('nsLayout').classList.toggle('ns-editing',editing);
@@ -1714,6 +1725,9 @@ function annualTable(n,differences=false,scenarios=prefs().scenarios,interactive
 }
 function renderReview(){
   if(!$('nsReviewTools'))return;
+  const hasEvidence=network.nodes.some(asset=>asset.bindings.length||asset.applied?.rows?.length);
+  $('nsEvidenceFilters').hidden=!hasEvidence;
+  $('nsEvidenceHint').hidden=hasEvidence;
   const p=prefs(),names=[...new Set(network.nodes.flatMap(n=>n.bindings.filter(b=>b.role==='model').map(b=>b.scenario)))].sort();
   $('nsTypeFilter').value=p.type;$('nsHealthFilter').value=p.health;$('nsResultFilter').value=p.result;$('nsDetail').value=p.detail;$('nsSnap').checked=p.snap;$('nsLocked').checked=p.locked;$('nsVerificationLayer').checked=p.verification===true;
   $('nsFlowSurveyLayer').checked=p.flowSurvey===true;
@@ -2260,7 +2274,7 @@ async function calculateCommon(){
   finally{busy=false;$('nsCommonCalculate').disabled=false;renderReview();}
 }
 function mountReview(){
-  $('nsWorkbench').querySelector('.ns-main-toolbar').insertAdjacentHTML('afterbegin','<input id="nsAssetSearch" type="search" placeholder="Find asset" aria-label="Find asset" list="nsAssetNames"><datalist id="nsAssetNames"></datalist>');
+  $('nsWorkbench').querySelector('.ns-file-actions').insertAdjacentHTML('afterend','<input id="nsAssetSearch" type="search" placeholder="Find asset" aria-label="Find asset" list="nsAssetNames" hidden><datalist id="nsAssetNames"></datalist>');
   $('nsWorkbench').querySelector('.ns-main-toolbar').insertAdjacentHTML('beforeend','<button id="nsAnnualTable">Annual table</button><details id="nsReviewTools"><summary>Tools</summary><div class="ns-tool-panel"><div class="ns-tool-row"><label>Type'+selectHtml('id="nsTypeFilter"',[['all','All assets'],...Object.entries(C.types)],'all')+'</label><label>Evidence'+selectHtml('id="nsHealthFilter"',[['all','Any'],...['ready','missing','stale','provisional','short','unassigned','uncalculated'].map(s=>[s,healthLabel(s)])],'all')+'</label><label>Result'+selectHtml('id="nsResultFilter"',[['all','Any'],['green','Green'],['amber','Amber'],['red','Red'],['neutral','Neutral']],'all')+'</label><label>Detail'+selectHtml('id="nsDetail"',[['auto','Automatic'],['full','Full'],['minimal','Minimal']],'auto')+'</label></div><div class="ns-tool-row"><button data-ns-trace="up">Upstream</button><button data-ns-trace="down">Downstream</button><button id="nsIsolateBranch" aria-pressed="false">Isolate branch</button><button id="nsClearTrace">Clear trace</button><button id="nsAudit">Connectivity</button><span id="nsHiddenCount"></span></div><details><summary>Scenarios</summary><div id="nsScenarioChoices"></div></details><details><summary>Layout</summary><div class="ns-tool-row"><label><input id="nsSnap" type="checkbox"> Snap</label><label><input id="nsLocked" type="checkbox"> Lock</label><button data-ns-arrange="auto">Auto layout</button><button data-ns-arrange="left">Align left</button><button data-ns-arrange="top">Align top</button><button data-ns-arrange="horizontal">Distribute horizontally</button><button data-ns-arrange="vertical">Distribute vertically</button><button id="nsRedo">Redo</button><span id="nsSelectionCount"></span></div><small>Shift-click to select several assets. Pinned assets stay in place.</small></details><details><summary>Views & snapshots</summary><div class="ns-tool-row"><input id="nsViewName" placeholder="View / review name" maxlength="100"><button id="nsSaveView">Save view</button><select id="nsViewSelect"></select><button id="nsSaveSnapshot">Save review snapshot</button><select id="nsSnapshotSelect"></select></div></details><p id="nsAuditResult"></p></div></details>');
   $('nsWorkbench').querySelector('.ns-export-actions').insertAdjacentHTML('beforeend',
     '<fieldset class="ns-publication-options"><legend>Publish diagram</legend>'+
@@ -2293,7 +2307,7 @@ function mountReview(){
   window.addEventListener('resize',sizeTools);
   window.addEventListener('scroll',sizeTools,{passive:true});
   $('nsReviewTools').querySelector('.ns-tool-panel').insertAdjacentHTML('afterbegin',
-    '<label><input id="nsVerificationLayer" type="checkbox"> Verification evidence layer</label> <label><input id="nsFlowSurveyLayer" type="checkbox"> Flow Survey evidence layer</label> <label>Survey week <select id="nsFlowSurveyWeek" aria-label="Survey week"></select></label> <label><input id="nsDetrimentLayer" type="checkbox"> Detriment evidence layer</label> <label>Detriment theme '+selectHtml('id="nsDetrimentKind" aria-label="Detriment theme"',detrimentKinds,detrimentKind())+'</label> <small id="nsDetrimentCaption"></small>');
+    '<p id="nsEvidenceHint" class="ns-mode-hint">Assign evidence to an asset to show the year, scenario and metric filters.</p><label><input id="nsVerificationLayer" type="checkbox"> Verification evidence layer</label> <label><input id="nsFlowSurveyLayer" type="checkbox"> Flow Survey evidence layer</label> <label>Survey week <select id="nsFlowSurveyWeek" aria-label="Survey week"></select></label> <label><input id="nsDetrimentLayer" type="checkbox"> Detriment evidence layer</label> <label>Detriment theme '+selectHtml('id="nsDetrimentKind" aria-label="Detriment theme"',detrimentKinds,detrimentKind())+'</label> <small id="nsDetrimentCaption"></small>');
   window.addEventListener('icm:route-changed',event=>{
     if(event.detail.workspace==='network'){renderCanvas();renderReview();renderDrawer();}
   });
@@ -3937,7 +3951,8 @@ function mountRouteReview(){
   const controls=inspectorElement('div',undefined,'ns-review-actions ns-view-controls');
   controls.innerHTML='<div class="ns-view-picker" role="group" aria-label="Network detail">'+
     detailLevels.map(([key,id,label])=>'<button type="button" id="'+id+'" aria-pressed="'+(key==='detailed')+'">'+label+'</button>').join('')+
-    '</div><div class="ns-engineering-controls" role="group" aria-label="Network engineering controls">'+
+    '</div><small id="nsModeHint" class="ns-mode-hint">Import or draw a network to unlock the other detail views.</small>'+
+    '<div class="ns-engineering-controls" role="group" aria-label="Network engineering controls">'+
     '<label><input id="nsShowLabels" type="checkbox" role="switch"> Show labels</label>'+
     '<label><input id="nsShowMonitors" type="checkbox" role="switch"> Flow monitors</label>'+
     '<button type="button" id="nsLongSection">Long section</button>'+
@@ -4398,7 +4413,7 @@ function renderRevisionComparison(comparison){
 
 function mount(){
   const container=root();if(!container)return;
-  container.innerHTML='<div id="nsWorkbench"><div class="ns-main-toolbar"><label>Year<select id="nsYear"></select></label><label>Evidence<select id="nsScenario"></select></label><label>Metric<select id="nsMetric"><option value="spill_count">Spill count</option><option value="duration_hours">Duration (h)</option></select></label><span id="nsModeLabel">Explore mode</span><button id="nsEdit">Edit network</button><button id="nsCapture">Capture PNG</button><details class="ns-export-menu"><summary>Save / Export / Load</summary><div class="ns-export-actions"><button id="nsSave">Save network</button><button id="nsLoad">Load network or context CSV</button><button id="nsCsv">Export evidence CSV</button></div></details><button id="nsClearMap" type="button">Clear map</button><input id="nsLoadInput" type="file" accept=".csv,.json" multiple hidden><span class="ns-network-legend">Network: <i class="ns-red"></i>Red <i class="ns-amber"></i>Amber <i class="ns-blue"></i>Blue</span></div>'+
+  container.innerHTML='<div id="nsWorkbench"><div class="ns-main-toolbar"><div class="ns-file-actions" role="group" aria-label="Network file actions"><button id="nsStartImport" type="button">Import Network</button><button id="nsExportNetwork" type="button" title="Save an editable network JSON file" disabled>Export Network</button><button id="nsCapture" type="button" title="Save the current diagram as a PNG image" disabled>Save as PNG</button></div><span id="nsModeLabel">Explore mode</span><button id="nsEdit">Edit network</button><div id="nsEvidenceFilters" class="ns-evidence-filters" role="group" aria-label="Network evidence filters" hidden><label>Year<select id="nsYear"></select></label><label>Evidence<select id="nsScenario"></select></label><label>Metric<select id="nsMetric"><option value="spill_count">Spill count</option><option value="duration_hours">Duration (h)</option></select></label></div><details class="ns-export-menu"><summary>Save / Export / Load</summary><div class="ns-export-actions"><button id="nsSave">Save network</button><button id="nsLoad">Load network or context CSV</button><button id="nsCsv">Export evidence CSV</button></div></details><button id="nsClearMap" type="button">Clear map</button><input id="nsLoadInput" type="file" accept=".csv,.json" multiple hidden><span class="ns-network-legend">Network: <i class="ns-red"></i>Red <i class="ns-amber"></i>Amber <i class="ns-blue"></i>Blue</span><p id="nsEmptyHint" class="ns-empty-hint">Import InfoWorks ICM CSV or a saved network JSON. To draw a network from scratch, choose Edit network.</p></div>'+
     '<div id="nsEditTools" class="ns-edit-tools" hidden>'+selectHtml('id="nsAddType"',Object.entries(C.types).filter(([key])=>!['manhole','label'].includes(key)),'cso')+'<button id="nsAddAsset">+ Asset</button><button id="nsAddManhole">+ Manhole</button><button id="nsAddLabel">+ Label</button><button id="nsConnect" aria-pressed="false">Connect</button><span id="nsColourChoices"></span><button id="nsUndo" aria-label="Undo last edit">Undo</button><button id="nsDelete">Delete selected</button></div>'+
     '<div id="nsLayout"><div id="nsCanvas" tabindex="0" aria-label="Network schematic. Drag the background or use the middle mouse button to pan. Turn on Zoom to use the mouse wheel."><svg id="nsSvg" xmlns="'+NS+'" aria-label="Site network overview"></svg><section id="nsPicker" role="dialog" aria-label="Assign imported datasets" hidden></section><div class="ns-canvas-note">Connections show topology only</div><svg id="nsMinimap" viewBox="0 0 160 100" tabindex="0" role="img" aria-label="Network minimap. Click or drag to move the view. Arrow keys pan; Enter fits the network." hidden></svg><div id="nsContextActions" aria-label="Asset actions" hidden><button type="button" data-ns-context="focus">Focus selected</button><button type="button" data-ns-context="up">Trace upstream</button><button type="button" data-ns-context="down">Trace downstream</button><button type="button" data-ns-context="isolate">Isolate branch</button></div><div class="ns-camera-tools"><button id="nsPan" aria-pressed="false">Pan</button><button id="nsZoomMode" aria-pressed="false" title="Use the mouse wheel to zoom at the pointer. Drag with the middle mouse button to pan.">Zoom</button><button id="nsZoomOut" aria-label="Zoom out">−</button><span id="nsZoom">100%</span><button id="nsZoomIn" aria-label="Zoom in">+</button><button id="nsFit">Fit</button><button id="nsFocusSelected">Focus selected</button><button id="nsResetView">Reset view</button></div></div><aside id="nsPopup" aria-label="Selected asset evidence" hidden></aside><aside id="nsDrawer" aria-label="Asset properties" hidden></aside></div><p id="nsStatus" role="status" aria-live="polite">Create your site overview, then assign evidence to individual assets.</p></div>';
   mounted=true;container.addEventListener('click',onClick);container.addEventListener('change',event=>updateField(event.target));
@@ -4414,11 +4429,12 @@ function mount(){
   $('nsFocusSelected').onclick=focusSelected;$('nsResetView').onclick=resetView;
   for(const [id,key] of [['nsYear','year'],['nsMetric','metric']])$(id).onchange=()=>{network[key]=$(id).value;changed(true);};
   $('nsScenario').onchange=()=>{const value=$('nsScenario').value;network.evidenceMode=value==='combined'?'combined':'single';if(value!=='combined')network.scenario=value==='observed'?'observed':value.slice(6);changed(true);};
-  const startImport=document.createElement('button');
-  startImport.type='button';startImport.id='nsStartImport';startImport.textContent='Import network';
-  $('nsEdit').before(startImport);
-  startImport.onclick=()=>$('nsLoadInput').click();
-  $('nsSave').onclick=()=>downloadBlob('hydra-network-schematic.json',JSON.stringify(snapshot(),null,2),'application/json');$('nsLoad').onclick=()=>$('nsLoadInput').click();
+  const openNetworkFile=()=>$('nsLoadInput').click();
+  const saveNetworkFile=()=>downloadBlob('hydra-network-schematic.json',JSON.stringify(snapshot(),null,2),'application/json');
+  $('nsStartImport').onclick=openNetworkFile;
+  $('nsLoad').onclick=openNetworkFile;
+  $('nsExportNetwork').onclick=saveNetworkFile;
+  $('nsSave').onclick=saveNetworkFile;
   const importDialog=document.createElement('dialog');
   importDialog.setAttribute('aria-labelledby','nsContextTitle');
   importDialog.innerHTML='<h3 id="nsContextTitle">Model Context Import Audit</h3><p id="nsContextAudit"></p><ul id="nsContextWarnings"></ul><details id="nsRevisionComparison" hidden></details><label id="nsContextUnitsLabel"><input id="nsContextUnits" type="checkbox"> Export uses metres for coordinates, lengths and levels, and millimetres for conduit dimensions and Colebrook–White roughness.</label><label id="nsContextLayoutLabel">Layout <select id="nsContextLayout"><option value="geographic">Geographic coordinates</option><option value="schematic">Engineering schematic</option></select></label><p id="nsContextMessage" role="status"></p><div class="actions"><button id="nsContextApply" type="button">Apply network context</button><button id="nsContextCancel" type="button">Cancel</button></div>';
