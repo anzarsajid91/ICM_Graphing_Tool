@@ -217,3 +217,12 @@ once and verifying both source digests. Do not alter either approval
 record until the maintainer explicitly approves the current digests.
 Then commit the schematic separately and run exact integrated checks
 and dual-specialist review before protected merge and deployment.
+
+The recovered checkout passed all 517 collected Python tests in
+`tests/unit`, `test_comparison_readiness_metadata.py`, and
+`test_rating_curve_context.py` with `PYTHONPATH=src:.`. The final
+saved patch was applied to a clean detached checkout at the PR base
+and regenerated the recorded patch hash. The source gate still fails
+closed for the two unapproved JavaScript digests. Live build metadata
+continues to report v3.1.0 at
+`072c4943f830fe63eeba0ba0c6585a6bd151d208`.
