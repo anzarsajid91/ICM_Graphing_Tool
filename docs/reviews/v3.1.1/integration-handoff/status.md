@@ -193,7 +193,7 @@ not alter the PR branch, production or any approval record.
 
 - Base commit `6622760ace0961ecdcc8648981f9d8eb05ae1937`.
 - `pending-integration.patch` SHA-256
-  `c97d83a28d671be72b7e0e04d31857593932acd8e28e648c13edddc18dd166c9`.
+  `350dc957838e1c2b91daa6f6880ee0057b269a6243a94695407528203602c938`.
 - `web/assets/network-schematic.js` SHA-256
   `735cc6567f31d6efc4e12dc1f4a86af7d8dd7ff82e10a4ec61a7ed7b827828e2`.
 - `web/assets/runtime.release.js` SHA-256
@@ -206,7 +206,10 @@ exclusion of null markers. Fifteen focused readiness, spill, network,
 recovery and privacy contracts passed. Earlier independent review of
 canonical Python support and missing regressions applies as methodology
 evidence. The recovered exact runtime still needs final review and
-guarded browser verification.
+guarded browser verification. The focused recovery review also identified
+a stale chart when optional flow-unit controls changed. Both selectors
+now run the same capture-phase stale check. The correction is confined
+to the local readiness controls and keeps both approval digests unchanged.
 
 Recover by checking out the base, downloading this review artifact,
 verifying the patch checksum, running `git apply --check`, applying
