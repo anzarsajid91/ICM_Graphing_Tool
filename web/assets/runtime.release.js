@@ -1472,14 +1472,16 @@ diagnostic.dwfFresh=dwfFresh;
 Object.defineProperty(diagnostic,'dwfResult',{get:()=>state.dwfResult});
 diagnostic.healthFresh=healthFresh;
 let comparisonConfirmations=[];
-function comparisonSource(selection){
+function comparisonSource(selection,unitOverride){
   if(!selection)return null;
   const {item,col}=selection,metadata=item.parsed?.metadata||{},detail=seriesMetadata(item,col);
-  const quantity=seriesQuantity(item,col),canonicalUnit=seriesUnit(item,col);
+  const quantity=seriesQuantity(item,col),sourceUnit=seriesUnit(item,col);
+  const localUnit=!sourceUnit&&unitOverride&&['depth','level'].includes(quantity)&&unitToCanonicalFactor(quantity,unitOverride)!=null?unitOverride:null;
+  const canonicalUnit=sourceUnit||(localUnit?'m':null);
   const key=sourceKey(item.id,col),assigned=state.seriesUnitOverrides.get(key),audit=item.parsed?.audit||{};
   return {
     fingerprint:item.hash,column:col,quantity,
-    unit:normaliseDisplayUnit(quantity,detail.original_unit||metadata.original_unit||assigned||canonicalUnit),
+    unit:normaliseDisplayUnit(quantity,localUnit||detail.original_unit||metadata.original_unit||assigned||canonicalUnit),
     canonicalUnit,datum:seriesReference(item,col),clock:detail.project_clock||metadata.project_clock,
     clockBasis:detail.time_basis||metadata.time_basis,
     timestampConvention:detail.timestamp_convention||metadata.timestamp_convention,
@@ -1487,14 +1489,14 @@ function comparisonSource(selection){
     timestampConflict:Number(audit.duplicate_timestamps||0)>0,
     timestampAmbiguous:metadata.timestamp_ambiguous===true,
     datumConflict:quantity==='level'&&(metadata.vertical_datum_conflict===true||detail.vertical_datum_conflict===true),
-    interpretation:{quantity:state.seriesQuantityOverrides.get(key)||null,unit:assigned||null,
+    interpretation:{quantity:state.seriesQuantityOverrides.get(key)||null,unit:assigned||localUnit||null,
       asset:window.ICMProjectRegistry?.getSeries(key)?.assetId||null},
     transform:metadata.transform_provenance||metadata.transformation||null,
     start:item.parsed?.start,end:item.parsed?.end,
   };
 }
 function comparisonReadinessInput(observed,model,options={}){
-  return {observed:comparisonSource(observed),model:comparisonSource(model),
+  return {observed:comparisonSource(observed,options.observedUnit),model:comparisonSource(model,options.modelUnit),
     offsetMinutes:Number($('offsetInput')?.value||0),maxGapSeconds:Number($('gapInput')?.value||900),
     ...analysisBounds(),...options};
 }
@@ -1832,9 +1834,16 @@ function storageInputSignature(){
     exclusions:exclusionPayload(false,'model',levelKey),
   });
 }
+function ratingAgreementOptions(){
+  return {offsetMinutes:0,observedUnit:$('ratingObsDepthUnit')?.value||null,
+    modelUnit:$('ratingModelDepthUnit')?.value||null};
+}
 function ratingInputSignature(){
+  const observed=mappingObject($('ratingObsDepth')?.value),model=mappingObject($('ratingModelDepth')?.value);
+  const agreement=observed&&model&&(!$('ratingObsFlow')?.value||!$('ratingModelFlow')?.value)
+    ?comparisonReadiness(observed,model,ratingAgreementOptions()):null;
   return JSON.stringify({
-    analysis:analysisSignature(),
+    analysis:analysisSignature(),agreement:agreement?{scope:agreement.scope,checks:agreement.checks}:null,
     observedDepth:$('ratingObsDepth')?.value||'',
     observedDepthUnit:$('ratingObsDepthUnit')?.value||'',
     observedFlow:$('ratingObsFlow')?.value||'',
@@ -1900,8 +1909,13 @@ async function runRating(){
   // Depth/level agreement uses the canonical Python comparison regression. Do
   // not create a second JavaScript regression implementation.
   if(md && (!of || !mf)){
-    const mismatch=comparisonQuantityMismatch(od,md);
-    if(mismatch)throw new Error('Depth / level agreement requires like-for-like vertical quantities. '+mismatch);
+    if(requestSignature!==ratingInputSignature())throw new Error('Rating inputs changed while the chart was loading. Calculate again.');
+    const options=ratingAgreementOptions();
+    const readiness=comparisonReadiness(od,md,options);
+    if(!readiness.canCalculate){
+      diagnostic.ratingComparisonReadiness?.open();
+      throw new Error('Depth / level agreement requires like-for-like vertical quantities and a reviewed basis. '+readiness.reason);
+    }
     const depth=await engine.call('compare_series',{
       obs_path:od.item.virtualPath,obs_col:od.col,
       model_path:md.item.virtualPath,model_col:md.col,
@@ -1913,22 +1927,26 @@ async function runRating(){
         ...ratingExclusions('model',[md]),
       ]),
     });
-    const points=(depth.paired||[]).map(x=>({x:Number(x.obs),y:Number(x.sim)})).filter(p=>Number.isFinite(p.x)&&Number.isFinite(p.y));
+    const support=comparisonReadiness(od,md,{...options,coverage:depth.coverage});
+    if(!support.canUseMetrics)throw new Error(support.checks.support.reason);
+    const points=(depth.paired||[]).filter(row=>Number.isFinite(row.obs)&&Number.isFinite(row.sim));
+    const metrics=depth.metrics||{};
     if(points.length<2)throw new Error('Depth/level comparison has fewer than 2 bounded valid pairs in the selected analysis period.');
-    const metrics=depth.metrics||{},slope=Number(metrics.regression_slope),intercept=Number(metrics.regression_intercept);
-    const xs=points.map(p=>p.x),ys=points.map(p=>p.y);
+    const slope=metrics.regression_slope,intercept=metrics.regression_intercept;
+    const xs=points.map(p=>p.obs),ys=points.map(p=>p.sim);
     const [obsLo,obsHi]=finiteBounds(xs),[simLo,simHi]=finiteBounds(ys),lo=Math.min(obsLo,simLo),hi=Math.max(obsHi,simHi);
     const fitAvailable=Number.isFinite(slope)&&Number.isFinite(intercept);
     const unit=depth.observed_unit||seriesUnit(od.item,od.col)||'';
+    if(requestSignature!==ratingInputSignature())throw new Error('Rating inputs changed while calculation was running. The late result was discarded.');
     $('ratingSummary').innerHTML=`<div class="summary-box"><div><strong>${fmt(points.length,0)}</strong><span>Valid paired points</span></div><div><strong>${fmt(metrics.rmse,4)}${unit?' '+esc(unit):''}</strong><span>RMSE</span></div><div><strong>${fmt(metrics.mean_bias,4)}${unit?' '+esc(unit):''}</strong><span>Mean error (model − observed)</span></div><div><strong>${fmt(metrics.regression_r2,4)}</strong><span>Regression R²</span></div><div><strong>${fitAvailable?'Hmodel = '+fmt(intercept,4)+' + '+fmt(slope,4)+' Hobs':'Unavailable'}</strong><span>Authoritative Python least-squares fit</span></div></div><div class="pool-summary">Depth/level agreement fit from canonical bounded pairs. Add observed and model flow selections to switch to the empirical Q–H rating diagnostic.</div>`;
     const traces=[
       {x:xs,y:ys,mode:'markers',name:'Paired depth / level',marker:{size:5,opacity:.38,color:$('obsColor').value},
-       customdata:(depth.paired||[]).map(x=>x.timestamp),hovertemplate:'Observed %{x:.4g}<br>Modelled %{y:.4g}<extra></extra>'},
+       customdata:points.map(x=>x.timestamp),hovertemplate:'Observed %{x:.4g}<br>Modelled %{y:.4g}<extra></extra>'},
       {x:[lo,hi],y:[lo,hi],mode:'lines',name:'1:1',line:{dash:'dash',color:'#667085'}},
     ];
     if(fitAvailable)traces.push({x:[lo,hi],y:[intercept+slope*lo,intercept+slope*hi],mode:'lines',name:'Python fitted relationship',line:{width:2,color:state.modelColours[state.mapping.models[0]]||palette[0]}});
-    if(requestSignature!==ratingInputSignature())throw new Error('Rating inputs changed while calculation was running. The late result was discarded.');
     state.rating={kind:'depth-agreement',result:depth,context:null,signature:requestSignature};
+    diagnostic.ratingComparisonReadiness?.refresh();
     await Plotly.react('ratingChart',traces,{template:'plotly_white',...(window.HydraDesign?.chartLayout()||{}),title:'Observed vs modelled depth / level agreement',xaxis:{title:'Observed'+(unit?' ('+unit+')':'')},yaxis:{title:'Modelled'+(unit?' ('+unit+')':'')},margin:{l:65,r:24,t:48,b:58},legend:{orientation:'h',y:1.13}},plotConfig('engineering-graph'));
     return;
   }

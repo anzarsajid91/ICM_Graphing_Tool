@@ -1,4 +1,4 @@
-import {openSpillExclusions} from './readiness-controls.mjs';
+import {confirmReviewedClock,openSpillExclusions} from './readiness-controls.mjs';
 import {trackControls} from './control-evidence.mjs';
 import {recordControls,observeControls} from './uiux-evidence.mjs';
 import {installPrivacyGuard,resourcePaths} from './privacy-network.mjs';
@@ -2457,11 +2457,22 @@ try{
     modelled:document.querySelector('#ratingModelFlow')?.value||'',
   }));
   if(optionalRatingFlows.observed||optionalRatingFlows.modelled)throw new Error('Explicitly cleared optional rating-flow inputs must remain clear for depth-only agreement: '+JSON.stringify(optionalRatingFlows));
+  await confirmReviewedClock(page,{target:'#ratingComparisonReadiness'});
   await page.click('#runRatingBtn');
   await page.waitForFunction(()=>document.querySelector('#ratingSummary')?.textContent.includes('Valid paired points'),null,{timeout:60000});
   await page.waitForFunction(()=>document.querySelector('#ratingChart')?.data?.length>=3,null,{timeout:60000});
   const depthOnlyRatingKind=await page.evaluate(()=>state.rating?.kind||null);
   if(depthOnlyRatingKind!=='depth-agreement')throw new Error('Cleared optional flow inputs must execute the depth-agreement path, got '+JSON.stringify(depthOnlyRatingKind));
+  const ratingPairs=await page.evaluate(()=>{
+    const trace=document.querySelector('#ratingChart').data[0];
+    const valid=state.rating.result.paired.filter(row=>Number.isFinite(row.obs)&&Number.isFinite(row.sim));
+    return {actual:[...trace.customdata],expected:valid.map(row=>row.timestamp)};
+  });
+  if(JSON.stringify(ratingPairs.actual)!==JSON.stringify(ratingPairs.expected))
+    throw new Error('Depth agreement markers must show only canonical valid pairs and matching timestamps.');
+  await page.selectOption('#ratingObsDepthUnit','mm');
+  await page.waitForFunction(()=>!document.querySelector('#ratingChart')?.data?.length,null,{timeout:5000});
+  await page.selectOption('#ratingObsDepthUnit','m');
 
   stage='flow-depth rating';
   await precisionRoute('verification','rating');

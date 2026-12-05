@@ -7,7 +7,9 @@ const element=(tag,content)=>{const node=document.createElement(tag);if(content!
 const refreshEvents=['icm:source-pool-changed','icm:comparison-mapping-changed','icm:assessment-context-restored',
   'icm:route-changed','icm:exclusions-changed','icm:spill-assessment-complete','icm:comparison-readiness-results','icm:comparison-readiness-changed','icm:comparison-interpretation-changed'];
 const watchedControls=new Set(['analysisStart','analysisEnd','offsetInput','gapInput','obsThreshold','modelThreshold','spillModelSelect',
-  'spillObservedSelect','graphObsThreshold','graphModelThreshold','verificationEventModel','verificationEventSelect']);
+  'spillObservedSelect','graphObsThreshold','graphModelThreshold','verificationEventModel','verificationEventSelect',
+  'ratingObsDepth','ratingModelDepth','ratingObsDepthUnit','ratingModelDepthUnit','ratingObsFlow','ratingModelFlow',
+  'ratingObsFlowUnit','ratingModelFlowUnit']);
 function mountComparisonReadiness(host,getPairs){
   const details=element('details'),summary=element('summary'),body=element('div');
   host.classList.add('comparison-readiness');
@@ -92,6 +94,32 @@ diagnostic.mountDataComparisonReadiness=()=>{
     }));
   });
 };
+document.addEventListener('DOMContentLoaded',()=>{
+  const result=$('ratingSummary');
+  if(!result)return;
+  const host=element('div');
+  host.id='ratingComparisonReadiness';
+  result.before(host);
+  diagnostic.ratingComparisonReadiness=mountComparisonReadiness(host,()=>{
+    if($('ratingObsFlow').value&&$('ratingModelFlow').value)return [];
+    const observed=mappingObject($('ratingObsDepth').value),model=mappingObject($('ratingModelDepth').value);
+    const fresh=state.rating?.kind==='depth-agreement'&&state.rating.signature===ratingInputSignature();
+    return [{key:$('ratingModelDepth').value,observed,model,options:{...ratingAgreementOptions(),
+      coverage:fresh?state.rating.result.coverage:null}}];
+  });
+  const invalidateAgreement=()=>{
+    if(state.rating?.kind!=='depth-agreement'||state.rating.signature===ratingInputSignature())return;
+    state.rating=null;
+    diagnostic.lastRating=null;
+    globalThis.Plotly?.purge('ratingChart');
+    result.textContent='Depth / level agreement inputs changed. Recalculate to refresh the assessment.';
+    diagnostic.ratingComparisonReadiness.refresh();
+  };
+  for(const event of refreshEvents)window.addEventListener(event,invalidateAgreement);
+  for(const type of ['input','change'])document.addEventListener(type,({target})=>{
+    if(watchedControls.has(target.id)||target.closest?.('#exclusionRows'))invalidateAgreement();
+  },true);
+});
 diagnostic.mountSpillConfiguration=(threshold,map,exclude)=>{
   const config=element('details'),summary=element('summary'),observed=element('select'),label=element('label','Observed depth or level');
   config.className='spill-assessment-configuration';config.open=true;
