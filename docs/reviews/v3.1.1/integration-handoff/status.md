@@ -238,3 +238,28 @@ and readiness controls
 The focused VM used canonical Python results and verified that the cold
 renderer race rejects before worker invocation. Exact guarded browser
 checks and both integrated candidate verdicts still gate the release.
+
+## Approved integration on PR #124
+
+The maintainer explicitly approved the two exact source digests in the
+release conversation. The digest records carry the reviewed request and
+local data handling rationale. The source and claims gates passed after
+each update. The schematic was committed separately as `2ae4e48` and
+the Depth Agreement correction as `4483eeb`. The combined PR head tested
+here is `8b70b99010b105ae8ceecfff86f8c10fb6365e49`.
+
+- The normal repository builder served an exact-head v3.1.1 preview.
+- Full Python regression passed 565 tests and 122 subtests. All existing
+  JavaScript unit suites passed.
+- Guarded five-level schematic and editable export/reimport passed in
+  Chromium and Firefox with 37 and 36 requests and zero violations.
+- Guarded Comparison Readiness and Spill Assessment passed in Chromium
+  and Firefox with 107 and 105 requests and zero violations.
+- The populated network review exercised associated thresholds, scenario
+  and common-period evidence, tracing, pins, snapshots, SVG/PDF, restore,
+  and untrusted text rendering. The browser guard reported 144 requests
+  with zero violations for the integration scenario. Selected actual
+  synthetic artifacts are in the `approved-candidate` directory.
+
+Hosted checks and exact-head engineering and design reviews are still
+running. Production has not been changed during this checkpoint.
