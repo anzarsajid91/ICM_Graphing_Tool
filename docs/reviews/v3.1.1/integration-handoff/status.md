@@ -229,3 +229,12 @@ and regenerated the recorded patch hash. The source gate still fails
 closed for the two unapproved JavaScript digests. Live build metadata
 continues to report v3.1.0 at
 `072c4943f830fe63eeba0ba0c6585a6bd151d208`.
+
+The Sol High specialist independently granted a provisional engineering
+pass on the scoped Depth Agreement correction for runtime
+`bcfa205b85df48f8fbb59bef9cc10bf67730d72e25d9959320cf69ea497f22d5`
+and readiness controls
+`5e97e3f42e69e06aaa16fa74a804046299b84937da9328e546db1298657eb903`.
+The focused VM used canonical Python results and verified that the cold
+renderer race rejects before worker invocation. Exact guarded browser
+checks and both integrated candidate verdicts still gate the release.
