@@ -255,3 +255,13 @@ owner acknowledgement and exact live verification are pending.
 
 The reconstruction and scoped engineering evidence are in the
 [evidence branch checkpoint](https://github.com/anzarsajid91/ICM_Graphing_Tool/blob/af1efb7/docs/reviews/v3.1.1/integration-handoff/status.md).
+
+Independent exact-head browser review reproduced a pre-existing
+verification edge case: six identical 100 mm observed depths converted
+to 0.1 m and a rounded mean created a false nonzero variance. The
+canonical calculation now checks for actual sample variation before
+using variance-dependent statistics. Both observed-flat and
+modelled-flat cases are covered with hand-checked RMSE, and the
+authoritative worker uses the same variation test to explain unavailable
+metrics. Spill counts, durations and other valid metric equations are
+unchanged. Both explicitly approved JavaScript hashes are unchanged.

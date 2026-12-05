@@ -20,3 +20,24 @@ def test_calibration_metrics_reports_explicit_linear_regression():
     assert m["regression_r2"] == pytest.approx(1.0)
     assert m["correlation"] == pytest.approx(1.0)
     assert m["r2_correlation"] == pytest.approx(1.0)
+
+
+@pytest.mark.parametrize("constant_source", ["obs", "sim"])
+def test_repeated_decimal_depth_has_no_false_variance(constant_source):
+    varying_source = "sim" if constant_source == "obs" else "obs"
+    metrics = calibration_metrics(pd.DataFrame({
+        constant_source: [0.1] * 6,
+        varying_source: [0.0, 0.2, 0.3, 0.4, 0.5, 0.6],
+    }))
+
+    assert metrics["pairs"] == 6
+    assert metrics["rmse"] == pytest.approx((0.56 / 6) ** 0.5)
+    for statistic in ("correlation", "r2_correlation", "regression_r2", "kge_2009"):
+        assert metrics[statistic] is None
+    if constant_source == "obs":
+        for statistic in ("regression_slope", "regression_intercept", "nse"):
+            assert metrics[statistic] is None
+    else:
+        assert metrics["regression_slope"] == pytest.approx(0)
+        assert metrics["regression_intercept"] == pytest.approx(0.1)
+        assert metrics["nse"] is not None
