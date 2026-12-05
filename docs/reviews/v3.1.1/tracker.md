@@ -237,3 +237,21 @@ suite requires its full protected run after these test-only changes.
 apply the authorised source evidence records, run the exact combined
 browser and security checks, bind the two independent reviews to
 the combined revision and release through PR #124.
+
+### Maintainer-approved integration checkpoint
+
+The maintainer explicitly approved the two exact source evidence digests
+in the release conversation. The reviewed schematic integration is
+`2ae4e48`, and the separate Depth Agreement correction is `4483eeb`.
+The source confidentiality and security-claims gates passed after each
+evidence update. Existing local file, export, worker and renderer
+destinations remain fixed.
+
+Next action is to build the exact combined candidate and run guarded
+Chromium and Firefox tests. Independent engineering and design reviews
+must assess actual candidate output, cross-review findings and bind their
+final verdicts to the exact PR head. Mandatory PR checks, protected merge,
+owner acknowledgement and exact live verification are pending.
+
+The reconstruction and scoped engineering evidence are in the
+[evidence branch checkpoint](https://github.com/anzarsajid91/ICM_Graphing_Tool/blob/af1efb7/docs/reviews/v3.1.1/integration-handoff/status.md).
