@@ -342,3 +342,28 @@ for all five views (101, 14, 14, 11 and 9), with both monitors present in
 each. Guarded Chromium reported 30 baseline requests and 33 candidate
 requests, zero violations. The canonical comparison JSON digest is
 `e28b97c71ea3fff491c2bc915df7cda5e36b37b1abb4bc64b7421284cfd01c83`.
+
+## Protected merge and deployment verification checkpoint
+
+All 14 strict provider-bound checks and the CodeQL aggregate passed on
+`a2839cbe6c19dc39d234409eb8d7cd83b6c3c7d0`. Browser interactions
+passed in both engines on hosted run 47479325661. GitHub showed no
+unresolved review conversations, no bypass actors, and a main-only
+Pages environment with administrator bypass disabled.
+
+The maintainer account merged PR #124 through the ordinary protected
+PR merge. Main commit is `115fcf0c29b1f8d7f7070166e062c28b1d7d8cb4`.
+Its tree is identical to the reviewed PR head. Fresh administrative
+queries validated the owner acknowledgement, posted through the
+authenticated maintainer account and confirmed unedited.
+[Owner record](https://github.com/anzarsajid91/ICM_Graphing_Tool/pull/124#issuecomment-7432588652).
+
+The next executable checkpoint is the protected
+[main Pages run](https://github.com/anzarsajid91/ICM_Graphing_Tool/actions/runs/47483502633).
+After deployment, require served v3.1.1 and the actual merged SHA.
+Verify fixed bytes using the normal production build and
+`scripts/verify_live_integrity.py`. Rerun the saved 11-case spill
+fixture in post-deployment mode, compare both desktop UI sessions
+against recorded baseline results, and verify the five-mode Network
+Schematic journey and live acceptance. The previous v3.1.0 build
+was still live when the main Pages run started.
