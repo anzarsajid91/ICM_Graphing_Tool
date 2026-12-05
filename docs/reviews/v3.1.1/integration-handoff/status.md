@@ -367,3 +367,13 @@ fixture in post-deployment mode, compare both desktop UI sessions
 against recorded baseline results, and verify the five-mode Network
 Schematic journey and live acceptance. The previous v3.1.0 build
 was still live when the main Pages run started.
+
+While the protected main jobs were running, five alternating Chromium
+trials compared exact local v3.1.0 and merged v3.1.1 artifacts at
+1280 × 900. Median shell timings were 192 and 191 ms, schematic entry
+104 and 103 ms, applying and rendering the 101-node CSV 206 and
+175 ms, and the switch to the engineering view with its monitors
+94 and 78 ms. Request guards passed in every context. These describe
+a small loopback fixture and exclude CDN and authoritative time-series
+startup. Job-level baseline performance also passed on the PR head.
+[Raw measurements](matched-responsiveness.json).

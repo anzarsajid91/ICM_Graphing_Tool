@@ -1,0 +1,145 @@
+{
+  "browser": "140.0.7339.186",
+  "view": "1280×900 with reduced motion",
+  "trials": 5,
+  "unit": "ms",
+  "note": "Fresh alternating Chromium contexts on one loopback runner. Shell is navigation to visible Home network link. Import is from applying the CSV units to rendering 101 asset symbols. Mode switch uses the paired monitor fixture. Interactive timings include browser-runner latency.",
+  "values": [
+    {
+      "label": "v3.1.0 baseline",
+      "sha": "072c4943f830fe63eeba0ba0c6585a6bd151d208",
+      "trial": 1,
+      "shell": 303,
+      "schemaReady": 118,
+      "importAndDetailed": 232,
+      "schematicSwitch": 97
+    },
+    {
+      "label": "v3.1.1 merged",
+      "sha": "115fcf0c29b1f8d7f7070166e062c28b1d7d8cb4",
+      "trial": 1,
+      "shell": 214,
+      "schemaReady": 103,
+      "importAndDetailed": 207,
+      "schematicSwitch": 88
+    },
+    {
+      "label": "v3.1.1 merged",
+      "sha": "115fcf0c29b1f8d7f7070166e062c28b1d7d8cb4",
+      "trial": 2,
+      "shell": 191,
+      "schemaReady": 88,
+      "importAndDetailed": 167,
+      "schematicSwitch": 71
+    },
+    {
+      "label": "v3.1.0 baseline",
+      "sha": "072c4943f830fe63eeba0ba0c6585a6bd151d208",
+      "trial": 2,
+      "shell": 189,
+      "schemaReady": 103,
+      "importAndDetailed": 163,
+      "schematicSwitch": 99
+    },
+    {
+      "label": "v3.1.0 baseline",
+      "sha": "072c4943f830fe63eeba0ba0c6585a6bd151d208",
+      "trial": 3,
+      "shell": 197,
+      "schemaReady": 92,
+      "importAndDetailed": 206,
+      "schematicSwitch": 94
+    },
+    {
+      "label": "v3.1.1 merged",
+      "sha": "115fcf0c29b1f8d7f7070166e062c28b1d7d8cb4",
+      "trial": 3,
+      "shell": 178,
+      "schemaReady": 114,
+      "importAndDetailed": 175,
+      "schematicSwitch": 81
+    },
+    {
+      "label": "v3.1.1 merged",
+      "sha": "115fcf0c29b1f8d7f7070166e062c28b1d7d8cb4",
+      "trial": 4,
+      "shell": 168,
+      "schemaReady": 88,
+      "importAndDetailed": 166,
+      "schematicSwitch": 78
+    },
+    {
+      "label": "v3.1.0 baseline",
+      "sha": "072c4943f830fe63eeba0ba0c6585a6bd151d208",
+      "trial": 4,
+      "shell": 192,
+      "schemaReady": 107,
+      "importAndDetailed": 208,
+      "schematicSwitch": 78
+    },
+    {
+      "label": "v3.1.0 baseline",
+      "sha": "072c4943f830fe63eeba0ba0c6585a6bd151d208",
+      "trial": 5,
+      "shell": 167,
+      "schemaReady": 104,
+      "importAndDetailed": 156,
+      "schematicSwitch": 74
+    },
+    {
+      "label": "v3.1.1 merged",
+      "sha": "115fcf0c29b1f8d7f7070166e062c28b1d7d8cb4",
+      "trial": 5,
+      "shell": 224,
+      "schemaReady": 115,
+      "importAndDetailed": 216,
+      "schematicSwitch": 70
+    }
+  ],
+  "summary": {
+    "v3.1.0 baseline": {
+      "shell": {
+        "min": 167,
+        "median": 192,
+        "max": 303
+      },
+      "schemaReady": {
+        "min": 92,
+        "median": 104,
+        "max": 118
+      },
+      "importAndDetailed": {
+        "min": 156,
+        "median": 206,
+        "max": 232
+      },
+      "schematicSwitch": {
+        "min": 74,
+        "median": 94,
+        "max": 99
+      }
+    },
+    "v3.1.1 merged": {
+      "shell": {
+        "min": 168,
+        "median": 191,
+        "max": 224
+      },
+      "schemaReady": {
+        "min": 88,
+        "median": 103,
+        "max": 115
+      },
+      "importAndDetailed": {
+        "min": 166,
+        "median": 175,
+        "max": 216
+      },
+      "schematicSwitch": {
+        "min": 70,
+        "median": 78,
+        "max": 88
+      }
+    }
+  }
+}
