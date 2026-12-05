@@ -377,3 +377,16 @@ trials compared exact local v3.1.0 and merged v3.1.1 artifacts at
 a small loopback fixture and exclude CDN and authoritative time-series
 startup. Job-level baseline performance also passed on the PR head.
 [Raw measurements](matched-responsiveness.json).
+
+## Completed release
+
+Hydra Bench v3.1.1 is live and verified at the authorised protected
+merge `115fcf0c29b1f8d7f7070166e062c28b1d7d8cb4`. The deployment
+and hosted exact live verification completed successfully. Independent
+live verification compared all 156 published HTTP resources. Both
+desktop browsers matched pre-release monthly and annual spill results,
+and all eleven independent complete spill payloads matched across
+production versions. Live five-view source topology parity, export
+and reimport, and guarded security checks passed. The complete final
+results and actual live matrix are in
+[the release verification record](live-v3.1.1/README.md).

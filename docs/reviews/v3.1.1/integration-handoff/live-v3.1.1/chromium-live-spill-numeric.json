@@ -1,0 +1,154 @@
+{
+  "observed": {
+    "annual": [
+      {
+        "year": 2023,
+        "spill_count": 1,
+        "duration_hours": 0.375,
+        "requested_hours": 0.5,
+        "valid_hours": 0.5,
+        "unknown_hours": 0,
+        "excluded_hours": 0,
+        "analysis_start": "2023-12-31T23:30:00",
+        "analysis_end": "2024-01-01T00:00:00",
+        "eligible_coverage": 1,
+        "requested_coverage": 1,
+        "count_status": "definitive"
+      },
+      {
+        "year": 2024,
+        "spill_count": 0,
+        "duration_hours": 0.125,
+        "requested_hours": 0.5,
+        "valid_hours": 0.5,
+        "unknown_hours": 0,
+        "excluded_hours": 0,
+        "analysis_start": "2024-01-01T00:00:00",
+        "analysis_end": "2024-01-01T00:30:00",
+        "eligible_coverage": 1,
+        "requested_coverage": 1,
+        "count_status": "definitive"
+      }
+    ],
+    "monthly": [
+      {
+        "year": 2023,
+        "month": 12,
+        "spill_count": 1,
+        "duration_hours": 0.375,
+        "analysis_start": "2023-12-31T23:30:00",
+        "analysis_end": "2024-01-01T00:00:00",
+        "requested_hours": 0.5,
+        "valid_hours": 0.5,
+        "unknown_hours": 0,
+        "excluded_hours": 0,
+        "count_status": "definitive"
+      },
+      {
+        "year": 2024,
+        "month": 1,
+        "spill_count": 0,
+        "duration_hours": 0.125,
+        "analysis_start": "2024-01-01T00:00:00",
+        "analysis_end": "2024-01-01T00:30:00",
+        "requested_hours": 0.5,
+        "valid_hours": 0.5,
+        "unknown_hours": 0,
+        "excluded_hours": 0,
+        "count_status": "definitive"
+      }
+    ],
+    "countingWindows": [
+      {
+        "spill_start": "2023-12-31T23:37:30",
+        "spill_stop": "2024-01-01T00:07:30",
+        "duration_min": 30,
+        "block_end_this": "2024-01-01T11:37:30",
+        "spill_event": 1,
+        "year_start": 2023,
+        "month_start": 12,
+        "spills": 1,
+        "count_timestamps": [
+          "2023-12-31T23:37:30"
+        ]
+      }
+    ],
+    "totalCount": 1
+  },
+  "model": {
+    "annual": [
+      {
+        "year": 2023,
+        "spill_count": 1,
+        "duration_hours": 0.375,
+        "requested_hours": 0.5,
+        "valid_hours": 0.5,
+        "unknown_hours": 0,
+        "excluded_hours": 0,
+        "analysis_start": "2023-12-31T23:30:00",
+        "analysis_end": "2024-01-01T00:00:00",
+        "eligible_coverage": 1,
+        "requested_coverage": 1,
+        "count_status": "definitive"
+      },
+      {
+        "year": 2024,
+        "spill_count": 0,
+        "duration_hours": 0.125,
+        "requested_hours": 0.5,
+        "valid_hours": 0.5,
+        "unknown_hours": 0,
+        "excluded_hours": 0,
+        "analysis_start": "2024-01-01T00:00:00",
+        "analysis_end": "2024-01-01T00:30:00",
+        "eligible_coverage": 1,
+        "requested_coverage": 1,
+        "count_status": "definitive"
+      }
+    ],
+    "monthly": [
+      {
+        "year": 2023,
+        "month": 12,
+        "spill_count": 1,
+        "duration_hours": 0.375,
+        "analysis_start": "2023-12-31T23:30:00",
+        "analysis_end": "2024-01-01T00:00:00",
+        "requested_hours": 0.5,
+        "valid_hours": 0.5,
+        "unknown_hours": 0,
+        "excluded_hours": 0,
+        "count_status": "definitive"
+      },
+      {
+        "year": 2024,
+        "month": 1,
+        "spill_count": 0,
+        "duration_hours": 0.125,
+        "analysis_start": "2024-01-01T00:00:00",
+        "analysis_end": "2024-01-01T00:30:00",
+        "requested_hours": 0.5,
+        "valid_hours": 0.5,
+        "unknown_hours": 0,
+        "excluded_hours": 0,
+        "count_status": "definitive"
+      }
+    ],
+    "countingWindows": [
+      {
+        "spill_start": "2023-12-31T23:37:30",
+        "spill_stop": "2024-01-01T00:07:30",
+        "duration_min": 30,
+        "block_end_this": "2024-01-01T11:37:30",
+        "spill_event": 1,
+        "year_start": 2023,
+        "month_start": 12,
+        "spills": 1,
+        "count_timestamps": [
+          "2023-12-31T23:37:30"
+        ]
+      }
+    ],
+    "totalCount": 1
+  }
+}

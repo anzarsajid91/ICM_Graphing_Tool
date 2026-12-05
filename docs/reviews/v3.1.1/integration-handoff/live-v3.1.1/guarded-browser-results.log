@@ -1,0 +1,22 @@
+Live build metadata now matches 115fcf0c29b1f8d7f7070166e062c28b1d7d8cb4
+Artifact integrity: 157 files; 115fcf0c29b1f8d7f7070166e062c28b1d7d8cb4
+Live artifact verified: 115fcf0c29b1f8d7f7070166e062c28b1d7d8cb4, 156 HTTP resources; 1 deployment controls verified in the review build, not published as HTTP assets
+SPILL_MATCHED_CASE_PASS deployed all time excluded does not become measured zero
+SPILL_MATCHED_CASE_PASS deployed inclusive threshold plateau and zero-duration single touch
+SPILL_MATCHED_CASE_PASS deployed valid zero depths under a positive threshold
+SPILL_MATCHED_CASE_PASS deployed exact zero qualifies at an inclusive zero threshold
+DATA_CONFIDENTIALITY_NETWORK_PASS: 108 requests; zero violations.
+SPILL_MATCHED_PASS 11 paired cases, identical complete worker payloads
+SPILL_SCALE_PASS 26305 samples per channel
+DATA_CONFIDENTIALITY_NETWORK_PASS: 107 requests; zero violations.
+SPILL_COMPARISON_READINESS_PASS chromium candidate
+DATA_CONFIDENTIALITY_NETWORK_PASS: 37 requests; zero violations.
+NETWORK DETAIL LEVELS PASS {"detailed":101,"simplified":14,"engineering":14,"strategic":11,"system":9}
+DATA_CONFIDENTIALITY_NETWORK_PASS: 105 requests; zero violations.
+SPILL_COMPARISON_READINESS_PASS firefox candidate
+DATA_CONFIDENTIALITY_NETWORK_PASS: 36 requests; zero violations.
+NETWORK DETAIL LEVELS PASS {"detailed":101,"simplified":14,"engineering":14,"strategic":11,"system":9}
+DATA_CONFIDENTIALITY_NETWORK_PASS: 33 requests; zero violations.
+Matched network verified: deployed [{"label":"Detailed network","assets":101,"monitors":2,"connections":101},{"label":"Simplified network","assets":14,"monitors":2,"connections":14},{"label":"Engineering schematic","assets":14,"monitors":2,"connections":14},{"label":"Strategic asset diagram","assets":11,"monitors":2,"connections":11},{"label":"System overview","assets":9,"monitors":2,"connections":9}]
+DATA_CONFIDENTIALITY_NETWORK_PASS: 30 requests; zero violations.
+PASS IT Security: content, exact build identity, keyboard, layout and zero navigation requests.
