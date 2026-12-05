@@ -334,3 +334,11 @@ Freshly verify the post-merge owner administrative record, follow the
 production Pages run and live verification workflow, then rerun the
 saved matched spill harness and guarded acceptance on the deployed
 SHA. Preserve exact post-deployment results in this dossier.
+
+The matched schematic check also compared actual public v3.1.0 with the
+candidate. The 101 node, 101 link source network and its monitor binding
+records were byte-identical. Displayed assets and connector counts matched
+for all five views (101, 14, 14, 11 and 9), with both monitors present in
+each. Guarded Chromium reported 30 baseline requests and 33 candidate
+requests, zero violations. The canonical comparison JSON digest is
+`e28b97c71ea3fff491c2bc915df7cda5e36b37b1abb4bc64b7421284cfd01c83`.
