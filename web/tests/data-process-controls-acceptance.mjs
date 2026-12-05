@@ -1,3 +1,4 @@
+import {openSpillExclusions} from './readiness-controls.mjs';
 // Real browser-local imports/calculations with generated synthetic traces.
 // A single real import reply is held to make preview-only controls deterministic.
 import assert from "node:assert/strict";
@@ -439,6 +440,7 @@ try {
   await page.evaluate(() =>
     window.__ICM_PRECISION_WORKBENCH__.navigate("spills", "assessment", false),
   );
+  await openSpillExclusions(page);
   const before = await page.evaluate(() => state.exclusions.length);
   await page
     .getByRole("button", { name: "Exclude visible period", exact: true })
@@ -514,6 +516,10 @@ try {
   }));
   assert.equal(calculated.count, 1);
   assert.ok(Math.abs(calculated.hours - 26 / 60) < 1e-9);
+  const annualSummary=page.getByText("Independent annual and monthly evidence",{exact:true});
+  assert.equal(await annualSummary.evaluate(summary=>summary.parentElement.open),false);
+  await annualSummary.press("Enter");
+  assert.equal(await page.locator("#obsMonthly").isVisible(),true);
   for (const [selector, control] of [
     [
       "#spillRecordDetails",
@@ -538,6 +544,8 @@ try {
       { calculated },
     );
   }
+  await annualSummary.press("Space");
+  assert.equal(await page.locator("#obsMonthly").isVisible(),false);
   privacy.assertClean();
   assert.deepEqual(errors, []);
 } finally {

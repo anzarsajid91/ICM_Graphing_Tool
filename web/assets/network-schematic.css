@@ -296,3 +296,15 @@
 }
 
 #nsWorkbench #nsCanvas[data-ns-derived-view] #nsMinimap{left:auto;right:12px;bottom:64px}
+
+
+/* Stable file actions; evidence stays in a separate, compact control group. */
+#nsWorkbench :is(.ns-file-actions,.ns-evidence-filters){display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0;max-width:100%}
+#nsWorkbench .ns-file-actions{padding-inline-end:8px;border-inline-end:1px solid var(--hb-border)}
+#nsWorkbench .ns-file-actions .ns-primary-action{background:#164d58;border-color:#164d58;color:#fff}
+#nsWorkbench .ns-file-actions .ns-primary-action:hover{background:#123c45;border-color:#123c45}
+#nsWorkbench :is(.ns-file-actions,.ns-evidence-filters) :focus-visible{outline:2px solid var(--hb-action);outline-offset:2px}
+#nsWorkbench .ns-evidence-filters{padding-inline:8px;border-inline-start:1px solid var(--hb-border)}
+#nsWorkbench :is(.ns-empty-hint,.ns-mode-hint){margin:0;color:var(--hb-muted);font-size:12px}
+#nsWorkbench .ns-empty-hint{flex:0 0 100%;order:10}
+#nsWorkbench[data-ns-empty] :is(.ns-network-legend,.ns-engineering-controls){display:none}

@@ -128,7 +128,7 @@ function mount(navigate,routes){
     const reports=registry?.assessments?.has("verification:comparison")?wb.readVerificationEvidence?.():null;
     const survey=wb.survey;
     const surveyCurrent=Boolean(survey?.batch&&wb.surveyFresh?.("complete"));
-    const spillCurrent=Boolean(state.spillSnapshot&&state.spillSnapshot.signature===analysisSignature());
+    const spillCurrent=Boolean(state.spillSnapshot&&state.spillSnapshot.signature===spillInputSignature());
     const storageCurrent=Boolean(state.storage&&state.storageSignature&&state.storageSignature===storageInputSignature());
     const detrimentCount=["flooding","level","spill"].filter(kind=>window.ICMDetriment?.schematicEvidence?.(kind)).length;
     const stale=(present,fresh)=>present?(fresh?"Current result available":"Review or recalculate"):"Awaiting assessment";

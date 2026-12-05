@@ -1,3 +1,4 @@
+import {confirmReviewedClock,openSpillExclusions} from './readiness-controls.mjs';
 import {trackControls} from './control-evidence.mjs';
 import {recordControls,observeControls} from './uiux-evidence.mjs';
 import {installPrivacyGuard,resourcePaths} from './privacy-network.mjs';
@@ -852,6 +853,41 @@ async function verifyIndividualSourceRemoval(){
 }
 
 
+// The broad regression imports approved/synthetic pairs whose basis is known
+// to the test. Apply that review through the scoped production gate.
+async function installFixtureComparisonReview(targetPage){
+  await targetPage.evaluate(()=>{
+    const review=(observed,model,options)=>{
+      if(!observed||!model)return;
+      for(const dimension of ['clock','datum'])confirmComparisonReadiness(observed,model,dimension,options);
+    };
+    const compareSelected=()=>{
+      const observed=mappingObject(state.mapping.observed);
+      for(const model of currentModels())review(observed,model);
+    };
+    const compareSpills=()=>review(
+      mappingObject(findSeriesFromWorkspace(thresholdWorkspaceSeries('observed'))),
+      mappingObject(document.getElementById('spillModelSelect').value),
+      {offsetMinutes:0},
+    );
+    window.addEventListener('icm:comparison-mapping-changed',compareSelected);
+    document.addEventListener('click',event=>{
+      if(event.target.closest('#runCompareBtn'))compareSelected();
+      if(event.target.closest('#runSpillsBtn'))compareSpills();
+      if(event.target.closest('#verificationEventRun')){
+        const observed=mappingObject(state.mapping.observed);
+        const model=mappingObject(document.getElementById('verificationEventModel').value);
+        review(observed,model);
+        const rainfall=[mappingObject(state.mapping.rain)];
+        const offset=Number(document.getElementById('offsetInput').value||0);
+        for(const pair of eventRainfallClockPairs(observed,model,rainfall,offset)){
+          confirmComparisonReadiness(pair.observed,pair.model,'clock',pair.options);
+        }
+      }
+    },true);
+  });
+}
+
 async function verifyPlotlyEngineeringEnhancements(){
   if(liveMode)return null;
   const probe=await context.newPage(),probeErrors=[];
@@ -862,12 +898,7 @@ async function verifyPlotlyEngineeringEnhancements(){
     await privacy.navigate(probe,baseUrl+'?plotly_engineering='+Date.now(),{waitUntil:'domcontentloaded'});
     await probe.waitForFunction(()=>window.__ICM_WORKBENCH__?.status==='idle'&&window.__ICM_PRECISION_WORKBENCH__?.navigate,null,{timeout:30000});
     await probe.getByRole('button',{name:'Data / time series',exact:true}).click();
-    await probe.evaluate(()=>{
-      const confirm=()=>{for(const id of ['timeBasisConfirmed','levelDatumConfirmed']){
-        const input=document.getElementById(id);input.checked=true;input.dispatchEvent(new Event('change',{bubbles:true}));
-      }};
-      window.addEventListener('icm:source-pool-changed',confirm);confirm();
-    });
+    await installFixtureComparisonReview(probe);
     const fdv=await fs.readFile(path.join(root,'reference/current-tool/sample-data/fdv/FM7413.fdv'));
     const rain=await fs.readFile(path.join(root,'reference/current-tool/sample-data/rainfall/RG5097.R'));
     await probe.setInputFiles('#fileInput',[
@@ -1039,9 +1070,9 @@ async function verifyPlotlyEngineeringEnhancements(){
     await probe.waitForFunction(()=>document.querySelector('#spillRunStatus')?.textContent.includes('Completed in')&&Boolean(state.spills?.observed)&&Boolean(state.spills?.model),null,{timeout:120000});
     const rag=await probe.evaluate(()=>({
       applied:state.spillSnapshot?.config?.applied_exclusions||{},
-      green:[...document.querySelectorAll('#spillComparison .spill-rag-green')].map(x=>x.textContent),
-      annualHeaders:[...document.querySelectorAll('#spillComparison .spill-annual-compare th')].map(x=>x.textContent),
-      monthlyGrids:document.querySelectorAll('#spillComparison .spill-month-grid').length,
+      green:[...document.querySelectorAll('#spillComparison .spill-tone-green')].map(x=>x.textContent),
+      annualHeaders:[...document.querySelector('#spillComparison .spill-matrix-table').querySelectorAll('thead th')].map(x=>x.textContent),
+      monthlyGrids:document.querySelectorAll('#spillComparison .spill-matrix-table').length,
       summaryCards:document.querySelectorAll('#obsSpillSummary .summary-box,#modelSpillSummary .summary-box').length,
       cases:[
         window.__ICM_WORKBENCH__.spillDeviationRag(100,105),
@@ -1053,19 +1084,19 @@ async function verifyPlotlyEngineeringEnhancements(){
       ],
       overlapSupport:{
         overall:window.__ICM_WORKBENCH__.spillComparisonSupport(
-          {count_status:'definitive',valid_hours:8760,unknown_hours:0,excluded_hours:0,requested_hours:8760},
-          {count_status:'definitive',valid_hours:17520,unknown_hours:0,excluded_hours:0,requested_hours:17520},
-          {requireMask:false}
+          {count_status:'definitive',valid_hours:8760,unknown_hours:0,excluded_hours:0,requested_hours:8760,analysis_start:'2025-01-01',analysis_end:'2026-01-01'},
+          {count_status:'definitive',valid_hours:17520,unknown_hours:0,excluded_hours:0,requested_hours:17520,analysis_start:'2025-01-01',analysis_end:'2027-01-01'},
+          {requireMask:false,basis:{comparable:true}}
         ),
         sharedYear:window.__ICM_WORKBENCH__.spillComparisonSupport(
-          {count_status:'definitive',valid_hours:8760,unknown_hours:0,excluded_hours:0,requested_hours:8760},
-          {count_status:'definitive',valid_hours:8760,unknown_hours:0,excluded_hours:0,requested_hours:8760},
-          {requireMask:false}
+          {count_status:'definitive',valid_hours:8760,unknown_hours:0,excluded_hours:0,requested_hours:8760,analysis_start:'2025-01-01',analysis_end:'2026-01-01'},
+          {count_status:'definitive',valid_hours:8760,unknown_hours:0,excluded_hours:0,requested_hours:8760,analysis_start:'2025-01-01',analysis_end:'2026-01-01'},
+          {requireMask:false,basis:{comparable:true}}
         ),
       },
     }));
     if((rag.applied.observed||[]).length!==2||(rag.applied.model||[]).length!==2)throw new Error('Both spill calculations must consume both graph-created exclusions: '+JSON.stringify(rag.applied));
-    if(rag.annualHeaders.length!==7||rag.annualHeaders.some(x=>/deviation/i.test(x))||rag.monthlyGrids!==2||rag.summaryCards!==0)throw new Error('Compact spill evidence layout failed: '+JSON.stringify(rag));
+    if(rag.annualHeaders.length!==14||rag.annualHeaders.some(x=>/deviation/i.test(x))||rag.monthlyGrids!==2||rag.summaryCards!==0)throw new Error('Compact spill evidence layout failed: '+JSON.stringify(rag));
     if(rag.green.length<2)throw new Error('Identical FM7413 observed/model results must produce Green count and duration RAG: '+JSON.stringify(rag.green));
     const expected=['Green','Amber','Amber','Red','Green','Red'];
     if(rag.cases.map(x=>x.rag).join('|')!==expected.join('|'))throw new Error('Spill RAG boundary criteria are incorrect: '+JSON.stringify(rag.cases));
@@ -1259,12 +1290,7 @@ async function verifySpillCalendarAllocation(){
     await privacy.navigate(probe,baseUrl+'?spill_calendar='+Date.now(),{waitUntil:'domcontentloaded'});
     await probe.waitForFunction(()=>window.__ICM_WORKBENCH__?.status==='idle'&&window.__ICM_PRECISION_WORKBENCH__?.navigate,null,{timeout:30000});
     await probe.getByRole('button',{name:'Data / time series',exact:true}).click();
-    await probe.evaluate(()=>{
-      const confirm=()=>{for(const id of ['timeBasisConfirmed','levelDatumConfirmed']){
-        const input=document.getElementById(id);input.checked=true;input.dispatchEvent(new Event('change',{bubbles:true}));
-      }};
-      window.addEventListener('icm:source-pool-changed',confirm);confirm();
-    });
+    await installFixtureComparisonReview(probe);
     const origin=Date.parse('2025-10-01T00:00:00Z'),start=Date.parse('2025-10-24T14:37:12Z'),stop=Date.parse('2025-12-26T01:16:12Z');
     const shortStart=origin+15*60000,shortStop=origin+75*60000,times=new Set([start,stop]);
     for(let t=origin;t<stop;t+=15*60000)times.add(t);
@@ -1290,10 +1316,10 @@ async function verifySpillCalendarAllocation(){
     await probe.click('#runSpillsBtn');
     await probe.waitForFunction(()=>document.querySelector('#spillRunStatus')?.textContent.includes('Completed in')&&state.spills?.observed&&state.spills?.model,null,{timeout:120000});
     const evidence=await probe.evaluate(()=>{
-      const counts=document.querySelector('#spillComparison .spill-month-grid');
+      const cells=[10,11,12].map(month=>document.querySelector('[data-matrix-field="spill_count"][data-matrix-year="2025"][data-matrix-month="'+month+'"]'));
       return {
         observed:state.spills.observed,modelled:state.spills.model,
-        rendered:[...counts.querySelectorAll('tbody tr')].map(row=>[...row.querySelectorAll('td')].slice(-3).map(cell=>cell.childNodes[0]?.textContent?.trim())),
+        rendered:cells.map(cell=>Array.from(cell?.querySelectorAll('span')||[]).slice(0,2).map(value=>value.textContent)),
         title:document.title,route:window.__ICM_PRECISION_WORKBENCH__.route()
       };
     });
@@ -1303,7 +1329,7 @@ async function verifySpillCalendarAllocation(){
       if(rows.some((r,i)=>Math.abs(r.duration_hours-[178.38,720,601.27][i])>1e-8))throw new Error('Physical durations changed for '+role+': '+JSON.stringify(rows));
       if(result.counting_windows.some(row=>row.count_timestamps.length!==row.spills))throw new Error('Count timestamp audit does not reconcile for '+role);
     }
-    if(JSON.stringify(evidence.rendered)!=='[["9","30","25"],["9","30","25"]]')throw new Error('Rendered monthly comparison disagrees with calculation: '+JSON.stringify(evidence.rendered));
+    if(JSON.stringify(evidence.rendered)!=='[["O 9","M 9"],["O 30","M 30"],["O 25","M 25"]]')throw new Error('Rendered monthly comparison disagrees with calculation: '+JSON.stringify(evidence.rendered));
     if(errors.length)throw new Error('Calendar spill browser errors: '+errors.join(' | '));
     if(process.env.ICM_EVIDENCE_DIR){
       await fs.mkdir(process.env.ICM_EVIDENCE_DIR,{recursive:true});
@@ -1406,12 +1432,7 @@ try{
   await privacy.navigate(page,baseUrl+(liveMode?`?live_verify=${Date.now()}`:''),{waitUntil:'domcontentloaded'});
   performanceEvidence.applicationDomReadyMs=Date.now()-applicationNavigationStart;
   await waitShellReady();
-  await page.evaluate(()=>{
-    const confirm=()=>{for(const id of ['timeBasisConfirmed','levelDatumConfirmed']){
-      const input=document.getElementById(id);input.checked=true;input.dispatchEvent(new Event('change',{bubbles:true}));
-    }};
-    window.addEventListener('icm:source-pool-changed',confirm);confirm();
-  });
+  await installFixtureComparisonReview(page);
   performanceEvidence.applicationShellReadyMs=Date.now()-applicationNavigationStart;
   await page.waitForFunction(()=>Boolean(window.__ICM_PRECISION_WORKBENCH__?.navigate&&document.querySelector('.pw-rail')&&document.querySelector('.pw-inspector')),null,{timeout:30000});
   stage='Precision Workbench shell and responsive layout';
@@ -2023,9 +2044,12 @@ try{
   await page.click('#runSpillsBtn');
   await page.waitForFunction(()=>document.querySelector('#spillRunStatus')?.textContent.includes('Completed in'),null,{timeout:60000});
   await precisionRoute('spills','results');
-  await page.waitForSelector('#obsMonthly .v2-yearly-title',{timeout:60000});
-  if(await page.locator('#obsMonthly tbody tr').count()<1)throw new Error('Observed yearly spill table missing');
-  if(!((await page.locator('#spillComparison').textContent())||'').includes('model result is optional'))throw new Error('Observed-only spill workflow should not require a model');
+  const observedOnlyAnnual=page.locator('[data-matrix-field="spill_count"][data-matrix-month="0"]').first();
+  await observedOnlyAnnual.waitFor({timeout:60000});
+  if(!/Observed \d+, modelled —/.test(await observedOnlyAnnual.getAttribute('aria-label')||''))
+    throw new Error('Observed-only annual spill evidence must show an observed count and unavailable model.');
+  if(!await page.evaluate(()=>Boolean(state.spills.observed)&&!state.spills.model))
+    throw new Error('Observed-only spill assessment must run without model evidence.');
 
   stage='map comparison scenario for calibration workflows';
   await precisionRoute('data','series-mapping');
@@ -2167,7 +2191,7 @@ try{
   }
   await precisionRoute('graphs','comparison');
   await page.click('#runCompareBtn');
-  await page.waitForFunction(()=>document.querySelector('#metricGrid')?.textContent.includes('Depth and absolute Level remain distinct'),null,{timeout:30000});
+  await page.waitForFunction(()=>/depth and absolute level/i.test(document.querySelector('#metricGrid')?.textContent||''),null,{timeout:30000});
   const mismatchComparisonText=((await page.locator('#metricGrid').textContent())||'')+' '+((await page.locator('#scenarioBody').textContent())||'');
   if(/Traceback|pyodide|browser_api\.py/i.test(mismatchComparisonText))throw new Error('Quantity mismatch UI leaked a raw Python traceback: '+mismatchComparisonText);
 
@@ -2192,6 +2216,9 @@ try{
   await page.evaluate(index=>{const errors=window.__ICM_WORKBENCH__?.errors;if(Array.isArray(errors)&&errors.length>index)errors.splice(index);},expectedErrorCount);
 
   await precisionRoute('data','series-mapping');
+  await page.evaluate(async keys=>{
+    for(const key of keys)await applySeriesQuantityOverride(key,'depth',{unit:'m'});
+  },[obsDepth,modelDepth]);
   await page.selectOption('#observedSelect',obsDepth);
   await page.selectOption('#modelSelect',[modelDepth]);
   await page.selectOption('#rainSelect',rain);
@@ -2202,7 +2229,7 @@ try{
   await page.fill('#graphModelThreshold','1.1');
   await page.waitForFunction(()=> {
     const panel=document.querySelector('#v2CalibrationMetrics'),body=document.querySelector('#v2CalibrationMetricsBody');
-    return panel&&!panel.hidden&&body?.querySelector('tbody tr')&&state.comparisonSnapshot?.signature===analysisSignature();
+    return panel&&!panel.hidden&&body?.querySelector('tbody tr')&&state.comparisonSnapshot?.signature===comparisonInputSignature();
   },null,{timeout:60000});
   const automaticCalibration=await page.evaluate(()=>({
     route:window.__ICM_PRECISION_WORKBENCH__?.route?.(),
@@ -2292,6 +2319,7 @@ try{
   await precisionRoute('data','series-mapping');
   const variantDepth=await optionValue('#modelSelect',longScenarioName+' — depth');
   if(!variantDepth)throw new Error('Second long-named model scenario did not expose a depth series.');
+  await page.evaluate(key=>applySeriesQuantityOverride(key,'depth',{unit:'m'}),variantDepth);
   await page.selectOption('#observedSelect',obsDepth);
   await page.selectOption('#modelSelect',[modelDepth,variantDepth]);
   await page.selectOption('#rainSelect',rain);
@@ -2361,7 +2389,7 @@ try{
   if(!multiScenario.rows.some(x=>x.includes(longScenarioName))||multiScenario.documentOverflow>2||!multiScenario.legendWithinPanel||!multiScenario.legendClearsAxisTitle||!multiScenario.legendWithinChart)throw new Error('Long multi-scenario legend/table containment failed: '+JSON.stringify(multiScenario));
   await captureEvidence('08b-graphs-multiple-scenarios');
 
-  stage='generic observed/modelled scatter without quantity classification';
+  stage='raw generic records remain viewable while paired statistics require quantities';
   const genericObsName='generic-observed-values.csv',genericModelName='generic-model-values.csv';
   const genericObsBytes=Buffer.from('timestamp,Value\n2026-01-01T00:00:00,1.0\n2026-01-01T00:15:00,2.0\n2026-01-01T00:30:00,3.0\n','utf8');
   const genericModelBytes=Buffer.from('timestamp,Value\n2026-01-01T00:00:00,1.1\n2026-01-01T00:15:00,1.9\n2026-01-01T00:30:00,3.2\n','utf8');
@@ -2378,38 +2406,34 @@ try{
   await page.selectOption('#rainSelect','');
   await page.click('#applyMappingBtn');
   await page.waitForFunction(()=>document.querySelector('#mappingStatus')?.textContent.includes('1 comparison scenario'),null,{timeout:60000});
-  await precisionRoute('graphs','comparison');
-  await page.click('#runCompareBtn');
-  await page.waitForFunction(()=>document.querySelector('#scatterChart')?.data?.some(t=>t.mode==='markers')&&document.querySelector('#metricGrid')?.textContent.includes('Pairs')&&document.querySelectorAll('#scenarioBody tr').length===1,null,{timeout:60000});
-  const genericScatter=await page.evaluate(()=>({
-    method:document.querySelector('#comparisonMethodNote')?.textContent||'',
-    xTitle:document.querySelector('#scatterChart')?.layout?.xaxis?.title?.text||'',
-    yTitle:document.querySelector('#scatterChart')?.layout?.yaxis?.title?.text||'',
-    pairs:window.__ICM_WORKBENCH__?.lastComparisonValidity?.population,
-    rows:[...document.querySelectorAll('#scenarioBody tr')].map(row=>row.textContent),
-  }));
-  if(!genericScatter.method.includes('raw numeric comparison')||!genericScatter.xTitle.includes('unit unresolved')||!genericScatter.yTitle.includes('unit unresolved')||genericScatter.rows.length!==1){
-    throw new Error('Generic Value↔Value scatter workflow failed: '+JSON.stringify(genericScatter));
+  await precisionRoute('data','time-series');
+  await page.waitForFunction(()=>{
+    const traces=document.querySelector('#timeChart')?.data||[];
+    return traces.some(trace=>JSON.stringify(trace.y)==='[1,2,3]')&&
+      traces.some(trace=>JSON.stringify(trace.y)==='[1.1,1.9,3.2]');
+  },null,{timeout:60000});
+  async function checkUnresolvedPair(){
+    await precisionRoute('graphs','comparison');
+    await page.click('#runCompareBtn');
+    await page.waitForFunction(()=>document.querySelector('#metricGrid')?.textContent.includes('supported engineering quantity')&&
+      document.querySelectorAll('#scenarioBody tr').length===1,null,{timeout:60000});
+    const presented=await page.evaluate(()=>({
+      pairs:state.comparisons[0]?.result?.metrics??null,
+      plotted:document.querySelector('#scatterChart')?.data?.some(trace=>trace.mode==='markers')??false,
+    }));
+    if(presented.pairs!==null||presented.plotted)
+      throw new Error('Unresolved hydraulic quantities must withhold paired diagnostics: '+JSON.stringify(presented));
   }
+  await checkUnresolvedPair();
 
-  stage='known observed quantity with unresolved model scatter';
+  stage='known observed quantity with unresolved model';
   await precisionRoute('data','series-mapping');
   await page.selectOption('#observedSelect',obsDepth);
   await page.selectOption('#modelSelect',[genericModelValue]);
   await page.selectOption('#rainSelect','');
   await page.click('#applyMappingBtn');
   await page.waitForFunction(()=>document.querySelector('#mappingStatus')?.textContent.includes('1 comparison scenario'),null,{timeout:60000});
-  await precisionRoute('graphs','comparison');
-  await page.click('#runCompareBtn');
-  await page.waitForFunction(()=>document.querySelector('#scatterChart')?.data?.some(t=>t.mode==='markers')&&document.querySelector('#comparisonMethodNote')?.textContent.includes('raw numeric comparison')&&document.querySelectorAll('#scenarioBody tr').length===1,null,{timeout:60000});
-  const unresolvedCounterpartScatter=await page.evaluate(()=>({
-    xTitle:document.querySelector('#scatterChart')?.layout?.xaxis?.title?.text||'',
-    yTitle:document.querySelector('#scatterChart')?.layout?.yaxis?.title?.text||'',
-    rows:[...document.querySelectorAll('#scenarioBody tr')].map(row=>row.textContent),
-  }));
-  if(!unresolvedCounterpartScatter.xTitle.includes('value')||!unresolvedCounterpartScatter.xTitle.includes('unit unresolved')||!unresolvedCounterpartScatter.yTitle.includes('unit unresolved')||unresolvedCounterpartScatter.rows.length!==1){
-    throw new Error('Known observed ↔ unresolved model raw numeric scatter failed: '+JSON.stringify(unresolvedCounterpartScatter));
-  }
+  await checkUnresolvedPair();
 
   await precisionRoute('data','series-mapping');
   await page.selectOption('#observedSelect',obsDepth);
@@ -2433,11 +2457,22 @@ try{
     modelled:document.querySelector('#ratingModelFlow')?.value||'',
   }));
   if(optionalRatingFlows.observed||optionalRatingFlows.modelled)throw new Error('Explicitly cleared optional rating-flow inputs must remain clear for depth-only agreement: '+JSON.stringify(optionalRatingFlows));
+  await confirmReviewedClock(page,{target:'#ratingComparisonReadiness'});
   await page.click('#runRatingBtn');
   await page.waitForFunction(()=>document.querySelector('#ratingSummary')?.textContent.includes('Valid paired points'),null,{timeout:60000});
   await page.waitForFunction(()=>document.querySelector('#ratingChart')?.data?.length>=3,null,{timeout:60000});
   const depthOnlyRatingKind=await page.evaluate(()=>state.rating?.kind||null);
   if(depthOnlyRatingKind!=='depth-agreement')throw new Error('Cleared optional flow inputs must execute the depth-agreement path, got '+JSON.stringify(depthOnlyRatingKind));
+  const ratingPairs=await page.evaluate(()=>{
+    const trace=document.querySelector('#ratingChart').data[0];
+    const valid=state.rating.result.paired.filter(row=>Number.isFinite(row.obs)&&Number.isFinite(row.sim));
+    return {actual:[...trace.customdata],expected:valid.map(row=>row.timestamp)};
+  });
+  if(JSON.stringify(ratingPairs.actual)!==JSON.stringify(ratingPairs.expected))
+    throw new Error('Depth agreement markers must show only canonical valid pairs and matching timestamps.');
+  await page.selectOption('#ratingObsDepthUnit','mm');
+  await page.waitForFunction(()=>!document.querySelector('#ratingChart')?.data?.length,null,{timeout:5000});
+  await page.selectOption('#ratingObsDepthUnit','m');
 
   stage='flow-depth rating';
   await precisionRoute('verification','rating');
@@ -2788,6 +2823,7 @@ try{
   await page.selectOption('#spillModelSelect',modelDepth);
   await page.fill('#obsThreshold','1.0');
   await page.fill('#modelThreshold','1.0');
+  await openSpillExclusions(page);
   // Install the complete fixture in one browser task, so a pending threshold
   // redraw cannot evaluate a half-entered exclusion between separate RPCs.
   await page.evaluate(()=>{
@@ -2804,14 +2840,17 @@ try{
   if(!exclusionLayout.reasonBelow||exclusionLayout.checkboxWidth>22)throw new Error('Exclusion editor did not resolve to the intended two-row hierarchy: '+JSON.stringify(exclusionLayout));
   await captureEvidence('04-spill-thresholds-exclusions');
   await precisionRoute('spills','results');
-  await page.waitForSelector('#obsMonthly .v2-yearly-title',{timeout:60000});
-  await page.waitForSelector('#modelMonthly .v2-yearly-title',{timeout:60000});
-  if(await page.locator('#spillComparison tbody tr').count()<1)throw new Error('Annual observed/model spill comparison missing');
+  const annualCount=page.locator('[data-matrix-field="spill_count"][data-matrix-month="0"]').first();
+  const annualDuration=page.locator('[data-matrix-field="duration_hours"][data-matrix-month="0"]').first();
+  await annualCount.waitFor({timeout:60000});
+  await annualDuration.waitFor({timeout:60000});
+  if(!/Observed \d+, modelled \d+/.test(await annualCount.getAttribute('aria-label')||''))
+    throw new Error('Annual observed/model spill comparison missing numeric results.');
   const spillDiag=await page.evaluate(()=>window.__ICM_WORKBENCH__.lastSpills);
   const spillStatusText=(await page.locator('#spillRunStatus').textContent())||'';
   if(!spillDiag?.observed)throw new Error(`Observed spill diagnostic missing: ${JSON.stringify(spillDiag)}`);
   if(Math.abs(Number(spillDiag.observed.excluded_seconds)-120)>0.001)throw new Error(`Expected 120 seconds excluded in model clock, got ${JSON.stringify(spillDiag)}`);
-  if(Number(spillDiag.observed.applied_exclusion_count)!==1||!spillStatusText.includes('Observed: 1 period(s), 0.033 h excluded'))throw new Error('Spill exclusion audit must show exactly what was applied: '+JSON.stringify({spillDiag,spillStatusText}));
+  if(Number(spillDiag.observed.applied_exclusion_count)!==1||!spillStatusText.includes('Observed: 1 exclusion periods, 0.033 h excluded'))throw new Error('Spill exclusion audit must show exactly what was applied: '+JSON.stringify({spillDiag,spillStatusText}));
   if(!spillDiag.observed.yearly?.length)throw new Error('Yearly spill summary missing from browser diagnostic');
   console.log('NUMERICAL_PARITY '+JSON.stringify({rainfall_totals_mm:totals.map(x=>Number(x.total_mm)),fm03_balance_ratio:Number(fm03Balance.balance_ratio),fm03_rag:fm03Balance.rag,fm03_legacy:fm03Balance.legacy_fsat_status,excluded_seconds:Number(spillDiag.observed.excluded_seconds)}));
 
@@ -2837,7 +2876,7 @@ try{
   const workspaceDownload=await downloadFrom('#downloadWorkspaceBtn');
   const workspacePath=await workspaceDownload.path();
   const workspace=JSON.parse(await fs.readFile(workspacePath,'utf8'));
-  if(workspace.schema_version!==3||workspace.time_basis!=='model clock/engineer-confirmed'||!workspace.level_datum_confirmed)throw new Error(`Unexpected workspace schema/time basis: ${JSON.stringify(workspace)}`);
+  if(workspace.schema_version!==3||workspace.time_basis!=='model clock/source-specific readiness'||!workspace.comparison_readiness_confirmations?.length||Object.hasOwn(workspace,'level_datum_confirmed')||Object.hasOwn(workspace,'time_basis_confirmed'))throw new Error(`Unexpected workspace schema/time basis: ${JSON.stringify(workspace)}`);
   if(workspace.report_options?.scatter_scale!=='current'||workspace.report_options?.include_time_series!==true||workspace.report_options?.include_spills_storage!==true||workspace.report_options?.include_comparison!==true||workspace.report_options?.include_survey!==true||!workspace.report_options?.scenarios?.length)throw new Error('Workspace did not persist report section/scatter/scenario options: '+JSON.stringify(workspace.report_options));
   if(workspace.exclusions?.[0]?.start!=='2026-01-01T00:08')throw new Error(`Exclusion wall clock shifted in Asia/Kolkata: ${JSON.stringify(workspace.exclusions)}`);
   if(workspace.exclusions?.[0]?.end!=='2026-01-01T00:10')throw new Error(`Exclusion end shifted in Asia/Kolkata: ${JSON.stringify(workspace.exclusions)}`);
@@ -2978,10 +3017,10 @@ try{
   // analysis used by the report rather than weakening stale-result export guards.
   await clickTab('compare');
   await page.click('#runCompareBtn');
-  await page.waitForFunction(()=>Boolean(state.comparisonSnapshot)&&state.comparisonSnapshot.signature===analysisSignature());
+  await page.waitForFunction(()=>Boolean(state.comparisonSnapshot)&&state.comparisonSnapshot.signature===comparisonInputSignature());
   await precisionRoute('spills','thresholds');
   await page.click('#runSpillsBtn');
-  await page.waitForFunction(()=>Boolean(state.spillSnapshot)&&state.spillSnapshot.signature===analysisSignature(),null,{timeout:60000});
+  await page.waitForFunction(()=>Boolean(state.spillSnapshot)&&state.spillSnapshot.signature===spillInputSignature(),null,{timeout:60000});
   const freshObservedThreshold=await page.inputValue('#obsThreshold');
   const changedObservedThreshold=String(Number(freshObservedThreshold||0)+0.01);
   await page.fill('#obsThreshold',changedObservedThreshold);
@@ -2990,9 +3029,9 @@ try{
   await precisionRoute('spills','assessment');
   await page.fill('#obsThreshold',freshObservedThreshold);
   await page.click('#runSpillsBtn');
-  await page.waitForFunction(()=>Boolean(state.spillSnapshot)&&state.spillSnapshot.signature===analysisSignature(),null,{timeout:60000});
+  await page.waitForFunction(()=>Boolean(state.spillSnapshot)&&state.spillSnapshot.signature===spillInputSignature(),null,{timeout:60000});
   await precisionRoute('spills','results');
-  const spillLayout=await page.evaluate(()=>{const panel=document.querySelector('#tab-spills .panel')?.getBoundingClientRect();const wraps=[...document.querySelectorAll('#tab-spills .two-col .table-wrap')].map(x=>x.getBoundingClientRect());return {panelRight:panel?.right||0,wraps:wraps.map(x=>({left:x.left,right:x.right,width:x.width}))};});
+  const spillLayout=await page.evaluate(()=>{const panel=document.querySelector('#tab-spills .panel')?.getBoundingClientRect();const wraps=[...document.querySelectorAll('#spillComparison .spill-matrix-scroll')].map(x=>x.getBoundingClientRect());return {panelRight:panel?.right||0,wraps:wraps.map(x=>({left:x.left,right:x.right,width:x.width}))};});
   if(spillLayout.wraps.some(x=>x.right>spillLayout.panelRight+1))throw new Error(`Spill yearly tables escape the panel: ${JSON.stringify(spillLayout)}`);
 
   // Workspace import invalidates derived storage evidence as well. Re-run Storage

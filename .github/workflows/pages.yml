@@ -99,6 +99,7 @@ jobs:
           node web/tests/graph-report-unit.mjs
           node web/tests/assessment-revision-unit.mjs
           node web/tests/spill-evidence-unit.mjs
+          node web/tests/comparison-readiness-unit.mjs
           node web/tests/rainfall-unit.mjs
           node web/tests/rainfall-cumulative-unit.mjs
           node --check web/tests/rainfall-audit-smoke.mjs
@@ -501,6 +502,7 @@ jobs:
             ICM_BROWSER="$engine" node web/tests/survey-common-support-smoke.mjs
             ICM_BROWSER="$engine" node web/tests/accessibility-v301-smoke.mjs
             ICM_BROWSER="$engine" node web/tests/verification-event-review-smoke.mjs
+            ICM_BROWSER="$engine" node web/tests/comparison-readiness-spill-smoke.mjs
             ICM_BROWSER="$engine" node web/tests/network-publication-review.mjs
             ICM_BROWSER="$engine" node web/tests/network-detail-levels-smoke.mjs
             ICM_BROWSER="$engine" node web/tests/per-series-units-smoke.mjs

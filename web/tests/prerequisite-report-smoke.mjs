@@ -1,3 +1,4 @@
+import {confirmReviewedClock} from "./readiness-controls.mjs";
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import {chromium,firefox} from 'playwright';
@@ -52,15 +53,12 @@ try{
   await review.getByRole('combobox',{name:/Role for Observed-synthetic/}).selectOption('observed');
   await review.getByRole('combobox',{name:/Role for Model-synthetic/}).selectOption('model');
   await review.getByRole('button',{name:'Apply suggested setup'}).click();
-  await page.locator('#timeBasisConfirmed').uncheck();
   await page.locator('#applyMappingBtn').click();
   await page.waitForFunction(()=>state.mapping.observed&&state.mapping.models.length===1);
   await workspace('graphs');
   await page.locator('#comparisonInputAction').click();
   assert.equal(await page.evaluate(()=>document.activeElement.id),'observedSelect');
-  await page.locator('#timeBasisConfirmed').check();
-  await page.locator('#applyMappingBtn').click();
-  await page.waitForFunction(()=>state.mapping.observed&&state.mapping.models.length===1);
+  await confirmReviewedClock(page);
   await workspace('graphs');
   assert(await page.locator('#comparisonInputAction').isHidden());
   await page.locator('#analysisEnd').fill('2026-01-01T00:04');

@@ -44,7 +44,15 @@ def is_icm_hyd_csv(path):
 def _detect_time_basis(values):
     """Classify explicit timezone/offset timestamps before model-clock use."""
     raw = pd.Series(values, dtype="string").str.strip()
-    aware = raw.str.contains(r"(?:Z|[+-]\d{2}:?\d{2})$", regex=True, na=False)
+    # Require a time before numeric offsets so an ISO date ending in -DD
+    # remains a naive date. Pandas also accepts short offsets and common
+    # written timezone tokens, which must not become a model clock.
+    aware = raw.str.contains(
+        r"(?:[T ]\d{1,2}:\d{2}(?::\d{2}(?:[.,]\d+)?)?\s*"
+        r"(?:[+-]\d{2}(?::?\d{2})?|(?!(?:am|pm)$)[a-z][a-z_/]{0,31})"
+        r"|\s(?:utc|gmt)(?:[+-]\d{1,2}(?::?\d{2})?)?)$",
+        case=False, regex=True, na=False,
+    )
     return "timezone-aware/unresolved" if bool(aware.any()) else "model clock/unspecified"
 
 
@@ -175,9 +183,35 @@ def _read_tabular_csv(path, **options):
     return df, source_encoding
 
 
+_PROJECT_CLOCK_COLUMN = "Hydra Bench fixed model clock"
+_VERTICAL_DATUM_COLUMN = "Hydra Bench vertical datum"
+_COMPARISON_METADATA_COLUMNS = (_PROJECT_CLOCK_COLUMN, _VERTICAL_DATUM_COLUMN)
+
+
+def _comparison_declaration(df, column):
+    if column not in df.columns:
+        return None, False
+    values = df[column].astype("string").str.strip().dropna()
+    values = values[values.ne("")]
+    distinct = values.str.casefold().unique()
+    if len(distinct) == 0:
+        return None, False
+    if len(distinct) != 1 or values.str.len().gt(160).any() or values.str.contains(
+        r"[\x00-\x1f\x7f]", regex=True
+    ).any():
+        return None, True
+    if distinct[0] in {"unknown", "unspecified", "unresolved", "none", "n/a"}:
+        return None, False
+    return str(values.iloc[0]), False
+
+
 def parse_tabular_csv(path):
     path=Path(path)
-    df,source_encoding=_read_tabular_csv(path)
+    df,source_encoding=_read_tabular_csv(
+        path, dtype={column: "string" for column in _COMPARISON_METADATA_COLUMNS}
+    )
+    project_clock, clock_conflict = _comparison_declaration(df, _PROJECT_CLOCK_COLUMN)
+    vertical_datum, datum_conflict = _comparison_declaration(df, _VERTICAL_DATUM_COLUMN)
     tc=detect_time_column(df)
     if not tc:raise ValueError(f"Could not detect a timestamp column. Columns={list(df.columns)}")
     time_basis=_detect_time_basis(df[tc])
@@ -190,7 +224,7 @@ def parse_tabular_csv(path):
     status_cols=[c for c in df.columns if c!=tc and re.search(r"\b(?:state|status|alarm|mode)\b",c.replace("_"," "),re.IGNORECASE)]
     value_cols=[]
     for column in df.columns:
-        if column==tc:continue
+        if column==tc or column in _COMPARISON_METADATA_COLUMNS:continue
         numeric=pd.to_numeric(df[column],errors="coerce")
         if numeric.notna().any() and (column not in status_cols or not (df[column].notna() & numeric.isna()).any()):
             value_cols.append(column)
@@ -224,8 +258,30 @@ def parse_tabular_csv(path):
             "conversion_factor":factor,
             "unit_status":unit_status,
         }
+        if quantity == "level":
+            # "m AD" means above a datum without naming it. "m AOD" explicitly
+            # names Ordnance Datum and remains evidence if the file disagrees.
+            header_unit = re.sub(r"[^a-z]", "", (original_unit or "").casefold())
+            header_datum = "AOD" if header_unit == "maod" else None
+            declared_datum = vertical_datum
+            if declared_datum and declared_datum.casefold() in {"ad", "above datum"}:
+                declared_datum = None
+            if header_datum or declared_datum:
+                series_meta[c]["vertical_datum"] = header_datum or declared_datum
+            if datum_conflict or (
+                header_datum and declared_datum and header_datum.casefold() != declared_datum.casefold()
+            ):
+                series_meta[c]["vertical_datum_conflict"] = True
     invalid=int(out.timestamp.isna().sum());out=out.dropna(subset=["timestamp"]).sort_values("timestamp")
     metadata={"columns":value_cols,"quantity_by_column":quantities,"series_metadata":series_meta,"source_encoding":source_encoding,"time_basis":time_basis,"time_resolution_required":time_basis=="timezone-aware/unresolved","timestamp_convention":"instantaneous"}
+    if project_clock:
+        metadata["project_clock"] = project_clock
+    if clock_conflict:
+        metadata["timestamp_ambiguous"] = True
+    if vertical_datum and vertical_datum.casefold() not in {"ad", "above datum"}:
+        metadata["vertical_datum"] = vertical_datum
+    if datum_conflict:
+        metadata["vertical_datum_conflict"] = True
     if status_cols:
         metadata.update(status_columns=status_cols,status_timestamp_column=tc)
     return ParsedData(out,"tabular_csv",metadata,{"invalid_timestamps":invalid,"duplicate_timestamps":int(out.timestamp.duplicated().sum()),"column_audit":audits,"rows":len(out)})

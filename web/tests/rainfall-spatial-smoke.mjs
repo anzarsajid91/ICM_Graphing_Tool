@@ -1,3 +1,4 @@
+import {openSpillExclusions} from './readiness-controls.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import {chromium,firefox} from 'playwright';
@@ -148,6 +149,7 @@ try{
   assert.equal(await matrix.getByRole('combobox',{name:'Rainfall evidence',exact:true}).inputValue(),'survey');
   assert.equal(await matrix.locator('#hbVerifyEvents input:checked').count(),JSON.parse(initial).filter(row=>row.qualifies_network_wapug).length);
   await page.locator('button[data-workspace="spills"]').click();
+  await openSpillExclusions(page);
   await page.locator('#addExclusionBtn').click();
   const exclusion=page.locator('#exclusionRows .ex-row').first();
   await exclusion.locator('[data-field=scope]').selectOption('survey:gauge:RG01:rainfall');

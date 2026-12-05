@@ -993,9 +993,9 @@
     return {state:'current',label:'Current',reason:defaultReason};
   }
 
-  function readinessState(snapshot) {
+  function readinessState(snapshot,currentSignature=comparisonInputSignature) {
     if (!snapshot) return { state:'not-run',label:'Not run',reason:'This analysis has not been calculated for the current workspace.' };
-    if (snapshot.signature && typeof analysisSignature === 'function' && snapshot.signature !== analysisSignature()) {
+    if (snapshot.signature && typeof currentSignature === 'function' && snapshot.signature !== currentSignature()) {
       return { state:'stale',label:'Stale',reason:'One or more analytical dependencies changed; recalculate before export.' };
     }
     return resultReadiness(snapshot.results||snapshot);
@@ -1015,7 +1015,7 @@
     const comparison=comparisonInputs&&!comparisonResults?.length?
       {state:'not-run',label:'No scenario',reason:'Select a mapped model scenario in Report options to include its diagnostics.'}:
       readinessState(comparisonInputs&&{...comparisonInputs,results:comparisonResults});
-    const spill = readinessState(state.spillSnapshot);
+    const spill = readinessState(state.spillSnapshot,spillInputSignature);
     const professional = freshSurveyReadiness(
       window.__ICM_WORKBENCH__.lastProfessionalSurvey,
       Boolean(window.__ICM_WORKBENCH__.professionalSurveyFresh?.()),

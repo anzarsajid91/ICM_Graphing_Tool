@@ -1,3 +1,4 @@
+import {openSpillExclusions} from './readiness-controls.mjs';
 // DE-05/06/09/12: desktop browser assertions over real app controls and local synthetic data.
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -137,7 +138,7 @@ for(const name of browsers){
    await page.waitForFunction(()=>window.__ICM_WORKBENCH__.lastExactPoint?.count===2,null,{timeout:120000});
    assert.equal(await position.getAttribute('max'),'2');
    const boundedCohort=await page.locator('#v2PointCohort').innerText();
-   await nav('spills/assessment');await page.locator('#addExclusionBtn').click();
+   await nav('spills/assessment');await openSpillExclusions(page);await page.locator('#addExclusionBtn').click();
    await page.locator('.ex-row [data-field="start"]').fill('2026-01-01T00:07');await page.locator('.ex-row [data-field="end"]').fill('2026-01-01T00:08');await page.locator('.ex-row [data-field="reason"]').fill('Synthetic keyboard exclusion');await page.locator('.ex-row [data-field="reason"]').press('Tab');
    await nav('data/time-series');
    const observedKey=await page.inputValue('#observedSelect');

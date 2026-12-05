@@ -1,3 +1,4 @@
+import {confirmReviewedClock} from "./readiness-controls.mjs";
 import assert from 'node:assert/strict';
 import {chromium,firefox} from 'playwright';
 import {browserLaunchOptions,browserContextOptions} from './browser-environment.mjs';
@@ -26,7 +27,7 @@ try {
   await page.selectOption('#observedSelect',await option('#observedSelect','SYNTHETIC-EVENT-REVIEW-observed'));
   await page.selectOption('#modelSelect',[await option('#modelSelect','SYNTHETIC-EVENT-REVIEW-clean'),await option('#modelSelect','SYNTHETIC-EVENT-REVIEW-duplicate'),await option('#modelSelect','SYNTHETIC-EVENT-REVIEW-nonoverlap')]);
   await page.selectOption('#rainSelect',await option('#rainSelect','synthetic-event-rain'));
-  await page.locator('#timeBasisConfirmed').check();await page.locator('#applyMappingBtn').click();
+  await page.locator('#applyMappingBtn').click();
   await page.locator('#rainCriteriaMode').selectOption('manual');
   for(const [id,value] of Object.entries({rainMinIntensity:'1',rainIntensityDuration:'1',rainEventDuration:'2',rainTotalDepth:'.1',rainDryGap:'2'})) await page.locator('#'+id).fill(value);
   await page.locator('#runRainEventsBtn').click();
@@ -34,6 +35,7 @@ try {
   await page.evaluate(()=>window.__ICM_PRECISION_WORKBENCH__.navigate('graphs','events'));
   const result=page.locator('#verificationEventResult'),run=page.locator('#verificationEventRun'),graph=page.locator('#verificationEventGraph');
   await page.selectOption('#verificationEventModel',await option('#verificationEventModel','SYNTHETIC-EVENT-REVIEW-clean'));
+  await confirmReviewedClock(page,{rainfall:true,target:'#eventComparisonReadiness'});
   await run.click();await result.getByText('Observed volume',{exact:true}).waitFor({timeout:120000});
   const text=await result.innerText();
   assert.match(text,/Ambiguous \(tied peak\)[\s\S]*Peak lag/);
@@ -45,17 +47,25 @@ try {
   assert.equal(await graph.isEnabled(),true);
   await page.selectOption('#verificationEventModel',await option('#verificationEventModel','SYNTHETIC-EVENT-REVIEW-duplicate'));
   assert.equal(await graph.isDisabled(),true);assert.doesNotMatch(await result.innerText(),/Observed volume/);
-  await run.click();await page.waitForFunction(()=>document.querySelector('#verificationEventResult').textContent.includes('Modelled source has invalid'),null,{timeout:120000});
+  await run.click();await page.waitForFunction(()=>/conflicting or duplicate timestamps|Modelled source has invalid/.test(document.querySelector('#verificationEventResult').textContent),null,{timeout:120000});
   assert.equal(await graph.isDisabled(),true);assert.doesNotMatch(await result.innerText(),/Observed volume/);
   await page.selectOption('#verificationEventModel',await option('#verificationEventModel','SYNTHETIC-EVENT-REVIEW-clean'));
+  await confirmReviewedClock(page,{rainfall:true,target:'#eventComparisonReadiness'});
   await run.click();await result.getByText('Observed volume',{exact:true}).waitFor({timeout:120000});
   assert.equal(await graph.isEnabled(),true);
   await page.selectOption('#verificationEventModel',await option('#verificationEventModel','SYNTHETIC-EVENT-REVIEW-nonoverlap'));
+  await confirmReviewedClock(page,{rainfall:true,target:'#eventComparisonReadiness'});
   await run.click();await result.getByText('Observed peak',{exact:true}).waitFor({timeout:30000});
   for(const caption of ['Observed peak','Modelled peak','Peak error (model − observed)','Peak lag (model − observed)']){
     const value=result.locator('div').filter({has:page.getByText(caption,{exact:true})}).locator('strong');
     assert.equal(await value.innerText(),'Unavailable','No-support result has no numeric quantity or unit for '+caption);
   }
+  const reviewed=await page.evaluate(()=>__ICM_WORKBENCH__.resumeVerificationEvent.capture());
+  assert.equal(reviewed.reviewed,true);
+  await page.selectOption('#verificationEventModel',await option('#verificationEventModel','SYNTHETIC-EVENT-REVIEW-clean'));
+  await page.evaluate(context=>__ICM_WORKBENCH__.resumeVerificationEvent.restore(context),reviewed);
+  await result.getByText('Observed peak',{exact:true}).waitFor({timeout:30000});
+  assert.equal(await page.locator('#verificationEventModel').inputValue(),reviewed.model,'Event Review restores the saved non-default model');
   assert.deepEqual(errors,[]);guard.assertClean();
   console.log('Event Review cleared invalid results and recovered on a clean source.');
 } finally {await browser.close();}

@@ -1,3 +1,4 @@
+import {confirmReviewedClock} from "./readiness-controls.mjs";
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import {chromium,firefox} from 'playwright';
@@ -47,6 +48,9 @@ try{
   for(const [name,value] of Object.entries({gap:'60',minimum_coverage_percent:'90',peak_offset_minutes:'.5',flow_peak_error_percent:'10',
     flow_volume_error_percent:'5',flow_peak_floor_m3_s:'.0001',flow_volume_floor_m3:'.01'}))await root.locator('[name='+name+']').fill(value);
   await root.getByRole('checkbox',{name:/Confirm each pair/}).check();
+  const pairReadiness=pair=>confirmReviewedClock(page,{rainfall:true,target:'.hb-verification-pair:nth-child('+pair+') .comparison-readiness'});
+  await pairReadiness(1);
+  await pairReadiness(2);
   const run=root.getByRole('button',{name:'Calculate verification matrix',exact:true});await run.click();
   await status.getByText('Verification matrix ready. 24 comparisons · 0 unavailable.',{exact:true}).waitFor({timeout:90000});
   const table=root.getByRole('table',{name:'Verification matrix',exact:true});
@@ -87,6 +91,7 @@ try{
   await calibration.getByText('Paired depth evidence',{exact:true}).click();
   await select('Observed depth','SYNTHETIC-VERIFY-MONITOR-A');await select('Modelled depth','SYNTHETIC-model-A');
   await calibration.getByRole('checkbox',{name:/Confirmed the same site/}).check();
+  await confirmReviewedClock(page,{target:'#tab-verification-matrix [aria-labelledby="hbCalibrationTitle"] label:has([name="model_depth"]) + .comparison-readiness'});
   await calibration.getByText('Optional project tolerances',{exact:true}).click();
   for(const [name,value] of Object.entries({dry_mean_m3_s:'.02',storm_excess_m3:'10',recovery_mean_m3_s:'.02',depth_difference_m:'.1'}))
     await calibration.locator('[name='+name+']').fill(value);
@@ -141,6 +146,7 @@ try{
   await revisionStatus.getByText('The selected file is not a readable verification snapshot.',{exact:true}).waitFor();
   assert.match(await tracking.locator('#hbRevisionBaseline').innerText(),/SYNTHETIC-BASELINE-REVISION.*24 saved comparisons/);
   await select('Modelled scenario 1','SYNTHETIC-model-C');
+  await pairReadiness(1);
   await tracking.getByRole('textbox',{name:'Revision name',exact:true}).fill('Proposal C');
   await run.click();await status.getByText('Verification matrix ready. 24 comparisons · 0 unavailable.',{exact:true}).waitFor();
   await tracking.getByRole('button',{name:'Compare with baseline',exact:true}).click();
@@ -181,4 +187,9 @@ try{
   assert(await root.locator('[name=depth_peak_error_m]').isVisible());assert(await root.locator('[name=flow_peak_error_percent]').isHidden());
   assert.equal(await root.getByRole('combobox',{name:'Observed record 1',exact:true}).inputValue(),'');
   assert.deepEqual(errors,[]);guard.assertClean();console.log('VERIFICATION_MATRIX_PASS '+engine);
+}catch(error){
+  console.error('Verification matrix status:',await status.textContent().catch(()=>''),'Calibration status:',
+    await root.getByRole('region',{name:'Calibration investigation'}).getByRole('status').textContent({timeout:1000}).catch(()=>''),
+    'Page errors:',errors);
+  throw error;
 }finally{await browser.close();}

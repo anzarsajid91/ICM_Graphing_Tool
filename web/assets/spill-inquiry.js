@@ -40,7 +40,7 @@ function mount(){
   let record=null,index=0,serial=0;
   function snapshot(){
     const current=state.spillSnapshot;
-    try{return current?.evidenceSources&&current.signature===analysisSignature()?current:null;}
+    try{return current?.evidenceSources&&current.signature===spillInputSignature()?current:null;}
     catch{return null;}
   }
   function ready(){return allSeries().filter(({item,col})=>item.status==='ready'&&item.hash&&seriesUnit(item,col)&&

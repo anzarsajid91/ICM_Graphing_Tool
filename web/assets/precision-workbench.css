@@ -780,3 +780,13 @@ body.pw-route-about-security .panel:has(#reviewNotes){display:none!important}
 .source-series-units>label select{width:100%;min-width:0}
 .source-series-units .actions{flex-wrap:wrap;align-items:center;margin-top:8px}
 .source-series-units .series-semantics-row{min-width:0}
+
+.comparison-readiness summary{cursor:pointer;font-weight:600}
+.comparison-readiness-body{display:grid;gap:8px;margin-block:8px}
+.comparison-readiness-body p,.comparison-readiness-body dl{margin:0}
+.comparison-readiness-body dl{display:grid;gap:4px;grid-template-columns:minmax(10ch,1fr) minmax(0,2fr)}
+.comparison-readiness-body dt{font-weight:600}
+.comparison-readiness-body dd{margin:0 0 4px;overflow-wrap:anywhere}
+.comparison-readiness-body label{display:grid;gap:4px;max-width:40rem}
+.comparison-readiness-body button{margin-block:4px}
+@media(max-width:640px){.comparison-readiness-body dl{display:block}.comparison-readiness-body dd{margin-block-end:8px}}

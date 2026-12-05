@@ -1,3 +1,4 @@
+import {confirmReviewedClock} from "./readiness-controls.mjs";
 // Actual synthetic lag/volume/DWF calculations and scoped review/select controls.
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
@@ -93,8 +94,8 @@ try {
   await page.selectOption("#observedSelect", obs);
   await page.selectOption("#modelSelect", [a, b]);
   await page.selectOption("#rainSelect", "");
-  await page.locator("#timeBasisConfirmed").check();
   await page.locator("#applyMappingBtn").click();
+  await confirmReviewedClock(page,{scenarios:[a,b]});
   await nav("graphs/comparison");
   const inspector = page.locator("#pwInspectorToggle");
   if ((await inspector.getAttribute("aria-expanded")) !== "true")
@@ -103,7 +104,7 @@ try {
   await page.waitForFunction(
     () =>
       state.comparisons.length === 2 &&
-      state.comparisonSnapshot?.signature === analysisSignature() &&
+      state.comparisonSnapshot?.signature === comparisonInputSignature() &&
       !document.body.classList.contains("operation-busy"),
     null,
     { timeout: 120000 },
@@ -114,10 +115,13 @@ try {
   assert.ok(initial > 0.09);
   await page.locator("#offsetInput").fill("-5");
   await page.locator("#offsetInput").press("Tab");
+  await nav("data/time-series");
+  await confirmReviewedClock(page,{scenarios:[a,b]});
+  await nav("graphs/comparison");
   await page.locator("#runCompareBtn").click();
   await page.waitForFunction(
     () =>
-      state.comparisonSnapshot?.signature === analysisSignature() &&
+      state.comparisonSnapshot?.signature === comparisonInputSignature() &&
       state.comparisons[0]?.result?.metrics?.mae < 1e-12 &&
       !document.body.classList.contains("operation-busy"),
     null,

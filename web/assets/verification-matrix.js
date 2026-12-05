@@ -31,7 +31,7 @@ function mount(){
       <label data-hb-verify-quantity="flow">Allowed absolute volume error (%)<input name="flow_volume_error_percent" type="number" min="0" step="any" required></label>
       <label data-hb-verify-quantity="flow">Minimum positive observed peak (m³/s)<input name="flow_peak_floor_m3_s" type="number" min="0.000000000001" step="any" required></label>
       <label data-hb-verify-quantity="flow">Minimum positive observed volume (m³)<input name="flow_volume_floor_m3" type="number" min="0.000000001" step="any" required></label></div></details>
-    <label class="hb-transform-confirm"><input type="checkbox" name="clock" required> Confirm each pair matches its site and measurement quantity on the reviewed project clock</label>
+    <label class="hb-transform-confirm"><input type="checkbox" name="site" required> Confirm each pair represents the same site and measurement quantity</label>
     <div class="actions"><button type="button" id="hbVerifyCancel" class="btn" disabled>Cancel calculation</button>
       <button type="submit" class="btn primary">Calculate verification matrix</button></div></form>
     <p id="hbVerifyStatus" role="status"></p><section id="hbVerifyView" hidden>
@@ -91,6 +91,13 @@ function mount(){
     const before=select.value;select.replaceChildren(new Option(placeholder,''),...options.map(row=>new Option(row.label,row.key)));
     if(options.some(row=>row.key===before))select.value=before;
   }
+  const pairOptions=window=>({offsetMinutes:fields.offset.valueAsNumber,maxGapSeconds:fields.gap.valueAsNumber,start:window?.start,end:window?.end});
+  function eventRainfallPairs(observed,model){
+    const gaugeSources=fields.rain.value==='data'?[mappingObject(state.mapping.rain)]:
+      (window.__ICM_WORKBENCH__.surveyRainSources?.()||[]).map(gauge=>allSeries().find(
+        row=>row.item.virtualPath===gauge.path&&row.col===gauge.column));
+    return eventRainfallClockPairs(observed,model,gaugeSources,fields.offset.valueAsNumber);
+  }
   function addPair(){
     const row=node('div');row.className='mapping-grid hb-verification-pair';
     const controls={row,observed:node('select'),model:node('select'),remove:node('button','Remove')};
@@ -102,7 +109,14 @@ function mount(){
       const index=pairControls.indexOf(controls);pairControls.splice(index,1);row.remove();
       clear('Pairing removed. Recalculate for the remaining pairs.');updatePairs();pairControls[Math.min(index,pairControls.length-1)].observed.focus();
     };
-    row.append(controls.remove);$('hbVerifyPairs').append(row);pairControls.push(controls);updatePairs();return controls;
+    const readiness=node('div');
+    row.append(controls.remove,readiness);$('hbVerifyPairs').append(row);pairControls.push(controls);
+    controls.readiness=diagnostic.mountComparisonReadiness(readiness,()=>{
+      const observed=mappingObject(controls.observed.value),model=mappingObject(controls.model.value);
+      return [{key:controls.observed.value+'|'+controls.model.value,observed,model,options:pairOptions()},
+        ...eventRainfallPairs(observed,model)];
+    });
+    updatePairs();return controls;
   }
   function updatePairs(){
     for(const [index,pair] of pairControls.entries()){
@@ -112,6 +126,7 @@ function mount(){
       row.querySelectorAll('label span')[0].textContent='Observed record '+(index+1);
       row.querySelectorAll('label span')[1].textContent='Modelled scenario '+(index+1);
       remove.setAttribute('aria-label','Remove pairing '+(index+1));remove.hidden=pairControls.length<2;
+      pair.readiness?.refresh();
     }
     addButton.disabled=Boolean(activeRun)||pairControls.length>=pairsLimit;
   }
@@ -168,6 +183,23 @@ function mount(){
     const pairs=pairControls.map(({observed,model})=>({observed:series(observed.value,'observed'),scenario:series(model.value,'model')}));
     if(pairs.some(pair=>pair.observed.sha256===pair.scenario.sha256&&pair.observed.column===pair.scenario.column))
       throw new Error('Use different observed and modelled records in each pair.');
+    for(const pair of pairs){
+      const observed=mappingObject(pair.observed.source_key),model=mappingObject(pair.scenario.source_key);
+      for(const window of windows){
+        const readiness=comparisonReadiness(observed,model,pairOptions(window));
+        if(!readiness.canCalculate&&!readiness.emptySupport)throw new Error(readiness.reason+' Review Comparison readiness for the affected pairing.');
+      }
+      const rainfall=eventRainfallPairs(observed,model).map(source=>({
+        source:workspaceSeries(sourceKey(source.model.item.id,source.model.col)),
+        readiness:comparisonReadiness(source.observed,source.model,source.options),
+      }));
+      if(!rainfall.length)throw new Error('Reattach the rainfall sources used for event qualification.');
+      const blockedRainfall=rainfall.find(entry=>!entry.readiness.canCalculate);
+      if(blockedRainfall)throw new Error('Rainfall clock · '+blockedRainfall.readiness.reason+' Review Comparison readiness for the affected pairing.');
+      pair.comparison_readiness=comparisonReadiness(observed,model,pairOptions()).checks;
+      pair.rainfall_clock=rainfall.map(({source,readiness})=>({source,clock:readiness.checks.clock}));
+
+    }
     const identity=pairs.map(pair=>JSON.stringify([pair.observed.sha256,pair.observed.column,pair.scenario.sha256,pair.scenario.column]));
     if(new Set(identity).size!==pairs.length)throw new Error('Remove duplicate observed and modelled pairings.');
     const criteria=Object.fromEntries([...form.querySelectorAll('details input[type=number]:enabled')].map(input=>[input.name,input.valueAsNumber]));
@@ -176,6 +208,7 @@ function mount(){
   }
   fields.rain.onchange=()=>{clear();refresh();};
   fields.quantity.onchange=()=>{clear();refresh();};
+  form.addEventListener('change',()=>{for(const pair of pairControls)pair.readiness?.refresh();});
   form.oninput=event=>{if(!event.target.closest('#hbVerifyEvents')&&result)clear('Inputs changed. Recalculate the matrix.');};
   $('hbVerifyAll').onclick=()=>{for(const event of events)eventSelections.add(event.key);renderEvents();clear('All qualifying events selected.');};
   $('hbVerifyNone').onclick=()=>{eventSelections.clear();renderEvents();clear('Select the qualifying events for review.');};
@@ -446,7 +479,7 @@ function mountCalibration(root, context, plan){
     <label class="hb-transform-confirm"><input name="rain_confirmed" type="checkbox"> Reviewed the gauge and preceding conditions at this location</label></details>
     <details><summary>Paired depth evidence</summary><div class="mapping-grid"><label>Observed depth<select name="obs_depth"></select></label>
     <label>Modelled depth<select name="model_depth"></select></label></div>
-    <label class="hb-transform-confirm"><input name="depth_confirmed" type="checkbox"> Confirmed the same site, clock and depth reference as the selected flow pairing</label></details>
+    <label class="hb-transform-confirm"><input name="depth_confirmed" type="checkbox"> Confirmed the same site and depth reference as the selected flow pairing</label></details>
     <details><summary>Optional project tolerances</summary><div class="mapping-grid">
     <label>Preceding mean flow difference (m³/s)<input name="dry_mean_m3_s" type="number" min="0" step="any"></label>
     <label>Storm excess volume difference (m³)<input name="storm_excess_m3" type="number" min="0" step="any"></label>
@@ -496,8 +529,21 @@ function mountCalibration(root, context, plan){
     const preceding=period('pre','preceding'),recovery=period('post','recovery');
     const rain=preceding?chosen('rain','rainfall'):null,observedDepth=chosen('obs_depth','observed'),modelDepth=chosen('model_depth','model');
     if(preceding&&(!rain||!fields.rain_confirmed.checked))throw new Error('Confirm the appropriate rainfall source and review preceding conditions.');
+    if(rain){
+      const [pair]=eventRainfallClockPairs(mappingObject(cell.pair.observed.source_key),mappingObject(cell.pair.scenario.source_key),
+        [mappingObject(rain.key)],result.input.offset_minutes);
+      const readiness=pair&&comparisonReadiness(pair.observed,pair.model,pair.options);
+      if(!readiness?.canCalculate)throw new Error('Rainfall clock · '+(readiness?.reason||'Reattach the rainfall source.'));
+    }
     if(Boolean(observedDepth)!==Boolean(modelDepth))throw new Error('Select both depth records for the same flow location.');
     if(observedDepth&&(observedDepth.key===modelDepth.key||!fields.depth_confirmed.checked))throw new Error('Confirm distinct compatible depth records for the flow location.');
+    if(observedDepth){
+      const readiness=comparisonReadiness(mappingObject(observedDepth.key),mappingObject(modelDepth.key),{
+        offsetMinutes:result.input.offset_minutes,maxGapSeconds:result.input.max_gap_seconds,
+        start:cell.window.start,end:cell.window.end,
+      });
+      if(!readiness.canCalculate&&!readiness.emptySupport)throw new Error(readiness.reason+' Review the selected depth comparison basis.');
+    }
     const unique=rows=>[...new Map(rows.map(item=>[item.id,item])).values()];
     const settings=Object.fromEntries([...form.querySelectorAll('input[type=number]')].map(input=>[input.name,
       input.value===''?null:input.valueAsNumber]));
@@ -510,6 +556,23 @@ function mountCalibration(root, context, plan){
         exclusions:unique([...observedDepth.exclusions,...modelDepth.exclusions])}:null};
     return {worker,signature:result.signature};
   }
+  const rainBasis=node('div'),depthBasis=node('div');
+  fields.rain.closest('label').after(rainBasis);
+  const rainReadiness=diagnostic.mountComparisonReadiness(rainBasis,()=>{
+    const {activeCell:cell,result}=context();
+    if(!cell||!result||!fields.pre_start.value||!fields.pre_end.value)return [];
+    return eventRainfallClockPairs(mappingObject(cell.pair.observed.source_key),mappingObject(cell.pair.scenario.source_key),
+      [mappingObject(fields.rain.value)],result.input.offset_minutes);
+  });
+  fields.model_depth.closest('label').after(depthBasis);
+  const depthReadiness=diagnostic.mountComparisonReadiness(depthBasis,()=>{
+    const {activeCell:cell,result}=context();
+    if(!cell||!result)return [];
+    return [{key:fields.obs_depth.value+'|'+fields.model_depth.value,observed:mappingObject(fields.obs_depth.value),
+      model:mappingObject(fields.model_depth.value),options:{start:cell.window.start,end:cell.window.end,
+        offsetMinutes:result.input.offset_minutes,maxGapSeconds:result.input.max_gap_seconds}}];
+  });
+  form.addEventListener('change',()=>{depthReadiness.refresh();rainReadiness.refresh();});
   form.oninput=()=>{if(record)clear('Inputs changed. Review the selected evidence again.');};
   form.onsubmit=async event=>{
     event.preventDefault();clear('Reviewing the selected periods in the local worker…');const run=sequence;submit.disabled=true;

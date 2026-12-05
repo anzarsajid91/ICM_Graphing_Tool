@@ -1,3 +1,4 @@
+import {openSpillExclusions} from './readiness-controls.mjs';
 // DE-02: actual worker/import path; hand references q * shared seconds.
 import assert from 'node:assert/strict';
 import {chromium,firefox} from 'playwright';
@@ -38,7 +39,7 @@ try{
   return row;
  };
  await run('full',240,24,'Green');
- await page.locator('.pw-primary-nav [data-workspace="spills"]').click();await page.click('#addExclusionBtn');
+ await page.locator('.pw-primary-nav [data-workspace="spills"]').click();await openSpillExclusions(page);await page.click('#addExclusionBtn');
  const exclusion=page.locator('#exclusionRows .ex-row').last();
  for(const [field,value] of [['start','2026-01-05T00:00'],['end','2026-01-05T00:02'],['reason','DE02-synthetic approved outage']]){await exclusion.locator('[data-field="'+field+'"]').fill(value);await exclusion.locator('[data-field="'+field+'"]').press('Tab');}
  const scope=async value=>{await page.locator('.pw-primary-nav [data-workspace="spills"]').click();await exclusion.locator('[data-field="scope"]').selectOption(value);};

@@ -14,6 +14,7 @@ from icm_workbench.analysis import (
     rating_curve_fit, weekly_data_assessment, dry_weather_flow, event_response_summary,
     rainfall_accumulation,
 )
+from icm_workbench.analysis.metrics import has_variable_samples
 from icm_workbench.analysis.verification_events import joint_support_intervals
 from icm_workbench.domain import ExclusionPeriod
 from icm_workbench.analysis.screening import calendar_spill_volumes
@@ -652,8 +653,8 @@ def _comparison_metric_reasons(paired, metrics):
         return reasons
     o = pd.to_numeric(finite["obs"], errors="coerce").to_numpy(float)
     s = pd.to_numeric(finite["sim"], errors="coerce").to_numpy(float)
-    obs_variable = n >= 2 and float(np.std(o)) > 0
-    sim_variable = n >= 2 and float(np.std(s)) > 0
+    obs_variable = has_variable_samples(o)
+    sim_variable = has_variable_samples(s)
     if metrics.get("regression_slope") is None or metrics.get("regression_intercept") is None:
         reason = "requires at least two pairs and non-constant observed values"
         reasons["regression_slope"] = reason
