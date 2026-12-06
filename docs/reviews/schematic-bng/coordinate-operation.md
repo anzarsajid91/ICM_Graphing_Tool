@@ -53,3 +53,15 @@ and should not be represented as engineering survey guarantees.
 [OS official description and EPSG codes](https://docs.os.uk/more-than-maps/a-guide-to-coordinate-systems-in-great-britain/datum-ellipsoid-and-projection-information) ·
 [Proj4js pinned release](https://github.com/proj4js/proj4js/releases/tag/v2.23.0) ·
 [Licensed Pinned package](https://registry.npmjs.org/proj4/2.23.0).
+
+## Offline browser controls
+
+From the same development-only fixture directory, run
+`NODE_PATH=/absolute/path/to/node_modules node /path/to/reproduce-ostn15-browser.cjs`
+with the repository Playwright version and its Chromium and Firefox builds.
+The harness reads the local bundle and grid, disables browser networking,
+blocks service workers and aborts any attempted request. Both browser
+engines passed all eighty published controls with zero requests and
+rejected the three invalid inputs. This isolates the numerical operation
+from the application integration, which requires a separate check.
+[Browser results](evidence/ostn15-browser-controls.json).

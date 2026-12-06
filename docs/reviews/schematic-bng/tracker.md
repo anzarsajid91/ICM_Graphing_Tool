@@ -12,7 +12,7 @@ included in this release decision.
 | --- | --- | --- |
 | DEX-00 | Compare Dex's notes to current main and pending work | Waiting for the queued Markdown. No shared asset located yet. |
 | DEX-01 | Reviewed topology-preserving schematic simplification | Current reference ownership, monitor retention, projections, route direction and existing five levels covered by baseline tests. Follow-on change requires triage against the handoff, independently verified reachability, actual renders and published exports. |
-| DEX-02 | First-party British National Grid conversion | Local development assessment passed 40 authoritative vectors per direction for EPSG:27700 and EPSG:4258 using OSTN15. No WGS84, Irish grid, vertical or guessed-CRS route validated or selected. No library or grid staged for runtime release. |
+| DEX-02 | First-party British National Grid conversion | Local development assessment passed 40 authoritative vectors per direction for EPSG:27700 and EPSG:4258 using OSTN15. No WGS84, Irish grid, vertical or guessed-CRS route validated or selected. Chromium and Firefox each repeated all 80 controls offline with zero requests. No library or grid staged for runtime release. |
 | HA-VF-001-RPT | Event Review evidence missing from HTML | Reproduced on the live release. Explicitly deferred as a separate P2 unless it affects these two tracks. No report code changed. |
 | DEX-03 | Design references, security, exact reviews and release | Prior candidate evaluation retained as reference. No new framework or map/tiles allowed. Exact reviews, approval, mandatory checks and Pages release pending appropriate implementation. |
 
@@ -39,6 +39,12 @@ claim. Incompatible axis order, outside-grid data and null input were
 also exercised. Fail closed for requests outside exactly qualified
 operations.
 [Coordinate study](coordinate-operation.md) · [Numeric results](evidence/ostn15-control-vectors.json).
+
+Chromium 140 and Firefox 141 reproduced the same tolerances with networking
+disabled and service workers blocked. The browser harness injected local
+test assets directly into a blank page. Application import, CSP, loading
+and deployment remain to be checked on the integrated candidate.
+[Browser results](evidence/ostn15-browser-controls.json).
 
 Next: ingest Dex's actual Markdown or obtain a shareable attachment. Triage
 each issue against current main, preserve reproducible checks and agree
