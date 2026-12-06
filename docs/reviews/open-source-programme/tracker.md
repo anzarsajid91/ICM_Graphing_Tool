@@ -69,3 +69,28 @@ coherence logic. Complete the actual two-release browser lifecycle
 check and exact specialist reassessment before advancing to protected
 approval and deployment. The environment halted both follow-up
 specialist contexts at their model usage limit before final reassessment.
+
+## Additional user steering and test recovery
+
+The user asked to consider Dex's findings and its planned coordinate
+conversion. They reported that Dex saved a private Markdown file.
+No copy was identifiable in the accessible repository and workspace
+records. The independently researched [coordinate discovery](coordinate-conversion.md)
+is recorded without attributing it to Dex. It adds a bounded future
+geographic transformation assessment without editing schematic or
+hydraulic source semantics.
+
+The interrupted two-release browser test was corrected to observe the
+actual waiting worker registration state. Both Chromium and Firefox
+then passed corrupt update rejection, continued coherent use of the
+old release by existing tabs, failure of a wrong-version request,
+offline relaunch on the new verified release, cleanup after activation
+and a failed fresh install with a retry affordance. No application
+source changed between the recovered test and the saved pending patch.
+[Recorded result](prototype/two-release-activation.json).
+
+Next: obtain explicit maintainer review for the exact pending source
+and claim evidence fingerprints in `prototype/pending-security-sha256.txt`.
+Then apply the saved patch at its recorded base, update reviewed records,
+build normally with both gates enabled, obtain the unavailable final
+expert reassessments, and complete protected CI and production verification.

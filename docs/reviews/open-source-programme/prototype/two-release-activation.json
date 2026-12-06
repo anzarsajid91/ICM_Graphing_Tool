@@ -1,0 +1,20 @@
+[
+  {
+    "engine": "chromium",
+    "corruptUpdate": "rejected",
+    "wrongRelease": "failed closed",
+    "openTabDoesNotMix": true,
+    "newOfflineRelease": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "cachesAfterUpdate": 1,
+    "failedInstallCanRetry": true
+  },
+  {
+    "engine": "firefox",
+    "corruptUpdate": "rejected",
+    "wrongRelease": "failed closed",
+    "openTabDoesNotMix": true,
+    "newOfflineRelease": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "cachesAfterUpdate": 1,
+    "failedInstallCanRetry": true
+  }
+]
