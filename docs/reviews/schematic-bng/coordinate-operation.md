@@ -30,7 +30,10 @@ or supplies source CRS and axis order.
   vertical datum, source topology and trace semantics retain their
   authoritative engineering inputs.
 - Only these directions have been validated. Missing grid,
-  swapped axes, out-of-area and invalid results must fail closed.
+  unsupported declared CRS, out-of-area and invalid results must fail closed.
+  Valid-looking swapped axes or local metre coordinates cannot be
+  differentiated numerically from British National Grid. Explicit user
+  confirmation of both CRS and axis convention is a validation dependency.
   No silent Helmert fallback. RFC 7946 GeoJSON uses WGS84 longitude
   and latitude, so ETRS89 cannot be written as RFC 7946 without a
   separately reviewed operation and precision statement.

@@ -1,8 +1,8 @@
 diff --git a/web/assets/network-schematic.js b/web/assets/network-schematic.js
-index 4bf1d0b..9796b11 100644
+index 4bf1d0b..0f9237c 100644
 --- a/web/assets/network-schematic.js
 +++ b/web/assets/network-schematic.js
-@@ -4411,9 +4411,109 @@ function renderRevisionComparison(comparison){
+@@ -4411,9 +4411,113 @@ function renderRevisionComparison(comparison){
    layer.onchange=scope.onchange=display;display();
  }
 
@@ -10,21 +10,27 @@ index 4bf1d0b..9796b11 100644
 +  const trigger=$('nsCoordinateExport');
 +  const dialog=document.createElement('dialog');
 +  dialog.setAttribute('aria-labelledby','nsCoordinateTitle');
++  dialog.setAttribute('aria-describedby','nsCoordinateDescription nsCoordinateStatus');
 +  dialog.innerHTML='<h3 id="nsCoordinateTitle">Export ETRS89 coordinates</h3>'+
-+    '<p>Convert original InfoWorks ICM British National Grid coordinates (EPSG:27700) to ETRS89 longitude and latitude (EPSG:4258) using OSTN15. The local JSON export excludes schematic positions and manually drawn assets.</p>'+
++    '<p id="nsCoordinateDescription">Convert original InfoWorks ICM British National Grid coordinates (EPSG:27700) to ETRS89 longitude and latitude (EPSG:4258) using OSTN15. The local JSON export excludes schematic positions and manually drawn assets.</p>'+
 +    '<label><input id="nsCoordinateConfirm" type="checkbox"> My imported coordinates are British National Grid eastings and northings in metres.</label>'+
 +    '<p id="nsCoordinateStatus" role="status"></p>'+
 +    '<div class="actions"><button id="nsCoordinateDownload" type="button" disabled>Convert and download</button><button id="nsCoordinateCancel" type="button">Cancel</button></div>';
 +  container.append(dialog);
 +  const consent=$('nsCoordinateConfirm'),download=$('nsCoordinateDownload'),message=$('nsCoordinateStatus');
 +  let active=null;
-+  const importedNodes=()=>network.nodes.filter(node=>node.contextSource&&node.sourceAttributes?.table==='hw_node');
++  function importedGeometry(){
++    const nodes=network.nodes.filter(node=>node.contextSource&&node.sourceAttributes?.table==='hw_node');
++    const ids=new Set(nodes.map(node=>node.id));
++    const edges=network.edges.filter(edge=>edge.contextSource&&edge.icm?.table&&edge.sourceAttributes?.table===edge.icm.table&&ids.has(edge.from)&&ids.has(edge.to));
++    return {nodes,edges,excluded:{nodes:network.nodes.length-nodes.length,links:network.edges.length-edges.length}};
++  }
 +  trigger.onclick=()=>{
-+    const nodes=importedNodes();
++    const {nodes,edges,excluded}=importedGeometry();
 +    if(!nodes.length){status('Import a native ICM network to export its original coordinates.');return;}
 +    consent.checked=false;
 +    download.disabled=true;
-+    message.textContent=nodes.length+' original imported nodes are available.';
++    message.textContent='Imported nodes included: '+nodes.length+'. Imported links included: '+edges.length+'. Excluded nodes: '+excluded.nodes+'. Excluded links: '+excluded.links+'.';
 +    dialog.showModal();
 +  };
 +  consent.onchange=()=>{download.disabled=!consent.checked||Boolean(active);};
@@ -43,9 +49,7 @@ index 4bf1d0b..9796b11 100644
 +    download.disabled=true;
 +    let worker;
 +    try{
-+      const retained=importedNodes(),ids=new Set(retained.map(node=>node.id));
-+      const edges=network.edges.filter(edge=>edge.contextSource&&edge.icm?.table&&edge.sourceAttributes?.table===edge.icm.table&&ids.has(edge.from)&&ids.has(edge.to));
-+      const localNodes=network.nodes.length-retained.length,localLinks=network.edges.length-edges.length;
++      const {nodes:retained,edges,excluded}=importedGeometry();
 +      const lookup=(asset,key)=>asset.sourceAttributes.fields.find(field=>field.name.toLowerCase()===key)?.value;
 +      const point=(a,b)=>[a,b].map(value=>{
 +        const token=String(value??'').trim();
@@ -92,7 +96,7 @@ index 4bf1d0b..9796b11 100644
 +      }
 +      if(job.signal.aborted)return;
 +      const report={schema:'hydra-bench-coordinate-export-v1',source:'EPSG:27700',target:'EPSG:4258',operation:'OSTN15',
-+        units:{source:'metres',target:'degrees'},excluded:{nodes:localNodes,links:localLinks},
++        units:{source:'metres',target:'degrees'},excluded,
 +        nodes:nodes.map(({id,index})=>({id,...derived[index]})),
 +        links:links.map(({id,from,to,indices})=>({id,from,to,originalVertices:indices.map(index=>derived[index])}))};
 +      downloadBlob('hydra-network-etrs89-coordinates.json',JSON.stringify(report), 'application/json');
@@ -113,7 +117,7 @@ index 4bf1d0b..9796b11 100644
      '<div id="nsEditTools" class="ns-edit-tools" hidden>'+selectHtml('id="nsAddType"',Object.entries(C.types).filter(([key])=>!['manhole','label'].includes(key)),'cso')+'<button id="nsAddAsset">+ Asset</button><button id="nsAddManhole">+ Manhole</button><button id="nsAddLabel">+ Label</button><button id="nsConnect" aria-pressed="false">Connect</button><span id="nsColourChoices"></span><button id="nsUndo" aria-label="Undo last edit">Undo</button><button id="nsDelete">Delete selected</button></div>'+
      '<div id="nsLayout"><div id="nsCanvas" tabindex="0" aria-label="Network schematic. Drag the background or use the middle mouse button to pan. Turn on Zoom to use the mouse wheel."><svg id="nsSvg" xmlns="'+NS+'" aria-label="Site network overview"></svg><section id="nsPicker" role="dialog" aria-label="Assign imported datasets" hidden></section><div class="ns-canvas-note">Connections show topology only</div><svg id="nsMinimap" viewBox="0 0 160 100" tabindex="0" role="img" aria-label="Network minimap. Click or drag to move the view. Arrow keys pan; Enter fits the network." hidden></svg><div id="nsContextActions" aria-label="Asset actions" hidden><button type="button" data-ns-context="focus">Focus selected</button><button type="button" data-ns-context="up">Trace upstream</button><button type="button" data-ns-context="down">Trace downstream</button><button type="button" data-ns-context="isolate">Isolate branch</button></div><div class="ns-camera-tools"><button id="nsPan" aria-pressed="false">Pan</button><button id="nsZoomMode" aria-pressed="false" title="Use the mouse wheel to zoom at the pointer. Drag with the middle mouse button to pan.">Zoom</button><button id="nsZoomOut" aria-label="Zoom out">−</button><span id="nsZoom">100%</span><button id="nsZoomIn" aria-label="Zoom in">+</button><button id="nsFit">Fit</button><button id="nsFocusSelected">Focus selected</button><button id="nsResetView">Reset view</button></div></div><aside id="nsPopup" aria-label="Selected asset evidence" hidden></aside><aside id="nsDrawer" aria-label="Asset properties" hidden></aside></div><p id="nsStatus" role="status" aria-live="polite">Create your site overview, then assign evidence to individual assets.</p></div>';
    mounted=true;container.addEventListener('click',onClick);container.addEventListener('change',event=>updateField(event.target));
-@@ -4435,6 +4535,7 @@ function mount(){
+@@ -4435,6 +4539,7 @@ function mount(){
    $('nsLoad').onclick=openNetworkFile;
    $('nsExportNetwork').onclick=saveNetworkFile;
    $('nsSave').onclick=saveNetworkFile;
@@ -123,7 +127,7 @@ index 4bf1d0b..9796b11 100644
    importDialog.innerHTML='<h3 id="nsContextTitle">Model Context Import Audit</h3><p id="nsContextAudit"></p><ul id="nsContextWarnings"></ul><details id="nsRevisionComparison" hidden></details><label id="nsContextUnitsLabel"><input id="nsContextUnits" type="checkbox"> Export uses metres for coordinates, lengths and levels, and millimetres for conduit dimensions and Colebrook–White roughness.</label><label id="nsContextLayoutLabel">Layout <select id="nsContextLayout"><option value="geographic">Geographic coordinates</option><option value="schematic">Engineering schematic</option></select></label><p id="nsContextMessage" role="status"></p><div class="actions"><button id="nsContextApply" type="button">Apply network context</button><button id="nsContextCancel" type="button">Cancel</button></div>';
 diff --git a/web/assets/network-coordinate-worker.js b/web/assets/network-coordinate-worker.js
 new file mode 100644
-index 0000000..66f0154
+index 0000000..f84bea8
 --- /dev/null
 +++ b/web/assets/network-coordinate-worker.js
 @@ -0,0 +1,69 @@
@@ -192,7 +196,7 @@ index 0000000..66f0154
 +    }
 +    postMessage({points}, [points.buffer]);
 +  } catch (error) {
-+    postMessage({error:error instanceof RangeError ? 'One or more coordinates could not be converted in the supported grid.' :
++    postMessage({error:error instanceof RangeError ? 'One or more points fall outside the supported grid for British National Grid. Check the source CRS and verify that the points are covered by OSTN15.' :
 +      'Coordinate conversion is unavailable. Check the application connection and try again.'});
 +  }
 +});

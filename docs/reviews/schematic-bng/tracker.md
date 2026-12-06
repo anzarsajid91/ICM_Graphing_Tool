@@ -119,6 +119,13 @@ worker or making a partial download. Browser peak heap was not
 instrumented.
 [Dense fixture and results](evidence/coordinate-candidate-dense.json).
 
+Independent Terra design review found discoverability and accessibility
+gaps in the preflight. The corrected candidate associates the source and
+destination explanation with the modal, presents included/excluded
+counts and explains the area error. Both desktop recovery tests pass.
+The independent Sol High engineering review is active and separately
+confirmed the 40 official inverse controls.
+
 Next: ingest Dex's actual Markdown or obtain a shareable attachment. Triage
 each issue against current main, preserve reproducible checks and agree
 the smallest source geometry and UI changes. Preserve unknown model-local

@@ -3,7 +3,7 @@
 Base feature checkpoint `82deaa2`. Apply
 [evidence/coordinate-candidate.patch](evidence/coordinate-candidate.patch)
 only in a development branch after verifying SHA-256
-`7198beba17acd2c2d353683ee7bcfa21ab776fad80a46f2dbe1203bf7c12765b`.
+`a6a9b53aad3da255f3c4b6a2bef7c8fba52107a52d9bd3d5ba565fb3abf54c27`.
 The feature branch records the patch as review evidence; its production
 source and protection records have not changed.
 
@@ -44,8 +44,8 @@ vendor URL returned 200. Neither source hash below has approval.
 
 | Candidate file | SHA-256 |
 | --- | --- |
-| `web/assets/network-schematic.js` | `d1768f89a6a258890abe54d2460029e9aef9c92a3a5096cc9c44f5ca2ad21ac2` |
-| `web/assets/network-coordinate-worker.js` | `75dd23db7173fb1779e4b503e50f3d02a70bcf9f7e75153a6a70d4b9c2a87fb7` |
+| `web/assets/network-schematic.js` | `8588dbb75ef7906425c805532d2bf94f2da2d8326907538ee29e13f5f9d30df7` |
+| `web/assets/network-coordinate-worker.js` | `9dae2262cbdd37b81d906ecf336ef3cb7c2ba139045bae9f50174670b139d52f` |
 
 The recovery test exposed focus loss on Escape and a generic error for
 points outside the grid. The corrected dialog restores focus to the
@@ -65,8 +65,17 @@ state remained unchanged at the permitted limit and no unauthorized
 requests were observed. This is one representative executor run.
 [Dense browser results](evidence/coordinate-candidate-dense.json).
 
-Complete the
-artifact manifest, licence notices, advisory inventory, exact source
+The independent Terra design review exercised the real loopback workflow
+in Chromium and Firefox at 1280 × 800. It found that the explanatory
+paragraph was not part of the accessible dialog description, the
+preflight hid the included/excluded link counts, and the out-of-grid
+message did not indicate the corrective action. The candidate now
+presents the linked description and scope before confirmation and
+directs engineers to check source CRS and OSTN15 coverage. Both
+browser recovery tests passed the revised UI. A screen-reader session
+and final exact-revision approval are pending.
+
+Complete the artifact manifest, licence notices, advisory inventory, exact source
 approval, engineering and design reviews and production checks before
 any merge. Dex's handoff has not arrived. No change was made to the
 schematic algorithms or the separately tracked Verification report.

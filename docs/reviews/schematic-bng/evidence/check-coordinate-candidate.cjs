@@ -61,6 +61,8 @@ const csv=['**** hw_node','node_id,node_type,x,y,ground_level',
         await showMenu();
         await page.locator('#nsCoordinateExport').click();
         assert.equal(await coordinateDownload.isDisabled(),true);
+        assert.equal(await dialog.getAttribute('aria-describedby'),'nsCoordinateDescription nsCoordinateStatus');
+        assert.match(await coordinateStatus.innerText(),/Imported nodes included: 2.*Imported links included: 1/);
         await page.locator('#nsCoordinateConfirm').check();
       }
       async function finish(){
