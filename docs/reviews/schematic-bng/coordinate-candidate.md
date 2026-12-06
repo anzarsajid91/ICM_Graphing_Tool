@@ -75,7 +75,24 @@ directs engineers to check source CRS and OSTN15 coverage. Both
 browser recovery tests passed the revised UI. A screen-reader session
 and final exact-revision approval are pending.
 
-Complete the artifact manifest, licence notices, advisory inventory, exact source
-approval, engineering and design reviews and production checks before
-any merge. Dex's handoff has not arrived. No change was made to the
+The local packaging candidate adds six pinned vendor files and records
+the bundled MIT notices and the OSTN15 BSD-2-Clause notice. The candidate
+vendor verifier passed all 28 pinned files. Its CycloneDX SBOM identifies
+Proj4js, MGRS and WKT Parser by npm purl, and OSTN15 as data. The full
+OSV check reported zero unresolved advisories, with two previously
+reviewed SheetJS matches retained. The replay tool takes the already
+pinned development archive files and verifies each output against the
+local manifest before writing. Apply the [packaging patch](evidence/coordinate-packaging.patch)
+in the candidate clone and run
+`python evidence/stage-coordinate-vendor.py /path/to/geodesy-fixtures /path/to/candidate`.
+[Dependency audit](evidence/coordinate-packaging-audit.json).
+
+Exact-source approval is still pending for the two source files above
+and vendor manifest SHA-256
+`09bd4ee30ffa0951b6fea96c1c9c1cbc1aaf08f84105cad4a69251cfaa7f22e4`.
+The existing confidentiality and claims verifiers both rejected the
+candidate. The manifest review must account for the added resources
+and update both approved evidence records only after maintainer
+authorization. Engineering and design reassessment and protected
+production checks are required before any merge. Dex's handoff has not arrived. No change was made to the
 schematic algorithms or the separately tracked Verification report.

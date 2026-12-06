@@ -124,7 +124,15 @@ gaps in the preflight. The corrected candidate associates the source and
 destination explanation with the modal, presents included/excluded
 counts and explains the area error. Both desktop recovery tests pass.
 The independent Sol High engineering review is active and separately
-confirmed the 40 official inverse controls.
+confirmed the 40 official inverse controls. It also demonstrated that
+plausible swapped or local metre coordinates can fall within the grid,
+so explicit source-CRS and axis confirmation remains essential.
+
+The local candidate packaging has been replayed with six pinned vendor
+files and licence notices. The vendor verifier and expanded OSV audit
+passed. The protected source and claims gates correctly reject the
+new source and vendor manifest digests pending maintainer approval.
+[Packaging and gate evidence](coordinate-candidate.md).
 
 Next: ingest Dex's actual Markdown or obtain a shareable attachment. Triage
 each issue against current main, preserve reproducible checks and agree
