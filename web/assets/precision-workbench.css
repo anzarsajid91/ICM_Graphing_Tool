@@ -692,6 +692,13 @@ body.pw-route-about-security .panel:has(#reviewNotes){display:none!important}
 .hb-project-home .panel>h2{margin-top:0}
 .hb-project-status{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:12px}
 .hb-project-status article{padding:12px;border:1px solid var(--hb-border);border-radius:var(--hb-radius-card);min-width:0}
+.hb-project-status article > button{
+  appearance:none;border:0;border-radius:4px;background:transparent;color:var(--hb-action);
+  cursor:pointer;font:inherit;font-weight:650;line-height:1.4;text-align:start;
+  min-block-size:24px;max-inline-size:100%;padding:0;overflow-wrap:anywhere
+}
+.hb-project-status article > button:hover{text-decoration:underline;text-underline-offset:3px}
+.hb-project-status article > button:focus-visible{outline:2px solid var(--hb-focus);outline-offset:3px}
 .hb-project-status p{margin:8px 0 0;color:var(--hb-muted)}
 .hb-project-actions{line-height:1.5}
 #hbRecentWork ul{margin:0 0 12px;padding:0;list-style:none;display:flex;gap:8px;flex-wrap:wrap}
