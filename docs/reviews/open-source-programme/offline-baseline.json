@@ -1,0 +1,40 @@
+[
+  {
+    "engine": "chromium",
+    "version": "140.0.7339.186",
+    "build": "115fcf0c29b1f8d7f7070166e062c28b1d7d8cb4",
+    "onlineHome": true,
+    "offlineNetwork": false,
+    "offlineReload": false,
+    "failures": [
+      {
+        "path": "/ICM_Graphing_Tool/assets/network-schematic-core.js",
+        "error": "net::ERR_INTERNET_DISCONNECTED"
+      },
+      {
+        "path": "/ICM_Graphing_Tool/",
+        "error": "net::ERR_INTERNET_DISCONNECTED"
+      }
+    ],
+    "serviceWorkers": 0
+  },
+  {
+    "engine": "firefox",
+    "version": "141.0",
+    "build": "115fcf0c29b1f8d7f7070166e062c28b1d7d8cb4",
+    "onlineHome": true,
+    "offlineNetwork": false,
+    "offlineReload": true,
+    "failures": [
+      {
+        "path": "/ICM_Graphing_Tool/assets/network-schematic-core.js",
+        "error": "NS_ERROR_OFFLINE"
+      },
+      {
+        "path": "/ICM_Graphing_Tool/assets/network-schematic-core.js",
+        "error": "NS_ERROR_OFFLINE"
+      }
+    ],
+    "serviceWorkers": 0
+  }
+]
