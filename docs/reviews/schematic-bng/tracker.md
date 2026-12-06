@@ -46,6 +46,20 @@ test assets directly into a blank page. Application import, CSP, loading
 and deployment remain to be checked on the integrated candidate.
 [Browser results](evidence/ostn15-browser-controls.json).
 
+Baseline projection evidence now includes an independent breadth-first
+traversal of the source and four simplified views across 65 networks.
+All 179,507 retained-node comparisons matched. Each of 12,015 reach
+links followed its original ordered endpoints. The 365 feeder links
+retained complete ownership, and each grouped node reached its declared
+outlet. This tests graph relationships rather than rendered readability.
+[Projection checker](evidence/check-projection-reachability.mjs) ·
+[Results](evidence/projection-reachability.json).
+
+A local compressed OSTN15 grid was assessed independently of app startup.
+Both browsers verified the raw checksum with no external requests and
+rejected incomplete data and excess output. No runtime assets changed.
+[Packaging evidence](coordinate-operation.md#optional-compressed-grid).
+
 Next: ingest Dex's actual Markdown or obtain a shareable attachment. Triage
 each issue against current main, preserve reproducible checks and agree
 the smallest source geometry and UI changes. Preserve unknown model-local

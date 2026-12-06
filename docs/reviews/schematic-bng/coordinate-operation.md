@@ -65,3 +65,20 @@ engines passed all eighty published controls with zero requests and
 rejected the three invalid inputs. This isolates the numerical operation
 from the application integration, which requires a separate check.
 [Browser results](evidence/ostn15-browser-controls.json).
+
+## Optional compressed grid
+
+Deterministic `gzip -n -9` reduces the development artifact from 15,240,384
+to 6,650,509 bytes (56.4% smaller). The compressed SHA-256 is
+`cf4d4efcad15b74c1f3755edeb23cf05344ae4a1bdc80dd135b6483daef57cea`.
+With the same Playwright setup, run `check-compressed-grid.cjs` from the
+directory containing the resulting `ostn15.gsb.gz`. An intercepted
+synthetic secure document enables Web Crypto. The harness then disables
+networking, bounds decompressed output to the official byte length, and
+compares the bytes to the pinned official checksum. Both Chromium 140
+and Firefox 141 rejected truncated input and excess output. The single
+unpack measurements (102 ms and 56 ms) illustrate the cost on this
+executor and exclude transfer, base64 setup, hashing and grid
+registration. No application resource was changed or selected for
+production.
+[Browser packaging results](evidence/ostn15-compressed-grid.json).
