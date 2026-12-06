@@ -82,3 +82,26 @@ executor and exclude transfer, base64 setup, hashing and grid
 registration. No application resource was changed or selected for
 production.
 [Browser packaging results](evidence/ostn15-compressed-grid.json).
+
+## Native ICM coordinate adapter proof
+
+The native ICM import stores Y with an inverted sign for display. Packed
+link geometry above 32 interior vertices falls back to a straight display
+link while the original packed text stays in the imported attributes. An
+isolated adapter check converted an OS control point and recovered all 37
+vertices of a synthetic ICM link from those original attributes. It left the
+typed endpoint IDs, source geometry, conduit length and ground level unchanged.
+Unknown/local and unsupported CRS declarations, missing source content and
+damaged packed geometry were rejected.
+
+This is a test of the original-fields approach. The prototype JSON is
+separate from project and interchange formats. It labels the source
+eastings/northings and ETRS89 longitude/latitude explicitly. No CRS can
+be inferred from display extents, the native metre fields alone or the
+destination operation. A runtime workflow would also need to bind the
+user's CRS declaration to the source revision and keep export scope and
+skipped locally created objects visible to the user.
+
+Run `node check-native-coordinate-export.mjs /path/to/development-fixtures`
+with the same official inputs and pinned Proj4js distribution.
+[Adapter result](evidence/native-coordinate-export.json).

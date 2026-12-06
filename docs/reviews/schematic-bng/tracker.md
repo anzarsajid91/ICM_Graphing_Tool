@@ -60,6 +60,12 @@ Both browsers verified the raw checksum with no external requests and
 rejected incomplete data and excess output. No runtime assets changed.
 [Packaging evidence](coordinate-operation.md#optional-compressed-grid).
 
+The development-only native ICM adapter proved that source coordinates
+and 37 packed link vertices can be converted without touching rendered
+coordinates, the typed network, conduit length or ground level. Original
+coordinate fields must take precedence over display Y and diagram bends.
+[Adapter evidence](coordinate-operation.md#native-icm-coordinate-adapter-proof).
+
 Next: ingest Dex's actual Markdown or obtain a shareable attachment. Triage
 each issue against current main, preserve reproducible checks and agree
 the smallest source geometry and UI changes. Preserve unknown model-local
