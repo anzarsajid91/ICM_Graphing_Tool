@@ -3,7 +3,7 @@
 Base feature checkpoint `82deaa2`. Apply
 [evidence/coordinate-candidate.patch](evidence/coordinate-candidate.patch)
 only in a development branch after verifying SHA-256
-`76dc620d44b1dc28335089231009f2111a623137a7ff2d9a4713f774373de483`.
+`7198beba17acd2c2d353683ee7bcfa21ab776fad80a46f2dbe1203bf7c12765b`.
 The feature branch records the patch as review evidence; its production
 source and protection records have not changed.
 
@@ -43,11 +43,19 @@ vendor URL returned 200. Neither source hash below has approval.
 
 | Candidate file | SHA-256 |
 | --- | --- |
-| `web/assets/network-schematic.js` | `51765511be86e738e511909bf61c65e7e4ccfa9fc700fb159348e0e249ed7af0` |
-| `web/assets/network-coordinate-worker.js` | `e368b53ffa7e3be60334908a9b9919f58db061453e4064e45301dccac0d49e2a` |
+| `web/assets/network-schematic.js` | `d1768f89a6a258890abe54d2460029e9aef9c92a3a5096cc9c44f5ca2ad21ac2` |
+| `web/assets/network-coordinate-worker.js` | `75dd23db7173fb1779e4b503e50f3d02a70bcf9f7e75153a6a70d4b9c2a87fb7` |
 
-Next run cancellation, restored-workspace, out-of-grid, missing/tampered
-grid and dense geometries through the integrated UI. Complete the
+The recovery test exposed focus loss on Escape and a generic error for
+points outside the grid. The corrected dialog restores focus to the
+visible menu control. The worker gives an actionable area error and
+suppresses the third-party conversion diagnostic containing the
+coordinates. Cancel during an intercepted grid request, missing and
+corrupt grids, retry and a byte-equivalent coordinate export after
+restoring a saved network all passed in Chromium and Firefox. A
+restored fixture with an out-of-grid point produced no download.
+
+Next exercise dense geometries through the integrated UI. Complete the
 artifact manifest, licence notices, advisory inventory, exact source
 approval, engineering and design reviews and production checks before
 any merge. Dex's handoff has not arrived. No change was made to the

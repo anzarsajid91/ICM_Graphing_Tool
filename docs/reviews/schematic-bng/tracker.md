@@ -105,10 +105,16 @@ candidate is intentionally rejected by the unmodified protected
 source gate on its two new exact-source digests.
 [Candidate and reproduction](coordinate-candidate.md).
 
+The local candidate recovery pass reproduced then fixed modal keyboard
+focus loss and the generic area error. Both browsers passed cancellation
+during grid loading, missing and damaged grid rejection, successful
+retry, save and restore, and rejection of an out-of-grid coordinate.
+The corrected worker suppresses the vendor console diagnostic carrying
+input coordinates. Candidate hashes and test results have been updated.
+
 Next: ingest Dex's actual Markdown or obtain a shareable attachment. Triage
 each issue against current main, preserve reproducible checks and agree
 the smallest source geometry and UI changes. Preserve unknown model-local
-coordinates, original coordinates and engineering chainage. Reconcile the saved coordinate candidate with the handoff, verify
-cancel/retry and grid-failure recovery, then complete independent
+coordinates, original coordinates and engineering chainage. Reconcile the saved coordinate candidate with the handoff, benchmark dense geometry, then complete independent
 expert acceptance, dependency/security review and protected checks. Do not include the separate report gap,
 offline implementation or design-system replacement by default.
