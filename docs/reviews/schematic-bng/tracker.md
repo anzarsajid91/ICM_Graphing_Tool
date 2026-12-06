@@ -11,7 +11,7 @@ included in this release decision.
 | ID | Work | State |
 | --- | --- | --- |
 | DEX-00 | Compare Dex's notes to current main and pending work | Waiting for the queued Markdown. No shared asset located yet. |
-| DEX-01 | Reviewed topology-preserving schematic simplification | Current reference ownership, monitor retention, projections, route direction and existing five levels covered by baseline tests. Follow-on change requires triage against the handoff, independently verified reachability, actual renders and published exports. |
+| DEX-01 | Reviewed topology-preserving schematic simplification | Preserves concurrent pumped/overflow qualifiers and unknown direction. The baseline silently dropped overflow. Projection, reachability and actual four-view SVG checks passed. Combined presentation is in the local review patch. Broader Dex triage and exact independent approvals remain open. |
 | DEX-02 | First-party British National Grid conversion | Local development assessment passed 40 authoritative vectors per direction for EPSG:27700 and EPSG:4258 using OSTN15. No WGS84, Irish grid, vertical or guessed-CRS route validated or selected. Chromium and Firefox each repeated all 80 controls offline with zero requests. No library or grid staged for runtime release. |
 | HA-VF-001-RPT | Event Review evidence missing from HTML | Reproduced on the live release. Explicitly deferred as a separate P2 unless it affects these two tracks. No report code changed. |
 | DEX-03 | Design references, security, exact reviews and release | Prior candidate evaluation retained as reference. No new framework or map/tiles allowed. Exact reviews, approval, mandatory checks and Pages release pending appropriate implementation. |
@@ -133,6 +133,18 @@ files and licence notices. The vendor verifier and expanded OSV audit
 passed. The protected source and claims gates correctly reject the
 new source and vendor manifest digests pending maintainer approval.
 [Packaging and gate evidence](coordinate-candidate.md).
+
+The schematic baseline used precedence to style a dual-classified
+pumped overflow as pumped alone in all four reduced views. The derived
+graph now retains every recognized qualifier per ordered source link.
+Connector captions, source rows and SVG metadata carry both
+classifications, while unknown direction retains its uncertainty
+styling. Both browsers verified all four views and unchanged source
+edges. The independent traversal still matched 179,507 retained pairs.
+The combined Chromium publication suite passed with 44 requests and
+zero privacy violations. Both browsers passed the coordinate recovery
+suite against the same local candidate.
+[Classification browser results](evidence/schematic-classifications.json).
 
 Next: ingest Dex's actual Markdown or obtain a shareable attachment. Triage
 each issue against current main, preserve reproducible checks and agree

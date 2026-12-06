@@ -1,9 +1,9 @@
 # Local coordinate export candidate
 
-Base feature checkpoint `82deaa2`. Apply
+Replay from a feature checkpoint containing the schematic source classification correction. Apply
 [evidence/coordinate-candidate.patch](evidence/coordinate-candidate.patch)
 only in a development branch after verifying SHA-256
-`a6a9b53aad3da255f3c4b6a2bef7c8fba52107a52d9bd3d5ba565fb3abf54c27`.
+`170e6eef132b08db92b11ffd50f7943da74f668cff73e6d1ad751b6461d29397`.
 The feature branch records the patch as review evidence; its production
 source and protection records have not changed.
 
@@ -44,7 +44,7 @@ vendor URL returned 200. Neither source hash below has approval.
 
 | Candidate file | SHA-256 |
 | --- | --- |
-| `web/assets/network-schematic.js` | `8588dbb75ef7906425c805532d2bf94f2da2d8326907538ee29e13f5f9d30df7` |
+| `web/assets/network-schematic.js` | `0c39083866ffefd7ed6474c8afd1d2a34e6949a76c18222c3b4b62a13a0492ee` |
 | `web/assets/network-coordinate-worker.js` | `9dae2262cbdd37b81d906ecf336ef3cb7c2ba139045bae9f50174670b139d52f` |
 
 The recovery test exposed focus loss on Escape and a generic error for
@@ -94,5 +94,4 @@ The existing confidentiality and claims verifiers both rejected the
 candidate. The manifest review must account for the added resources
 and update both approved evidence records only after maintainer
 authorization. Engineering and design reassessment and protected
-production checks are required before any merge. Dex's handoff has not arrived. No change was made to the
-schematic algorithms or the separately tracked Verification report.
+production checks are required before any merge. Dex's handoff has not arrived. The combined candidate displays each recorded source classification and keeps independent direction evidence. The separately tracked Verification report remains unchanged.

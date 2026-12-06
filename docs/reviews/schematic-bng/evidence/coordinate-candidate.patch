@@ -1,8 +1,44 @@
 diff --git a/web/assets/network-schematic.js b/web/assets/network-schematic.js
-index 4bf1d0b..0f9237c 100644
+index 4bf1d0b..c50fa49 100644
 --- a/web/assets/network-schematic.js
 +++ b/web/assets/network-schematic.js
-@@ -4411,9 +4411,113 @@ function renderRevisionComparison(comparison){
+@@ -138,10 +138,14 @@ const routeStyles={ordinary:{label:'Conduit or general connection',line:'#28546e
+   overflow:{label:'Overflow route',line:'#9b4b12',dash:'8 5'},return:{label:'Storage return',line:'#096458',dash:'4 3 12 3'},
+   mixed:{label:'Mixed route',line:'#425368',dash:'10 3 4 3'},
+   uncertain:{label:'Direction unconfirmed',line:'#536774',dash:'2 6'}};
++const sourceRouteLabels=kinds=>kinds.map(kind=>routeStyles[kind].label).join(' / ');
+ function diagramRouteLabel(edge){
+-  const kind=C.directionInfo(edge).uncertain?'uncertain':edge.routeKind||'ordinary';
+-  const members=edge.routeKinds?.length>1?' · Members: '+edge.routeKinds.map(item=>routeStyles[item].label).join(' / '):'';
+-  return routeStyles[kind].label+members;
++  const uncertain=C.directionInfo(edge).uncertain;
++  const kind=uncertain?'uncertain':edge.routeKind||'ordinary';
++  const classifications=(edge.routeKinds||[]).filter(value=>value!=='ordinary');
++  const detail=classifications.length>1||uncertain&&classifications.length?
++    ' · Source classifications: '+sourceRouteLabels(classifications):'';
++  return routeStyles[kind].label+detail;
+ }
+ function separateCoincidentRoute(points,offset){
+   if(!offset)return points;
+@@ -2058,7 +2062,7 @@ function publicationSvg(options){
+   if(crowdedLabels||tooSmall)paper.setAttribute('data-ns-publication-crowded','');
+   const publicationName=diagramModeName()+' · '+options.scope+' · '+(options.title||'Network review');
+   paper.setAttribute('aria-label',publicationName);
+-  paper.append(svgElement('title',{},publicationName),svgElement('desc',{},scopeCaption(publishedScope)+' · Direction: recorded nominal from / to; dotted connections are unconfirmed.'),svgElement('metadata',{},JSON.stringify({mode:viewMode(),scope:options.scope,...publishedScope,reaches:exportedEdges.filter(edge=>edge.sourceEdges).map(edge=>({id:edge.id,members:edge.sourceEdges,kinds:edge.memberKinds}))})));
++  paper.append(svgElement('title',{},publicationName),svgElement('desc',{},scopeCaption(publishedScope)+' · Direction: recorded nominal from / to; dotted connections are unconfirmed.'),svgElement('metadata',{},JSON.stringify({mode:viewMode(),scope:options.scope,...publishedScope,reaches:exportedEdges.filter(edge=>edge.sourceEdges).map(edge=>({id:edge.id,members:edge.sourceEdges,kinds:edge.memberKinds,memberRouteKinds:edge.memberRouteKinds}))})));
+   paper.setAttribute('width',Math.ceil(width));paper.setAttribute('height',Math.ceil(height));
+   paper.setAttribute('viewBox',`0 0 ${width} ${height}`);
+   paper.setAttribute('font-family','Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif');
+@@ -2751,7 +2755,7 @@ function showReach(reach){
+     select.add(new Option('Node · '+(graph.get(R.refKey(nodeRef))?.label||id),R.refKey(nodeRef)));
+     if(index<reach.sourceEdges.length){
+       const edgeRef={kind:'edge',id:reach.sourceEdges[index]};
+-      select.add(new Option('Link · '+(graph.get(R.refKey(edgeRef))?.label||edgeRef.id)+' · '+routeStyles[reach.memberKinds[index]].label,R.refKey(edgeRef)));
++      select.add(new Option('Link · '+(graph.get(R.refKey(edgeRef))?.label||edgeRef.id)+' · '+sourceRouteLabels(reach.memberRouteKinds[index]),R.refKey(edgeRef)));
+     }
+   }
+   const show=inspectorButton('Show in detailed network');
+@@ -4411,9 +4415,113 @@ function renderRevisionComparison(comparison){
    layer.onchange=scope.onchange=display;display();
  }
 
@@ -117,7 +153,7 @@ index 4bf1d0b..0f9237c 100644
      '<div id="nsEditTools" class="ns-edit-tools" hidden>'+selectHtml('id="nsAddType"',Object.entries(C.types).filter(([key])=>!['manhole','label'].includes(key)),'cso')+'<button id="nsAddAsset">+ Asset</button><button id="nsAddManhole">+ Manhole</button><button id="nsAddLabel">+ Label</button><button id="nsConnect" aria-pressed="false">Connect</button><span id="nsColourChoices"></span><button id="nsUndo" aria-label="Undo last edit">Undo</button><button id="nsDelete">Delete selected</button></div>'+
      '<div id="nsLayout"><div id="nsCanvas" tabindex="0" aria-label="Network schematic. Drag the background or use the middle mouse button to pan. Turn on Zoom to use the mouse wheel."><svg id="nsSvg" xmlns="'+NS+'" aria-label="Site network overview"></svg><section id="nsPicker" role="dialog" aria-label="Assign imported datasets" hidden></section><div class="ns-canvas-note">Connections show topology only</div><svg id="nsMinimap" viewBox="0 0 160 100" tabindex="0" role="img" aria-label="Network minimap. Click or drag to move the view. Arrow keys pan; Enter fits the network." hidden></svg><div id="nsContextActions" aria-label="Asset actions" hidden><button type="button" data-ns-context="focus">Focus selected</button><button type="button" data-ns-context="up">Trace upstream</button><button type="button" data-ns-context="down">Trace downstream</button><button type="button" data-ns-context="isolate">Isolate branch</button></div><div class="ns-camera-tools"><button id="nsPan" aria-pressed="false">Pan</button><button id="nsZoomMode" aria-pressed="false" title="Use the mouse wheel to zoom at the pointer. Drag with the middle mouse button to pan.">Zoom</button><button id="nsZoomOut" aria-label="Zoom out">−</button><span id="nsZoom">100%</span><button id="nsZoomIn" aria-label="Zoom in">+</button><button id="nsFit">Fit</button><button id="nsFocusSelected">Focus selected</button><button id="nsResetView">Reset view</button></div></div><aside id="nsPopup" aria-label="Selected asset evidence" hidden></aside><aside id="nsDrawer" aria-label="Asset properties" hidden></aside></div><p id="nsStatus" role="status" aria-live="polite">Create your site overview, then assign evidence to individual assets.</p></div>';
    mounted=true;container.addEventListener('click',onClick);container.addEventListener('change',event=>updateField(event.target));
-@@ -4435,6 +4539,7 @@ function mount(){
+@@ -4435,6 +4543,7 @@ function mount(){
    $('nsLoad').onclick=openNetworkFile;
    $('nsExportNetwork').onclick=saveNetworkFile;
    $('nsSave').onclick=saveNetworkFile;
