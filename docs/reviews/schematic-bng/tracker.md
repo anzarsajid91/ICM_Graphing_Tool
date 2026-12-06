@@ -66,6 +66,12 @@ coordinates, the typed network, conduit length or ground level. Original
 coordinate fields must take precedence over display Y and diagram bends.
 [Adapter evidence](coordinate-operation.md#native-icm-coordinate-adapter-proof).
 
+The package audit reconciled the two bundled MIT dependencies against
+exact upstream archive digests and identified the official BSD grid notice.
+Exact public advisory queries returned zero entries at the checkpoint.
+Release integration and maintainer approval are pending.
+[Dependency review](coordinate-operation.md#distribution-and-dependency-evidence).
+
 Next: ingest Dex's actual Markdown or obtain a shareable attachment. Triage
 each issue against current main, preserve reproducible checks and agree
 the smallest source geometry and UI changes. Preserve unknown model-local

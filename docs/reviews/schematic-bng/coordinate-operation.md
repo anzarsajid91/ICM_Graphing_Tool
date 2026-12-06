@@ -15,15 +15,15 @@ or supplies source CRS and axis order.
 - Mandatory OS official `OSTN15_NTv2_OSGBtoETRS.gsb`, 15,240,384
   bytes, SHA-256
   `bcb9c6b3b2760e2740fd80e2182fd2eec4e79038165bac703a9415ed1813dee2`.
-  The OS guide supplies BSD terms for the transformation data and
-  requires the Ordnance Survey copyright and database rights notice.
+  The OS guide links to the BSD-2-Clause terms for the transformation
+  data and requires the Ordnance Survey copyright and database rights notice.
   The guide itself has separate reproduction terms.
 - Exact Proj4js 2.23.0 published MIT distribution, npm SHA-512
   verified against registry metadata. Bundled browser distribution
   `dist/proj4.js` is 135,971 bytes, SHA-256
   `3c800c9082229fe58fef68ed458b720ec81d9e9a398e71908275aeaecd76b437`.
-  Exact dependency notices for the bundled parser components still
-  require review before publication.
+  The embedded dependency archive identities and licence notices are
+  identified below. Publication and the manifest update remain pending.
 - A geographic result is a derived record. Source coordinates,
   connector vertices, source CRS and identity remain preserved.
   Longitudinal profile chainage, conduit lengths, ground levels,
@@ -105,3 +105,39 @@ skipped locally created objects visible to the user.
 Run `node check-native-coordinate-export.mjs /path/to/development-fixtures`
 with the same official inputs and pinned Proj4js distribution.
 [Adapter result](evidence/native-coordinate-export.json).
+
+
+## Distribution and dependency evidence
+
+The published minified Proj4js 2.23.0 dist was checked against its npm archive
+and upstream commit `3277d2debb3f856158efd054e8fda988c17a018d`. The lockfile
+pins `mgrs@1.0.0` and `wkt-parser@1.9.0`. The readable browser dist contains
+the MGRS and WKT implementations. Both dependency archives match the
+lockfile SHA-512 values. Their MIT notices are `package/license.md` and
+`package/LICENSE.md` respectively. The 2012 MGRS notice must be retained
+separately from the 2014 Proj4js/WKT notices. These permissive terms and the
+grid's BSD-2-Clause terms allow bundling in an AGPL application with full
+notices preserved. The transformation grid notice is:
+
+> © Copyright and database rights Ordnance Survey Limited 2016. All rights reserved.
+
+The readable distribution accepts a caller-supplied GeoTIFF object through
+an optional interface. This is not a required library on the tested NTv2
+path, which supplies exactly the pinned ArrayBuffer. A source scan of the
+readable dist found no fetch, XHR, beacon, service worker, Worker
+constructor or eval/Function calls. Exact-version public GitHub advisory
+queries on 2026-12-06 returned no entries for the three bundled packages.
+This is point-in-time inventory evidence. The complete browser resource
+review and existing supply-chain gates remain required on a candidate.
+
+If integrated, register all shipped assets, source and notices in the
+first-party vendor manifest, account for every bundled component in
+dependency and SBOM records, and update the fixed application resource
+inventory and protected privacy checks. Fresh source and dependency
+digests require semantic review and the applicable maintainer approval.
+No manifest, claim, source approval or application binary changed here.
+
+[Upstream lockfile](https://github.com/proj4js/proj4js/blob/3277d2debb3f856158efd054e8fda988c17a018d/package-lock.json) ·
+[MGRS archive](https://registry.npmjs.org/mgrs/-/mgrs-1.0.0.tgz) ·
+[WKT parser archive](https://registry.npmjs.org/wkt-parser/-/wkt-parser-1.9.0.tgz) ·
+[BSD 2-Clause](https://opensource.org/license/BSD-2-Clause).
