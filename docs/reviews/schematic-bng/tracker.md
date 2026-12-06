@@ -1,7 +1,7 @@
 # Network schematic and British National Grid release tracker
 
 Baseline: protected main/live v3.1.1, `115fcf0c29b1f8d7f7070166e062c28b1d7d8cb4`.
-Branch: `feature/schematic-bng`. No application changes at this checkpoint.
+Branch: `feature/schematic-bng`. [Draft PR #126](https://github.com/anzarsajid91/ICM_Graphing_Tool/pull/126).
 The user requested one protected release with two tracks. Prior OSS design
 and offline research, exact pending sources and the guarded two-browser
 update evidence are preserved separately at `e61cf9f`. They are not
@@ -160,6 +160,15 @@ fields, SVG text, PNG and print output. First-pass reviews remain
 separate from exact revised-candidate approval.
 [Chromium raster export](evidence/mixed-classification-publication.png) ·
 [Firefox print layout](evidence/mixed-classification-print.png).
+
+The independent Terra follow-up verified the revised presentation
+digest and the two physical outputs. It accepted the visible
+classification for this fixture. The publication fallback requires
+both labels and legend enabled. A crowded variant outside this
+fixture and final released-head approval remain open. The existing
+five-mode publication guard and coordinate recovery scenario reran
+on this revised local source in both browsers. Candidate browser
+evidence remains distinct from GitHub check results on the draft head.
 
 Next: ingest Dex's actual Markdown or obtain a shareable attachment. Triage
 each issue against current main, preserve reproducible checks and agree
