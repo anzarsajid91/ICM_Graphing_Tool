@@ -33,3 +33,39 @@ This programme leaves these branches intact.
    first-party deployment and protected Pages process.
 
 No new production version or dependency is approved at this checkpoint.
+
+## Durable development checkpoint
+
+The 16-candidate first-pass and cross-review evaluation was committed in
+`d0395a2`; native dashboard actions were implemented in `6922d4e`.
+The dashboard's existing synthetic import and navigation journey passed
+guarded Chromium and Firefox (143 and 133 fixed requests).
+ELK remains a research-only geometry option after the independent dense
+crossing and timing regression; no OSS dependency was added.
+
+The unapproved application changes are recorded as a nonexecuted text
+patch `pending-offline-implementation.patch` against
+`6922d4e1079ff94720f9e94e3421d4e1b0acfd85`. They are deliberately
+outside the commit's executable tree. Apply the saved patch to a clean
+checkout only after checking the base and `git apply --check`.
+Nothing in the security approval or claim evidence register was changed.
+The existing guard correctly flags the pending three network-capable
+sources. Claim-bound build, policy, scanner and new staging evidence
+must be reviewed along with them before the combined release build.
+
+The Pages-style development fixture passed guarded Chromium and Firefox
+on fully disconnected relaunch. Both imported the synthetic 101-node
+network, switched projection, exported a PNG, booted the canonical
+worker and calculated one spill of 0.25 hours per channel. The fixed
+inventory contained 155 resources only, before and after data workflows.
+Scoped removal preserved unrelated browser storage. Guarded browser
+observations were 145 and 142 requests with zero violations.
+
+During interrupted update testing a corrupt synthetic release was
+rejected, with the previous controlled tab still coherent. The
+subsequent browser update observer timed out waiting for its terminal
+event. An independent Node handler simulation passed the two-release
+coherence logic. Complete the actual two-release browser lifecycle
+check and exact specialist reassessment before advancing to protected
+approval and deployment. The environment halted both follow-up
+specialist contexts at their model usage limit before final reassessment.

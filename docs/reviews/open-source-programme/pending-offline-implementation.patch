@@ -1,0 +1,520 @@
+diff --git a/.github/workflows/pages.yml b/.github/workflows/pages.yml
+index 982f765..b2a4e3b 100644
+--- a/.github/workflows/pages.yml
++++ b/.github/workflows/pages.yml
+@@ -503,6 +503,7 @@ jobs:
+             ICM_BROWSER="$engine" node web/tests/accessibility-v301-smoke.mjs
+             ICM_BROWSER="$engine" node web/tests/verification-event-review-smoke.mjs
+             ICM_BROWSER="$engine" node web/tests/comparison-readiness-spill-smoke.mjs
++            ICM_BROWSER="$engine" node web/tests/offline-workspace-smoke.mjs
+             ICM_BROWSER="$engine" node web/tests/network-publication-review.mjs
+             ICM_BROWSER="$engine" node web/tests/network-detail-levels-smoke.mjs
+             ICM_BROWSER="$engine" node web/tests/per-series-units-smoke.mjs
+diff --git a/SECURITY.md b/SECURITY.md
+index dce7ad5..becbef6 100644
+--- a/SECURITY.md
++++ b/SECURITY.md
+@@ -20,6 +20,9 @@ anonymisation does not create an upload exception.
+ - Download fixed, reviewed application code and dependencies. Production resources
+   must be served from the application's own origin. Requests must contain no
+   protected information; a fixed release-version token is permitted.
++- On explicit preparation, retain the release’s fixed application files in a
++  browser cache for offline use. Verify each response against the build inventory.
++  Keep project data, request-derived cache keys and third-party URLs out of this cache.
+ - Transfer data between the UI and browser workers; calculate in local memory and
+   Pyodide's browser-local virtual filesystem; save in browser-local storage.
+ - On explicit user action, export files to the user's device, open local print
+@@ -52,6 +55,21 @@ security sandbox or a substitute for review. Browser assertions apply to the
+ executed flows. Record test limitations honestly. Never state that a passing gate
+ proves every possible browser/environment behaviour.
+ 
++## Offline application copy
++
++The Home control prepares the fixed application bundle from the current
++release. Setup requires connectivity and a secure browser context. An
++installed copy uses one release-specific cache. A controlled application
++tab serves known resources from that cache and fails closed if a resource
++is missing. An update becomes active after the browser retires tabs
++controlled by the previous copy. No uploaded file, result, report or
++project-derived identifier is stored in the release cache.
++
++Browser storage controls may limit or remove the copy. The Home setup
++also provides scoped removal of the application cache. Save any local
++workspace before closing application tabs to switch copies or return to
++online operation. See [Offline use](docs/offline-use.md) for the supported workflow.
++
+ ## Repository administration
+ 
+ Configure `Data confidentiality / confidentiality` as a required status check for
+diff --git a/docs/offline-use.md b/docs/offline-use.md
+new file mode 100644
+index 0000000..17935fb
+--- /dev/null
++++ b/docs/offline-use.md
+@@ -0,0 +1,26 @@
++# Use Hydra Bench offline
++
++From Home, expand **Offline access** and choose **Prepare offline copy**
++while connected. The browser downloads about 30 MB of fixed application
++files and verifies them. Wait for **Offline copy prepared**, save your
++workspace as needed, then reopen the same address in the same browser.
++New imports, analysis and exports run in the browser.
++
++The copy contains application files and the engineering engine. Use the
++existing workspace download and local-file workflows to retain project
++data between sessions. If an offline update is ready, save work and close
++all Hydra Bench tabs before reopening. An existing tab continues to use
++the previous complete application release.
++
++To prepare a fresh copy, choose **Remove offline copy**, save any work,
++close all Hydra Bench tabs, and reopen online. This removes only the
++fixed application cache for this deployment path. The browser can also
++evict data under its own storage limits and private browsing policy. If a
++missing offline file prevents even the Home screen from opening, use the
++browser’s site storage tools to remove this site’s service worker and app
++cache. Consult the browser before clearing all site storage, which can
++also clear saved workspaces.
++
++The supported verification scope is desktop Chromium and Firefox. The
++first setup requires connectivity and a secure browser context. Explicit
++links to external reference documents still require connectivity.
+diff --git a/scripts/build_pages.py b/scripts/build_pages.py
+index fe161e4..7dfa7c4 100644
+--- a/scripts/build_pages.py
++++ b/scripts/build_pages.py
+@@ -33,7 +33,7 @@ def _inject_v2_assets(build_token: str) -> None:
+         "workbench-v2.js", "fastpath-preview.js", "workbench-v2-domfix.js",
+         "workbench-v3.js", "workbook-reader.js", "workbench-survey.js",
+         "workflow-26.js", "detriment-workspace.js", "network-schematic-loader.js",
+-        "project-home.js", "method-library.js", "precision-workbench.js",
++        "project-home.js", "method-library.js", "precision-workbench.js", "offline-controls.js",
+     )
+     html = html.replace('<body>', '<body class="hb-starting">', 1)
+     html = html.replace('id="hbStartup" hidden', 'id="hbStartup"', 1)
+@@ -90,6 +90,7 @@ def _inject_v2_assets(build_token: str) -> None:
+         "assets/method-library.js",
+         "assets/precision-workbench.js",
+         "assets/network-schematic-loader.js",
++        "assets/offline-controls.js",
+     ]
+     for asset in local_assets:
+         html = html.replace(f'"{asset}"', f'"{asset}?v={build_token}"')
+@@ -145,6 +146,9 @@ def build() -> None:
+     shutil.copytree(PACKAGE, python_root / "icm_workbench", ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+ 
+     shutil.copy2(WEB / "assets" / "runtime.release.js", SITE / "assets" / "runtime.js")
++    # These source-tree bootstraps are not part of the published runtime.
++    (SITE / "assets" / "app.js").unlink()
++    (SITE / "assets" / "runtime.release.js").unlink()
+     build_token = os.environ.get("GITHUB_SHA", "local")
+     _inject_v2_assets(build_token)
+     index = SITE / "index.html"
+@@ -193,6 +197,8 @@ def build() -> None:
+ 
+     if not manifest:
+         raise RuntimeError("No Python modules were discovered for the Pages artifact")
++    from stage_offline import stage_offline
++    stage_offline(SITE, build_token)
+     from release_integrity import write_manifest
+     write_manifest(SITE)
+     print(f"Built {SITE} with {len(manifest)} Python modules")
+diff --git a/scripts/stage_offline.py b/scripts/stage_offline.py
+new file mode 100644
+index 0000000..844b666
+--- /dev/null
++++ b/scripts/stage_offline.py
+@@ -0,0 +1,28 @@
++"""Bind the offline application cache inventory to the staged release."""
++from __future__ import annotations
++
++import hashlib
++import json
++import re
++from pathlib import Path
++
++from release_integrity import entries
++
++
++def stage_offline(site: Path, build_token: str) -> None:
++    if not re.fullmatch(r"[a-f0-9]{40}|local", build_token):
++        raise ValueError("Invalid offline release token")
++    worker = site / "offline-worker.js"
++    files = entries(site)
++    files.pop(".nojekyll", None)
++    files.pop(worker.name)
++    if any(not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_./-]*", path) or
++           any(part in {"", ".", ".."} for part in path.split("/")) for path in files):
++        raise ValueError("Invalid offline release asset path")
++    cache_key = hashlib.sha256(json.dumps(files, separators=(",", ":")).encode()).hexdigest()
++    inventory = json.dumps({"sha": build_token, "key": cache_key, "files": files}, separators=(",", ":"))
++    source = worker.read_text(encoding="utf-8")
++    marker = "/* HYDRA_RELEASE */ null"
++    if source.count(marker) != 1:
++        raise ValueError("Offline worker inventory marker is missing or ambiguous")
++    worker.write_text(source.replace(marker, inventory, 1), encoding="utf-8")
+diff --git a/scripts/verify_data_confidentiality.py b/scripts/verify_data_confidentiality.py
+index d3831bc..848ba71 100644
+--- a/scripts/verify_data_confidentiality.py
++++ b/scripts/verify_data_confidentiality.py
+@@ -10,7 +10,7 @@ from pathlib import Path
+ ROOT = Path(__file__).resolve().parents[1]
+ NETWORK_JS = re.compile(
+     r"\b(?:fetch|XMLHttpRequest|WebSocket|EventSource|RTCPeerConnection|"
+-    r"RTCDataChannel|WebTransport|importScripts|sendBeacon|sendDataToCloud)\b"
++    r"RTCDataChannel|WebTransport|importScripts|serviceWorker|sendBeacon|sendDataToCloud)\b"
+     r"|\bnew\s+(?:Worker|SharedWorker|Image)\b"
+     r"|\.(?:src|href|action)\s*=(?!=)|\.(?:submit|share)\s*\("
+     r"|\bwindow\.open\s*\(|\bimport\s*\(|\bnew\s+Function\b"
+diff --git a/tests/privacy/test_source_gate.py b/tests/privacy/test_source_gate.py
+index 247d6ba..484e02c 100644
+--- a/tests/privacy/test_source_gate.py
++++ b/tests/privacy/test_source_gate.py
+@@ -19,6 +19,7 @@ class SourceGateTests(unittest.TestCase):
+                      "form.submit()", "navigator.share({files})", "importScripts(url)",
+                      "document.createElement('script')", "window.location.href=url",
+                      "window.open(url)", "element.setAttribute('src',url)",
++                     "navigator.serviceWorker.register('offline-worker.js')",
+                      "import(url)", "new Function('payload')"]:
+             with self.subTest(code=code):self.assertTrue(network_capable(code,'.js'))
+ 
+diff --git a/web/assets/offline-controls.js b/web/assets/offline-controls.js
+new file mode 100644
+index 0000000..7ee7834
+--- /dev/null
++++ b/web/assets/offline-controls.js
+@@ -0,0 +1,116 @@
++/* SPDX-FileCopyrightText: 2026 Anzar Sajid and other applicable rights holders
++ * SPDX-License-Identifier: AGPL-3.0-only */
++(() => {
++  'use strict';
++  const action = document.getElementById('hbOfflinePrepare');
++  const remove = document.getElementById('hbOfflineRemove');
++  const status = document.getElementById('hbOfflineStatus');
++  const build = document.querySelector('meta[name="icm-build-sha"]')?.content;
++  if (!action || !remove || !status || !build) return;
++  const scope = new URL('./', document.baseURI);
++  const script = new URL('offline-worker.js', scope);
++  const cachePrefix = 'hydra-bench-assets-v1:' + scope.pathname + ':';
++  const preparing = 'Preparing the offline application. Keep this page open.';
++  const failed = 'Offline preparation did not finish. Check your connection and available storage, then try again.';
++  if (!('serviceWorker' in navigator)) {
++    action.disabled = true;
++    status.textContent = 'Offline setup requires a supported browser and a secure connection.';
++    return;
++  }
++  const observed = new WeakSet();
++  let observation = 0;
++  let removing = false;
++  function update(message, disabled) {
++    action.disabled = disabled;
++    status.textContent = message;
++  }
++  function releaseOf(worker) {
++    return new Promise(resolve => {
++      const channel = new MessageChannel();
++      const end = value => {
++        clearTimeout(timeout);
++        channel.port1.close();
++        resolve(value);
++      };
++      const timeout = setTimeout(() => end(null), 3000);
++      channel.port1.onmessage = event => end(event.data);
++      try {
++        worker.postMessage('hydra-offline-release', [channel.port2]);
++      } catch {
++        end(null);
++      }
++    });
++  }
++  async function inspect(registration, attempted = false) {
++    if (removing) return;
++    const sequence = ++observation;
++    const active = registration?.active;
++    const transition = registration?.installing || registration?.waiting ||
++      (active?.state === 'activating' ? active : null);
++    remove.hidden = active?.scriptURL !== script.href;
++    remove.disabled = Boolean(transition);
++    if (transition) {
++      const updating = Boolean(active && registration.waiting);
++      update(updating ? 'An offline update is ready. Save your work and close all Hydra Bench tabs before reopening.' : preparing, true);
++      transition.addEventListener('statechange', () => void inspect(registration, true), {once: true});
++      return;
++    }
++    if (active?.scriptURL === script.href) {
++      const revision = await releaseOf(active);
++      if (sequence !== observation) return;
++      if (revision?.sha === build && revision.complete) {
++        update('Offline copy prepared for this browser. Save your work, then reopen this same address to use it offline.', true);
++        return;
++      }
++      if (revision?.sha && revision.sha !== build) {
++        update('A different release is prepared. Close other Hydra Bench tabs and reload while online to finish updating.', false);
++        return;
++      }
++      if (revision?.sha === build) {
++        update('This browser no longer has the full offline copy. Remove it and prepare it again while online.', true);
++        return;
++      }
++    }
++    if (attempted) update(failed, false);
++  }
++  function observe(registration) {
++    if (registration && !observed.has(registration)) {
++      observed.add(registration);
++      registration.addEventListener('updatefound', () => void inspect(registration, true));
++    }
++  }
++  navigator.serviceWorker.getRegistration(scope.href).then(registration => {
++    observe(registration);
++    void inspect(registration);
++  }, () => {});
++  remove.addEventListener('click', async () => {
++    removing = true;
++    ++observation;
++    update('Removing the offline application copy.', true);
++    remove.disabled = true;
++    try {
++      const registration = await navigator.serviceWorker.getRegistration(scope.href);
++      if (registration?.scope === scope.href && registration.active?.scriptURL === script.href) {
++        await registration.unregister();
++      }
++      const cacheNames = await caches.keys();
++      await Promise.all(cacheNames.filter(name => name.startsWith(cachePrefix)).map(name => caches.delete(name)));
++      remove.hidden = true;
++      update('Offline copy removed. Save your work and close all Hydra Bench tabs before reopening while online.', true);
++    } catch {
++      remove.disabled = false;
++      removing = false;
++      update('The offline copy could not be removed. Try again.', true);
++    }
++  });
++  action.addEventListener('click', async () => {
++    update(preparing, true);
++    try {
++      const registration = await navigator.serviceWorker.register(script, {scope: scope.href, updateViaCache: 'none'});
++      observe(registration);
++      void inspect(registration, true);
++    } catch {
++      update(failed, false);
++    }
++  });
++})();
+diff --git a/web/assets/precision-workbench.css b/web/assets/precision-workbench.css
+index 2bb31a2..23354e3 100644
+--- a/web/assets/precision-workbench.css
++++ b/web/assets/precision-workbench.css
+@@ -690,6 +690,11 @@ body.pw-route-about-security .panel:has(#reviewNotes){display:none!important}
+ 
+ .hb-project-home{display:grid;gap:16px;margin-top:16px}
+ .hb-project-home .panel>h2{margin-top:0}
++.hb-offline{margin-block-start:12px}
++.hb-offline > summary{width:fit-content;color:var(--hb-action);cursor:pointer;font-weight:650}
++.hb-offline > summary:focus-visible{outline:2px solid var(--hb-focus);outline-offset:3px}
++.hb-offline > p{margin-block:8px;color:var(--hb-muted)}
++.hb-offline > p:empty{display:none}
+ .hb-project-status{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:12px}
+ .hb-project-status article{padding:12px;border:1px solid var(--hb-border);border-radius:var(--hb-radius-card);min-width:0}
+ .hb-project-status article > button{
+diff --git a/web/index.html b/web/index.html
+index 79132ad..9a6c1d0 100644
+--- a/web/index.html
++++ b/web/index.html
+@@ -85,6 +85,15 @@
+             <h2 id="hbWelcomeHeading">Verify model response.<br />Assess network performance.</h2>
+             <p>Review flow surveys, compare observed and modelled data, and assess spills and detriment.</p>
+             <a class="btn primary" id="welcomeAddSources" href="#/data/time-series">Open Data / time series</a>
++            <details class="hb-offline" id="hbOfflineAccess">
++              <summary>Offline access</summary>
++              <p>Save about 30 MB of application files in this browser. Save your workspace separately.</p>
++              <div class="actions left">
++                <button type="button" class="btn" id="hbOfflinePrepare">Prepare offline copy</button>
++                <button type="button" class="btn quiet" id="hbOfflineRemove" hidden>Remove offline copy</button>
++              </div>
++              <p id="hbOfflineStatus" role="status"></p>
++            </details>
+             <p class="hb-creator-credit"><small>Originally created by Anzar Sajid</small></p>
+           </div>
+           <figure class="hb-welcome-network">
+diff --git a/web/offline-worker.js b/web/offline-worker.js
+new file mode 100644
+index 0000000..21531cb
+--- /dev/null
++++ b/web/offline-worker.js
+@@ -0,0 +1,80 @@
++/* SPDX-FileCopyrightText: 2026 Anzar Sajid and other applicable rights holders
++ * SPDX-License-Identifier: AGPL-3.0-only */
++'use strict';
++
++const release = /* HYDRA_RELEASE */ null;
++const scope = new URL(self.registration.scope);
++const prefix = 'hydra-bench-assets-v1:' + scope.pathname + ':';
++const cacheName = prefix + release.key;
++const entries = new Map(Object.entries(release.files));
++const localUrl = path => new URL(path, scope).href;
++const digestHex = bytes => Array.from(new Uint8Array(bytes), value => value.toString(16).padStart(2, '0')).join('');
++
++async function prepare() {
++  // Verify every fetched response before placing it in this release cache.
++  const cache = await caches.open(cacheName);
++  const pending = Array.from(entries);
++  async function next() {
++    for (let entry = pending.shift(); entry; entry = pending.shift()) {
++      const [path, hash] = entry;
++      const url = localUrl(path);
++      const response = await fetch(url, {
++        cache: 'no-store', credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer',
++      });
++      if (!response.ok || response.url !== url) throw new Error('Offline resource was unavailable.');
++      const actual = digestHex(await crypto.subtle.digest('SHA-256', await response.clone().arrayBuffer()));
++      if (actual !== hash) throw new Error('Offline resource did not match the release.');
++      await cache.put(url, response);
++    }
++  }
++  // Wait for all in-flight workers if one request fails so retries can reuse
++  // complete verified entries. Only successful installation activates a worker.
++  const results = await Promise.allSettled(Array.from({length: 4}, next));
++  if (results.some(result => result.status === 'rejected')) throw new Error('Offline preparation did not finish.');
++}
++
++self.addEventListener('install', event => event.waitUntil(prepare()));
++self.addEventListener('activate', event => {
++  // Browser activation waits for clients of the preceding release to close.
++  // This worker deliberately does not replace a worker already controlling them.
++  event.waitUntil((async () => {
++    const names = await caches.keys();
++    await Promise.all(names.filter(name => name.startsWith(prefix) && name !== cacheName).map(name => caches.delete(name)));
++  })());
++});
++
++self.addEventListener('message', event => {
++  if (event.data === 'hydra-offline-release' && event.ports.length === 1) {
++    event.waitUntil((async () => {
++      const cache = await caches.open(cacheName);
++      const paths = new Set((await cache.keys()).map(request => request.url));
++      const complete = paths.size === entries.size && [...entries.keys()].every(path => paths.has(localUrl(path)));
++      event.ports[0].postMessage({sha: release.sha, complete});
++    })());
++  }
++});
++
++self.addEventListener('fetch', event => {
++  const url = new URL(event.request.url);
++  if (url.origin !== scope.origin || !url.pathname.startsWith(scope.pathname)) return;
++  const relative = url.pathname.slice(scope.pathname.length);
++  const path = relative || 'index.html';
++  if (!entries.has(path)) return;
++  // The controlling release is an immutable set. The browser updates the
++  // worker script outside this handler and activates only after old tabs close.
++  if (event.request.method !== 'GET' || event.request.headers.has('range') ||
++      (url.search && url.search !== '?v=' + release.sha)) {
++    event.respondWith(Response.error());
++    return;
++  }
++  event.respondWith((async () => {
++    const cached = await caches.match(localUrl(path), {cacheName});
++    if (!cached || !url.search) return cached || Response.error();
++    // A cached response has its original URL. Construct a response without
++    // that URL so versioned worker scripts keep their requested query string.
++    const headers = new Headers(cached.headers);
++    headers.delete('Content-Encoding');
++    headers.delete('Content-Length');
++    return new Response(cached.body, {status: cached.status, headers});
++  })());
++});
+diff --git a/web/tests/offline-workspace-smoke.mjs b/web/tests/offline-workspace-smoke.mjs
+new file mode 100644
+index 0000000..7e8edc5
+--- /dev/null
++++ b/web/tests/offline-workspace-smoke.mjs
+@@ -0,0 +1,91 @@
++import assert from 'node:assert/strict';
++import {mkdir,readFile,writeFile} from 'node:fs/promises';
++import {chromium,firefox} from 'playwright';
++import {browserLaunchOptions,browserContextOptions} from './browser-environment.mjs';
++import {installPrivacyGuard,resourcePaths} from './privacy-network.mjs';
++
++const engine=process.env.ICM_BROWSER||'chromium';
++const base=process.env.ICM_BASE_URL||'http://127.0.0.1:8000/';
++const evidence=process.env.ICM_EVIDENCE_DIR;
++const sha=process.env.TARGET_SHA||process.env.GITHUB_SHA||'local';
++const fixture=new URL('../../docs/reviews/v3.0.1/evidence/branched-network.csv',import.meta.url);
++const browser=await (engine==='firefox'?firefox:chromium).launch(browserLaunchOptions());
++const proof={engine,browser:browser.version(),sha};
++if(evidence)await mkdir(evidence,{recursive:true});
++try{
++  const context=await browser.newContext({...browserContextOptions(),viewport:{width:1280,height:900},acceptDownloads:true});
++  const paths=resourcePaths();
++  const page=await context.newPage();
++  const privacy=installPrivacyGuard(context,base,{buildToken:sha,paths,canaries:['SYNTH-OFFLINE-LOCAL']});
++  await privacy.navigate(page,base);
++  assert.equal(await page.locator('meta[name="icm-build-sha"]').getAttribute('content'),sha);
++  const manifest=await page.evaluate(async()=>await (await fetch('release-integrity.json')).json());
++  const expected=Object.keys(manifest.files).filter(path=>path!=='offline-worker.js'&&!manifest.deployment_controls[path]).sort();
++  for(const path of expected)paths.add(path);
++  const access=page.locator('#hbOfflineAccess > summary');
++  await access.focus();
++  await page.keyboard.press('Space');
++  await page.locator('#hbOfflinePrepare').click();
++  await page.locator('#hbOfflineStatus').getByText(/Offline copy prepared/).waitFor({timeout:120000});
++  const cacheInventory=browserPage=>browserPage.evaluate(async root=>{
++    const names=await caches.keys();
++    const prefix='hydra-bench-assets-v1:'+root+':';
++    const name=names.find(key=>key.startsWith(prefix));
++    const cache=name&&await caches.open(name);
++    return cache?(await cache.keys()).map(request=>new URL(request.url).pathname.slice(root.length)).sort():[];
++  },new URL(base).pathname);
++  assert.deepEqual(await cacheInventory(page),expected,'Offline copy contains only fixed files in the built release');
++  proof.files=expected.length;
++  if(evidence)await page.screenshot({path:evidence+'/'+engine+'-offline-ready.png'});
++  await context.setOffline(true);
++  const offline=await context.newPage();
++  await privacy.navigate(offline,base);
++  assert.equal(await offline.locator('meta[name="icm-build-sha"]').getAttribute('content'),sha);
++  await offline.getByRole('link',{name:'Open network schematic'}).click();
++  await offline.locator('#nsDetailed').waitFor();
++  await offline.setInputFiles('#nsLoadInput',{name:'SYNTH-OFFLINE-LOCAL-network.csv',mimeType:'text/csv',buffer:await readFile(fixture)});
++  await offline.locator('#nsContextUnits').check();
++  await offline.locator('#nsContextApply').click();
++  await offline.waitForFunction(()=>ICMNetworkSchematic.snapshot().nodes.length===101);
++  proof.networkNodes=101;
++  await offline.locator('#nsOverview').click();
++  await offline.locator('#nsOverview[aria-pressed=true]').waitFor();
++  const download=offline.waitForEvent('download');
++  await offline.getByRole('button',{name:'Save as PNG',exact:true}).click();
++  const png=await download;
++  assert.match(png.suggestedFilename(),/\.png$/);
++  assert.equal((await readFile(await png.path())).subarray(1,4).toString(),'PNG');
++  const route=(workspace,subpage)=>offline.evaluate(([w,p])=>__ICM_PRECISION_WORKBENCH__.navigate(w,p,true),[workspace,subpage]);
++  await route('data','time-series');
++  const sample=Buffer.from('Timestamp,Depth (m),Hydra Bench fixed model clock\n2026-01-01T00:00:00,0,fixture-01\n2026-01-01T00:15:00,1,fixture-01\n2026-01-01T00:30:00,0,fixture-01\n');
++  await offline.setInputFiles('#fileInput',['observed','modelled'].map(role=>({name:'SYNTH-OFFLINE-LOCAL-'+role+'.csv',mimeType:'text/csv',buffer:sample})));
++  await offline.waitForFunction(()=>__ICM_WORKBENCH__.stateSummary().readyFiles===2,null,{timeout:180000});
++  const option=(id,name)=>offline.locator(id+' option').filter({hasText:name}).first().getAttribute('value');
++  await offline.selectOption('#observedSelect',await option('#observedSelect','-observed'));
++  await offline.selectOption('#modelSelect',await option('#modelSelect','-modelled'));
++  await offline.locator('#applyMappingBtn').click();
++  await offline.waitForFunction(()=>__ICM_WORKBENCH__.stateSummary().modelCount===1);
++  await route('spills','assessment');
++  await offline.locator('#obsThreshold').fill('0.5');
++  await offline.locator('#modelThreshold').fill('0.5');
++  await offline.locator('#runSpillsBtn').click();
++  await offline.waitForFunction(()=>state.spills?.observed?.total_spill_count===1&&state.spills?.model?.total_spill_count===1,null,{timeout:60000});
++  proof.spill=await offline.evaluate(()=>[state.spills.observed,state.spills.model].map(row=>[row.total_spill_count,row.total_spill_duration_hours]));
++  assert.deepEqual(proof.spill,[[1,.25],[1,.25]]);
++  if(evidence)await offline.screenshot({path:evidence+'/'+engine+'-offline-spill.png'});
++  assert.deepEqual(await cacheInventory(offline),expected,'Project imports and exports do not expand the release cache');
++  await route('home','overview');
++  await offline.locator('#hbOfflineAccess > summary').click();
++  await offline.locator('#hbOfflineStatus').getByText(/Offline copy prepared/).waitFor();
++  await offline.evaluate(()=>localStorage.setItem('SYNTH-OFFLINE-LOCAL-preserve','test'));
++  await offline.locator('#hbOfflineRemove').click();
++  await offline.locator('#hbOfflineStatus').getByText(/Offline copy removed/).waitFor();
++  assert.deepEqual(await cacheInventory(offline),[]);
++  assert.equal(await offline.evaluate(()=>localStorage.getItem('SYNTH-OFFLINE-LOCAL-preserve')),'test');
++  privacy.assertClean();
++  proof.result='pass';
++  console.log('OFFLINE_WORKSPACE_PASS',JSON.stringify(proof));
++}finally{
++  if(evidence)await writeFile(evidence+'/'+engine+'-offline-results.json',JSON.stringify(proof,null,2)+'\n');
++  await browser.close();
++}

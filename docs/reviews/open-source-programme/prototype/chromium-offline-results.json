@@ -1,0 +1,18 @@
+{
+  "engine": "chromium",
+  "browser": "140.0.7339.186",
+  "sha": "6922d4e1079ff94720f9e94e3421d4e1b0acfd85",
+  "files": 155,
+  "networkNodes": 101,
+  "spill": [
+    [
+      1,
+      0.25
+    ],
+    [
+      1,
+      0.25
+    ]
+  ],
+  "result": "pass"
+}
