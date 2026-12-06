@@ -112,9 +112,16 @@ retry, save and restore, and rejection of an out-of-grid coordinate.
 The corrected worker suppresses the vendor console diagnostic carrying
 input coordinates. Candidate hashes and test results have been updated.
 
+The 1,600-node dense test exported 100,000 coordinates in both browsers
+in about 1.1–1.2 seconds from conversion click through reading the
+local output. Both rejected the next position without loading the
+worker or making a partial download. Browser peak heap was not
+instrumented.
+[Dense fixture and results](evidence/coordinate-candidate-dense.json).
+
 Next: ingest Dex's actual Markdown or obtain a shareable attachment. Triage
 each issue against current main, preserve reproducible checks and agree
 the smallest source geometry and UI changes. Preserve unknown model-local
-coordinates, original coordinates and engineering chainage. Reconcile the saved coordinate candidate with the handoff, benchmark dense geometry, then complete independent
+coordinates, original coordinates and engineering chainage. Reconcile the saved coordinate candidate with the handoff, complete independent
 expert acceptance, dependency/security review and protected checks. Do not include the separate report gap,
 offline implementation or design-system replacement by default.

@@ -17,7 +17,8 @@ hydraulics, topology and chainage are untouched.
 
 The candidate bounds each worker batch to 6,000 coordinates and caps
 one JSON export at 100,000 positions to limit temporary object and
-string memory. This cap needs candidate-scale timing and memory tests.
+string memory. The dense browser scenario below exercises the cap. Browser heap at
+this limit remains unmeasured.
 The worker reads the fixed, first-party pinned library and compressed
 OSTN15 archive only when conversion is requested. It verifies the
 original grid byte length and SHA-256 before registration, uses the
@@ -55,7 +56,16 @@ corrupt grids, retry and a byte-equivalent coordinate export after
 restoring a saved network all passed in Chromium and Firefox. A
 restored fixture with an out-of-grid point produced no download.
 
-Next exercise dense geometries through the integrated UI. Complete the
+A synthetic native CSV with 1,600 nodes, 1,599 links and exactly
+100,000 coordinate positions exported about 10.47 MB of JSON. A
+single run took 1.12 s in Chromium and 1.19 s in Firefox from the
+convert click to reading the local download. Both rejected 100,001
+positions before a coordinate worker request or download. The source
+state remained unchanged at the permitted limit and no unauthorized
+requests were observed. This is one representative executor run.
+[Dense browser results](evidence/coordinate-candidate-dense.json).
+
+Complete the
 artifact manifest, licence notices, advisory inventory, exact source
 approval, engineering and design reviews and production checks before
 any merge. Dex's handoff has not arrived. No change was made to the
