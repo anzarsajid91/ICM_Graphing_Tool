@@ -1,0 +1,27 @@
+[
+  {
+    "engine": "chromium",
+    "version": "140.0.7339.186",
+    "requests": 36,
+    "appCoordinatePaths": [
+      "/assets/network-coordinate-worker.js",
+      "/vendor/proj4js-2.23.0/proj4.js",
+      "/vendor/ostn15-2016/OSTN15_NTv2_OSGBtoETRS.gsb.gz"
+    ],
+    "fixtureNodes": 2,
+    "retainedVertices": 37,
+    "sourceUnchanged": true
+  },
+  {
+    "engine": "firefox",
+    "version": "141.0",
+    "requests": 36,
+    "appCoordinatePaths": [
+      "/assets/network-coordinate-worker.js",
+      "/vendor/ostn15-2016/OSTN15_NTv2_OSGBtoETRS.gsb.gz"
+    ],
+    "fixtureNodes": 2,
+    "retainedVertices": 37,
+    "sourceUnchanged": true
+  }
+]

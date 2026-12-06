@@ -93,10 +93,22 @@ integrity and batch limit tests passed. No resource or runtime switch
 changed in the application.
 [Worker evidence](coordinate-operation.md#worker-feasibility-and-memory).
 
+A local Network Schematic candidate now connects the validated
+BNG → ETRS89 operation to the normal import and export controls. It
+requires explicit CRS confirmation, starts a worker on demand, and
+downloads a separate local JSON record. Chromium and Firefox verified
+the normal two-node import and download, all 37 original vertices,
+the OS TP01 control result and byte-equivalent source state before and
+after export. The test observed only the fixed first-party resource
+requests. The approved branch's source and 28 privacy tests pass. The
+candidate is intentionally rejected by the unmodified protected
+source gate on its two new exact-source digests.
+[Candidate and reproduction](coordinate-candidate.md).
+
 Next: ingest Dex's actual Markdown or obtain a shareable attachment. Triage
 each issue against current main, preserve reproducible checks and agree
 the smallest source geometry and UI changes. Preserve unknown model-local
-coordinates, original coordinates and engineering chainage. Advance one
-candidate only after independent expert acceptance, dependency/security
-review and protected checks. Do not include the separate report gap,
+coordinates, original coordinates and engineering chainage. Reconcile the saved coordinate candidate with the handoff, verify
+cancel/retry and grid-failure recovery, then complete independent
+expert acceptance, dependency/security review and protected checks. Do not include the separate report gap,
 offline implementation or design-system replacement by default.
