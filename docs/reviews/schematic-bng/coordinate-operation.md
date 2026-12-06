@@ -1,0 +1,55 @@
+# Independently checked horizontal coordinate operation
+
+The existing ICM native importer accepts X/Y in metres, capped at
+1,000,000 in each direction. It maps northing to a screen Y sign and
+preserves original source attributes. These behaviors do not establish
+a geographic CRS. The eventual workflow must support unknown/model-local
+geometry and must not apply geodetic conversion until the user confirms
+or supplies source CRS and axis order.
+
+## Validated numerical candidate
+
+- Projected `EPSG:27700` OSGB36 / British National Grid eastings and
+  northings in metres, and `EPSG:4258` ETRS89 geographic coordinates
+  with application input and output axis order explicitly stated.
+- Mandatory OS official `OSTN15_NTv2_OSGBtoETRS.gsb`, 15,240,384
+  bytes, SHA-256
+  `bcb9c6b3b2760e2740fd80e2182fd2eec4e79038165bac703a9415ed1813dee2`.
+  The OS guide supplies BSD terms for the transformation data and
+  requires the Ordnance Survey copyright and database rights notice.
+  The guide itself has separate reproduction terms.
+- Exact Proj4js 2.23.0 published MIT distribution, npm SHA-512
+  verified against registry metadata. Bundled browser distribution
+  `dist/proj4.js` is 135,971 bytes, SHA-256
+  `3c800c9082229fe58fef68ed458b720ec81d9e9a398e71908275aeaecd76b437`.
+  Exact dependency notices for the bundled parser components still
+  require review before publication.
+- A geographic result is a derived record. Source coordinates,
+  connector vertices, source CRS and identity remain preserved.
+  Longitudinal profile chainage, conduit lengths, ground levels,
+  vertical datum, source topology and trace semantics retain their
+  authoritative engineering inputs.
+- Only these directions have been validated. Missing grid,
+  swapped axes, out-of-area and invalid results must fail closed.
+  No silent Helmert fallback. RFC 7946 GeoJSON uses WGS84 longitude
+  and latitude, so ETRS89 cannot be written as RFC 7946 without a
+  separately reviewed operation and precision statement.
+- Browser packaging must load only pinned application-origin
+  resources. No basemaps, geocoding, tracking, URLs containing
+  input coordinates, or site data returned to an external processor.
+  The final browser tests must intercept requests, exercise offline
+  local operation and verify supported coordinate format and labels.
+
+To reproduce, download the official NTv2 archive and extract the four
+`OSTN15_Test` input/output files and the OSGB-to-ETRS grid to a temporary
+development directory. Extract `package/dist/proj4.js` from the exact
+npm archive to that directory, verify the digests above, and run
+`node reproduce-ostn15.cjs` from that directory. The prototype compares
+the output to the official vectors in both directions. The test
+error limits, 0.025 m and 0.0000003°, are fixture acceptance limits
+and should not be represented as engineering survey guarantees.
+
+[OS transformation and vectors](https://www.ordnancesurvey.co.uk/geodesy-positioning/coordinate-transformations/resources) ·
+[OS official description and EPSG codes](https://docs.os.uk/more-than-maps/a-guide-to-coordinate-systems-in-great-britain/datum-ellipsoid-and-projection-information) ·
+[Proj4js pinned release](https://github.com/proj4js/proj4js/releases/tag/v2.23.0) ·
+[Licensed Pinned package](https://registry.npmjs.org/proj4/2.23.0).

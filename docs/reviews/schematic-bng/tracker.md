@@ -1,0 +1,49 @@
+# Network schematic and British National Grid release tracker
+
+Baseline: protected main/live v3.1.1, `115fcf0c29b1f8d7f7070166e062c28b1d7d8cb4`.
+Branch: `feature/schematic-bng`. No application changes at this checkpoint.
+The user requested one protected release with two tracks. Prior OSS design
+and offline research, exact pending sources and the guarded two-browser
+update evidence are preserved separately at `e61cf9f`. They are not
+included in this release decision.
+[Previous programme](https://github.com/anzarsajid91/ICM_Graphing_Tool/tree/e61cf9f/docs/reviews/open-source-programme).
+
+| ID | Work | State |
+| --- | --- | --- |
+| DEX-00 | Compare Dex's notes to current main and pending work | Waiting for the queued Markdown. No shared asset located yet. |
+| DEX-01 | Reviewed topology-preserving schematic simplification | Current reference ownership, monitor retention, projections, route direction and existing five levels covered by baseline tests. Follow-on change requires triage against the handoff, independently verified reachability, actual renders and published exports. |
+| DEX-02 | First-party British National Grid conversion | Local development assessment passed 40 authoritative vectors per direction for EPSG:27700 and EPSG:4258 using OSTN15. No WGS84, Irish grid, vertical or guessed-CRS route validated or selected. No library or grid staged for runtime release. |
+| HA-VF-001-RPT | Event Review evidence missing from HTML | Reproduced on the live release. Explicitly deferred as a separate P2 unless it affects these two tracks. No report code changed. |
+| DEX-03 | Design references, security, exact reviews and release | Prior candidate evaluation retained as reference. No new framework or map/tiles allowed. Exact reviews, approval, mandatory checks and Pages release pending appropriate implementation. |
+
+## Latest evidence
+
+The HA-VF-001-RPT fixture has a single selected rainfall event from
+00:01 to 00:04. Independent trapezoids give observed/modelled event
+volumes of 240/252 m³ and a model peak one minute after the observed
+peak. Live UI displayed those values. The normal Verification HTML
+export omitted the event window, peak lag and event volumes, both
+before and after the whole-window comparison. That comparison had
+300 seconds of support and exported only its separate diagnostics.
+The browser guard observed 108 requests and zero violations.
+[Field audit](evidence/HA-VF-001-RPT.json) · [Live UI](evidence/HA-VF-001-RPT-live-event.png).
+
+For the geodesy check, the official NTv2 OSGB-to-ETRS grid was evaluated
+with Proj4js 2.23.0 in an isolated Node process, using official OS
+input and expected-output files. This was a control-vector comparison,
+not a round-trip-only test. The forty directed forward tests had a
+maximum 0.007803 m difference. The forty inverse tests had a maximum
+coordinate difference of 6.653e-8 degrees. These are errors against the
+published control file at its precision, not a site survey accuracy
+claim. Incompatible axis order, outside-grid data and null input were
+also exercised. Fail closed for requests outside exactly qualified
+operations.
+[Coordinate study](coordinate-operation.md) · [Numeric results](evidence/ostn15-control-vectors.json).
+
+Next: ingest Dex's actual Markdown or obtain a shareable attachment. Triage
+each issue against current main, preserve reproducible checks and agree
+the smallest source geometry and UI changes. Preserve unknown model-local
+coordinates, original coordinates and engineering chainage. Advance one
+candidate only after independent expert acceptance, dependency/security
+review and protected checks. Do not include the separate report gap,
+offline implementation or design-system replacement by default.

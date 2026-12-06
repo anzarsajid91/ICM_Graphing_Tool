@@ -1,0 +1,41 @@
+{
+  "package": "2.23.0",
+  "reference": "Ordnance Survey OSTN15 NTv2 reference vectors",
+  "forwardPoints": 40,
+  "inversePoints": 40,
+  "maxError": {
+    "forwardMetres": 0.007802596286718387,
+    "forwardPoint": "TP15",
+    "inverseDegrees": 6.652106776527944e-8,
+    "inversePoint": "TP03"
+  },
+  "invalid": [
+    {
+      "pair": [
+        53,
+        -2
+      ],
+      "result": [
+        null,
+        null
+      ]
+    },
+    {
+      "pair": [
+        170,
+        12
+      ],
+      "result": [
+        null,
+        null
+      ]
+    },
+    {
+      "pair": [
+        null,
+        53
+      ],
+      "error": "coordinates must be finite numbers"
+    }
+  ]
+}
