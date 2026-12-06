@@ -1,0 +1,42 @@
+[
+  {
+    "engine": "chromium",
+    "browser": "140.0.7339.186",
+    "offlineDuringProcessing": true,
+    "requests": 3,
+    "unexpected": 0,
+    "init": {
+      "initMs": 374.29999999701977,
+      "parseMs": 317.79999999701977
+    },
+    "frames": 24,
+    "transferred": true,
+    "integrityRejected": true,
+    "maxError": 6.652106776527944e-8,
+    "outputs": 6000,
+    "batchMs": 37.79999999701977,
+    "repeatedMs": 4.799999997019768,
+    "consistent": true,
+    "oversizedRejected": true
+  },
+  {
+    "engine": "firefox",
+    "browser": "141.0",
+    "offlineDuringProcessing": true,
+    "requests": 3,
+    "unexpected": 0,
+    "init": {
+      "initMs": 277,
+      "parseMs": 261
+    },
+    "frames": 17,
+    "transferred": true,
+    "integrityRejected": true,
+    "maxError": 6.652106776527944e-8,
+    "outputs": 6000,
+    "batchMs": 14,
+    "repeatedMs": 4,
+    "consistent": true,
+    "oversizedRejected": true
+  }
+]

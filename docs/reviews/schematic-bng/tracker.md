@@ -85,6 +85,14 @@ simplified view simply draws chords was not reproduced with this fixture.
 [View comparison](evidence/live-reference-publications.png) ·
 [Metrics](evidence/live-reference-publications.json).
 
+An isolated worker demonstrated deterministic offline conversion of
+two consecutive 6,000-point batches in Chromium and Firefox while
+the page continued drawing. The grid's measured allocation reinforces
+lazy worker initialization and bounded transfers. Rejected grid
+integrity and batch limit tests passed. No resource or runtime switch
+changed in the application.
+[Worker evidence](coordinate-operation.md#worker-feasibility-and-memory).
+
 Next: ingest Dex's actual Markdown or obtain a shareable attachment. Triage
 each issue against current main, preserve reproducible checks and agree
 the smallest source geometry and UI changes. Preserve unknown model-local

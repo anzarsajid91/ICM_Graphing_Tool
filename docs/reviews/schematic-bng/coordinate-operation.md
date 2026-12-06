@@ -141,3 +141,33 @@ No manifest, claim, source approval or application binary changed here.
 [MGRS archive](https://registry.npmjs.org/mgrs/-/mgrs-1.0.0.tgz) ·
 [WKT parser archive](https://registry.npmjs.org/wkt-parser/-/wkt-parser-1.9.0.tgz) ·
 [BSD 2-Clause](https://opensource.org/license/BSD-2-Clause).
+
+## Worker feasibility and memory
+
+The pinned parser expands 952,501 shift records into JS arrays. A
+single isolated Node 24 measurement with the 15.24 MB input resident
+found roughly 228 MB additional heap before forced collection and 68 MB
+after it. That measurement is evidence of parser allocation cost on
+the executor. Browser worker heap was not instrumented.
+
+A disposable same-origin worker ran in Chromium and Firefox. Each
+browser loaded only the fixed test document, worker script and pinned
+conversion library from loopback. The server was then shut down and
+the browser context made offline before passing an in-memory grid or
+points. The transferred buffer was detached from the sender. Worker
+initialization took about 374 ms in Chromium and 277 ms in Firefox
+on this executor while the main document continued drawing frames.
+The two 6,000-point passes each reused the already initialized grid.
+The official 40 inverse vectors matched the prior control runs. Both
+browsers rejected an altered grid and a request beyond the benchmark
+batch limit. The batch size is a test condition, not a limit on the
+number of source vertices eligible for a future export.
+
+The result supports lazy loading on explicit use, transfer of verified
+buffers and worker cleanup. Whole-network conversion should send
+bounded batches so a large number of source vertices does not require
+a single allocation. Review actual product resource requests,
+cancellation, error recovery and geometry coverage on an integrated
+candidate.
+[Worker test results](evidence/ostn15-worker-results.json) ·
+[Node memory sample](evidence/ostn15-node-memory.json).
