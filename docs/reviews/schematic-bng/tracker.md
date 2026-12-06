@@ -141,9 +141,10 @@ Connector captions, source rows and SVG metadata carry both
 classifications, while unknown direction retains its uncertainty
 styling. Both browsers verified all four views and unchanged source
 edges. The independent traversal still matched 179,507 retained pairs.
-The combined Chromium publication suite passed with 44 requests and
-zero privacy violations. Both browsers passed the coordinate recovery
-suite against the same local candidate.
+The combined publication suite passed in Chromium and Firefox, with 44
+and 35 requests respectively and zero privacy violations. Both browsers
+passed the coordinate recovery suite against the same local candidate.
+[Combined publication evidence](evidence/combined-publications.json).
 [Classification browser results](evidence/schematic-classifications.json).
 
 Next: ingest Dex's actual Markdown or obtain a shareable attachment. Triage

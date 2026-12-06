@@ -1,0 +1,82 @@
+[
+  {
+    "browser": "chromium",
+    "browserVersion": "140.0.7339.186",
+    "fixtureBuild": "coordinate-local-prototype",
+    "requestCount": 44,
+    "violations": 0,
+    "sourcePreserved": true,
+    "modes": {
+      "detailed": {
+        "nodes": 101,
+        "edges": 101,
+        "monitors": 2,
+        "sourceLinks": 101
+      },
+      "simplified": {
+        "nodes": 14,
+        "edges": 14,
+        "monitors": 2,
+        "sourceLinks": 101
+      },
+      "engineering": {
+        "nodes": 14,
+        "edges": 14,
+        "monitors": 2,
+        "sourceLinks": 101
+      },
+      "strategic": {
+        "nodes": 11,
+        "edges": 11,
+        "monitors": 2,
+        "sourceLinks": 101
+      },
+      "system": {
+        "nodes": 9,
+        "edges": 9,
+        "monitors": 2,
+        "sourceLinks": 101
+      }
+    }
+  },
+  {
+    "browser": "firefox",
+    "browserVersion": "141.0",
+    "fixtureBuild": "coordinate-local-prototype",
+    "requestCount": 35,
+    "violations": 0,
+    "sourcePreserved": true,
+    "modes": {
+      "detailed": {
+        "nodes": 101,
+        "edges": 101,
+        "monitors": 2,
+        "sourceLinks": 101
+      },
+      "simplified": {
+        "nodes": 14,
+        "edges": 14,
+        "monitors": 2,
+        "sourceLinks": 101
+      },
+      "engineering": {
+        "nodes": 14,
+        "edges": 14,
+        "monitors": 2,
+        "sourceLinks": 101
+      },
+      "strategic": {
+        "nodes": 11,
+        "edges": 11,
+        "monitors": 2,
+        "sourceLinks": 101
+      },
+      "system": {
+        "nodes": 9,
+        "edges": 9,
+        "monitors": 2,
+        "sourceLinks": 101
+      }
+    }
+  }
+]
