@@ -9,7 +9,10 @@
       "overflow"
     ],
     "nominalDirection": "unconfirmed",
-    "exportMetadataVerified": true
+    "exportMetadataVerified": true,
+    "visibleConnectorClassification": true,
+    "sourceInspectorVerified": true,
+    "visibleSvgClassification": true
   },
   {
     "engine": "firefox",
@@ -21,6 +24,9 @@
       "overflow"
     ],
     "nominalDirection": "unconfirmed",
-    "exportMetadataVerified": true
+    "exportMetadataVerified": true,
+    "visibleConnectorClassification": true,
+    "sourceInspectorVerified": true,
+    "visibleSvgClassification": true
   }
 ]

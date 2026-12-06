@@ -147,6 +147,20 @@ passed the coordinate recovery suite against the same local candidate.
 [Combined publication evidence](evidence/combined-publications.json).
 [Classification browser results](evidence/schematic-classifications.json).
 
+Independent Sol High engineering and Terra design reviewers both
+found that the initial classification correction reserved the
+information for accessible text and metadata. The engineering reviewer
+also verified equivalent order, ownership and direction across 128
+classification/direction/mode cases. The revised presentation uses
+collision-checked visible labels, and a source-linked note in the
+publication legend when the label cannot fit. The selected link ID
+is combined with the classification to prevent overlapping text.
+Chromium and Firefox verified all four reduced views, source inspector
+fields, SVG text, PNG and print output. First-pass reviews remain
+separate from exact revised-candidate approval.
+[Chromium raster export](evidence/mixed-classification-publication.png) ·
+[Firefox print layout](evidence/mixed-classification-print.png).
+
 Next: ingest Dex's actual Markdown or obtain a shareable attachment. Triage
 each issue against current main, preserve reproducible checks and agree
 the smallest source geometry and UI changes. Preserve unknown model-local

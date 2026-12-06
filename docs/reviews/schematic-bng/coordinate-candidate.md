@@ -3,7 +3,7 @@
 Replay from a feature checkpoint containing the schematic source classification correction. Apply
 [evidence/coordinate-candidate.patch](evidence/coordinate-candidate.patch)
 only in a development branch after verifying SHA-256
-`170e6eef132b08db92b11ffd50f7943da74f668cff73e6d1ad751b6461d29397`.
+`32366749de1615aba7f17a50dfd96f20aa1acd81a9f4c57e8a1afbd0527892be`.
 The feature branch records the patch as review evidence; its production
 source and protection records have not changed.
 
@@ -44,7 +44,7 @@ vendor URL returned 200. Neither source hash below has approval.
 
 | Candidate file | SHA-256 |
 | --- | --- |
-| `web/assets/network-schematic.js` | `0c39083866ffefd7ed6474c8afd1d2a34e6949a76c18222c3b4b62a13a0492ee` |
+| `web/assets/network-schematic.js` | `3ea9f28c516278fc86525537e0948816bc9214d86d3529832947130697ace3ac` |
 | `web/assets/network-coordinate-worker.js` | `9dae2262cbdd37b81d906ecf336ef3cb7c2ba139045bae9f50174670b139d52f` |
 
 The recovery test exposed focus loss on Escape and a generic error for
