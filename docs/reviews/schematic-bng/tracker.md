@@ -72,6 +72,19 @@ Exact public advisory queries returned zero entries at the checkpoint.
 Release integration and maintainer approval are pending.
 [Dependency review](coordinate-operation.md#distribution-and-dependency-evidence).
 
+The existing guarded browser publication scenario passed on live v3.1.1
+at exact baseline SHA. It produced actual SVG, PNG and PDF output for all
+five views with all 101 original links traceable and both monitor markers
+present. The simplified view followed the source path and engineering
+used a layered diagram. The strategic view grouped feeders while the
+system view attached feeder badges to the receiving assets. The full
+detailed publication was visibly dense at a common report width. A
+single reference layout provides no evidence about design quality on
+complex layouts outside this fixture. Initial concern that the geographic
+simplified view simply draws chords was not reproduced with this fixture.
+[View comparison](evidence/live-reference-publications.png) ·
+[Metrics](evidence/live-reference-publications.json).
+
 Next: ingest Dex's actual Markdown or obtain a shareable attachment. Triage
 each issue against current main, preserve reproducible checks and agree
 the smallest source geometry and UI changes. Preserve unknown model-local
