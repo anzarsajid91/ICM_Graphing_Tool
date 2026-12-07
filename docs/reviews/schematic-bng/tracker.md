@@ -170,6 +170,15 @@ five-mode publication guard and coordinate recovery scenario reran
 on this revised local source in both browsers. Candidate browser
 evidence remains distinct from GitHub check results on the draft head.
 
+The independent technical reassessment approved the earlier fix for
+an entire-view export and reproduced a viewport export gap. A retained
+wire with an off-crop label suppressed the source-linked legend note.
+The latest local patch removes clipped classification text before
+testing its visibility and retains wires independently. Both browsers
+verified a visible cropped wire, retained source reach and readable
+source-linked classification note with labels and legend enabled.
+[Viewport regression](evidence/schematic-classifications.json).
+
 Next: ingest Dex's actual Markdown or obtain a shareable attachment. Triage
 each issue against current main, preserve reproducible checks and agree
 the smallest source geometry and UI changes. Preserve unknown model-local

@@ -12,7 +12,8 @@
     "exportMetadataVerified": true,
     "visibleConnectorClassification": true,
     "sourceInspectorVerified": true,
-    "visibleSvgClassification": true
+    "visibleSvgClassification": true,
+    "viewportFallbackVerified": true
   },
   {
     "engine": "firefox",
@@ -27,6 +28,7 @@
     "exportMetadataVerified": true,
     "visibleConnectorClassification": true,
     "sourceInspectorVerified": true,
-    "visibleSvgClassification": true
+    "visibleSvgClassification": true,
+    "viewportFallbackVerified": true
   }
 ]

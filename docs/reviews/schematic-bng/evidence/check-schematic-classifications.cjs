@@ -72,11 +72,40 @@ async function check(engine){
         await print.close();
       }
     }
+    await page.locator('#nsOverview').click();
+    await page.locator('#nsFit').click();
+    await page.evaluate(()=>{
+      const state=ICMNetworkSchematic.snapshot();
+      const svg=document.querySelector('#nsSvg');
+      const route=svg.querySelector('[data-ns-wire]');
+      state.camera.y+=svg.clientHeight-5-route.getBBox().y;
+      ICMNetworkSchematic.restore(state);
+    });
+    const cropped=await page.locator('#nsSvg').evaluate(svg=>{
+      const label=svg.querySelector('[data-ns-route-classifications]');
+      const wire=svg.querySelector('[data-ns-wire]');
+      return {wireInCrop:wire.getBBox().y<svg.clientHeight, labelOutsideCrop:label.getBBox().y>svg.clientHeight};
+    });
+    assert.deepEqual(cropped,{wireInCrop:true,labelOutsideCrop:true});
+    const summary=page.locator('.ns-export-menu > summary');
+    if(!await summary.evaluate(element=>element.parentElement.open))await summary.click();
+    await page.locator('#nsPublicationScope').selectOption('viewport');
+    const cropDownload=page.waitForEvent('download');
+    await page.locator('#nsSvgExport').click();
+    const croppedSvg=await readFile(await (await cropDownload).path(),'utf8');
+    const visibleCrop=await page.evaluate(text=>{
+      const svg=new DOMParser().parseFromString(text,'image/svg+xml');
+      return {scope:JSON.parse(svg.querySelector('metadata').textContent).scope,
+        wire:svg.querySelectorAll('[data-ns-wire]').length,
+        outsideLabels:svg.querySelectorAll('text[data-ns-route-classifications]').length,
+        note:svg.querySelector('text[data-ns-publication-classifications]')?.textContent};
+    },croppedSvg);
+    assert.deepEqual(visibleCrop,{scope:'viewport',wire:1,outsideLabels:0,note:'A.1 · Pumped route / Overflow route'});
     const after=await page.evaluate(()=>ICMNetworkSchematic.snapshot());
     assert.deepEqual(after.nodes,source.nodes);
     assert.deepEqual(after.edges,source.edges);
     return {engine:engine.name(),browser:browser.version(),modes:4,sourceUnchanged:true,
-      classifications:['pumped','overflow'],nominalDirection:'unconfirmed',exportMetadataVerified:true,visibleConnectorClassification:true,sourceInspectorVerified:true,visibleSvgClassification:true};
+      classifications:['pumped','overflow'],nominalDirection:'unconfirmed',exportMetadataVerified:true,visibleConnectorClassification:true,sourceInspectorVerified:true,visibleSvgClassification:true,viewportFallbackVerified:true};
   }finally{await browser.close();}
 }
 (async()=>{
