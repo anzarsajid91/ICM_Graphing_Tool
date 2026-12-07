@@ -459,6 +459,59 @@ try{
   assert.deepEqual(controlSourceAfter,controlSourceBefore,'Geographic projection leaves the typed source link unchanged');
   evidence.geographicControl={edgeId:typedControl.edgeId,table:typedControl.table,projectedNodes:typedControl.projectedNodes,
     rendered:typedControl.rendered,markerId:typedControl.markerId,position:typedControl.position,points:typedControl.points};
+  // A typed operational route can have both classifications while direction remains unresolved.
+  const mixedFixture='**** hw_node\nnode_id,node_type,x,y\nA,Manhole,100,100\nB,Outfall,200,100\n'+
+    '**** hw_conduit\nus_node_id,ds_node_id,link_suffix,route_type,hydraulic_type,flow_direction\nA,B,1,Overflow,Pumped,Unconfirmed\n';
+  await page.evaluate(()=>ICMNetworkSchematic.restore(null));
+  await applySynthetic('synthetic-mixed-route.csv',mixedFixture);
+  await page.locator('#nsOverview').click();
+  await page.locator('#nsFit').click();
+  const connector=page.locator('#nsSvg [data-ns-edge]');
+  assert.match(await connector.getAttribute('aria-label'),/Direction unconfirmed.*Pumped route.*Overflow route/);
+  assert.match(await connector.locator('[data-ns-route-classifications]').textContent(),/Pumped.*Overflow/);
+  assert.equal(await connector.locator('[data-ns-direction]').count(),0);
+  const cropIntersection=await page.evaluate(()=>{
+    const snapshot=ICMNetworkSchematic.snapshot(),svg=document.querySelector('#nsSvg');
+    snapshot.camera.y+=svg.clientHeight-5-svg.querySelector('[data-ns-wire]').getBBox().y;
+    ICMNetworkSchematic.restore(snapshot);
+    return svg.querySelector('[data-ns-route-classifications]').getBBox().y>svg.clientHeight;
+  });
+  assert.equal(cropIntersection,true,'Fixture leaves the wire in view and the classification label outside the crop');
+  const mixedViewport=await exportViewportMetadata('mixed-classifications-viewport.svg');
+  assert.deepEqual(mixedViewport.reaches[0].memberRouteKinds,[['pumped','overflow']]);
+  const mixedSvg=await readFile(directory+'/mixed-classifications-viewport.svg','utf8');
+  const mixedLegend=await page.evaluate(text=>{
+    const document=new DOMParser().parseFromString(text,'image/svg+xml');
+    return document.querySelector('[data-ns-publication-classifications]')?.textContent;
+  },mixedSvg);
+  assert.match(mixedLegend,/A\.1.*Pumped route.*Overflow route/);
+  evidence.mixedClassificationsViewport={sourcePreserved:true,legend:mixedLegend};
+
+  // OS OSTN15 independent test point TP01; official published reference rounded to eight decimal places.
+  const coordinateFixture='**** hw_node\nnode_id,node_type,x,y,ground_level\nA,Manhole,91492.146,11318.804,82.5\nB,Outfall,91528.146,11318.804,80\n'+
+    '**** hw_conduit\nus_node_id,ds_node_id,link_suffix,shape,conduit_length,point_array\n'+
+    'A,B,1,CIRC,42,"{'+Array.from({length:37},(_,index)=>(91492.146+index)+',11318.804').join(',')+'}"\n';
+  await page.evaluate(()=>ICMNetworkSchematic.restore(null));
+  await applySynthetic('synthetic-coordinate.csv',coordinateFixture);
+  const coordinateBefore=await page.evaluate(()=>ICMNetworkSchematic.snapshot());
+  await openMenu();
+  await page.locator('#nsCoordinateExport').click();
+  const coordinateAction=page.locator('#nsCoordinateDownload');
+  assert.equal(await coordinateAction.isDisabled(),true,'The export requires explicit source CRS confirmation');
+  await page.locator('#nsCoordinateConfirm').check();
+  const coordinatesReady=page.waitForEvent('download');
+  await coordinateAction.click();
+  const coordinateFile=await coordinatesReady;
+  assert.equal(coordinateFile.suggestedFilename(),'hydra-network-etrs89-coordinates.json');
+  const coordinates=JSON.parse(await readFile(await coordinateFile.path(),'utf8'));
+  assert.deepEqual([coordinates.source,coordinates.target,coordinates.operation],['EPSG:27700','EPSG:4258','OSTN15']);
+  assert.equal(coordinates.links[0].originalVertices.length,37);
+  const checkPoint=coordinates.nodes.find(node=>node.id==='A');
+  const expectedTP01=[-6.29977752,49.92226394];
+  assert.ok(Math.abs(checkPoint.longitude-expectedTP01[0])<3e-7);
+  assert.ok(Math.abs(checkPoint.latitude-expectedTP01[1])<3e-7);
+  assert.deepEqual(await page.evaluate(()=>ICMNetworkSchematic.snapshot()),coordinateBefore,'Derived export preserves the source network');
+  evidence.coordinateExport={operation:coordinates.operation,control:'OSTN15 TP01',originalVertices:37,result:'PASS'};
   assert.deepEqual(errors,[]);privacy.assertClean();evidence.sourcePreserved=true;
   console.log('NETWORK_PUBLICATION_REVIEW_PASS',engine,directory);
 }catch(error){evidence.failure=error.stack;await page.screenshot({path:directory+'/failure.png',fullPage:true}).catch(()=>{});throw error;}

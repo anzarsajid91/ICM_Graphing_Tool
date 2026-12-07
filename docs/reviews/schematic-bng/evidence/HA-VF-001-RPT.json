@@ -1,0 +1,29 @@
+{
+  "build": "115fcf0c29b1f8d7f7070166e062c28b1d7d8cb4",
+  "event": "2026-01-01T00:01:00 to 2026-01-01T00:04:00 · 3 mm",
+  "uiMetrics": "3 min · complete\nCommon valid support\n0 min\nExcluded time\n2 m³/s\nObserved peak\n2.2 m³/s\nModelled peak\n0.2 m³/s\nPeak error (model − observed)\n1 min\nPeak lag (model − observed)\n240 m³\nObserved volume\n252 m³\nModelled volume",
+  "handExpected": {
+    "observedM3": 240,
+    "modelledM3": 252,
+    "modelPeakLagMinutes": 1,
+    "wholeObservationM3": 390,
+    "wholeModelM3": 372
+  },
+  "eventOnly": {
+    "eventTitle": false,
+    "eventWindow": false,
+    "eventPeakLag": false,
+    "observedEventVolume": false,
+    "modelledEventVolume": false,
+    "pairedDiagnostics": false
+  },
+  "wholeWindowSupportSeconds": 300,
+  "wholeWindow": {
+    "eventTitle": false,
+    "eventWindow": false,
+    "eventPeakLag": false,
+    "observedEventVolume": false,
+    "modelledEventVolume": false,
+    "pairedDiagnostics": true
+  }
+}

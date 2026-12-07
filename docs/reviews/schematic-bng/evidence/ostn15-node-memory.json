@@ -1,0 +1,8 @@
+{
+  "node": "v24.22.1",
+  "gridNodes": 952501,
+  "parseMs": 501.01165899999995,
+  "heapDeltaBeforeCollection": 221005704,
+  "heapDeltaAfterCollection": 68192272,
+  "residentDeltaBeforeCollection": 268480512
+}

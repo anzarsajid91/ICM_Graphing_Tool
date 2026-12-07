@@ -1,0 +1,24 @@
+[
+  {
+    "engine": "chromium",
+    "browser": "140.0.7339.186",
+    "offline": true,
+    "requests": 0,
+    "forwardCount": 40,
+    "inverseCount": 40,
+    "forwardMaxMetres": 0.007802596286718387,
+    "inverseMaxDegrees": 6.652106776527944e-8,
+    "invalidRejected": true
+  },
+  {
+    "engine": "firefox",
+    "browser": "141.0",
+    "offline": true,
+    "requests": 0,
+    "forwardCount": 40,
+    "inverseCount": 40,
+    "forwardMaxMetres": 0.007802596286718386,
+    "inverseMaxDegrees": 6.652106776527944e-8,
+    "invalidRejected": true
+  }
+]
