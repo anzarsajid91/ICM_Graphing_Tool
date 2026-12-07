@@ -12,9 +12,9 @@ included in this release decision.
 | --- | --- | --- |
 | DEX-00 | Compare Dex's notes to current main and pending work | Waiting for the queued Markdown. No shared asset located yet. |
 | DEX-01 | Reviewed topology-preserving schematic simplification | Preserves concurrent pumped/overflow qualifiers and unknown direction. The baseline silently dropped overflow. Projection, reachability and actual four-view SVG checks passed. Combined presentation is in the local review patch. Broader Dex triage and exact independent approvals remain open. |
-| DEX-02 | First-party British National Grid conversion | Local development assessment passed 40 authoritative vectors per direction for EPSG:27700 and EPSG:4258 using OSTN15. No WGS84, Irish grid, vertical or guessed-CRS route validated or selected. Chromium and Firefox each repeated all 80 controls offline with zero requests. No library or grid staged for runtime release. |
+| DEX-02 | First-party British National Grid conversion | Local development assessment passed 40 authoritative vectors per direction for EPSG:27700 and EPSG:4258 using OSTN15. No WGS84, Irish grid, vertical or guessed-CRS route validated or selected. Chromium and Firefox each repeated all 80 controls offline with zero requests. Approved source, pinned first-party grid and browser library integrated in the draft. Final independent and protected gates pending. |
 | HA-VF-001-RPT | Event Review evidence missing from HTML | Reproduced on the live release. Explicitly deferred as a separate P2 unless it affects these two tracks. No report code changed. |
-| DEX-03 | Design references, security, exact reviews and release | Prior candidate evaluation retained as reference. No new framework or map/tiles allowed. Exact reviews, approval, mandatory checks and Pages release pending appropriate implementation. |
+| DEX-03 | Design references, security, exact reviews and release | Prior candidate evaluation retained as reference. No new framework or map/tiles allowed. Exact candidate source and vendor approval received. Final expert dispositions and protected checks pending. |
 
 ## Latest evidence
 
@@ -178,6 +178,14 @@ testing its visibility and retains wires independently. Both browsers
 verified a visible cropped wire, retained source reach and readable
 source-linked classification note with labels and legend enabled.
 [Viewport regression](evidence/schematic-classifications.json).
+
+On 2026-12-07 the maintainer explicitly approved the two candidate source
+digests and vendor manifest for draft PR #126. The approved sources and six
+vendor files have been replayed byte-for-byte in the draft. Both unchanged
+source and claim gates pass, along with all 28 privacy unit tests. The
+protected publication test now covers the cropped-mode correction and the
+official TP01 coordinate result in the existing Chromium/Firefox job.
+[Exact evidence](coordinate-candidate.md).
 
 Next: ingest Dex's actual Markdown or obtain a shareable attachment. Triage
 each issue against current main, preserve reproducible checks and agree

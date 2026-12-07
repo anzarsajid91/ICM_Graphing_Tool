@@ -350,6 +350,30 @@ recorded endpoints and reviewed direction. See the [simulation results
 guide](simulation-results.md#compare-reviewed-revision-geometry) for exact
 sample playback and the local saved review.
 
+## Export British National Grid coordinates
+
+For a native InfoWorks ICM import with reviewed British National Grid
+coordinates, open **Save / Export / Load** and select **Export ETRS89
+coordinates**. Review the included asset counts and confirm that the
+original values are EPSG:27700 eastings and northings in metres. Plausible
+local coordinates or reversed axes can pass numeric range checks. Use
+the ICM model or survey documentation to verify the source CRS and
+axis order.
+
+The separate JSON download preserves the original coordinate values
+alongside ETRS89 longitude and latitude in decimal degrees
+(EPSG:4258). It represents the imported node positions and original
+packed link vertices retained by the native importer. Manual geometry
+and schematic positions are excluded. The export does not change the
+editable project, elevations, hydraulic lengths, chainage or direction.
+It does not write RFC 7946 GeoJSON or perform a vertical transformation.
+
+The first conversion loads the pinned OSTN15 grid from the application
+origin when the user requests the export. The browser converts locally.
+An out-of-area point produces no file. Enable the export only for an
+explicitly verified source CRS and areas covered by OSTN15.
+[Ordnance Survey transformation guidance](https://www.ordnancesurvey.co.uk/geodesy-positioning/coordinate-transformations/resources).
+
 ## Network review
 
 Use the five buttons in **Network detail** to choose a representation.
@@ -373,7 +397,10 @@ branch** to fold it individually. **Collapse expanded branches** folds them all.
 Engineering, Strategic and System positions are diagram coordinates. Arrows show the nominal connection
 direction, with dotted routes and no arrow where direction is uncertain. Pump
 links and routes with explicit pumped, overflow or storage-return metadata have
-distinct line styles. Junction symbols mark actual joins. Parallel links, loops
+distinct line styles. A reach can retain more than one declared classification.
+Mixed classifications appear on labels and can move to the publication legend
+when needed. A dotted route still denotes unconfirmed nominal direction.
+Junction symbols mark actual joins. Parallel links, loops
 and separate discharge destinations retain their own source paths.
 
 In **Manual layout**, drag an asset or use its arrow keys to place and pin it.

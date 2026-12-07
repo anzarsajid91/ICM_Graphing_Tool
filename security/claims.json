@@ -25,7 +25,8 @@
       "evidence": [
         "scripts/build_pages.py",
         "web/assets/analysis-worker.js",
-        "web/vendor/manifest.json"
+        "web/vendor/manifest.json",
+        "web/assets/network-coordinate-worker.js"
       ],
       "scope": "Production Pages build; same-origin assets.",
       "limitation": "Offline operation after a cold start is not guaranteed; caches are browser managed.",
@@ -43,7 +44,8 @@
         "web/assets/analysis-worker.js",
         "web/assets/simulation-results-worker.js",
         "web/assets/local-security-diagnostics.js",
-        "web/assets/hydraulic-design.js"
+        "web/assets/hydraulic-design.js",
+        "web/assets/network-coordinate-worker.js"
       ],
       "scope": "Browser storage calls in the reviewed source.",
       "limitation": "Clearing site data can also clear other applications on the same origin. Closing a tab does not erase downloads, caches or saved layouts.",
@@ -124,9 +126,9 @@
     "web/assets/fastpath-worker.js": "3ceb0560eca8035a05c1d45c5687bd094740e13e3d3a3a96cc550c1cbbe516ef",
     "SECURITY.md": "480b6a91a72ec28bb80f0a92d05e77d24d01e7fdf370f1270c41cc30a4f1bcdb",
     "scripts/build_pages.py": "d13a240a46d61ace1c3a2308586175f70406c1e1a4cdc89f2b5b2846ff5767a3",
-    "web/vendor/manifest.json": "bb70a1f4497a0f6307f836828522015ebb60293e91df66ac3778f986f2d96b82",
+    "web/vendor/manifest.json": "09bd4ee30ffa0951b6fea96c1c9c1cbc1aaf08f84105cad4a69251cfaa7f22e4",
     "web/assets/runtime.release.js": "bcfa205b85df48f8fbb59bef9cc10bf67730d72e25d9959320cf69ea497f22d5",
-    "web/assets/network-schematic.js": "735cc6567f31d6efc4e12dc1f4a86af7d8dd7ff82e10a4ec61a7ed7b827828e2",
+    "web/assets/network-schematic.js": "f2264dc1431446841d7637d71d8b16e5a08d61a4a9bfb6b30207c8e511a0d5da",
     "web/assets/precision-workbench.js": "d4731ed01627b94ae91b329ab233cc375dc70ebc455fdc8fa2ed08c09b5dbf00",
     "web/assets/simulation-results-worker.js": "aef08a754d01c9a520fab236f18c1a8dea1070145c9ab820bc1c7531d61ab9b0",
     "scripts/verify_data_confidentiality.py": "6aac0bd0fbd78f84f49c39be4f2ecd08b6812dd0974579df9178fd61c27801cb",
@@ -138,6 +140,7 @@
     "AGENTS.md": "aa6f56d68ba2071ec185ba46b4da31f360a3927466bdfc0cd68e57fcb70b4c9d",
     "docs/security-governance.md": "e6e73035833f2f63ec2ab891456e65cbb2da054570b1d888c45c633b946de27b",
     "web/assets/local-security-diagnostics.js": "caa3d49528be5aaee2dc72b7056092a0231baced75d33b6df6660f510d9f8b25",
-    "web/assets/hydraulic-design.js": "b64dbde9d54674df6622eb3f1d827cf4e54a3542c25e34a67c507616592e9f06"
+    "web/assets/hydraulic-design.js": "b64dbde9d54674df6622eb3f1d827cf4e54a3542c25e34a67c507616592e9f06",
+    "web/assets/network-coordinate-worker.js": "9dae2262cbdd37b81d906ecf336ef3cb7c2ba139045bae9f50174670b139d52f"
   }
 }

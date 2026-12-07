@@ -4,8 +4,8 @@ Replay from a feature checkpoint containing the schematic source classification 
 [evidence/coordinate-candidate.patch](evidence/coordinate-candidate.patch)
 only in a development branch after verifying SHA-256
 `98e69f79ffbdbe5b70083bc7877b874addd81db3dbc51167154884db4a4ff713`.
-The feature branch records the patch as review evidence; its production
-source and protection records have not changed.
+The patch documents the historical loopback candidate. Draft PR #126 also
+contains the integrated dependencies, approved evidence and source.
 
 The candidate reads the original validated ICM X/Y attribute values
 and packed link coordinates for native imported assets only. It
@@ -40,7 +40,8 @@ The loopback logs showed both browsers requested only GET paths for
 the coordinate worker, vendor JS and compressed grid after activation.
 Firefox's Playwright interception did not surface the worker's
 `importScripts` request. The loopback server verified that the fixed
-vendor URL returned 200. Neither source hash below has approval.
+vendor URL returned 200. The maintainer approved both exact source hashes below and the vendor
+manifest on 2026-12-07 for PR #126.
 
 | Candidate file | SHA-256 |
 | --- | --- |
@@ -87,11 +88,12 @@ in the candidate clone and run
 `python evidence/stage-coordinate-vendor.py /path/to/geodesy-fixtures /path/to/candidate`.
 [Dependency audit](evidence/coordinate-packaging-audit.json).
 
-Exact-source approval is still pending for the two source files above
-and vendor manifest SHA-256
+Exact-source approval covers the two source files above and vendor
+manifest SHA-256
 `09bd4ee30ffa0951b6fea96c1c9c1cbc1aaf08f84105cad4a69251cfaa7f22e4`.
-The existing confidentiality and claims verifiers both rejected the
-candidate. The manifest review must account for the added resources
-and update both approved evidence records only after maintainer
-authorization. Engineering and design reassessment and protected
+The existing confidentiality and claims verifiers rejected the
+new bytes before approval. After maintainer authorization, the source
+register records a specific review and the claim register binds SC-02,
+SC-03 and SC-05 to the relevant exact evidence. Both unchanged verifiers
+pass. The authorization is limited to these source and vendor digests. Engineering and design reassessment and protected
 production checks are required before any merge. Dex's handoff has not arrived. The combined candidate displays each recorded source classification and keeps independent direction evidence. The separately tracked Verification report remains unchanged.
