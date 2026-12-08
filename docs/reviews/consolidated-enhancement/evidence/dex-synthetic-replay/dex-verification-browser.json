@@ -1,0 +1,147 @@
+{
+  "baseSource": "5c204df78c17ad5315256630c453a595c18ff035",
+  "handoffRevision": "86642a807c47d09e3172fd3c0d1b2abbb547577e",
+  "quantityPatchSHA256": "2161a063d6e7247ed9b1a3f507b842e23535a6d76266ade65621cc6ec9e9e4f1",
+  "quantitySourceSHA256": "e5d28577b5abf59e29ea545dd1229e0e1e8a0650d87189e8a730ea23e513ed61",
+  "combinedReportPatchSHA256": "64fc404880dd09f2d64bfc83f869ffc5a71f7a709b3294373bd688a65e34a267",
+  "replaySHA256": "62e64ae870c73bd4458a4653238dfcb29b6569656ce93a14c79f2da908201c68",
+  "quantityOnlyChecks": [
+    "normal protected Pages build",
+    "9 comparison-readiness unit cases",
+    "data-confidentiality source gate",
+    "28 Python privacy tests",
+    "privacy network unit"
+  ],
+  "browserRuns": [
+    {
+      "browser": "chromium",
+      "version": "140.0.7339.186",
+      "full": {
+        "start": "2026-01-01T00:00:00",
+        "end": "2026-01-01T00:05:00",
+        "seconds": 300,
+        "pairs": 6,
+        "bias": 1.6666666666666667,
+        "rmse": 1.9148542155126762
+      },
+      "narrowing": "Operation failed: Comparison results are stale. Recalculate after changing analytical inputs before exporting.",
+      "narrowed": {
+        "start": "2026-01-01T00:01:00",
+        "end": "2026-01-01T00:04:00",
+        "seconds": 180,
+        "pairs": 4,
+        "bias": 1,
+        "rmse": 1
+      },
+      "clearing": "Operation failed: Comparison results are stale. Recalculate after changing analytical inputs before exporting.",
+      "restored": {
+        "start": "2026-01-01T00:00:00",
+        "end": "2026-01-01T00:05:00",
+        "seconds": 300,
+        "pairs": 6,
+        "bias": 1.6666666666666667,
+        "rmse": 1.9148542155126762
+      },
+      "flowDepth": "Comparison could not be calculated.\nSYNTHETIC-DEX-depth.csv · Depth (m): Select like-for-like quantities. Depth and absolute level have different physical references.\nCheck quantity mapping, the shared analysis period, exclusions and the maximum interpolation gap. The error above is retained instead of hiding it behind a generic “no pairs” message.",
+      "depthLevel": "Comparison could not be calculated.\nSYNTHETIC-DEX-level.csv · Level (m): Select like-for-like quantities. Depth and absolute level have different physical references.\nCheck quantity mapping, the shared analysis period, exclusions and the maximum interpolation gap. The error above is retained instead of hiding it behind a generic “no pairs” message.",
+      "fixture": "baseline",
+      "guardedRequests": 108,
+      "guardViolations": 0,
+      "localExportHttpRequests": 0,
+      "stagedManifestSHA256": "3decf7ec7c98fca34972d5b7fad6d165e36b0cfef1b2696ece4138efefa83481",
+      "openedHtmlSha256": {
+        "full": "70ec83bf21412946626fe0a2cd4aeea2204469b6d61eef335005fa3dc76b9efd",
+        "narrowed": "5dee16a8e136ef2810d3f777cd8f300dc525921ad6c8bb520d8057be2b6b9b4b",
+        "restored": "20c243d64c96d6a857157dc337351a7da3225e31e86de34114390fd613cef7b0",
+        "incompatible": "0a4f127736ed8bb348b3087485621ee64869e79f153cfbbee8db4a728be20cf8"
+      }
+    },
+    {
+      "browser": "chromium",
+      "version": "140.0.7339.186",
+      "full": {
+        "start": "2026-01-01T00:00:00",
+        "end": "2026-01-01T00:05:00",
+        "seconds": 300,
+        "pairs": 6,
+        "bias": 1.6666666666666667,
+        "rmse": 1.9148542155126762
+      },
+      "narrowing": "Operation failed: Comparison results are stale. Recalculate after changing analytical inputs before exporting.",
+      "narrowed": {
+        "start": "2026-01-01T00:01:00",
+        "end": "2026-01-01T00:04:00",
+        "seconds": 180,
+        "pairs": 4,
+        "bias": 1,
+        "rmse": 1
+      },
+      "clearing": "Operation failed: Comparison results are stale. Recalculate after changing analytical inputs before exporting.",
+      "restored": {
+        "start": "2026-01-01T00:00:00",
+        "end": "2026-01-01T00:05:00",
+        "seconds": 300,
+        "pairs": 6,
+        "bias": 1.6666666666666667,
+        "rmse": 1.9148542155126762
+      },
+      "flowDepth": "Comparison could not be calculated.\nSYNTHETIC-DEX-depth.csv · Depth (m): Observed flow (L/s) is incompatible with modelled depth (m). Select like-for-like quantities.\nCheck quantity mapping, the shared analysis period, exclusions and the maximum interpolation gap. The error above is retained instead of hiding it behind a generic “no pairs” message.",
+      "depthLevel": "Comparison could not be calculated.\nSYNTHETIC-DEX-level.csv · Level (m): Observed depth (m) is incompatible with modelled absolute level (m). Depth and absolute level have different physical references. Select like-for-like quantities.\nCheck quantity mapping, the shared analysis period, exclusions and the maximum interpolation gap. The error above is retained instead of hiding it behind a generic “no pairs” message.",
+      "fixture": "candidate",
+      "guardedRequests": 108,
+      "guardViolations": 0,
+      "localExportHttpRequests": 0,
+      "stagedManifestSHA256": "bc4a96c87eabbda783712c080739a7c1cd0d56fea8828d2af1f1f36a7b1f0cdd",
+      "openedHtmlSha256": {
+        "full": "ef987f4df9402ddc8cdd9062ead3982f548703e81fbe5a6a154f48cfab2853e8",
+        "narrowed": "0b2974d3847d2fb265ca7a0f00af89441365ce8b94ab4ca8f44260df72896777",
+        "restored": "b270cc3b5700af67c6f4e766d122dbb14c2ecd9382bfeef22b8c1ee797671e38",
+        "incompatible": "ef8cb3f2b934dca45cc47effefa2e19495be549112252a3027cbe5ccc578bc9d"
+      }
+    },
+    {
+      "browser": "firefox",
+      "version": "141.0",
+      "full": {
+        "start": "2026-01-01T00:00:00",
+        "end": "2026-01-01T00:05:00",
+        "seconds": 300,
+        "pairs": 6,
+        "bias": 1.6666666666666667,
+        "rmse": 1.9148542155126762
+      },
+      "narrowing": "Operation failed: Comparison results are stale. Recalculate after changing analytical inputs before exporting.",
+      "narrowed": {
+        "start": "2026-01-01T00:01:00",
+        "end": "2026-01-01T00:04:00",
+        "seconds": 180,
+        "pairs": 4,
+        "bias": 1,
+        "rmse": 1
+      },
+      "clearing": "Operation failed: Comparison results are stale. Recalculate after changing analytical inputs before exporting.",
+      "restored": {
+        "start": "2026-01-01T00:00:00",
+        "end": "2026-01-01T00:05:00",
+        "seconds": 300,
+        "pairs": 6,
+        "bias": 1.6666666666666667,
+        "rmse": 1.9148542155126762
+      },
+      "flowDepth": "Comparison could not be calculated.\nSYNTHETIC-DEX-depth.csv · Depth (m): Observed flow (L/s) is incompatible with modelled depth (m). Select like-for-like quantities.\nCheck quantity mapping, the shared analysis period, exclusions and the maximum interpolation gap. The error above is retained instead of hiding it behind a generic “no pairs” message.",
+      "depthLevel": "Comparison could not be calculated.\nSYNTHETIC-DEX-level.csv · Level (m): Observed depth (m) is incompatible with modelled absolute level (m). Depth and absolute level have different physical references. Select like-for-like quantities.\nCheck quantity mapping, the shared analysis period, exclusions and the maximum interpolation gap. The error above is retained instead of hiding it behind a generic “no pairs” message.",
+      "fixture": "candidate",
+      "guardedRequests": 106,
+      "guardViolations": 0,
+      "localExportHttpRequests": 0,
+      "stagedManifestSHA256": "bc4a96c87eabbda783712c080739a7c1cd0d56fea8828d2af1f1f36a7b1f0cdd",
+      "openedHtmlSha256": {
+        "full": "3553fbbc9fe50bbeb85bf7f231be41fc143a5b60c8ac0b7d7f9c95f753933141",
+        "narrowed": "bcb3df96d235a30ce73e3ed6da3084234e81f2a78c2f919ee3f93b36f8d2a5f8",
+        "restored": "8d0a5ea5c224e574cbc20cff09c8a8c4c77cfd6c455de22fbff12b698dc831d9",
+        "incompatible": "fec8987a43f5fdf16a828e1f929a2a06e6025b2af2e6423fe38a62b5368b68c8"
+      }
+    }
+  ],
+  "scope": "Synthetic loopback browser evidence against the exact baseline and quantity fix plus the existing exact combined report overlay. Final protected unified build and release reviews remain pending."
+}
