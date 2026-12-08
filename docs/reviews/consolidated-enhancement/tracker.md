@@ -141,3 +141,23 @@ its usage limit was reached.
 The proposed unmerged branch replacement and exact-source, claim and
 licence approvals remain separate. No authenticated approval for either
 was found in the PR discussion at this checkpoint.
+
+
+### Offline source-offer check completed
+
+The corrected UI replay used the actual IT Security tab on fixture manifest
+`294386e4b5e7a9e32fe9fdc7a23555e13f5c82e13afd9a4e1fdaebf9c025727f`.
+Chromium and Firefox independently observed installation of all 190 fixed
+resources, reopened offline, and loaded the **ELK source and licences**
+resource and its cache-reset recipe through their same-origin paths.
+The expected source-offer digest matched. The existing privacy observer
+reported zero violations across 62 Chromium and 64 Firefox requests.
+This closes the local UI check. Verification on the protected release
+artifact remains required.
+
+Both coordinate entry points construct a dedicated Worker from a fixed
+same-origin path. The worker accepts a bounded `Float64Array`, checks
+finite coordinate values, and uses fixed same-origin projection and grid
+resources. The GitHub alert API returned HTTP 403 for #48. The PR
+discussion is the available evidence, and the alert remains subject to
+explicit final-head review. [PR alert](https://github.com/anzarsajid91/ICM_Graphing_Tool/pull/127#discussion_r4827610085)
