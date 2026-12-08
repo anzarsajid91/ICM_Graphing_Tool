@@ -203,3 +203,17 @@ authorizes the proposed unmerged branch reconciliation, apply the
 published package and supplemental patch, refresh the exact source and
 claim review scope, record the worker license and CodeQL dispositions, and
 run the protected full matrix before both independent exact-head reviews.
+
+
+### Both PRs reconciled for the unified merge
+
+The protected checks are green for frozen PR #126 at `7866c92`. Verified
+its ancestry in both #127 at `5c204df7` and the clean recovery base
+`dbc5980`. The evidence branch at `1668aa5` preserves the complete
+Time Series replay, which was reapplied and checked against twelve file
+digests. Refreshed the maintainer review packet to supersede source digests
+from the earlier packaged-only snapshot. The privacy suite passed 30 of
+31 cases with the documented pending claim digest as the sole error.
+Next action remains separate owner authorization for the guarded draft
+history replacement plus the exact source, claim and licence decisions.
+[Current merge preparation](evidence/merge-preparation/README.md)
