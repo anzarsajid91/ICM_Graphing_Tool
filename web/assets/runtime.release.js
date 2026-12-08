@@ -786,13 +786,21 @@ function genericSeriesSemanticsRows(){
   };
   return seriesSemanticsRowsFor([...observedKeys,...models.flat(),rainKey].filter(Boolean),roleFor);
 }
+function renderPendingAssignmentNotice(){
+  const notice=$('pendingAssignmentNotice');
+  if(!notice)return;
+  const models=orderedSelectedModelKeys();
+  notice.hidden=$('observedSelect').value===state.mapping.observed&&$('rainSelect').value===state.mapping.rain&&
+    models.length===state.mapping.models.length&&models.every((model,index)=>model===state.mapping.models[index]);
+}
 function renderSeriesSemanticsOverrides(){
   const panel=$('seriesSemanticsPanel'),target=$('seriesSemanticsRows');
   if(!panel||!target)return;
   const rows=genericSeriesSemanticsRows();
   panel.hidden=!rows.length;target.innerHTML=seriesSemanticsMarkup(rows);
   bindSeriesSemanticsControls(target);
-  renderSourceSeriesUnits();
+  renderSourceSeriesUnits(new Set(rows.map(row=>row.key)));
+  renderPendingAssignmentNotice();
 }
 function seriesSemanticsMarkup(rows){
   const options=[
@@ -843,18 +851,19 @@ function bindSeriesSemanticsControls(target,prefix='series'){
     if(state.seriesSemanticsPending.has(key))select.disabled=true;
   });
 }
-function renderSourceSeriesUnits(){
-  const source=document.querySelector('.source-panel');if(!source)return;
+function renderSourceSeriesUnits(selectedKeys){
+  const status=$('mappingStatus');if(!status)return;
   let panel=$('sourceSeriesUnits');
   if(!panel){
-    panel=document.createElement('details');panel.id='sourceSeriesUnits';panel.className='subpanel source-series-units';panel.open=true;
-    panel.innerHTML='<summary>Source channel units · before role assignment</summary><p>Every imported numeric channel can be reviewed independently. Known hydraulic units convert the display; unknown units are assigned to source values. Rainfall unit assignment never silently converts values. Role assignment is separate.</p><label>Source file<select id="sourceSeriesUnitFile"></select></label><div id="sourceSeriesUnitRows" class="series-semantics-rows"></div><div class="actions"><button type="button" id="sourceUnitsPrevious">Previous channels</button><span id="sourceUnitsPage" role="status"></span><button type="button" id="sourceUnitsNext">Next channels</button></div>';
-    source.appendChild(panel);
-    $('sourceSeriesUnitFile').addEventListener('change',()=>{panel.dataset.page='0';renderSourceSeriesUnits();});
-    for(const [id,delta] of [['sourceUnitsPrevious',-1],['sourceUnitsNext',1]])$(id).addEventListener('click',()=>{panel.dataset.page=String(Number(panel.dataset.page||0)+delta);renderSourceSeriesUnits();});
+    panel=document.createElement('details');panel.id='sourceSeriesUnits';panel.className='subpanel source-series-units';
+    panel.innerHTML='<summary>Interpret unassigned channels</summary><p>Review quantities and units for other imported channels, including unclassified rainfall and channels used in other workspaces. Each interpretation follows its source channel.</p><label>Source file<select id="sourceSeriesUnitFile"></select></label><div id="sourceSeriesUnitRows" class="series-semantics-rows"></div><div class="actions"><button type="button" id="sourceUnitsPrevious">Previous channels</button><span id="sourceUnitsPage" role="status"></span><button type="button" id="sourceUnitsNext">Next channels</button></div>';
+    status.before(panel);
+    $('sourceSeriesUnitFile').addEventListener('change',()=>{panel.dataset.page='0';renderSeriesSemanticsOverrides();});
+    for(const [id,delta] of [['sourceUnitsPrevious',-1],['sourceUnitsNext',1]])$(id).addEventListener('click',()=>{panel.dataset.page=String(Number(panel.dataset.page||0)+delta);renderSeriesSemanticsOverrides();});
   }
-  const all=allSeries(),files=[...new Map(all.map(series=>[series.item.id,series.item])).values()],select=$('sourceSeriesUnitFile'),previous=select.value;
+  const all=allSeries().filter(series=>!selectedKeys.has(series.key)),files=[...new Map(all.map(series=>[series.item.id,series.item])).values()],select=$('sourceSeriesUnitFile'),previous=select.value;
   panel.hidden=!files.length;
+  panel.querySelector('summary').textContent='Interpret unassigned channels ('+all.length+')';
   select.replaceChildren(...files.map(item=>new Option(item.displayName,item.id)));
   if(files.some(item=>item.id===previous))select.value=previous;
   const channels=all.filter(series=>series.item.id===select.value),page=Math.max(0,Math.min(Number(panel.dataset.page||0),Math.max(0,Math.ceil(channels.length/25)-1)));
@@ -2872,6 +2881,37 @@ function reportAnalysisPeriod(){
   const end=explicit.end||(ends.length?ends[ends.length-1]:null);
   return [start,end];
 }
+function reportEventSelection(includeComparison){
+  if(!includeComparison)return {status:'comparison-disabled',review:null};
+  let review;
+  try{
+    review=diagnostic.currentEventReview?.();
+  }catch{
+    // The builder can inspect an edited or restored exclusion before strict export validation.
+    return {status:'inputs-invalid',review:null};
+  }
+  if(!review)return {status:'review-required',review:null};
+  const scenarioControl=$('reportScenarioSelect');
+  if(scenarioControl&&![...scenarioControl.selectedOptions].some(option=>option.value===review.scenario))
+    return {status:'scenario-excluded',review:null,modelled:review.basis.modelled};
+  return {status:'included',review};
+}
+function reportEventReview({basis,rows}){
+  const label=source=>source.display_name+' · '+source.column;
+  const details=[
+    ['Event window (model clock)',basis.start+' to '+basis.end],
+    ['Rainfall depth',basis.rainfall_depth_mm+' mm'],
+    ['Rainfall source',label(basis.rainfall)],
+    ['Observed series',label(basis.observed)],
+    ['Modelled scenario',label(basis.modelled)],
+    ...rows
+  ];
+  return '<section id="verification-event-review"><h2>Verification event review</h2>'+
+    '<p>Event metrics use common valid hydraulic support within the selected rainfall event.</p>'+
+    '<div class="table-wrap"><table><tbody>'+details.map(([name,value])=>
+      '<tr><th scope="row">'+esc(name)+'</th><td>'+esc(value)+'</td></tr>').join('')+
+    '</tbody></table></div></section>';
+}
 async function compileAssessmentReport(){
   const options=reportOptions();
   assertFreshResults(options);
@@ -2900,6 +2940,7 @@ async function compileAssessmentReport(){
   const reportSignature=analysisSignature(),reportSpillSignature=spillInputSignature(),period=!mapped&&storageEvidence?
     [state.storage.physical?.analysis_start,state.storage.physical?.analysis_end]:reportAnalysisPeriod();
   const reportSettings=JSON.stringify(options);
+  const eventReview=reportEventSelection(options.include_comparison).review;
   const sections={};
   let timeFigure='';
   if(options.include_time_series&&mapped){
@@ -2956,13 +2997,13 @@ async function compileAssessmentReport(){
     }
     if(!allSelected)comparison+='<p class="muted">Residual, cumulative and exceedance plots use the full mapped scenario set. Select all mapped scenarios to include them.</p>';
     if(diag.length)comparison+='<div class="report-grid">'+diag.join('')+'</div>';
-    sections.comparison=comparison;
+    sections.comparison=(eventReview?reportEventReview(eventReview):'')+comparison;
   }
 
   if(professional||survey)sections.survey=professional+(survey||'');
   if(network)sections.network='<h2>Network schematic</h2><figure class="figure">'+network.figure+'<figcaption>'+
-    network.nodes+(network.overview?' points · ':' nodes · ')+network.links+(network.overview?' reaches and links · Simplified overview':' links · Detailed schematic')+
-    ' · Nominal connectivity</figcaption></figure>';
+    esc(network.modeLabel)+' · '+network.nodes+(network.overview?' points · ':' nodes · ')+
+    network.links+(network.overview?' reaches and links':' links')+' · Nominal connectivity</figcaption></figure>';
   if(sheets)sections.calculations='<h2>Engineering calculation sheets</h2>'+sheets.html;
   if(!calculationOnly)body+=diagnostic.reportReadinessSummary?.(options)||'';
   body+=arrangeReportSections(sections,options.section_order);
@@ -2981,6 +3022,7 @@ async function compileAssessmentReport(){
     report_options:options,
     ...(options.include_spills_storage?{spills:state.spillSnapshot,storage:state.storage}:{}),
     ...(options.include_comparison?{comparison:state.comparisonSnapshot,rating_diagnostic:state.rating||null}:{}),
+    ...(eventReview?{verification_event_review:{basis:eventReview.basis,metrics:eventReview.values}}:{}),
     ...(options.include_survey?{professional_flow_survey:diagnostic.lastProfessionalSurvey||null}:{}),
     project_registry:window.ICMProjectRegistry?.snapshot()||null,execution:diagnostic.execution||'unknown'
   },null,2))+'</pre></details>';
@@ -2991,6 +3033,8 @@ async function compileAssessmentReport(){
   const html=body.includes('class="report-plot"')?await interactiveReportHtml(shell):shell;
   if(reportSignature!==analysisSignature()||reportSpillSignature!==spillInputSignature()||reportSettings!==JSON.stringify(reportOptions()))
     throw new Error('Inputs or sections changed during report generation. Generate it again.');
+  if(eventReview!==reportEventSelection(options.include_comparison).review)
+    throw new Error('Event Review changed during report generation. Generate it again.');
   if(sheets&&JSON.stringify(sheets.revisions)!==JSON.stringify(selectedSheets().reportSheets(options.calculation_sheets,false).revisions))
     throw new Error('Calculation sheets changed during report generation. Generate it again.');
   return {html,filename:(surveyOnly?'icm-workbench-survey-report-':'icm-workbench-report-')+new Date().toISOString().slice(0,10)+'.html',

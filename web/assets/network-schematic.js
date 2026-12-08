@@ -2003,6 +2003,12 @@ function placePublicationLabels(drawing, area){
   }
   return unresolved;
 }
+function publicationPageDimensions({paper,orientation}){
+  const sizes={A4:[210,297],A3:[297,420],Letter:[215.9,279.4]};
+  const size=sizes[Object.hasOwn(sizes,paper)?paper:'A4'];
+  const dimensions=orientation==='portrait'?size:[...size].reverse();
+  return dimensions.map(value=>value-20);
+}
 function publicationSvg(options){
   if(!network.nodes.length)throw new Error('Add or import a network before exporting.');
   if(options.scope==='branch'&&!highlight)throw new Error('Trace a branch before exporting that scope.');
@@ -2077,8 +2083,10 @@ function publicationSvg(options){
   const header=38+titleLines.length*24,legendHeight=options.legend?90+14*(Math.ceil(routeKinds.size/2)+Math.ceil(types.size/4)):20;
   const footer=legendHeight+(fallbackRows.length?16+14*fallbackRows.length:0);
   const height=Math.max(180,box.height)+header+footer;
-  // 1,000 CSS pixels approximates the printable width of landscape A4.
-  const tooSmall=viewMode()==='detailed'&&prefs().showLabels&&13*Math.min(1000/width,700/height)<7;
+  const [printWidth,printHeight]=publicationPageDimensions(options);
+  const pageFit=Math.min(printWidth/width,printHeight/height)*96/25.4;
+  // The 11-unit scope caption bounds the readability of labelled report sheets.
+  const tooSmall=prefs().showLabels&&11*pageFit<7;
   if(crowdedLabels||tooSmall)paper.setAttribute('data-ns-publication-crowded','');
   const publicationName=diagramModeName()+' · '+options.scope+' · '+(options.title||'Network review');
   paper.setAttribute('aria-label',publicationName);
@@ -2120,7 +2128,7 @@ function publicationSvg(options){
   return paper;
 }
 function confirmPublicationDensity(figure){
-  return !figure.hasAttribute('data-ns-publication-crowded')||window.confirm('Detailed labels may be crowded or too small at report size. For readable detail, trace a route and export a traced branch, or zoom and pan to export overlapping visible areas. Keep the scope captions to follow the route between sheets. Continue with this export?');
+  return !figure.hasAttribute('data-ns-publication-crowded')||window.confirm('Labels or legend text may be crowded or too small on the selected page. Choose a larger page, trace a branch, or zoom and pan to export overlapping visible areas. Keep the scope captions to follow the route between sheets. Continue with this export?');
 }
 async function diagramDownload(format){
   const figure=publicationSvg(publicationOptions());
@@ -2154,24 +2162,22 @@ function printDiagram(){
   if(!report)throw new Error('Allow the diagram print window to open.');
   const doc=report.document,style=doc.createElement('style'),button=doc.createElement('button');
   doc.title=figure.getAttribute('aria-label');
-  const sizes={A4:[210,297],A3:[297,420],Letter:[215.9,279.4]};
-  const size=Object.hasOwn(sizes,options.paper)?options.paper:'A4';
+  const size=['A4','A3','Letter'].includes(options.paper)?options.paper:'A4';
   const orientation=options.orientation==='portrait'?'portrait':'landscape';
-  const dimensions=orientation==='portrait'?sizes[size]:[...sizes[size]].reverse();
-  const width=dimensions[0]-20,height=dimensions[1]-20;
+  const [width,height]=publicationPageDimensions(options);
   style.textContent='body{margin:18px;font:14px system-ui}button{margin-bottom:12px}body>svg{width:100%;height:auto;max-height:85vh;display:block}@page{size:'+size+' '+orientation+';margin:10mm}@media print{body{margin:0}button{display:none}body>svg{width:'+width+'mm;height:'+height+'mm;max-height:none;object-fit:contain}}';
   button.type='button';button.textContent='Print / save PDF';button.onclick=()=>report.print();
   doc.head.append(style);doc.body.replaceChildren(button,doc.importNode(figure,true));
 }
 function reportGeometry(){
   if(!network.nodes.length)return null;
-  const overview=inOverview(),graph=sceneGraph();
+  const overview=inOverview(),graph=sceneGraph(),modeLabel=diagramModeName();
   const figure=wholeSceneSvg();
   figure.setAttribute('role','img');
-  figure.setAttribute('aria-label','Network schematic');
+  figure.setAttribute('aria-label',modeLabel);
   figure.setAttribute('width','100%');
   figure.removeAttribute('height');
-  return {figure:new XMLSerializer().serializeToString(figure),overview,nodes:graph.nodes.length,links:graph.edges.length};
+  return {figure:new XMLSerializer().serializeToString(figure),overview,modeLabel,nodes:graph.nodes.length,links:graph.edges.length};
 }
 async function exportReport(){
   const report=window.open('','_blank');

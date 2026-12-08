@@ -78,3 +78,21 @@ The ELK worker was reproduced byte-for-byte from pinned sources twice and its op
 missing-support chart cursor. Keep only qualified implementations for the integrated candidate. Reconcile them together on the
 final reviewed candidate after fresh approvals. Local integration worktree `/dev/shm/hb-unified-integration` integrates the offline and combined report patches. The new converter build step versions its four fixed resources and its Home link, and its focused staging test passes. The staged converter passed both browsers, all 40 controls and the 9,999-row synthetic workbook. The chart gap fix has a separate candidate and requires final time-zone, multi-series and authoritative redraw checks. The widened offline smoke passed all 183 installed fixed resources, the optional layout, both conversions and spill results in both browsers. No independent
 merge or deployment is authorized.
+
+
+### Native-only integration authorized
+
+The maintainer approved finalizing the update subject to policy compliance
+after excluding ELK from production and offline caching. This approval
+is recorded against the exact native-only inputs and proposed claims in
+the published review packet below. The integrated source, claim text and
+relevant evidence hashes were verified against that packet. The retained
+vendor manifest already matches its reviewed bytes. No ELK distribution
+or production merge is approved by this record.
+
+The integration must still pass protected hosted checks and independent
+technical and UI/UX reassessment at the exact candidate head. Resolve the
+CodeQL review disposition through the repository's normal process before
+release. The authenticated owner production acknowledgement applies.
+
+[Exact approved packet](https://github.com/anzarsajid91/ICM_Graphing_Tool/tree/6fcf2c231bf629a801422ca64b86f4ebd90eb680/docs/reviews/consolidated-enhancement/evidence/native-release)

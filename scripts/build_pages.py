@@ -33,7 +33,7 @@ def _inject_v2_assets(build_token: str) -> None:
         "workbench-v2.js", "fastpath-preview.js", "workbench-v2-domfix.js",
         "workbench-v3.js", "workbook-reader.js", "workbench-survey.js",
         "workflow-26.js", "detriment-workspace.js", "network-schematic-loader.js",
-        "project-home.js", "method-library.js", "precision-workbench.js",
+        "project-home.js", "method-library.js", "precision-workbench.js", "offline-controls.js",
     )
     html = html.replace('<body>', '<body class="hb-starting">', 1)
     html = html.replace('id="hbStartup" hidden', 'id="hbStartup"', 1)
@@ -90,6 +90,7 @@ def _inject_v2_assets(build_token: str) -> None:
         "assets/method-library.js",
         "assets/precision-workbench.js",
         "assets/network-schematic-loader.js",
+        "assets/offline-controls.js",
     ]
     for asset in local_assets:
         html = html.replace(f'"{asset}"', f'"{asset}?v={build_token}"')
@@ -97,6 +98,39 @@ def _inject_v2_assets(build_token: str) -> None:
     build_meta = f'  <meta name="icm-build-sha" content="{build_token}" />\n'
     html = html.replace('  <meta name="description"', build_meta + '  <meta name="description"', 1)
     index.write_text(html, encoding="utf-8")
+
+
+def stage_bulk_coordinates(site: Path, build_token: str) -> None:
+    """Bind the standalone converter entry and its fixed assets to this build."""
+    if not re.fullmatch(r"[a-f0-9]{40}|local", build_token):
+        raise ValueError("Invalid coordinate converter release token")
+    home = site / "index.html"
+    bulk = site / "bulk" / "index.html"
+    home_markup = home.read_text(encoding="utf-8")
+    bulk_markup = bulk.read_text(encoding="utf-8")
+    entry = 'href="bulk/index.html"'
+    if home_markup.count(entry) != 1:
+        raise ValueError("Coordinate converter entry is missing or ambiguous")
+    assets = (
+        "bulk.css",
+        "bulk.js",
+        "../assets/workbook-reader.js",
+        "../vendor/sheetjs-0.20.3/xlsx.full.min.js",
+    )
+    for asset in (*assets, "../assets/network-coordinate-worker.js"):
+        if not (bulk.parent / asset).is_file():
+            raise ValueError(f"Missing staged coordinate converter resource: {asset}")
+    pairs = [
+        ('<meta name="icm-build-sha" content="local">',
+         f'<meta name="icm-build-sha" content="{build_token}">'),
+    ]
+    pairs.extend((f'"{asset}?v=local"', f'"{asset}?v={build_token}"') for asset in assets)
+    for marker, staged in pairs:
+        if bulk_markup.count(marker) != 1:
+            raise ValueError(f"Coordinate converter resource marker is missing or ambiguous: {marker}")
+        bulk_markup = bulk_markup.replace(marker, staged, 1)
+    bulk.write_text(bulk_markup, encoding="utf-8")
+    home.write_text(home_markup.replace(entry, f'href="bulk/index.html?v={build_token}"', 1), encoding="utf-8")
 
 
 def copy_browser_sources(source, destination):
@@ -145,8 +179,12 @@ def build() -> None:
     shutil.copytree(PACKAGE, python_root / "icm_workbench", ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
 
     shutil.copy2(WEB / "assets" / "runtime.release.js", SITE / "assets" / "runtime.js")
+    # These source-tree bootstraps are not part of the published runtime.
+    (SITE / "assets" / "app.js").unlink()
+    (SITE / "assets" / "runtime.release.js").unlink()
     build_token = os.environ.get("GITHUB_SHA", "local")
     _inject_v2_assets(build_token)
+    stage_bulk_coordinates(SITE, build_token)
     index = SITE / "index.html"
     html = index.read_text(encoding="utf-8").replace('id="appVersion">v1.000', f'id="appVersion">{version["app_version"]}')
     html = html.replace('  <meta name="icm-build-sha"', f'  <meta name="icm-export-toolkit-version" content="{toolkit_version}" />\n  <meta name="icm-build-sha"')
@@ -193,6 +231,8 @@ def build() -> None:
 
     if not manifest:
         raise RuntimeError("No Python modules were discovered for the Pages artifact")
+    from stage_offline import stage_offline
+    stage_offline(SITE, build_token)
     from release_integrity import write_manifest
     write_manifest(SITE)
     print(f"Built {SITE} with {len(manifest)} Python modules")

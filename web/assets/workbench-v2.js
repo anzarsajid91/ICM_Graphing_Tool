@@ -577,6 +577,7 @@
     state.mapping.observed = $('observedSelect').value;
     state.mapping.models = orderedSelectedModelKeys();
     state.mapping.rain = $('rainSelect').value;
+    renderPendingAssignmentNotice();
     const thresholdMessages=[
       reconcileThresholdContext('observed',previousObservedContext,thresholdContext(observedThresholdSelection())),
       reconcileThresholdContext('model',previousModelContext,thresholdContext(modelThresholdSelection())),
@@ -814,10 +815,14 @@
     const rows=comparisons.map(entry=>{
       const scenario=entry.model?.item?.displayName||'Model';
       const column=entry.model?.col||'series';
-      if(!entry.result)return '<tr><td><strong>'+esc(scenario)+'</strong><br><small>'+esc(column)+'</small></td><td colspan="9">'+esc(entry.error||'No valid paired data')+'</td></tr>';
+      const heading='<tr><th scope="row"><strong>'+esc(scenario)+'</strong><br><small>'+esc(column)+'</small></th>';
+      if(!entry.result||entry.result.support_only){
+        const reason=entry.error||entry.result?.reason||'No valid paired data';
+        const modelKey=sourceKey(entry.model.id,entry.model.col);
+        return heading+'<td colspan="9">'+esc(reason)+' <button type="button" class="btn" data-calibration-readiness="'+esc(modelKey)+'">Review comparison basis</button></td></tr>';
+      }
       const q=entry.result.metrics||{},unit=entry.result.comparison_unit||'';
-      return '<tr><td><strong>'+esc(scenario)+'</strong><br><small>'+esc(column)+'</small></td>'+
-        '<td>'+metric(q,'regression_r2')+'</td>'+
+      return heading+'<td>'+metric(q,'regression_r2')+'</td>'+
         '<td>'+metric(q,'regression_slope')+'</td>'+
         '<td>'+metric(q,'regression_intercept',unit)+'</td>'+
         '<td>'+metric(q,'rmse',unit)+'</td>'+
@@ -828,6 +833,9 @@
         '<td>'+metric(q,'correlation')+'</td></tr>';
     }).join('');
     target.innerHTML='<div class="table-wrap" tabindex="0" role="region" aria-label="Model scenario diagnostics table"><table class="data-table"><thead><tr><th>Model scenario</th><th>Regression R²</th><th>Slope</th><th>Intercept</th><th>RMSE</th><th>MAE</th><th>Bias (M−O)</th><th>NSE</th><th>KGE</th><th>Pearson r</th></tr></thead><tbody>'+rows+'</tbody></table></div>';
+    for(const button of target.querySelectorAll('[data-calibration-readiness]')){
+      button.onclick=()=>diagnostic.dataComparisonReadiness?.open(button.dataset.calibrationReadiness);
+    }
   }
 
   function timeSeriesRouteActive(){
@@ -921,6 +929,7 @@
   });
 
   async function v2DrawGraph(range=ui.graphRange,options={}) {
+    window.ICMFastPath?.disconnectPreviewHover?.();
     if (!state.mapping.observed && !(state.mapping.models||[]).length && !state.mapping.rain) {
       globalThis.Plotly?.purge('timeChart');
       updatePointNavigator([],[]);

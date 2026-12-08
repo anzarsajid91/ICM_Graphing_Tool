@@ -32,27 +32,11 @@
       <input id="folderInput" type="file" webkitdirectory multiple hidden />
       <div class="dropzone" id="dropzone"><strong>Drop survey files or a folder here</strong><span>Recognised data: .CSV, .FDV, .R · survey association: fm_rg_assoc.xlsx</span></div>
       <div class="pool-summary" id="poolSummary">No files loaded.</div>
-      <details id="guidedImportReview" class="subpanel" hidden>
-        <summary>Import Review</summary>
-        <div class="hb-import-grid">
-        <div class="table-wrap" tabindex="0" role="region" aria-label="Imported series review">
-          <table class="data-table compact"><thead><tr><th>Source / series</th><th>Quantity &amp; unit</th><th>Suggested role</th><th>Role to stage</th></tr></thead>
-            <tbody id="guidedImportRows"></tbody></table>
-        </div>
-        <section class="hb-import-guidance" aria-labelledby="guidedImportHeading">
-          <h3 id="guidedImportHeading">Review suggested setup</h3>
-          <p id="guidedImportReadiness"></p>
-          <p>Review the detected quantities and units. Choose which roles to stage, then confirm them in Assign &amp; interpret series.</p>
-          <button id="guidedImportApply" type="button" class="btn primary">Apply suggested setup</button>
-          <p id="guidedImportStatus" role="status"></p>
-        </section>
-        </div>
-      </details>
       <div class="table-wrap" tabindex="0" role="region" aria-label="Source files table"><table class="data-table"><thead><tr><th>File</th><th>Format</th><th>Rows</th><th>Period</th><th>Audit</th><th>Status</th><th class="source-remove-head" aria-label="Remove source"></th></tr></thead><tbody id="poolBody"></tbody></table></div>
     </section>
 
     <section class="panel mapping-panel">
-      <div class="panel-head"><div><h2>2. Assign &amp; interpret series</h2><p>Assign observed, modelled/comparison and rainfall roles from the same source pool, then confirm quantity interpretation where the format permits user override.</p></div><button class="btn primary" id="applyMappingBtn">Apply assignments</button></div>
+      <div class="panel-head"><div><h2>2. Assign &amp; interpret series</h2><p>Choose observed, modelled and rainfall series. Review their quantities and units, then apply the assignments.</p><small id="pendingAssignmentNotice" role="status" hidden>Selections changed. Apply assignments to update the graph and results.</small></div><button class="btn primary" id="applyMappingBtn">Apply assignments</button></div>
       <div class="mapping-grid">
         <label>Observed series<select id="observedSelect"><option value="">Select…</option></select></label>
         <label>Modelled / comparison series<select id="modelSelect" multiple size="4"></select><small>Ctrl/Cmd-click for multiple scenarios.</small></label>
@@ -61,7 +45,7 @@
       </div>
       <div class="mapping-status" id="comparisonBasisNotice"></div>
       <div class="series-semantics-panel" id="seriesSemanticsPanel" hidden>
-        <div class="series-semantics-copy"><strong>Selected series interpretation</strong><span>Selected Observed, Modelled and Rainfall series. For unitless data, unknown units are assigned to raw values. For rainfall, no rainfall unit conversion is applied.</span></div>
+        <div class="series-semantics-copy"><strong>Selected series interpretation</strong><span>Review units for the selected roles. Known hydraulic units can be converted for display. For unitless values, assign the source unit. Rainfall unit selection is assignment only.</span></div>
         <div class="series-semantics-rows" id="seriesSemanticsRows"></div>
       </div>
       <div class="mapping-status" id="mappingStatus">Map at least one observed and one modelled series.</div>
@@ -85,6 +69,15 @@
             <h2 id="hbWelcomeHeading">Verify model response.<br />Assess network performance.</h2>
             <p>Review flow surveys, compare observed and modelled data, and assess spills and detriment.</p>
             <a class="btn primary" id="welcomeAddSources" href="#/data/time-series">Open Data / time series</a>
+            <details class="hb-offline" id="hbOfflineAccess">
+              <summary>Offline access</summary>
+              <p>Save about <span id="hbOfflineSize">37 MB</span> of application files in this browser. Save your workspace separately.</p>
+              <div class="actions left">
+                <button type="button" class="btn" id="hbOfflinePrepare">Prepare offline copy</button>
+                <button type="button" class="btn quiet" id="hbOfflineRemove" hidden>Remove offline copy</button>
+              </div>
+              <p id="hbOfflineStatus" role="status"></p>
+            </details>
             <p class="hb-creator-credit"><small>Originally created by Anzar Sajid</small></p>
           </div>
           <figure class="hb-welcome-network">
@@ -120,6 +113,7 @@
           <a href="#/survey/fdv-check">Review flow survey</a>
           <a href="#/spills/assessment">Assess spills</a>
           <a href="#/network/schematic">Open network schematic</a>
+          <a href="bulk/index.html" target="_blank" rel="noopener">Convert coordinate workbook <small>(opens in new tab)</small></a>
           <a href="#/hydraulics/capacity">Run hydraulic calculations</a>
           <a href="#/detriment/flooding">Compare detriment scenarios</a>
           <a href="#/reports/workspace">Restore workspace</a>

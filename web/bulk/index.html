@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; worker-src 'self'; connect-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'">
+<meta name="icm-build-sha" content="local">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bulk coordinate conversion — Hydra Bench</title>
+<link rel="stylesheet" href="bulk.css?v=local">
+</head>
+<body>
+<main>
+<p><a href="../">Hydra Bench Home</a></p>
+<h1>Bulk coordinate conversion</h1>
+<p class="notice">Check results before use. The workbook and results remain in this tab’s memory until you replace the workbook or reload the page.</p>
+<p>Convert British National Grid (OSGB36 / EPSG:27700) eastings and northings in metres to ETRS89 (EPSG:4258) longitude and latitude in decimal degrees using OSTN15. Heights are not converted. This tool exports an XLSX file; it does not import or edit an ICM model. To use offline, prepare an offline copy from Home while online, then reopen the same address in this browser. Save your workspace separately.</p>
+<section>
+<h2>1. Choose a workbook</h2>
+<label for="file">Excel workbook (.xlsx, up to 20 MB)</label>
+<input id="file" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
+<p>Maximum 100 sheets, 10,000 rows and 256 columns per sheet. The first row contains headings. Formulas in coordinate cells cannot be converted.</p>
+<label for="sheet">Worksheet</label>
+<select id="sheet" disabled>
+</select>
+</section>
+<section>
+<h2>2. Assign columns</h2>
+<p>Confirm the source CRS and select the columns yourself; headings do not determine the coordinate system. Values must be numeric metres.</p>
+<div class="fields">
+<div>
+<label for="reference">Reference (optional)</label>
+<select id="reference" disabled>
+</select>
+</div>
+<div>
+<label for="east">Easting (m)</label>
+<select id="east" disabled>
+</select>
+</div>
+<div>
+<label for="north">Northing (m)</label>
+<select id="north" disabled>
+</select>
+</div>
+</div>
+<label class="confirmation">
+<input id="confirm" type="checkbox"> I confirm these columns contain British National Grid (OSGB36 / EPSG:27700) eastings and northings in metres.</label>
+<button id="convert" disabled>Convert and preview</button> <button id="cancel" disabled>Cancel</button>
+</section>
+<section>
+<h2>3. Review results</h2>
+<p>Check source coordinates, results and status before including rows in the download. Rows with errors remain visible and cannot be included.</p>
+<p>Reference cells containing formulas are rejected, including cached results. References use the displayed cell value; store identifiers as text to preserve any leading zeros not present in the display.</p>
+<p id="status" role="status" aria-live="polite">Choose a workbook to begin.</p>
+<button id="select-all" disabled>Include all valid rows</button> <button id="clear-all" disabled>Clear included rows</button>
+<p id="page-info" aria-live="polite">
+</p>
+<button id="previous" disabled>Previous page</button> <button id="next" disabled>Next page</button>
+<p id="scroll-help">The table scrolls horizontally. Focus the table region and use the arrow keys to see all columns.</p>
+<div class="table-wrap" role="region" aria-label="Coordinate results table" aria-describedby="scroll-help" tabindex="0">
+<table>
+<thead>
+<tr>
+<th scope="col">Export</th>
+<th scope="col">Source row</th>
+<th scope="col">Reference</th>
+<th scope="col">Easting (m)</th>
+<th scope="col">Northing (m)</th>
+<th scope="col">Longitude (°)</th>
+<th scope="col">Latitude (°)</th>
+<th scope="col">Status</th>
+</tr>
+</thead>
+<tbody id="rows">
+</tbody>
+</table>
+</div>
+<button id="export" disabled>Download included rows (.xlsx)</button>
+</section>
+<footer><p>Hydra Bench · Originally created by Anzar Sajid · <a href="../LICENSE.txt">GNU AGPLv3</a></p></footer>
+</main>
+<script src="../vendor/sheetjs-0.20.3/xlsx.full.min.js?v=local">
+</script>
+<script src="../assets/workbook-reader.js?v=local">
+</script>
+<script src="bulk.js?v=local">
+</script>
+</body>
+</html>

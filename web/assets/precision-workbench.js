@@ -283,12 +283,12 @@ function ensureDataTimeSeriesSurface(){
     setup=document.createElement('section');
     setup.id='pwDataSetupSurface';
     setup.className='pw-page-surface pw-data-setup-surface';
-    setup.innerHTML='<div class="pw-surface-head"><div><h3>Data setup</h3><p>Upload, inspect and assign every source here. Automatic interpretation is a starting point; generic CSV quantities remain independently overridable.</p></div></div>';
+    setup.innerHTML='<div class="pw-surface-head"><div><h3>Data setup</h3></div></div>';
     const source=qs('.source-panel'),mapping=qs('.mapping-panel'),shared=$('sharedAnalysisPanel');
     if(source){source.classList.add('pw-embedded-panel','pw-data-source-panel');setup.appendChild(source);}
     const locations=document.createElement('button');
-    locations.id='pwImportMonitorLocations';locations.type='button';locations.textContent='Import monitor locations';
-    const locationActions=makeActionGroup();locationActions.append(locations);setup.append(locationActions);
+    locations.id='pwImportMonitorLocations';locations.type='button';locations.className='btn';locations.textContent='Import monitor locations';
+    qs('.panel-head .actions',source)?.append(locations);
     locations.addEventListener('click',async()=>{
       locations.disabled=true;
       try{
@@ -308,7 +308,6 @@ function ensureDataTimeSeriesSurface(){
       events.id='pwTimeSeriesEventSurface';
       events.className='pw-page-surface pw-timeseries-event-surface';
       events.innerHTML='<summary><span><strong>Rainfall events on Time series</strong><small>WAPUG presets or manual event criteria</small></span><span class="pw-disclosure-hint">Settings and overlay</span></summary>';
-      events.open=true;
       legacy.classList.add('pw-embedded-panel');
       const title=qs('.panel-head h2',legacy),copy=qs('.panel-head p',legacy);
       if(title)title.textContent='Time series WAPUG / manual rainfall events';
@@ -418,6 +417,27 @@ function refreshReportScenarioOptions(){
   const mapped=[...models.selectedOptions].filter(o=>o.value);
   const shouldSelectAll=select.options.length===0||previous.size===0;
   select.innerHTML=mapped.map(o=>'<option value="'+esc(o.value)+'" '+((shouldSelectAll||previous.has(o.value))?'selected':'')+'>'+esc(o.textContent)+'</option>').join('');
+  refreshReportEventStatus();
+}
+function refreshReportEventStatus(){
+  const note=$('reportEventReadiness');
+  if(!note||current.workspace!=='reports'||current.page!=='report-generation')return;
+  const {status,review,modelled}=reportEventSelection($('reportIncludeComparison').checked);
+  const scenario=source=>source.display_name+' · '+source.column;
+  let text;
+  if(status==='included'){
+    const {start,end,modelled}=review.basis;
+    text='Event Review included · '+start+' to '+end+' (model clock) · '+scenario(modelled);
+  }else if(status==='scenario-excluded'){
+    text='Event Review · Select '+scenario(modelled)+' in Comparison scenarios to include the reviewed event.';
+  }else if(status==='comparison-disabled'){
+    text='Event Review · Enable Comparison diagnostics to include event evidence.';
+  }else if(status==='inputs-invalid'){
+    text='Event Review · Correct invalid event inputs, including exclusion bounds, before exporting.';
+  }else{
+    text='Event Review · Run Compare selected event for the current rainfall event and scenario in Verification.';
+  }
+  if(note.textContent!==text)note.textContent=text;
 }
 function mountReportSheetSelection(options,enabled){
   const group=document.createElement('fieldset'),legend=document.createElement('legend'),list=document.createElement('div');
@@ -565,8 +585,11 @@ function ensureReportSurfaces(){
         '<ol id="reportSectionList"></ol><small role="status" id="reportSectionStatus"></small></div>'+
       '<label>Scatter view<select id="reportScatterScale"><option value="current">Current Plots view</option><option value="linear">Linear</option><option value="log">Log₁₀ (positive pairs only)</option></select><small>Report statistics follow the eligible pair population for this selected view.</small></label>'+
       '<label>Comparison scenarios<select id="reportScenarioSelect" multiple size="4"></select><small>Only currently mapped model scenarios are available.</small></label>'+
-    '</div>';
+    '</div><small id="reportEventReadiness" role="status"></small>';
   builder.appendChild(options);mountReportLayout(options);refreshReportScenarioOptions();
+  document.addEventListener('change',refreshReportEventStatus);
+  for(const type of ['icm:route-changed','icm:comparison-mapping-changed','icm:comparison-readiness-changed',
+    'icm:comparison-interpretation-changed','icm:exclusions-changed'])window.addEventListener(type,refreshReportEventStatus);
   const reportActions=makeActionGroup();for(const id of ['downloadReportBtn','downloadFourPeriodBtn']){const b=$(id);if(b){b.classList.toggle('primary',id==='downloadReportBtn');b.textContent=id==='downloadReportBtn'?'Export assessment report':'Export four-period report';reportActions.appendChild(b);}}builder.appendChild(reportActions);
   mountAssessmentPreview(reportActions,builder);
   const mirror=document.createElement('div');mirror.id='pwReportStatusMirror';mirror.className='report-status pw-status-mirror';mirror.textContent=wsStatus?.textContent||'Report export ready when required analyses are current.';builder.appendChild(mirror);
@@ -730,13 +753,12 @@ function createScenarioChecklist(){
   const oldSmall=select.nextElementSibling?.tagName==='SMALL'?select.nextElementSibling:null;
   if(oldSmall)oldSmall.hidden=true;
   const wrap=document.createElement('div');wrap.id='pwScenarioPicker';wrap.className='pw-scenario-picker';
-  wrap.innerHTML='<button id="modelPickerTrigger" class="pw-model-picker-trigger" type="button" aria-haspopup="true" aria-controls="modelPickerPopover" aria-expanded="false">No models</button><div id="modelPickerPopover" class="pw-model-picker-popover" hidden><input class="pw-model-search" type="search" placeholder="Search model series…" aria-label="Search model series"><div class="pw-model-picker-actions"><button type="button" data-action="all">Select all</button><button type="button" data-action="none">Deselect all</button></div><div class="pw-scenario-list" role="group" aria-label="Model scenarios"></div></div><div class="pw-scenario-count">No models selected.</div>';
+  wrap.innerHTML='<button id="modelPickerTrigger" class="pw-model-picker-trigger" type="button" aria-haspopup="true" aria-controls="modelPickerPopover" aria-expanded="false">No models</button><div id="modelPickerPopover" class="pw-model-picker-popover" hidden><input class="pw-model-search" type="search" placeholder="Search model series…" aria-label="Search model series"><div class="pw-model-picker-actions"><button type="button" data-action="all">Select all</button><button type="button" data-action="none">Deselect all</button></div><div class="pw-scenario-list" role="group" aria-label="Model scenarios"></div></div>';
   select.insertAdjacentElement('afterend',wrap);
-  const trigger=$('modelPickerTrigger'),popover=$('modelPickerPopover'),search=qs('input[type="search"]',popover),list=qs('.pw-scenario-list',popover),count=qs('.pw-scenario-count',wrap);
+  const trigger=$('modelPickerTrigger'),popover=$('modelPickerPopover'),search=qs('input[type="search"]',popover),list=qs('.pw-scenario-list',popover);
   const updateCount=()=>{
     const n=select.selectedOptions.length;
     trigger.textContent=n===0?'No models':n===1?'1 model selected':n+' models selected';
-    count.textContent=n===0?'No comparison models selected.':n===1?'1 comparison model selected.':n+' comparison models selected.';
   };
   const render=()=>{
     const selected=new Set([...select.selectedOptions].map(o=>o.value)),term=(search.value||'').trim().toLowerCase();
@@ -1127,81 +1149,6 @@ function buildSecurityPage(){
   installReleaseAssurance(article);
   panel.appendChild(article);qs('main.shell').appendChild(panel);
 }
-function wireGuidedImport(){
-  const review=$('guidedImportReview'),body=$('guidedImportRows'),status=$('guidedImportStatus');
-  const roles={observed:'Observed',model:'Modelled',rainfall:'Rainfall'};
-  function render(){
-    const registry=window.ICMProjectRegistry,series=registry?.listSeries()||[];
-    const previous=new Map(qsa('select',body).map(item=>[item.dataset.series,item.value]));
-    review.hidden=!series.length;
-    if(!series.length)review.open=false;
-    body.replaceChildren();
-    status.textContent='';
-    const unresolved=series.filter(item=>!item.quantity||!item.unit).length;
-    $('guidedImportReadiness').textContent=unresolved?unresolved+' of '+series.length+' series need quantity or unit review.':series.length+' series with detected quantities and units.';
-    for(const item of series){
-      const row=body.insertRow(), source=registry.source(item.sourceId);
-      const recognised=Boolean(item.quantity&&item.unit);
-      const role=Object.hasOwn(roles,item.role)?roles[item.role]:'Review required';
-      const possible=recognised?role:role+' · confirm quantity and unit';
-      const identity=row.insertCell();
-      const label=document.createElement('strong');
-      label.textContent=item.label;
-      const metadata=document.createElement('small');
-      metadata.textContent=[source?.format||'Unknown',item.assetId].filter(Boolean).join(' · ');
-      identity.append(label,metadata);
-      row.insertCell().textContent=(item.quantity||'Unresolved')+' · '+(item.unit||'Unresolved');
-      const suggestion=row.insertCell();
-      suggestion.textContent=possible;
-      if(!recognised)suggestion.setAttribute('data-needs-review','');
-      const choose=document.createElement('select');
-      choose.dataset.series=item.key;
-      choose.setAttribute('aria-label','Role for '+item.label);
-      choose.add(new Option('Keep existing assignments',''));
-      for(const [key,label] of Object.entries(roles))choose.add(new Option(label,key));
-      choose.value=previous.get(item.key)||'';
-      row.insertCell().append(choose);
-    }
-  }
-  $('guidedImportApply').addEventListener('click',()=>{
-    const selected=qsa('select',body).filter(control=>control.value);
-    const checkedRoles={observed:[],model:[],rainfall:[]};
-    for(const control of selected){
-      const series=window.ICMProjectRegistry?.getSeries(control.dataset.series);
-      if(!series){render();status.textContent='Sources changed. Review the current rows again.';return;}
-      checkedRoles[control.value].push(series.key);
-    }
-    if(!selected.length){status.textContent='Choose at least one role to stage.';return;}
-    if(checkedRoles.observed.length>1||checkedRoles.rainfall.length>1){
-      status.textContent='Choose at most one observed series and one rainfall series.';
-      return;
-    }
-    const plans=[
-      [$('observedSelect'),checkedRoles.observed],
-      [$('modelSelect'),checkedRoles.model],
-      [$('rainSelect'),checkedRoles.rainfall],
-    ];
-    if(plans.some(([control,keys])=>keys.some(key=>![...control.options].some(option=>option.value===key)))){
-      status.textContent='A chosen series is unavailable for that assignment. Check its interpretation and try again.';
-      return;
-    }
-    for(const [control,keys] of plans){
-      if(!keys.length)continue;
-      if(control.multiple){
-        for(const option of control.options)if(keys.includes(option.value))option.selected=true;
-      }else{
-        control.value=keys[0];
-      }
-      control.dispatchEvent(new Event('change',{bubbles:true}));
-    }
-    status.textContent='Selections staged. Review quantity and units and use Apply assignments to confirm.';
-  });
-  review.addEventListener('toggle',()=>{if(review.open)render();});
-  window.addEventListener('icm:source-pool-changed',()=>{
-    if(review.open)render();
-    else review.hidden=!(window.ICMProjectRegistry?.listSeries().length);
-  });
-}
 function wireComparisonRecovery(){
   const head=$('runCompareBtn')?.closest('.panel-head');
   if(!head)return;
@@ -1391,11 +1338,22 @@ function wireVerificationEvents(){
     const observed=mappingObject(state.mapping.observed),model=mappingObject(modelKey);
     return comparisonInputSignature(observed,model?[model]:[]);
   };
-  let generation=0,plottedEvent=null;
-  function clearGraph(){plottedEvent=null;graph.disabled=true;}
+  let generation=0,reviewedEvent=null;
+  const selectedEvent=()=>events.value?state.rainEvents[Number(events.value)]:null;
+  function currentEventReview(){
+    if(!reviewedEvent||!rainEventsFresh()||reviewedEvent.event!==selectedEvent()||
+       reviewedEvent.scenario!==models.value||!state.mapping.models.includes(reviewedEvent.scenario)||
+       reviewedEvent.rainfall!==state.rainEventSignature||
+       reviewedEvent.signature!==selectedComparisonSignature())return null;
+    const observed=mappingObject(state.mapping.observed),model=mappingObject(models.value);
+    if(rainfallPairs(observed,model).some(pair=>!comparisonReadiness(pair.observed,pair.model,pair.options).canCalculate))return null;
+    return reviewedEvent;
+  }
+  diagnostic.currentEventReview=currentEventReview;
+  function clearReview(){reviewedEvent=null;graph.disabled=true;}
   const active=()=>current.workspace==='graphs'&&current.page==='events';
   function refresh(){
-    ++generation;clearGraph();
+    ++generation;clearReview();
     events.replaceChildren();models.replaceChildren();
     if(rainEventsFresh()){
       for(const [index,event] of state.rainEvents.entries())
@@ -1410,37 +1368,39 @@ function wireVerificationEvents(){
     output.textContent=run.disabled?'Apply an observed and modelled mapping, then calculate rainfall events in Time series.':'Choose a rainfall event and modelled scenario.';
   }
   for(const control of [events,models])control.addEventListener('change',()=>{
-    ++generation;clearGraph();run.disabled=false;output.textContent='Selection changed. Compare the selected event to refresh results.';
+    ++generation;clearReview();run.disabled=false;output.textContent='Selection changed. Compare the selected event to refresh results.';
   });
   run.addEventListener('click',async()=>{
     if(!rainEventsFresh()){refresh();return;}
     const obs=mappingObject(state.mapping.observed),model=mappingObject(models.value);
-    const event=state.rainEvents[Number(events.value)];
+    const event=selectedEvent();
     if(!obs||!model||!event)return;
     const readiness=comparisonReadiness(obs,model,{start:event.start,end:event.end});
     if(!readiness.canCalculate&&!readiness.emptySupport){
-      ++generation;clearGraph();output.textContent=readiness.reason;readinessView.open(models.value);return;
+      ++generation;clearReview();output.textContent=readiness.reason;readinessView.open(models.value);return;
     }
     for(const pair of rainfallPairs(obs,model)){
       const gauge=comparisonReadiness(pair.observed,pair.model,pair.options);
       if(!gauge.canCalculate){
-        ++generation;clearGraph();output.textContent='Rainfall clock · '+gauge.reason;readinessView.open(pair.key);return;
+        ++generation;clearReview();output.textContent='Rainfall clock · '+gauge.reason;readinessView.open(pair.key);return;
       }
     }
-    const request=++generation,signature=selectedComparisonSignature(),rainfall=state.rainEventSignature;
-    clearGraph();run.disabled=true;output.textContent='Comparing event…';
+    const request=++generation,scenario=models.value,signature=selectedComparisonSignature(),rainfall=state.rainEventSignature;
+    clearReview();run.disabled=true;output.textContent='Comparing event…';
     try{
+      const basis={
+        start:event.start,end:event.end,rainfall_depth_mm:event.total_depth_mm,
+        observed:workspaceSeries(state.mapping.observed),modelled:workspaceSeries(scenario),
+        rainfall:workspaceSeries(state.mapping.rain),rainfall_criteria:appliedRainCriteria(),
+        max_gap_seconds:Number($('gapInput').value||900),offset_minutes:Number($('offsetInput').value||0),
+        exclusions:[...exclusionPayload(true,'observed',state.mapping.observed),...exclusionPayload(true,'model',scenario)],
+      };
       const values=await engine.call('verification_event_comparison',{
         obs_path:obs.item.virtualPath,obs_col:obs.col,model_path:model.item.virtualPath,model_col:model.col,
-        start:event.start,end:event.end,max_gap_seconds:Number($('gapInput').value||900),
-        offset_minutes:Number($('offsetInput').value||0),
-        exclusions_json:JSON.stringify([...exclusionPayload(true,'observed',state.mapping.observed),...exclusionPayload(true,'model',models.value)]),
+        start:basis.start,end:basis.end,max_gap_seconds:basis.max_gap_seconds,
+        offset_minutes:basis.offset_minutes,exclusions_json:JSON.stringify(basis.exclusions),
       });
       if(request!==generation||!active())return;
-      if(!rainEventsFresh()||rainfall!==state.rainEventSignature||signature!==selectedComparisonSignature()){
-        refresh();output.textContent='Event inputs changed. Recalculate before using the result.';return;
-      }
-      plottedEvent={range:[event.start,event.end],signature,rainfall};graph.disabled=false;
       const number=value=>Number.isFinite(value)?Number(value.toPrecision(5)).toString():'—';
       const rate=value=>Number.isFinite(value)?number(value)+' '+values.unit:'Unavailable';
       const rows=[
@@ -1452,6 +1412,11 @@ function wireVerificationEvents(){
         ['Peak lag (model − observed)',values.peak_time_ambiguous?'Ambiguous (tied peak)':Number.isFinite(values.peak_lag_minutes)?number(values.peak_lag_minutes)+' min':'Unavailable'],
       ];
       if(values.observed_volume_m3!==null)rows.push(['Observed volume',number(values.observed_volume_m3)+' m³'],['Modelled volume',number(values.modelled_volume_m3)+' m³']);
+      reviewedEvent={event,scenario,signature,rainfall,basis,values,rows};
+      if(!currentEventReview()){
+        refresh();output.textContent='Event inputs changed. Recalculate before using the result.';return;
+      }
+      graph.disabled=false;
       output.replaceChildren();
       for(const [label,value] of rows){
         const card=document.createElement('div'),title=document.createElement('strong'),caption=document.createElement('span');
@@ -1464,11 +1429,11 @@ function wireVerificationEvents(){
     }
   });
   graph.addEventListener('click',async()=>{
-    if(!plottedEvent||!rainEventsFresh()||plottedEvent.rainfall!==state.rainEventSignature||
-       plottedEvent.signature!==selectedComparisonSignature()){
+    const review=currentEventReview();
+    if(!review){
       refresh();output.textContent='Event inputs changed. Recalculate before opening the graph.';return;
     }
-    const {range}=plottedEvent;
+    const range=[review.basis.start,review.basis.end];
     navigate('data','time-series',true);
     try{await window.ICMGraph.draw(range);}
     catch(error){$('mappingStatus').textContent=conciseErrorMessage(error);}
@@ -1478,7 +1443,7 @@ function wireVerificationEvents(){
       if(!rainEventsFresh()||!events.value||!models.value)return null;
       const signature=selectedComparisonSignature(),rainfall=state.rainEventSignature;
       return {event:events.value,model:models.value,signature,rainfall,
-        reviewed:plottedEvent?.signature===signature&&plottedEvent?.rainfall===rainfall};
+        reviewed:Boolean(currentEventReview())};
     },
     restore(context){
       if(!active()||!rainEventsFresh()||state.rainEventSignature!==context.rainfall||
@@ -1697,7 +1662,7 @@ function mount(){
   const networkPanel=document.createElement('section');networkPanel.id='tab-spill-network';networkPanel.className='tab-panel';networkPanel.hidden=true;qs('main.shell').appendChild(networkPanel);
   window.HydraProjectHome.mount(navigate,ROUTES);
   installDiagnosticLauncher();
-  buildAboutPage();buildSecurityPage();wireGuidedImport();wireVerificationOverview();wireVerificationEvents();
+  buildAboutPage();buildSecurityPage();wireVerificationOverview();wireVerificationEvents();
   const openPipeTrial=wirePipeCapacity();
   identifySubpanels();buildShell();preparePageComposition();createScenarioChecklist();wireContextUpdates();wireLegacyNavigation();wireScrollMemory();
   const initial=parseHash()||DEFAULT_ROUTE;navigate(initial.workspace,initial.page,false);

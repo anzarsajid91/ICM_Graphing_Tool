@@ -1,5 +1,6 @@
 import {confirmReviewedClock} from "./readiness-controls.mjs";
 import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
 import {chromium,firefox} from 'playwright';
 import {browserLaunchOptions,browserContextOptions} from './browser-environment.mjs';
 import {installPrivacyGuard} from './privacy-network.mjs';
@@ -13,38 +14,123 @@ page.setDefaultTimeout(30000);
 page.on('pageerror',error=>errors.push(error.message));
 const file=(name,rows)=>({name,mimeType:'text/csv',buffer:Buffer.from('Timestamp,Flow (m3/s)\n'+rows.join('\n')+'\n')});
 const row=(minute,value)=>`2026-01-01T00:0${minute}:00,${value}`;
-const obs=[row(0,1),row(1,2),row(2,1),row(3,2),row(4,1),row(5,1)];
+const obs=[row(0,1),row(1,2),row(2,1),row(3,1.5),row(4,1),row(5,1)];
 const model=[row(0,1),row(1,1),row(2,2.2),row(3,1),row(4,1),row(5,1)];
 const rain={name:'synthetic-event-rain.R',mimeType:'text/plain',buffer:Buffer.from('**FIELD: 1,RAINFALL\n**UNITS: 1,mm/h\n*CSTART\n2601010000 2601010006 1\n*CEND\n0 60 60 60 0 0 0\n')};
 const option=async(id,label)=>page.locator(id+' option').filter({hasText:label}).first().getAttribute('value');
+const navigate=(workspace,route)=>page.evaluate(([workspace,route])=>window.__ICM_PRECISION_WORKBENCH__.navigate(workspace,route),[workspace,route]);
+async function downloadReport(){
+  const [download]=await Promise.all([page.waitForEvent('download',{timeout:120000}),page.locator('#downloadReportBtn').click()]);
+  const html=await readFile(await download.path(),'utf8');
+  return {
+    event:html.match(/<section id="verification-event-review">([\s\S]*?)<\/section>/)?.[1],
+    paired:html.includes('300 / 300 s common / requested'),
+    audit:await page.evaluate(html=>{
+      const appendix=new DOMParser().parseFromString(html,'text/html').querySelector('details pre');
+      return JSON.parse(appendix.textContent).verification_event_review;
+    },html)
+  };
+}
 try {
   await guard.navigate(page,base);
   await page.locator('button[data-workspace="data"]').click();
   await page.setInputFiles('#fileInput',[file('SYNTHETIC-EVENT-REVIEW-observed.csv',obs),file('SYNTHETIC-EVENT-REVIEW-clean.csv',model),
+    file('SYNTHETIC-EVENT-REVIEW-tied.csv',[row(0,1),row(1,2.2),row(2,2.2),...model.slice(3)]),
     file('SYNTHETIC-EVENT-REVIEW-duplicate.csv',[...model.slice(0,3),row(2,5),...model.slice(3)]),
     file('SYNTHETIC-EVENT-REVIEW-nonoverlap.csv',model.map(line=>line.replace('2026-01-01','2026-01-02'))),rain]);
-  await page.waitForFunction(()=>window.__ICM_WORKBENCH__.stateSummary().readyFiles===5,null,{timeout:120000});
+  await page.waitForFunction(()=>window.__ICM_WORKBENCH__.stateSummary().readyFiles===6,null,{timeout:120000});
   await page.selectOption('#observedSelect',await option('#observedSelect','SYNTHETIC-EVENT-REVIEW-observed'));
-  await page.selectOption('#modelSelect',[await option('#modelSelect','SYNTHETIC-EVENT-REVIEW-clean'),await option('#modelSelect','SYNTHETIC-EVENT-REVIEW-duplicate'),await option('#modelSelect','SYNTHETIC-EVENT-REVIEW-nonoverlap')]);
+  await page.selectOption('#modelSelect',[await option('#modelSelect','SYNTHETIC-EVENT-REVIEW-clean'),await option('#modelSelect','SYNTHETIC-EVENT-REVIEW-tied'),await option('#modelSelect','SYNTHETIC-EVENT-REVIEW-duplicate'),await option('#modelSelect','SYNTHETIC-EVENT-REVIEW-nonoverlap')]);
   await page.selectOption('#rainSelect',await option('#rainSelect','synthetic-event-rain'));
   await page.locator('#applyMappingBtn').click();
   await page.locator('#rainCriteriaMode').selectOption('manual');
   for(const [id,value] of Object.entries({rainMinIntensity:'1',rainIntensityDuration:'1',rainEventDuration:'2',rainTotalDepth:'.1',rainDryGap:'2'})) await page.locator('#'+id).fill(value);
   await page.locator('#runRainEventsBtn').click();
   await page.waitForFunction(()=>rainEventsFresh()&&state.rainEvents.length>0&&!document.body.classList.contains('operation-busy'),null,{timeout:120000});
-  await page.evaluate(()=>window.__ICM_PRECISION_WORKBENCH__.navigate('graphs','events'));
+  await navigate('reports','report-generation');
+  const readiness=page.locator('#reportEventReadiness');
+  assert.equal(await readiness.isVisible(),true);
+  assert.match(await readiness.innerText(),/^Event Review · Run Compare selected event/);
+  await navigate('graphs','events');
   const result=page.locator('#verificationEventResult'),run=page.locator('#verificationEventRun'),graph=page.locator('#verificationEventGraph');
-  await page.selectOption('#verificationEventModel',await option('#verificationEventModel','SYNTHETIC-EVENT-REVIEW-clean'));
-  await confirmReviewedClock(page,{rainfall:true,target:'#eventComparisonReadiness'});
-  await run.click();await result.getByText('Observed volume',{exact:true}).waitFor({timeout:120000});
+  const compareEvent=async label=>{
+    await page.selectOption('#verificationEventModel',await option('#verificationEventModel',label));
+    await confirmReviewedClock(page,{rainfall:true,target:'#eventComparisonReadiness'});
+    await run.click();
+    await result.getByText('Observed volume',{exact:true}).waitFor({timeout:120000});
+  };
+  await compareEvent('SYNTHETIC-EVENT-REVIEW-tied');
+  assert.match(await result.innerText(),/Ambiguous \(tied peak\)[\s\S]*Peak lag/);
+  await compareEvent('SYNTHETIC-EVENT-REVIEW-clean');
   const text=await result.innerText();
-  assert.match(text,/Ambiguous \(tied peak\)[\s\S]*Peak lag/);
+  assert.match(text,/1 min[\s\S]*Peak lag/);
   assert.match(text,/2 m³\/s[\s\S]*Observed peak/);
   assert.match(text,/2\.2 m³\/s[\s\S]*Modelled peak/);
-  assert.match(text,/270 m³[\s\S]*Observed volume/);
+  assert.match(text,/240 m³[\s\S]*Observed volume/);
   assert.match(text,/252 m³[\s\S]*Modelled volume/);
   assert.match(text,/3 min · complete/);
   assert.equal(await graph.isEnabled(),true);
+
+  await navigate('reports','report-generation');
+  await page.locator('#reportTemplate').selectOption('verification');
+  await page.locator('#reportIncludeTimeSeries').uncheck();
+  const scenarios=page.locator('#reportScenarioSelect');
+  const clean=await option('#reportScenarioSelect','SYNTHETIC-EVENT-REVIEW-clean');
+  await scenarios.selectOption(clean);
+  assert.match(await readiness.innerText(),/^Event Review included · 2026-01-01T00:01:00 to 2026-01-01T00:04:00 \(model clock\) · SYNTHETIC-EVENT-REVIEW-clean/);
+  const eventOnly=await downloadReport();
+  assert.match(eventOnly.event,/2026-01-01T00:01:00 to 2026-01-01T00:04:00/);
+  assert.match(eventOnly.event,/Rainfall depth<\/th><td>3 mm/);
+  assert.match(eventOnly.event,/synthetic-event-rain/);
+  assert.match(eventOnly.event,/SYNTHETIC-EVENT-REVIEW-observed/);
+  assert.match(eventOnly.event,/SYNTHETIC-EVENT-REVIEW-clean/);
+  assert.match(eventOnly.event,/Common valid support<\/th><td>3 min · complete/);
+  assert.match(eventOnly.event,/Excluded time<\/th><td>0 min/);
+  assert.match(eventOnly.event,/Peak lag \(model − observed\)<\/th><td>1 min/);
+  assert.match(eventOnly.event,/Observed volume<\/th><td>240 m³/);
+  assert.match(eventOnly.event,/Modelled volume<\/th><td>252 m³/);
+  assert.equal(eventOnly.audit.metrics.common_support_seconds,180);
+  assert.equal(eventOnly.paired,false);
+  await scenarios.selectOption(await option('#reportScenarioSelect','SYNTHETIC-EVENT-REVIEW-tied'));
+  assert.match(await readiness.innerText(),/^Event Review · Select SYNTHETIC-EVENT-REVIEW-clean.* in Comparison scenarios/);
+  assert.deepEqual(await downloadReport(),{event:undefined,paired:false,audit:undefined});
+  await scenarios.selectOption(clean);
+  await page.locator('#reportIncludeComparison').uncheck();
+  assert.match(await readiness.innerText(),/^Event Review · Enable Comparison diagnostics/);
+  assert.deepEqual(await downloadReport(),{event:undefined,paired:false,audit:undefined});
+  await page.locator('#reportIncludeComparison').check();
+  await page.evaluate(()=>{
+    // Workspace restore can render an exclusion before it clears the prior review.
+    addExclusionRow({scope:'observed',reason:'Synthetic reversed exclusion',
+      start:'2026-01-01T00:03:00',end:'2026-01-01T00:02:00'});
+  });
+  assert.match(await readiness.innerText(),/^Event Review · Correct invalid event inputs/);
+  await page.locator('#downloadReportBtn').click();
+  await page.locator('#pwReportStatusMirror').getByText(/Exclusion end must be after start/).waitFor();
+  await page.evaluate(()=>{state.exclusions=[];renderExclusions();});
+  assert.match(await readiness.innerText(),/^Event Review included/);
+  await page.locator('#gapInput').evaluate(input=>{
+    input.value='120';
+    input.dispatchEvent(new Event('input',{bubbles:true}));
+    input.dispatchEvent(new Event('change',{bubbles:true}));
+  });
+  assert.match(await readiness.innerText(),/^Event Review · Run Compare selected event/);
+  assert.deepEqual(await downloadReport(),{event:undefined,paired:false,audit:undefined});
+
+  await navigate('graphs','events');
+  await compareEvent('SYNTHETIC-EVENT-REVIEW-clean');
+  await navigate('graphs','comparison');
+  await page.locator('#runCompareBtn').click();
+  await page.waitForFunction(()=>state.comparisonSnapshot?.results.some(row=>row.result?.coverage?.common_support_seconds===300),
+    null,{timeout:120000});
+  await navigate('reports','report-generation');
+  assert.match(await readiness.innerText(),/^Event Review included/);
+  const combined=await downloadReport();
+  assert.equal(combined.event,eventOnly.event);
+  assert.equal(combined.audit.metrics.peak_lag_minutes,1);
+  assert.equal(combined.paired,true);
+
+  await navigate('graphs','events');
   await page.selectOption('#verificationEventModel',await option('#verificationEventModel','SYNTHETIC-EVENT-REVIEW-duplicate'));
   assert.equal(await graph.isDisabled(),true);assert.doesNotMatch(await result.innerText(),/Observed volume/);
   await run.click();await page.waitForFunction(()=>/conflicting or duplicate timestamps|Modelled source has invalid/.test(document.querySelector('#verificationEventResult').textContent),null,{timeout:120000});
@@ -67,5 +153,5 @@ try {
   await result.getByText('Observed peak',{exact:true}).waitFor({timeout:30000});
   assert.equal(await page.locator('#verificationEventModel').inputValue(),reviewed.model,'Event Review restores the saved non-default model');
   assert.deepEqual(errors,[]);guard.assertClean();
-  console.log('Event Review cleared invalid results and recovered on a clean source.');
+  console.log('Event Review report verified canonical event metrics, whole-window separation, scenario scope and freshness.');
 } finally {await browser.close();}
