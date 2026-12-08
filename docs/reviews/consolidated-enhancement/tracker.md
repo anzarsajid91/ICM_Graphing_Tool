@@ -116,3 +116,28 @@ coordinates are incorporated into the proposed manifest. The remaining
 blocking actions are maintainer review of branch replacement and the exact
 security/claim and licence scopes. The protected-branch final reviews and
 live release remain outstanding.
+
+
+### Additional CodeQL disposition
+
+The exact PR #127 discussion exposed CodeQL alert #48 on the
+`network-coordinate-worker.js` message handler. Passing CodeQL analysis
+did not close this finding. The checked source is a dedicated worker
+used by first-party callers and validates typed, bounded coordinate
+messages. Review the exact final caller and message scope, including the
+standalone converter, and record the applicable correction or scoped
+disposition through the protected review process. The finding remains
+open in this checkpoint. [PR discussion](https://github.com/anzarsajid91/ICM_Graphing_Tool/pull/127#discussion_r4827610085)
+
+The final local inventory verified 192 staged resources and matched the
+packaged notices and approved-source inputs. A targeted follow-up for
+opening the source offer offline reached About but selected a button
+instead of the IT Security tab. The established assurance test identifies
+the tab by role. Resume that narrow UI check and preserve the independent
+two-browser offline workflow evidence already recorded. Automatic
+approval review could not authorize the follow-up shell command because
+its usage limit was reached.
+
+The proposed unmerged branch replacement and exact-source, claim and
+licence approvals remain separate. No authenticated approval for either
+was found in the PR discussion at this checkpoint.
