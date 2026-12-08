@@ -217,3 +217,31 @@ from the earlier packaged-only snapshot. The privacy suite passed 30 of
 Next action remains separate owner authorization for the guarded draft
 history replacement plus the exact source, claim and licence decisions.
 [Current merge preparation](evidence/merge-preparation/README.md)
+
+
+### Maintainer-authorized draft history reconciliation
+
+The maintainer explicitly approved replacing the exact old draft #127 head
+`5c204df78c17ad5315256630c453a595c18ff035` with the verified clean base
+`dbc5980cdd32e15d41df9649f243147b7bbc2f0c`. Confirmed the PR remained in
+draft and matched its remote head immediately before using an exact
+force-with-lease for its development branch. GitHub accepted the update
+and scheduled new workflow runs. Main was verified unchanged at
+`115fcf0c29b1f8d7f7070166e062c28b1d7d8cb4`. PR #126 is still included
+by ancestry. Scanner configuration and branch protections were unchanged.
+
+This authorization was specifically for the draft branch update. Source,
+claim and optional worker distribution review remain open. The published
+replay and snapshots remain on the separate evidence branch. The CodeQL
+alert endpoint for #48 remains inaccessible to the integration with HTTP
+403, so the exact-candidate disposition still requires authorized review.
+[PR #127](https://github.com/anzarsajid91/ICM_Graphing_Tool/pull/127) ·
+[Exact source inputs](evidence/merge-preparation/source-review.md)
+
+Both hosted Secret detection runs passed at `dbc5980`. This resolves
+the previous draft-history scan failure. The rest of the clean-base CI
+was still running at this checkpoint. The complete candidate still
+requires integration of the reviewed package and protected CI at its own
+final revision.
+[Pull request secret detection](https://github.com/anzarsajid91/ICM_Graphing_Tool/actions/runs/48047942426) ·
+[Push secret detection](https://github.com/anzarsajid91/ICM_Graphing_Tool/actions/runs/48047931292)
