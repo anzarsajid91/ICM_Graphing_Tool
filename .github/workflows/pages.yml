@@ -503,7 +503,6 @@ jobs:
             ICM_BROWSER="$engine" node web/tests/accessibility-v301-smoke.mjs
             ICM_BROWSER="$engine" node web/tests/verification-event-review-smoke.mjs
             ICM_BROWSER="$engine" node web/tests/comparison-readiness-spill-smoke.mjs
-            ICM_OFFLINE_SITE_ROOT="$PWD/_site" ICM_BROWSER="$engine" node web/tests/offline-workspace-smoke.mjs
             ICM_BROWSER="$engine" node web/tests/bulk-coordinate-validation-smoke.mjs
             ICM_BROWSER="$engine" node web/tests/fastpath-gap-hover-smoke.mjs
             HB_NETWORK_REPORT_ALL=1 ICM_BROWSER="$engine" node web/tests/network-report-mode-proof.mjs

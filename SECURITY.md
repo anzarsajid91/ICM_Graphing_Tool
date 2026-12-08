@@ -20,9 +20,6 @@ anonymisation does not create an upload exception.
 - Download fixed, reviewed application code and dependencies. Production resources
   must be served from the application's own origin. Requests must contain no
   protected information; a fixed release-version token is permitted.
-- On explicit preparation, retain the release’s fixed application files in a
-  browser cache for offline use. Verify each response against the build inventory.
-  Keep project data, request-derived cache keys and third-party URLs out of this cache.
 - Transfer data between the UI and browser workers; calculate in local memory and
   Pyodide's browser-local virtual filesystem; save in browser-local storage.
 - On explicit user action, export files to the user's device, open local print
@@ -54,21 +51,6 @@ The source scan is a conservative change detector; it is not a JavaScript
 security sandbox or a substitute for review. Browser assertions apply to the
 executed flows. Record test limitations honestly. Never state that a passing gate
 proves every possible browser/environment behaviour.
-
-## Offline application copy
-
-The Home control prepares the fixed application bundle from the current
-release. Setup requires connectivity and a secure browser context. An
-installed copy uses one release-specific cache. A controlled application
-tab serves known resources from that cache and fails closed if a resource
-is missing. An update becomes active after the browser retires tabs
-controlled by the previous copy. No uploaded file, result, report or
-project-derived identifier is stored in the release cache.
-
-Browser storage controls may limit or remove the copy. The Home setup
-also provides scoped removal of the application cache. Save any local
-workspace before closing application tabs to switch copies or return to
-online operation. See [Offline use](docs/offline-use.md) for the supported workflow.
 
 ## Repository administration
 

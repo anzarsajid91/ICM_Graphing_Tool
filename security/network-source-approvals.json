@@ -72,14 +72,6 @@
       "sha256": "9dae2262cbdd37b81d906ecf336ef3cb7c2ba139045bae9f50174670b139d52f",
       "review": "PR #126 exact-source review with explicit maintainer approval on 2026-12-07. An isolated on-demand worker reads the pinned first-party Proj4js distribution and official OSTN15 compressed grid at fixed relative paths. The grid request uses same-origin mode, omits credentials and referrer, rejects redirects and includes no engineering data. The bundled library takes an in-memory grid and finite coordinate batches. The worker bounds decompression output and verifies the official SHA-256 before registration. No basemaps, runtime metadata, external destinations, persistence or upload. The library coordinate console diagnostic is suppressed inside this worker. Malformed grid and out-of-area coordinates fail closed. The worker returns results only by local postMessage."
     },
-    "web/offline-worker.js": {
-      "sha256": "3893095707297151cb386f6f899090f5769b88e601935b4c2e8d22a161843a70",
-      "review": "2026-12-08 maintainer-approved native-only source review (evidence 6fcf2c2): Fetches only fixed same-origin assets from the staged release inventory after explicit preparation and verifies each digest."
-    },
-    "web/assets/offline-controls.js": {
-      "sha256": "a3d40cf075c509532cce4a43b809d008117ea3c310513f40dc2315759e15459f",
-      "review": "2026-12-08 maintainer-approved native-only source review (evidence 6fcf2c2): Registers the fixed first-party worker within the app scope. Prepares and removes only the app’s offline copy."
-    },
     "web/bulk/bulk.js": {
       "sha256": "542411bde3e7e7409215fc686427cd63d2504d928bb4c9728c40ef3bae6e169e",
       "review": "2026-12-08 maintainer-approved native-only source review (evidence 6fcf2c2): Reads local files, transfers typed coordinates to the existing explicitly selected local transform worker and produces local downloads."

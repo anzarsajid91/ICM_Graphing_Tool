@@ -33,7 +33,7 @@ def _inject_v2_assets(build_token: str) -> None:
         "workbench-v2.js", "fastpath-preview.js", "workbench-v2-domfix.js",
         "workbench-v3.js", "workbook-reader.js", "workbench-survey.js",
         "workflow-26.js", "detriment-workspace.js", "network-schematic-loader.js",
-        "project-home.js", "method-library.js", "precision-workbench.js", "offline-controls.js",
+        "project-home.js", "method-library.js", "precision-workbench.js",
     )
     html = html.replace('<body>', '<body class="hb-starting">', 1)
     html = html.replace('id="hbStartup" hidden', 'id="hbStartup"', 1)
@@ -90,7 +90,6 @@ def _inject_v2_assets(build_token: str) -> None:
         "assets/method-library.js",
         "assets/precision-workbench.js",
         "assets/network-schematic-loader.js",
-        "assets/offline-controls.js",
     ]
     for asset in local_assets:
         html = html.replace(f'"{asset}"', f'"{asset}?v={build_token}"')
@@ -231,8 +230,6 @@ def build() -> None:
 
     if not manifest:
         raise RuntimeError("No Python modules were discovered for the Pages artifact")
-    from stage_offline import stage_offline
-    stage_offline(SITE, build_token)
     from release_integrity import write_manifest
     write_manifest(SITE)
     print(f"Built {SITE} with {len(manifest)} Python modules")

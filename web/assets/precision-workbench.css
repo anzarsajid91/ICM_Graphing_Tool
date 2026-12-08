@@ -671,11 +671,6 @@ body.pw-route-about-security .panel:has(#reviewNotes){display:none!important}
 
 .hb-project-home{display:grid;gap:16px;margin-top:16px}
 .hb-project-home .panel>h2{margin-top:0}
-.hb-offline{margin-block-start:12px}
-.hb-offline > summary{width:fit-content;color:var(--hb-action);cursor:pointer;font-weight:650}
-.hb-offline > summary:focus-visible{outline:2px solid var(--hb-focus);outline-offset:3px}
-.hb-offline > p{margin-block:8px;color:var(--hb-muted)}
-.hb-offline > p:empty{display:none}
 .hb-project-status{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:12px}
 .hb-project-status article{padding:12px;border:1px solid var(--hb-border);border-radius:var(--hb-radius-card);min-width:0}
 .hb-project-status article > button{
