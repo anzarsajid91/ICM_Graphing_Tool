@@ -1,0 +1,469 @@
+diff --git a/web/assets/network-schematic.js b/web/assets/network-schematic.js
+index fe51af1..0c2886f 100644
+--- a/web/assets/network-schematic.js
++++ b/web/assets/network-schematic.js
+@@ -2165,13 +2165,13 @@ function printDiagram(){
+ }
+ function reportGeometry(){
+   if(!network.nodes.length)return null;
+-  const overview=inOverview(),graph=sceneGraph();
++  const overview=inOverview(),graph=sceneGraph(),modeLabel=diagramModeName();
+   const figure=wholeSceneSvg();
+   figure.setAttribute('role','img');
+-  figure.setAttribute('aria-label','Network schematic');
++  figure.setAttribute('aria-label',modeLabel);
+   figure.setAttribute('width','100%');
+   figure.removeAttribute('height');
+-  return {figure:new XMLSerializer().serializeToString(figure),overview,nodes:graph.nodes.length,links:graph.edges.length};
++  return {figure:new XMLSerializer().serializeToString(figure),overview,modeLabel,nodes:graph.nodes.length,links:graph.edges.length};
+ }
+ async function exportReport(){
+   const report=window.open('','_blank');
+diff --git a/web/assets/precision-workbench.js b/web/assets/precision-workbench.js
+index cb1f1b5..1895d9a 100644
+--- a/web/assets/precision-workbench.js
++++ b/web/assets/precision-workbench.js
+@@ -418,6 +418,27 @@ function refreshReportScenarioOptions(){
+   const mapped=[...models.selectedOptions].filter(o=>o.value);
+   const shouldSelectAll=select.options.length===0||previous.size===0;
+   select.innerHTML=mapped.map(o=>'<option value="'+esc(o.value)+'" '+((shouldSelectAll||previous.has(o.value))?'selected':'')+'>'+esc(o.textContent)+'</option>').join('');
++  refreshReportEventStatus();
++}
++function refreshReportEventStatus(){
++  const note=$('reportEventReadiness');
++  if(!note||current.workspace!=='reports'||current.page!=='report-generation')return;
++  const {status,review,modelled}=reportEventSelection($('reportIncludeComparison').checked);
++  const scenario=source=>source.display_name+' · '+source.column;
++  let text;
++  if(status==='included'){
++    const {start,end,modelled}=review.basis;
++    text='Event Review included · '+start+' to '+end+' (model clock) · '+scenario(modelled);
++  }else if(status==='scenario-excluded'){
++    text='Event Review · Select '+scenario(modelled)+' in Comparison scenarios to include the reviewed event.';
++  }else if(status==='comparison-disabled'){
++    text='Event Review · Enable Comparison diagnostics to include event evidence.';
++  }else if(status==='inputs-invalid'){
++    text='Event Review · Correct invalid event inputs, including exclusion bounds, before exporting.';
++  }else{
++    text='Event Review · Run Compare selected event for the current rainfall event and scenario in Verification.';
++  }
++  if(note.textContent!==text)note.textContent=text;
+ }
+ function mountReportSheetSelection(options,enabled){
+   const group=document.createElement('fieldset'),legend=document.createElement('legend'),list=document.createElement('div');
+@@ -565,8 +586,11 @@ function ensureReportSurfaces(){
+         '<ol id="reportSectionList"></ol><small role="status" id="reportSectionStatus"></small></div>'+
+       '<label>Scatter view<select id="reportScatterScale"><option value="current">Current Plots view</option><option value="linear">Linear</option><option value="log">Log₁₀ (positive pairs only)</option></select><small>Report statistics follow the eligible pair population for this selected view.</small></label>'+
+       '<label>Comparison scenarios<select id="reportScenarioSelect" multiple size="4"></select><small>Only currently mapped model scenarios are available.</small></label>'+
+-    '</div>';
++    '</div><small id="reportEventReadiness" role="status"></small>';
+   builder.appendChild(options);mountReportLayout(options);refreshReportScenarioOptions();
++  document.addEventListener('change',refreshReportEventStatus);
++  for(const type of ['icm:route-changed','icm:comparison-mapping-changed','icm:comparison-readiness-changed',
++    'icm:comparison-interpretation-changed','icm:exclusions-changed'])window.addEventListener(type,refreshReportEventStatus);
+   const reportActions=makeActionGroup();for(const id of ['downloadReportBtn','downloadFourPeriodBtn']){const b=$(id);if(b){b.classList.toggle('primary',id==='downloadReportBtn');b.textContent=id==='downloadReportBtn'?'Export assessment report':'Export four-period report';reportActions.appendChild(b);}}builder.appendChild(reportActions);
+   mountAssessmentPreview(reportActions,builder);
+   const mirror=document.createElement('div');mirror.id='pwReportStatusMirror';mirror.className='report-status pw-status-mirror';mirror.textContent=wsStatus?.textContent||'Report export ready when required analyses are current.';builder.appendChild(mirror);
+@@ -1391,11 +1415,22 @@ function wireVerificationEvents(){
+     const observed=mappingObject(state.mapping.observed),model=mappingObject(modelKey);
+     return comparisonInputSignature(observed,model?[model]:[]);
+   };
+-  let generation=0,plottedEvent=null;
+-  function clearGraph(){plottedEvent=null;graph.disabled=true;}
++  let generation=0,reviewedEvent=null;
++  const selectedEvent=()=>events.value?state.rainEvents[Number(events.value)]:null;
++  function currentEventReview(){
++    if(!reviewedEvent||!rainEventsFresh()||reviewedEvent.event!==selectedEvent()||
++       reviewedEvent.scenario!==models.value||!state.mapping.models.includes(reviewedEvent.scenario)||
++       reviewedEvent.rainfall!==state.rainEventSignature||
++       reviewedEvent.signature!==selectedComparisonSignature())return null;
++    const observed=mappingObject(state.mapping.observed),model=mappingObject(models.value);
++    if(rainfallPairs(observed,model).some(pair=>!comparisonReadiness(pair.observed,pair.model,pair.options).canCalculate))return null;
++    return reviewedEvent;
++  }
++  diagnostic.currentEventReview=currentEventReview;
++  function clearReview(){reviewedEvent=null;graph.disabled=true;}
+   const active=()=>current.workspace==='graphs'&&current.page==='events';
+   function refresh(){
+-    ++generation;clearGraph();
++    ++generation;clearReview();
+     events.replaceChildren();models.replaceChildren();
+     if(rainEventsFresh()){
+       for(const [index,event] of state.rainEvents.entries())
+@@ -1410,37 +1445,39 @@ function wireVerificationEvents(){
+     output.textContent=run.disabled?'Apply an observed and modelled mapping, then calculate rainfall events in Time series.':'Choose a rainfall event and modelled scenario.';
+   }
+   for(const control of [events,models])control.addEventListener('change',()=>{
+-    ++generation;clearGraph();run.disabled=false;output.textContent='Selection changed. Compare the selected event to refresh results.';
++    ++generation;clearReview();run.disabled=false;output.textContent='Selection changed. Compare the selected event to refresh results.';
+   });
+   run.addEventListener('click',async()=>{
+     if(!rainEventsFresh()){refresh();return;}
+     const obs=mappingObject(state.mapping.observed),model=mappingObject(models.value);
+-    const event=state.rainEvents[Number(events.value)];
++    const event=selectedEvent();
+     if(!obs||!model||!event)return;
+     const readiness=comparisonReadiness(obs,model,{start:event.start,end:event.end});
+     if(!readiness.canCalculate&&!readiness.emptySupport){
+-      ++generation;clearGraph();output.textContent=readiness.reason;readinessView.open(models.value);return;
++      ++generation;clearReview();output.textContent=readiness.reason;readinessView.open(models.value);return;
+     }
+     for(const pair of rainfallPairs(obs,model)){
+       const gauge=comparisonReadiness(pair.observed,pair.model,pair.options);
+       if(!gauge.canCalculate){
+-        ++generation;clearGraph();output.textContent='Rainfall clock · '+gauge.reason;readinessView.open(pair.key);return;
++        ++generation;clearReview();output.textContent='Rainfall clock · '+gauge.reason;readinessView.open(pair.key);return;
+       }
+     }
+-    const request=++generation,signature=selectedComparisonSignature(),rainfall=state.rainEventSignature;
+-    clearGraph();run.disabled=true;output.textContent='Comparing event…';
++    const request=++generation,scenario=models.value,signature=selectedComparisonSignature(),rainfall=state.rainEventSignature;
++    clearReview();run.disabled=true;output.textContent='Comparing event…';
+     try{
++      const basis={
++        start:event.start,end:event.end,rainfall_depth_mm:event.total_depth_mm,
++        observed:workspaceSeries(state.mapping.observed),modelled:workspaceSeries(scenario),
++        rainfall:workspaceSeries(state.mapping.rain),rainfall_criteria:appliedRainCriteria(),
++        max_gap_seconds:Number($('gapInput').value||900),offset_minutes:Number($('offsetInput').value||0),
++        exclusions:[...exclusionPayload(true,'observed',state.mapping.observed),...exclusionPayload(true,'model',scenario)],
++      };
+       const values=await engine.call('verification_event_comparison',{
+         obs_path:obs.item.virtualPath,obs_col:obs.col,model_path:model.item.virtualPath,model_col:model.col,
+-        start:event.start,end:event.end,max_gap_seconds:Number($('gapInput').value||900),
+-        offset_minutes:Number($('offsetInput').value||0),
+-        exclusions_json:JSON.stringify([...exclusionPayload(true,'observed',state.mapping.observed),...exclusionPayload(true,'model',models.value)]),
++        start:basis.start,end:basis.end,max_gap_seconds:basis.max_gap_seconds,
++        offset_minutes:basis.offset_minutes,exclusions_json:JSON.stringify(basis.exclusions),
+       });
+       if(request!==generation||!active())return;
+-      if(!rainEventsFresh()||rainfall!==state.rainEventSignature||signature!==selectedComparisonSignature()){
+-        refresh();output.textContent='Event inputs changed. Recalculate before using the result.';return;
+-      }
+-      plottedEvent={range:[event.start,event.end],signature,rainfall};graph.disabled=false;
+       const number=value=>Number.isFinite(value)?Number(value.toPrecision(5)).toString():'—';
+       const rate=value=>Number.isFinite(value)?number(value)+' '+values.unit:'Unavailable';
+       const rows=[
+@@ -1452,6 +1489,11 @@ function wireVerificationEvents(){
+         ['Peak lag (model − observed)',values.peak_time_ambiguous?'Ambiguous (tied peak)':Number.isFinite(values.peak_lag_minutes)?number(values.peak_lag_minutes)+' min':'Unavailable'],
+       ];
+       if(values.observed_volume_m3!==null)rows.push(['Observed volume',number(values.observed_volume_m3)+' m³'],['Modelled volume',number(values.modelled_volume_m3)+' m³']);
++      reviewedEvent={event,scenario,signature,rainfall,basis,values,rows};
++      if(!currentEventReview()){
++        refresh();output.textContent='Event inputs changed. Recalculate before using the result.';return;
++      }
++      graph.disabled=false;
+       output.replaceChildren();
+       for(const [label,value] of rows){
+         const card=document.createElement('div'),title=document.createElement('strong'),caption=document.createElement('span');
+@@ -1464,11 +1506,11 @@ function wireVerificationEvents(){
+     }
+   });
+   graph.addEventListener('click',async()=>{
+-    if(!plottedEvent||!rainEventsFresh()||plottedEvent.rainfall!==state.rainEventSignature||
+-       plottedEvent.signature!==selectedComparisonSignature()){
++    const review=currentEventReview();
++    if(!review){
+       refresh();output.textContent='Event inputs changed. Recalculate before opening the graph.';return;
+     }
+-    const {range}=plottedEvent;
++    const range=[review.basis.start,review.basis.end];
+     navigate('data','time-series',true);
+     try{await window.ICMGraph.draw(range);}
+     catch(error){$('mappingStatus').textContent=conciseErrorMessage(error);}
+@@ -1478,7 +1520,7 @@ function wireVerificationEvents(){
+       if(!rainEventsFresh()||!events.value||!models.value)return null;
+       const signature=selectedComparisonSignature(),rainfall=state.rainEventSignature;
+       return {event:events.value,model:models.value,signature,rainfall,
+-        reviewed:plottedEvent?.signature===signature&&plottedEvent?.rainfall===rainfall};
++        reviewed:Boolean(currentEventReview())};
+     },
+     restore(context){
+       if(!active()||!rainEventsFresh()||state.rainEventSignature!==context.rainfall||
+diff --git a/web/assets/runtime.release.js b/web/assets/runtime.release.js
+index 5152769..3434036 100644
+--- a/web/assets/runtime.release.js
++++ b/web/assets/runtime.release.js
+@@ -2872,6 +2872,37 @@ function reportAnalysisPeriod(){
+   const end=explicit.end||(ends.length?ends[ends.length-1]:null);
+   return [start,end];
+ }
++function reportEventSelection(includeComparison){
++  if(!includeComparison)return {status:'comparison-disabled',review:null};
++  let review;
++  try{
++    review=diagnostic.currentEventReview?.();
++  }catch{
++    // The builder can inspect an edited or restored exclusion before strict export validation.
++    return {status:'inputs-invalid',review:null};
++  }
++  if(!review)return {status:'review-required',review:null};
++  const scenarioControl=$('reportScenarioSelect');
++  if(scenarioControl&&![...scenarioControl.selectedOptions].some(option=>option.value===review.scenario))
++    return {status:'scenario-excluded',review:null,modelled:review.basis.modelled};
++  return {status:'included',review};
++}
++function reportEventReview({basis,rows}){
++  const label=source=>source.display_name+' · '+source.column;
++  const details=[
++    ['Event window (model clock)',basis.start+' to '+basis.end],
++    ['Rainfall depth',basis.rainfall_depth_mm+' mm'],
++    ['Rainfall source',label(basis.rainfall)],
++    ['Observed series',label(basis.observed)],
++    ['Modelled scenario',label(basis.modelled)],
++    ...rows
++  ];
++  return '<section id="verification-event-review"><h2>Verification event review</h2>'+
++    '<p>Event metrics use common valid hydraulic support within the selected rainfall event.</p>'+
++    '<div class="table-wrap"><table><tbody>'+details.map(([name,value])=>
++      '<tr><th scope="row">'+esc(name)+'</th><td>'+esc(value)+'</td></tr>').join('')+
++    '</tbody></table></div></section>';
++}
+ async function compileAssessmentReport(){
+   const options=reportOptions();
+   assertFreshResults(options);
+@@ -2900,6 +2931,7 @@ async function compileAssessmentReport(){
+   const reportSignature=analysisSignature(),reportSpillSignature=spillInputSignature(),period=!mapped&&storageEvidence?
+     [state.storage.physical?.analysis_start,state.storage.physical?.analysis_end]:reportAnalysisPeriod();
+   const reportSettings=JSON.stringify(options);
++  const eventReview=reportEventSelection(options.include_comparison).review;
+   const sections={};
+   let timeFigure='';
+   if(options.include_time_series&&mapped){
+@@ -2956,13 +2988,13 @@ async function compileAssessmentReport(){
+     }
+     if(!allSelected)comparison+='<p class="muted">Residual, cumulative and exceedance plots use the full mapped scenario set. Select all mapped scenarios to include them.</p>';
+     if(diag.length)comparison+='<div class="report-grid">'+diag.join('')+'</div>';
+-    sections.comparison=comparison;
++    sections.comparison=(eventReview?reportEventReview(eventReview):'')+comparison;
+   }
+
+   if(professional||survey)sections.survey=professional+(survey||'');
+   if(network)sections.network='<h2>Network schematic</h2><figure class="figure">'+network.figure+'<figcaption>'+
+-    network.nodes+(network.overview?' points · ':' nodes · ')+network.links+(network.overview?' reaches and links · Simplified overview':' links · Detailed schematic')+
+-    ' · Nominal connectivity</figcaption></figure>';
++    esc(network.modeLabel)+' · '+network.nodes+(network.overview?' points · ':' nodes · ')+
++    network.links+(network.overview?' reaches and links':' links')+' · Nominal connectivity</figcaption></figure>';
+   if(sheets)sections.calculations='<h2>Engineering calculation sheets</h2>'+sheets.html;
+   if(!calculationOnly)body+=diagnostic.reportReadinessSummary?.(options)||'';
+   body+=arrangeReportSections(sections,options.section_order);
+@@ -2981,6 +3013,7 @@ async function compileAssessmentReport(){
+     report_options:options,
+     ...(options.include_spills_storage?{spills:state.spillSnapshot,storage:state.storage}:{}),
+     ...(options.include_comparison?{comparison:state.comparisonSnapshot,rating_diagnostic:state.rating||null}:{}),
++    ...(eventReview?{verification_event_review:{basis:eventReview.basis,metrics:eventReview.values}}:{}),
+     ...(options.include_survey?{professional_flow_survey:diagnostic.lastProfessionalSurvey||null}:{}),
+     project_registry:window.ICMProjectRegistry?.snapshot()||null,execution:diagnostic.execution||'unknown'
+   },null,2))+'</pre></details>';
+@@ -2991,6 +3024,8 @@ async function compileAssessmentReport(){
+   const html=body.includes('class="report-plot"')?await interactiveReportHtml(shell):shell;
+   if(reportSignature!==analysisSignature()||reportSpillSignature!==spillInputSignature()||reportSettings!==JSON.stringify(reportOptions()))
+     throw new Error('Inputs or sections changed during report generation. Generate it again.');
++  if(eventReview!==reportEventSelection(options.include_comparison).review)
++    throw new Error('Event Review changed during report generation. Generate it again.');
+   if(sheets&&JSON.stringify(sheets.revisions)!==JSON.stringify(selectedSheets().reportSheets(options.calculation_sheets,false).revisions))
+     throw new Error('Calculation sheets changed during report generation. Generate it again.');
+   return {html,filename:(surveyOnly?'icm-workbench-survey-report-':'icm-workbench-report-')+new Date().toISOString().slice(0,10)+'.html',
+diff --git a/web/tests/network-report-mode-proof.mjs b/web/tests/network-report-mode-proof.mjs
+new file mode 100644
+index 0000000..c51fb91
+--- /dev/null
++++ b/web/tests/network-report-mode-proof.mjs
+@@ -0,0 +1,47 @@
++import assert from 'node:assert/strict';
++import {readFile} from 'node:fs/promises';
++import {chromium,firefox} from 'playwright';
++import {browserLaunchOptions,browserContextOptions} from './browser-environment.mjs';
++import {installPrivacyGuard,resourcePaths} from './privacy-network.mjs';
++
++const engine=process.env.ICM_BROWSER||'chromium';
++const base=process.env.ICM_BASE_URL;
++const browser=await (engine==='firefox'?firefox:chromium).launch(browserLaunchOptions());
++const context=await browser.newContext({...browserContextOptions(),acceptDownloads:true});
++const sources=resourcePaths(process.env.HB_FIXTURE_SOURCE_ROOT||process.cwd());
++const privacy=installPrivacyGuard(context,base,{paths:sources,canaries:['SyntheticNetworkReport']});
++const page=await context.newPage();
++try{
++  await privacy.navigate(page,base);
++  await page.getByRole('link',{name:'Open network schematic'}).click();
++  await page.setInputFiles('#nsLoadInput',{name:'SyntheticNetworkReport.csv',mimeType:'text/csv',buffer:await readFile(new URL('../../docs/reviews/v3.0.1/evidence/branched-network.csv',import.meta.url))});
++  await page.locator('#nsContextUnits').check();
++  await page.locator('#nsContextApply').click();
++  await page.locator('#nsContextApply').waitFor({state:'hidden'});
++  const modes=process.env.HB_NETWORK_REPORT_ALL?
++    [['nsDetailed','Detailed network'],['nsSimplified','Simplified network'],['nsOverview','Engineering schematic'],['nsStrategic','Strategic asset diagram'],['nsSystem','System overview']]:
++    [['nsStrategic','Strategic asset diagram']];
++  const observed=[];
++  for(const [button,expected] of modes){
++    await page.locator('#'+button).click();
++    assert.equal(await page.locator('#nsSvg').getAttribute('aria-label'),expected);
++    await page.locator('.pw-primary-nav [data-workspace="reports"]').click();
++    await page.getByLabel('Report template',{exact:true}).selectOption('network');
++    const pending=page.waitForEvent('download',{timeout:30000});
++    await page.locator('#downloadReportBtn').click();
++    const report=await readFile(await (await pending).path(),'utf8');
++    const output=await page.evaluate(html=>{
++      const doc=new DOMParser().parseFromString(html,'text/html');
++      const heading=[...doc.querySelectorAll('h2')].find(el=>el.textContent==='Network schematic');
++      const figure=heading?.nextElementSibling;
++      return {label:figure?.querySelector('svg')?.getAttribute('aria-label'),caption:figure?.querySelector('figcaption')?.textContent};
++    },report);
++    const desired=process.env.HB_EXPECT_REPORT_MODE!=='baseline';
++    assert.equal(output.label===expected,desired,JSON.stringify(output));
++    assert.equal(output.caption.includes(expected),desired,JSON.stringify(output));
++    observed.push({expected,...output});
++    await page.locator('.pw-primary-nav [data-workspace="network"]').click();
++  }
++  privacy.assertClean();
++  console.log(JSON.stringify({engine,observed}));
++}finally{await browser.close();}
+diff --git a/web/tests/verification-event-review-smoke.mjs b/web/tests/verification-event-review-smoke.mjs
+index 83c78cf..274fbd4 100644
+--- a/web/tests/verification-event-review-smoke.mjs
++++ b/web/tests/verification-event-review-smoke.mjs
+@@ -1,5 +1,6 @@
+ import {confirmReviewedClock} from "./readiness-controls.mjs";
+ import assert from 'node:assert/strict';
++import {readFile} from 'node:fs/promises';
+ import {chromium,firefox} from 'playwright';
+ import {browserLaunchOptions,browserContextOptions} from './browser-environment.mjs';
+ import {installPrivacyGuard} from './privacy-network.mjs';
+@@ -13,38 +14,123 @@ page.setDefaultTimeout(30000);
+ page.on('pageerror',error=>errors.push(error.message));
+ const file=(name,rows)=>({name,mimeType:'text/csv',buffer:Buffer.from('Timestamp,Flow (m3/s)\n'+rows.join('\n')+'\n')});
+ const row=(minute,value)=>`2026-01-01T00:0${minute}:00,${value}`;
+-const obs=[row(0,1),row(1,2),row(2,1),row(3,2),row(4,1),row(5,1)];
++const obs=[row(0,1),row(1,2),row(2,1),row(3,1.5),row(4,1),row(5,1)];
+ const model=[row(0,1),row(1,1),row(2,2.2),row(3,1),row(4,1),row(5,1)];
+ const rain={name:'synthetic-event-rain.R',mimeType:'text/plain',buffer:Buffer.from('**FIELD: 1,RAINFALL\n**UNITS: 1,mm/h\n*CSTART\n2601010000 2601010006 1\n*CEND\n0 60 60 60 0 0 0\n')};
+ const option=async(id,label)=>page.locator(id+' option').filter({hasText:label}).first().getAttribute('value');
++const navigate=(workspace,route)=>page.evaluate(([workspace,route])=>window.__ICM_PRECISION_WORKBENCH__.navigate(workspace,route),[workspace,route]);
++async function downloadReport(){
++  const [download]=await Promise.all([page.waitForEvent('download',{timeout:120000}),page.locator('#downloadReportBtn').click()]);
++  const html=await readFile(await download.path(),'utf8');
++  return {
++    event:html.match(/<section id="verification-event-review">([\s\S]*?)<\/section>/)?.[1],
++    paired:html.includes('300 / 300 s common / requested'),
++    audit:await page.evaluate(html=>{
++      const appendix=new DOMParser().parseFromString(html,'text/html').querySelector('details pre');
++      return JSON.parse(appendix.textContent).verification_event_review;
++    },html)
++  };
++}
+ try {
+   await guard.navigate(page,base);
+   await page.locator('button[data-workspace="data"]').click();
+   await page.setInputFiles('#fileInput',[file('SYNTHETIC-EVENT-REVIEW-observed.csv',obs),file('SYNTHETIC-EVENT-REVIEW-clean.csv',model),
++    file('SYNTHETIC-EVENT-REVIEW-tied.csv',[row(0,1),row(1,2.2),row(2,2.2),...model.slice(3)]),
+     file('SYNTHETIC-EVENT-REVIEW-duplicate.csv',[...model.slice(0,3),row(2,5),...model.slice(3)]),
+     file('SYNTHETIC-EVENT-REVIEW-nonoverlap.csv',model.map(line=>line.replace('2026-01-01','2026-01-02'))),rain]);
+-  await page.waitForFunction(()=>window.__ICM_WORKBENCH__.stateSummary().readyFiles===5,null,{timeout:120000});
++  await page.waitForFunction(()=>window.__ICM_WORKBENCH__.stateSummary().readyFiles===6,null,{timeout:120000});
+   await page.selectOption('#observedSelect',await option('#observedSelect','SYNTHETIC-EVENT-REVIEW-observed'));
+-  await page.selectOption('#modelSelect',[await option('#modelSelect','SYNTHETIC-EVENT-REVIEW-clean'),await option('#modelSelect','SYNTHETIC-EVENT-REVIEW-duplicate'),await option('#modelSelect','SYNTHETIC-EVENT-REVIEW-nonoverlap')]);
++  await page.selectOption('#modelSelect',[await option('#modelSelect','SYNTHETIC-EVENT-REVIEW-clean'),await option('#modelSelect','SYNTHETIC-EVENT-REVIEW-tied'),await option('#modelSelect','SYNTHETIC-EVENT-REVIEW-duplicate'),await option('#modelSelect','SYNTHETIC-EVENT-REVIEW-nonoverlap')]);
+   await page.selectOption('#rainSelect',await option('#rainSelect','synthetic-event-rain'));
+   await page.locator('#applyMappingBtn').click();
+   await page.locator('#rainCriteriaMode').selectOption('manual');
+   for(const [id,value] of Object.entries({rainMinIntensity:'1',rainIntensityDuration:'1',rainEventDuration:'2',rainTotalDepth:'.1',rainDryGap:'2'})) await page.locator('#'+id).fill(value);
+   await page.locator('#runRainEventsBtn').click();
+   await page.waitForFunction(()=>rainEventsFresh()&&state.rainEvents.length>0&&!document.body.classList.contains('operation-busy'),null,{timeout:120000});
+-  await page.evaluate(()=>window.__ICM_PRECISION_WORKBENCH__.navigate('graphs','events'));
++  await navigate('reports','report-generation');
++  const readiness=page.locator('#reportEventReadiness');
++  assert.equal(await readiness.isVisible(),true);
++  assert.match(await readiness.innerText(),/^Event Review · Run Compare selected event/);
++  await navigate('graphs','events');
+   const result=page.locator('#verificationEventResult'),run=page.locator('#verificationEventRun'),graph=page.locator('#verificationEventGraph');
+-  await page.selectOption('#verificationEventModel',await option('#verificationEventModel','SYNTHETIC-EVENT-REVIEW-clean'));
+-  await confirmReviewedClock(page,{rainfall:true,target:'#eventComparisonReadiness'});
+-  await run.click();await result.getByText('Observed volume',{exact:true}).waitFor({timeout:120000});
++  const compareEvent=async label=>{
++    await page.selectOption('#verificationEventModel',await option('#verificationEventModel',label));
++    await confirmReviewedClock(page,{rainfall:true,target:'#eventComparisonReadiness'});
++    await run.click();
++    await result.getByText('Observed volume',{exact:true}).waitFor({timeout:120000});
++  };
++  await compareEvent('SYNTHETIC-EVENT-REVIEW-tied');
++  assert.match(await result.innerText(),/Ambiguous \(tied peak\)[\s\S]*Peak lag/);
++  await compareEvent('SYNTHETIC-EVENT-REVIEW-clean');
+   const text=await result.innerText();
+-  assert.match(text,/Ambiguous \(tied peak\)[\s\S]*Peak lag/);
++  assert.match(text,/1 min[\s\S]*Peak lag/);
+   assert.match(text,/2 m³\/s[\s\S]*Observed peak/);
+   assert.match(text,/2\.2 m³\/s[\s\S]*Modelled peak/);
+-  assert.match(text,/270 m³[\s\S]*Observed volume/);
++  assert.match(text,/240 m³[\s\S]*Observed volume/);
+   assert.match(text,/252 m³[\s\S]*Modelled volume/);
+   assert.match(text,/3 min · complete/);
+   assert.equal(await graph.isEnabled(),true);
++
++  await navigate('reports','report-generation');
++  await page.locator('#reportTemplate').selectOption('verification');
++  await page.locator('#reportIncludeTimeSeries').uncheck();
++  const scenarios=page.locator('#reportScenarioSelect');
++  const clean=await option('#reportScenarioSelect','SYNTHETIC-EVENT-REVIEW-clean');
++  await scenarios.selectOption(clean);
++  assert.match(await readiness.innerText(),/^Event Review included · 2026-01-01T00:01:00 to 2026-01-01T00:04:00 \(model clock\) · SYNTHETIC-EVENT-REVIEW-clean/);
++  const eventOnly=await downloadReport();
++  assert.match(eventOnly.event,/2026-01-01T00:01:00 to 2026-01-01T00:04:00/);
++  assert.match(eventOnly.event,/Rainfall depth<\/th><td>3 mm/);
++  assert.match(eventOnly.event,/synthetic-event-rain/);
++  assert.match(eventOnly.event,/SYNTHETIC-EVENT-REVIEW-observed/);
++  assert.match(eventOnly.event,/SYNTHETIC-EVENT-REVIEW-clean/);
++  assert.match(eventOnly.event,/Common valid support<\/th><td>3 min · complete/);
++  assert.match(eventOnly.event,/Excluded time<\/th><td>0 min/);
++  assert.match(eventOnly.event,/Peak lag \(model − observed\)<\/th><td>1 min/);
++  assert.match(eventOnly.event,/Observed volume<\/th><td>240 m³/);
++  assert.match(eventOnly.event,/Modelled volume<\/th><td>252 m³/);
++  assert.equal(eventOnly.audit.metrics.common_support_seconds,180);
++  assert.equal(eventOnly.paired,false);
++  await scenarios.selectOption(await option('#reportScenarioSelect','SYNTHETIC-EVENT-REVIEW-tied'));
++  assert.match(await readiness.innerText(),/^Event Review · Select SYNTHETIC-EVENT-REVIEW-clean.* in Comparison scenarios/);
++  assert.deepEqual(await downloadReport(),{event:undefined,paired:false,audit:undefined});
++  await scenarios.selectOption(clean);
++  await page.locator('#reportIncludeComparison').uncheck();
++  assert.match(await readiness.innerText(),/^Event Review · Enable Comparison diagnostics/);
++  assert.deepEqual(await downloadReport(),{event:undefined,paired:false,audit:undefined});
++  await page.locator('#reportIncludeComparison').check();
++  await page.evaluate(()=>{
++    // Workspace restore can render an exclusion before it clears the prior review.
++    addExclusionRow({scope:'observed',reason:'Synthetic reversed exclusion',
++      start:'2026-01-01T00:03:00',end:'2026-01-01T00:02:00'});
++  });
++  assert.match(await readiness.innerText(),/^Event Review · Correct invalid event inputs/);
++  await page.locator('#downloadReportBtn').click();
++  await page.locator('#pwReportStatusMirror').getByText(/Exclusion end must be after start/).waitFor();
++  await page.evaluate(()=>{state.exclusions=[];renderExclusions();});
++  assert.match(await readiness.innerText(),/^Event Review included/);
++  await page.locator('#gapInput').evaluate(input=>{
++    input.value='120';
++    input.dispatchEvent(new Event('input',{bubbles:true}));
++    input.dispatchEvent(new Event('change',{bubbles:true}));
++  });
++  assert.match(await readiness.innerText(),/^Event Review · Run Compare selected event/);
++  assert.deepEqual(await downloadReport(),{event:undefined,paired:false,audit:undefined});
++
++  await navigate('graphs','events');
++  await compareEvent('SYNTHETIC-EVENT-REVIEW-clean');
++  await navigate('graphs','comparison');
++  await page.locator('#runCompareBtn').click();
++  await page.waitForFunction(()=>state.comparisonSnapshot?.results.some(row=>row.result?.coverage?.common_support_seconds===300),
++    null,{timeout:120000});
++  await navigate('reports','report-generation');
++  assert.match(await readiness.innerText(),/^Event Review included/);
++  const combined=await downloadReport();
++  assert.equal(combined.event,eventOnly.event);
++  assert.equal(combined.audit.metrics.peak_lag_minutes,1);
++  assert.equal(combined.paired,true);
++
++  await navigate('graphs','events');
+   await page.selectOption('#verificationEventModel',await option('#verificationEventModel','SYNTHETIC-EVENT-REVIEW-duplicate'));
+   assert.equal(await graph.isDisabled(),true);assert.doesNotMatch(await result.innerText(),/Observed volume/);
+   await run.click();await page.waitForFunction(()=>/conflicting or duplicate timestamps|Modelled source has invalid/.test(document.querySelector('#verificationEventResult').textContent),null,{timeout:120000});
+@@ -67,5 +153,5 @@ try {
+   await result.getByText('Observed peak',{exact:true}).waitFor({timeout:30000});
+   assert.equal(await page.locator('#verificationEventModel').inputValue(),reviewed.model,'Event Review restores the saved non-default model');
+   assert.deepEqual(errors,[]);guard.assertClean();
+-  console.log('Event Review cleared invalid results and recovered on a clean source.');
++  console.log('Event Review report verified canonical event metrics, whole-window separation, scenario scope and freshness.');
+ } finally {await browser.close();}

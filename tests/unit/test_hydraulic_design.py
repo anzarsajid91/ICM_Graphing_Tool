@@ -1,4 +1,6 @@
+import json
 from math import pi, sqrt
+from pathlib import Path
 
 import pytest
 
@@ -475,3 +477,21 @@ def test_icm_land_use_defaults_preserve_zero_and_identify_the_native_source():
     with pytest.raises(ValueError, match="duplicate land-use"):
         duplicated = preview_catchment_csv("land_use_id,population_density\nLU-01,80\nlu-01,90", table="hw_land_use")
         resolve_icm_catchment_defaults(source, duplicated, "m²", "people/ha")
+
+
+def test_calculated_darcy_parallel_series_against_epanet():
+    fixture = (Path(__file__).resolve().parents[2] / "docs/reviews/consolidated-enhancement"
+               / "evidence/epanet-parallel-series/results.json")
+    data = json.loads(fixture.read_text())
+    inputs, epanet = data["inputs"], data["epanet"]
+    result = system_curve(inputs["stages"], 0, inputs["flow_m3_s"], .1,
+                          friction_method="calculated", viscosity_m2_s=inputs["viscosity_m2_s"])
+    heads = epanet["heads_m"]
+    inlet_loss = heads["Supply"] - heads["Split"]
+    stage_loss = heads["Split"] - heads["Demand"]
+    assert result["loss_m"] == pytest.approx(inlet_loss + stage_loss, rel=.01)
+    assert [row["regime"] for row in result["rows"]] == ["turbulent"] * 3
+    assert [row["loss_m"] for row in result["rows"]] == pytest.approx(
+        [inlet_loss, stage_loss, stage_loss], rel=.01)
+    assert [row["flow_m3_s"] for row in result["rows"]] == pytest.approx(
+        [epanet["flows_m3_s"][link] for link in ("Inlet", "BarrelA", "BarrelB")], rel=.01)

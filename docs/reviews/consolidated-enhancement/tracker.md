@@ -1,0 +1,80 @@
+# Hydra Bench consolidated development programme
+
+Started 2026-12-07 from the user’s expanded programme. This ledger coordinates one production release for the complete programme. Workstream-specific evidence stays with its existing records.
+The release baseline is v3.1.1 at `115fcf0c29b1f8d7f7070166e062c28b1d7d8cb4`.
+PR #126 has verified implementation at
+`7866c921b5b9256ae3e6cbdc0be4b89bd5767057`. Main and releases remain protected.
+
+| ID | Workstream and acceptance | Checkpoint | Next executable action |
+| --- | --- | --- | --- |
+| A | Preserve significant assets, classified and uncertain directions, source ownership and inspection through all five views. Prove readable diagrams, profile/trace/navigation/editor continuity and actual publications on reference and complex topologies. | PR #126 implemented mixed classification and cropped publication, with 179,507 reachability pairs, both browser suites and independently tested source order. Gold standard browser and existing interaction workflows retained. The quality-first refit cut cyclic crossings 254→12 with all nominal arrows and exact provenance. Dense variants regressed. The narrow real-control pilot passed in both browsers with matching source and export hashes. The corresponding-source review is underway. [Rendered evidence](evidence/elk-cyclic-placement/README.md). | Preserve the verified #126 checkpoint. Compare native and ELK layouts on a matched corpus and rendered exports. Integrate superior qualified layout cases when supported by licence, privacy, topology and UI evidence. |
+| B | Validated browser-local OSTN15 route and separately evaluated bulk coordinate workflow with typed table/Excel interoperability, explicit CRS/axes/units, checked results and unchanged source dimensions. | PR #126 implements EPSG:27700 → EPSG:4258 for original native ICM imports. Exact worker passed 40 OS controls in both browsers. Normal ICM workflow supports 34 controls within its existing 1,000,000 m source extent. Six northern controls exceed the importer’s limit. Both direction operations were independently benchmarked in development. | Carry the approved worker into the integrated candidate and evaluate a standalone table converter that can avoid the native geometry import ceiling without changing network coordinates. Reuse the pinned XLSX reader and safe CSV output. The browser-only [feasibility](bulk-coordinate-evaluation.md) passed all 40 forward task controls and preserved typed IDs. The standalone UI passed all 40 controls, cancellation, repeat upload, paginated review and a 9,999-row workbook. Independent UX review identified misleading bulk review wording. The correction passed keyboard scrolling and result checks at a 640 × 450 CSS viewport in Chromium and Firefox. [Prototype evidence](evidence/bulk-coordinate-ui/README.md). Admit no additional route without independent controls. |
+| C | Reuse all 16 repository evaluations and select only tested workflow gains. Preserve native table/plot/rendering/canonical engines unless a benchmark demonstrates fit and an exact dependency review passes. | Existing pinned matrix, two-role cross-review, ELK numeric comparison and native Home candidate recovered. Existing Plotly, native SVG and browser-local calculation architecture retained. | Native Home actions carried into the unified branch at d51a310 after desktop passes at 827d224. Expand connected workspace improvements and prioritise demonstrably better native or external components. Higher implementation or compute cost is acceptable when justified by engineering and usability results. The uPlot pilot exposed a gap-hover fidelity defect in the current preview. Retain Plotly based on measured FastPath rendering and assess an explicit missing-support cursor. [Plot comparison](evidence/plot-quality-pilot/README.md). |
+| D | Reconcile actual Dex handoff per finding against live and pending implementation. | Handoff reported queued. The attachment roots still contain only the unrelated earlier release archive. No Dex finding inferred or attributed. | Read the actual Markdown when accessible, record source and classify all findings. Independent work continues. |
+| E | Fix HA-VF-001-RPT and verify exported selected event windows, observed/modelled volumes, peak lag, applicability and freshness. Audit report completeness across workspaces. | Live defect reproduced on v3.1.1 with 240/252 m³ and +1 minute lag. Isolated fix passed both browsers, including a baseline red check, exact metrics, stale/scenario omission and the revised builder preflight. [Patch and tests](report-offline-candidates.md#ha-vf-001-rpt). | Confirm the exact source/claim approval requested on 2026-12-07. The broader audit reproduced a wrong five-mode schematic caption in the downloaded HTML and the correction passed all five modes in both browsers. Confirm fresh combined exact-source approval and run the protected build. |
+| F | Opt-in offline reopening with fixed resources and integrity, coherent update lifecycle, scoped removal, no persistent project data and no egress. | Existing exact pending patch and two-browser evidence recovered at `e61cf9f`; corruption, previous-tab cohort, activation and retry already passed in isolated fixture. Integrated replay passed both browsers with 162 fixed resources and the OSTN15 grid. Chromium and Firefox also exported the revised Event Review after offline reopening. Service worker and security evidence remain unapproved. [Patch and tests](report-offline-candidates.md#offline-integration). | Failed install cleanup and staged rollback passed both browsers. Proposed protected test observes all install reads at the HTTP boundary. The restaged candidate matched the 37 MB disclosure to the 162 cached files and passed in both browsers. The integrated versioned Home converter page opened offline and produced numerical, typed XLSX outputs in both browsers with 165 installed fixed files. Obtain semantic and exact-source approval. |
+| G | Improve whole-workspace journeys and report assurance without changing validated hydraulic, comparison, spill, detriment or survey methodology. | Exact #126 Comparison Readiness and Spill Assessment passed in Firefox and Chromium. The native Manning solver now has a fixture against independently executed pinned EPA SWMM. Its steady circular pilot agreed within 0.034 mm and 0.018%; no production dependency or calculation changed. Pinned EPANET 2.2 independently checked a turbulent series/parallel system (total loss within 0.588%, parallel flows within 0.004%). The targeted 39 hydraulic-design tests passed. Prior baseline dossier and 16-repo workspace proposals retained. | Prioritize confirmed workflow and presentation defects across every workspace, reusing verified baseline before commissioning additional prototypes. |
+
+## Recovered evidence
+
+- [Production v3.1.1 verification](https://github.com/anzarsajid91/ICM_Graphing_Tool/blob/6c32c01/docs/reviews/v3.1.1/integration-handoff/live-v3.1.1/README.md)
+- [Schematic and coordinate tracker](../schematic-bng/tracker.md) and [draft PR #126](https://github.com/anzarsajid91/ICM_Graphing_Tool/pull/126)
+- [Prior 16-candidate matrix](https://github.com/anzarsajid91/ICM_Graphing_Tool/blob/e61cf9f/docs/reviews/open-source-programme/evaluation.md)
+- [Preserved offline lifecycle and patch](https://github.com/anzarsajid91/ICM_Graphing_Tool/tree/e61cf9f/docs/reviews/open-source-programme)
+- [Independent engineering review of #126](evidence/pr126-engineering.md)
+- [Live Event Review report reproduction](../schematic-bng/evidence/HA-VF-001-RPT.json)
+- [EPA SWMM validation-only record](evidence/swmm-steady-manning/README.md)
+- [EPANET validation-only record](evidence/epanet-parallel-series/README.md)
+
+## Release strategy
+
+The 2026-12-07 Unified Release Directive supersedes staged deployment.
+PR #126 is retained in draft at its exact reviewed head as a reusable
+integration checkpoint. All mandatory workstreams converge into one
+candidate before protected merge and Pages deployment. Isolated commits,
+worktrees and internal PRs keep development independent. Approval of
+three specific #126 digests does not transfer to changed sources, new
+dependencies or the complete release.
+
+Quality is the first decision factor after the mandatory gates. Use
+paired rendered diagrams and export evidence, review topology separately
+from layout, and adopt a qualified external implementation where it
+demonstrably improves the engineering outcome. Evaluate performance and
+dependencies as measured constraints, rather than preferring native code
+for implementation convenience. Preserve every prior verified result as
+baseline evidence. New integrated behavior and dependencies must pass all
+mandatory checks and independent exact-head review.
+
+The Dex Markdown has not arrived. Record it as an external evidence
+blocker, continue independent workstreams and reconcile verified
+findings if supplied. Include any remaining infeasible or externally
+blocked requirements explicitly at final review.
+
+The owner approved the exact #126 schematic, worker and vendor manifest changes
+on 2026-12-07. [Digests and rationale](../schematic-bng/coordinate-candidate.md).
+GitHub lists required status checks, PR and scanning rules on main. The
+repository-wide scanning alert API currently returns 403; neither an empty
+alert list nor full administrative visibility is asserted. Deployment must
+complete the protected governance and fresh owner record on the actual merge.
+
+## Model allocation and continuity
+
+Use Sol Medium for orchestration and routine integration, Sol High where
+necessary for formulae, protected changes and engineering review, Terra
+Medium for visual/product disposition and Luna for focused recovery/testing.
+No more than three active reviewer/implementation subagents. This checkpoint:
+Sol High reviewed #126 engineering, Terra Medium reviewed design, Sol Medium
+owns isolated Event Review implementation, and Luna Medium owns read-only
+offline recovery. Exact per-agent token totals were not exposed. PR #126 is back in draft at the same approved head. Its required checks passed, including both hosted browser jobs, and its exact scoped expert evidence remains reusable. The offline recovery found one CSS hunk drift, now reconciled in isolated
+`feature/offline-enhancement`; no existing approval changed. Recent allocation:
+Sol High covered native/ELK geometry and implementation, Sol Medium built the
+independent SWMM case, Luna recovered exact report browser and chart comparisons,
+and Terra handled the bulk prototype and a separately instantiated UX review. Persist
+review and commit outcomes here or in linked evidence. Reconcile current main,
+active PRs, branch state and actual test jobs before resuming.
+
+Next executable actions are to complete exact report and offline source approvals, then replay the patches.
+The ELK worker was reproduced byte-for-byte from pinned sources twice and its optional message-only adapter preserved the visual improvement in both browsers. Draft source offer, separate worker policy and local notice package are prepared. The exact expanded browser dependency audit passed. Obtain maintainer acceptance of the distribution boundary and exact owner approvals. Finish the readable bulk conversion candidate and assess the explicit
+missing-support chart cursor. Keep only qualified implementations for the integrated candidate. Reconcile them together on the
+final reviewed candidate after fresh approvals. Local integration worktree `/dev/shm/hb-unified-integration` integrates the offline and combined report patches. The new converter build step versions its four fixed resources and its Home link, and its focused staging test passes. The staged converter passed both browsers, all 40 controls and the 9,999-row synthetic workbook. The chart gap fix has a separate candidate and requires final time-zone, multi-series and authoritative redraw checks. The widened offline smoke passed all 183 installed fixed resources, the optional layout, both conversions and spill results in both browsers. No independent
+merge or deployment is authorized.

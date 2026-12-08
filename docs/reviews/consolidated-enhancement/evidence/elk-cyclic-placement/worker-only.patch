@@ -1,0 +1,484 @@
+diff --git a/web/assets/network-diagram-core.js b/web/assets/network-diagram-core.js
+index 27b63f2..0630efe 100644
+--- a/web/assets/network-diagram-core.js
++++ b/web/assets/network-diagram-core.js
+@@ -499,5 +499,97 @@ function layout(diagram,settings={}){
+   return {positions,routes,parts,strategies};
+ }
+
+-globalThis.ICMNetworkDiagram={defaults,describeLink,project,layout,routeId,routingQuality};
++// Scope the preview to the sparse, connected two-node-cycle family exercised
++// by the browser pilot. The projection and all recorded directions are native.
++function cyclicSpec(graph,settings){
++  const {nodes,edges,parts}=graph;
++  if(settings.orientation!=='horizontal'||settings.level!=='standard'||!settings.controls||settings.component||
++    settings.expanded.length||settings.positions.length||settings.routes.length||settings.hidden.length||
++    parts.length!==1||nodes.length<80||nodes.length>120||edges.length>nodes.length+12||graph.groups.length)return null;
++  const nominal=edges.filter(edge=>!C.directionInfo(edge).uncertain);
++  if(nominal.length<nodes.length||edges.length-nominal.length>1||edges.some(edge=>edge.from===edge.to))return null;
++  const directed=R.index(nodes,nominal);
++  if(nodes.some(node=>directed.up.get(node.id).length+directed.down.get(node.id).length>4)||
++    R.components(nodes,nominal).length!==1)return null;
++  const {groups}=R.strongComponents(directed,nodes);
++  const cycles=groups.filter(group=>group.length>1);
++  if(!cycles.length||cycles.length>8||cycles.some(group=>group.length!==2))return null;
++  return nominal;
++}
++function cyclicInput(nodes,nominal){
++  const handles=new Map(nodes.map((node,index)=>[node.id,index]));
++  const children=nodes.map((node,index)=>{
++    const {x,y}=footprint(node);
++    return {id:'n'+index,width:2*x,height:2*y,ports:[],layoutOptions:{'elk.portConstraints':'FIXED_SIDE'}};
++  });
++  const edges=nominal.map((edge,index)=>{
++    const source='o'+index,target='i'+index;
++    children[handles.get(edge.from)].ports.push({id:source,width:0,height:0,layoutOptions:{'elk.port.side':'EAST'}});
++    children[handles.get(edge.to)].ports.push({id:target,width:0,height:0,layoutOptions:{'elk.port.side':'WEST'}});
++    return {id:'e'+index,sources:[source],targets:[target]};
++  });
++  return {id:'root',children,edges,layoutOptions:{
++    'elk.algorithm':'layered','elk.direction':'RIGHT','elk.edgeRouting':'ORTHOGONAL','elk.randomSeed':'1',
++    'elk.layered.spacing.nodeNodeBetweenLayers':'92','elk.spacing.nodeNode':'47',
++    'elk.layered.spacing.edgeNodeBetweenLayers':'15','elk.layered.spacing.edgeEdgeBetweenLayers':'9',
++    'elk.spacing.edgeNode':'15','elk.spacing.edgeEdge':'9'
++  }};
++}
++function cyclicPortsClear(nodes,edges,positions,routes){
++  const symbols=new Map(nodes.map(node=>{
++    const center=positions.get(node.id),bounds=footprint(node);
++    return [node.id,{center,bounds,ports:[],box:{left:center.x-bounds.x,right:center.x+bounds.x,
++      top:center.y-bounds.y,bottom:center.y+bounds.y}}];
++  }));
++  const placed=[...symbols.values()];
++  if(placed.some(({box},index)=>placed.slice(index+1).some(other=>overlaps(box,other.box))))return false;
++  for(const edge of edges){
++    const points=routes.get(edge.id),from=symbols.get(edge.from),to=symbols.get(edge.to);
++    for(const [endpoint,owner,other] of [[points[0],from,to],[points.at(-1),to,from]]){
++      const dx=endpoint.x-owner.center.x,dy=endpoint.y-owner.center.y;
++      const distance=owner.bounds.circle?Math.hypot(dx,dy)-owner.bounds.x:
++        Math.max(Math.abs(dx)-owner.bounds.x,Math.abs(dy)-owner.bounds.y);
++      const side=Math.sign(dx),target=other.center.y;
++      if(Math.abs(distance)>.001||owner.ports.some(port=>
++        Math.hypot(port.x-endpoint.x,port.y-endpoint.y)<.001||
++        side===port.side&&(endpoint.y-port.y)*(target-port.target)<-.001))return false;
++      owner.ports.push({...endpoint,side,target});
++    }
++    for(let index=1;index<points.length;index++){
++      const span=segment(points[index-1],points[index]);
++      if(placed.some(symbol=>symbol!==from&&symbol!==to&&overlaps(span,symbol.box)))return false;
++    }
++  }
++  return true;
++}
++function cyclicLayout(graph,settings,result){
++  const {nodes,edges,routes}=graph;
++  if(!Array.isArray(result?.children)||result.children.length!==nodes.length)return null;
++  const handles=new Map(),round=value=>Math.round(value*1e5)/1e5;
++  const bounds=nodes.map(footprint);
++  for(const child of result.children){
++    if(typeof child?.id!=='string'||!/^n(?:0|[1-9][0-9]*)$/.test(child.id))return null;
++    const index=Number(child.id.slice(1)),extent=bounds[index];
++    if(!extent||handles.has(index)||child.width!==extent.x*2||child.height!==extent.y*2||
++      ![child.x,child.y].every(value=>Number.isFinite(value)&&value>=0&&value<=100000))return null;
++    handles.set(index,{x:round(child.x+extent.x)*1.75,y:round(child.y+extent.y)});
++  }
++  // Use native routing with ephemeral constraints. These never enter settings.
++  const positions=nodes.map((node,index)=>({id:node.id,...handles.get(index)}));
++  const baseline=routingQuality(nodes,edges,new Map(nodes.map(node=>[node.id,node])),routes);
++  const proposed=layout(graph,{...settings,positions});
++  const candidate=proposed.strategies[0];
++  if(!candidate||candidate.obstructions||candidate.crossings>=baseline.crossings||
++    candidate.overlaps>baseline.overlaps||candidate.bends>baseline.bends)return null;
++  for(const edge of edges){
++    const points=proposed.routes.get(edge.id);
++    if(!points||points.length<2||points.some((point,index)=>!Number.isFinite(point.x)||!Number.isFinite(point.y)||
++      index>0&&point.x!==points[index-1].x&&point.y!==points[index-1].y))return null;
++  }
++  if(!cyclicPortsClear(nodes,edges,proposed.positions,proposed.routes))return null;
++  return {...graph,nodes:nodes.map(node=>({...node,...proposed.positions.get(node.id)})),routes:proposed.routes,
++    edges:edges.map(edge=>({...edge,bends:proposed.routes.get(edge.id).slice(1,-1)}))};
++}
++
++globalThis.ICMNetworkDiagram={defaults,describeLink,project,layout,routeId,routingQuality,cyclicSpec,cyclicInput,cyclicLayout};
+ })();
+diff --git a/web/assets/network-schematic.js b/web/assets/network-schematic.js
+index fe51af1..398e2c7 100644
+--- a/web/assets/network-schematic.js
++++ b/web/assets/network-schematic.js
+@@ -14,6 +14,7 @@ const prefs=()=>R.preferences(network);
+ let overviewCache=null,overviewCacheTrace=null,monitorCache=null,simulationView=null,geometryView=null,hotspots=null;
+ let diagramEditing=false,diagramWaypoint=null,exportPresentation=null;
+ let paintedCamera=null;
++let cyclicPreview=null,cyclicRequest=null,cyclicMeasurement=null;
+ const detailLevels=[
+   ['detailed','nsDetailed','Detailed network'],
+   ['simplified','nsSimplified','Simplified network'],
+@@ -27,6 +28,7 @@ function diagramOptions(mode=viewMode()){
+   return {...D.defaults(mode),...network.diagrams?.[mode]};
+ }
+ function setDiagramOptions(options,mode=viewMode()){
++  clearCyclicPreview();
+   network.diagrams={version:1,...network.diagrams,[mode]:options};
+   overviewCache=null;
+ }
+@@ -102,7 +104,184 @@ function overviewGraph(){
+     .map(edge=>({...edge,bends:fitted.routes.get(edge.id)?.slice(1,-1)||[]}));
+   return overviewCache={...graph,nodes,edges,routes:fitted.routes,parts:fitted.parts,offsets:fitted.offsets};
+ }
+-const sceneGraph=()=>inOverview()?overviewGraph():network;
++function sceneGraph(){
++  if(!inOverview())return network;
++  if(cyclicMeasurement)return cyclicMeasurement;
++  const graph=overviewGraph();
++  return cyclicPreview?.native===graph&&cyclicView()?cyclicPreview.graph:graph;
++}
++function cyclicView(){
++  const {type,health,result,detail,showLabels,verification,flowSurvey,detriment}=prefs();
++  return viewMode()==='engineering'&&!editing&&!diagramEditing&&!diagramWaypoint&&!branchIsolated&&!highlight&&!hotspots&&
++    type==='all'&&health==='all'&&result==='all'&&detail==='auto'&&showLabels&&!verification&&!flowSurvey&&!detriment;
++}
++function clearCyclicPreview(){
++  const pending=cyclicRequest;
++  cyclicRequest=null;
++  pending?.abort();
++  if(cyclicPreview)network.camera=cyclicPreview.camera;
++  cyclicPreview=null;
++}
++function requestCyclicPositions(input,signal){
++  const workerUrl='vendor/elkjs-0.12.2/elk-worker.min.js?v='+encodeURIComponent(buildToken);
++  return new Promise((resolve,reject)=>{
++    let worker;
++    let expected=0;
++    let settled=false;
++    const finish=(callback,value)=>{
++      if(settled)return;
++      settled=true;
++      clearTimeout(timer);
++      signal.removeEventListener('abort',fail);
++      worker?.terminate();
++      callback(value);
++    };
++    const fail=()=>finish(reject,new Error('Layout preview unavailable.'));
++    const timer=setTimeout(fail,4000);
++    if(signal.aborted){
++      fail();
++      return;
++    }
++    signal.addEventListener('abort',fail,{once:true});
++    try{
++      // Keep the separately licensed layout engine in its own Worker.
++      worker=new Worker(workerUrl);
++      worker.addEventListener('error',event=>{event.preventDefault();fail();},{once:true});
++      worker.addEventListener('messageerror',fail,{once:true});
++      worker.addEventListener('message',({data})=>{
++        if(!data||data.id!==expected||Object.hasOwn(data,'error')){
++          fail();
++          return;
++        }
++        if(expected===0){
++          expected=1;
++          try{
++            worker.postMessage({id:1,cmd:'layout',graph:input,
++              options:{logging:false,measureExecutionTime:false},layoutOptions:{}});
++          }catch{fail();}
++        }else if(Array.isArray(data.data?.children)){
++          finish(resolve,data.data);
++        }else{
++          fail();
++        }
++      });
++      worker.postMessage({id:0,cmd:'register',algorithms:['layered']});
++    }catch{fail();}
++  });
++}
++async function toggleCyclicPreview(){
++  if(cyclicPreview||cyclicRequest){
++    const shown=Boolean(cyclicPreview);
++    clearCyclicPreview();renderCanvas();status(shown?'Default layout shown.':'Layout preview cancelled.');return;
++  }
++  if(!cyclicView())return;
++  const settings=diagramOptions(),native=overviewGraph(),nominal=D.cyclicSpec(native,settings);
++  if(!nominal)return;
++  const controller=new AbortController(),camera={...network.camera};
++  cyclicRequest=controller;
++  updateCyclicControl(native,settings);status('Checking a layout for fewer crossed connectors…');
++  const current=()=>cyclicRequest===controller&&cyclicView()&&root().getClientRects().length&&
++    overviewGraph()===native&&Object.keys(camera).every(key=>network.camera[key]===camera[key]);
++  try{
++    const result=await requestCyclicPositions(D.cyclicInput(native.nodes,nominal),controller.signal);
++    if(!current())return;
++    await document.fonts.ready;
++    if(!current())return;
++    const graph=D.cyclicLayout(native,settings,result);
++    const size=dimensions();
++    if(!graph||!cyclicScenesPass(native,graph,size)){
++      status('Default layout kept. The preview did not meet the diagram checks.');return;
++    }
++    const dimensionsAtFit=size.width+'×'+size.height;
++    cyclicPreview={native,graph,camera,dimensionsAtFit};
++    network.camera=diagramFitCamera(graph.nodes.concat(graph.edges.flatMap(edge=>edge.bends)),size);
++    status('Cyclic layout preview shown. Choose Show default layout to return.');
++  }catch{
++    if(current())status('Default layout kept. The preview is unavailable.');
++  }finally{
++    if(cyclicRequest===controller){
++      cyclicRequest=null;renderCanvas();
++    }
++  }
++}
++// Measure through the same Fit and whole-view renderers before exposing the
++// optional geometry. DOM state and the current camera are restored together.
++function measureCyclicScene(graph,size,published){
++  const previous=network.camera;
++  const camera=published?{x:0,y:0,zoom:1}:diagramFitCamera(graph.nodes.concat(graph.edges.flatMap(edge=>edge.bends)),size);
++  const routes=published?graph.routes:new Map();
++  let svg;
++  try{
++    cyclicMeasurement=graph;
++    network.camera=camera;
++    if(published){
++      svg=publicationSvg({scope:'entire',title:'',legend:true,monitors:true,results:true});
++      svg.style.cssText='position:fixed;left:-10000px;top:0;opacity:0;pointer-events:none';
++      document.body.append(svg);
++    }else{
++      svg=svgElement('svg',{viewBox:`0 0 ${size.width} ${size.height}`,'aria-hidden':'true'});
++      svg.style.cssText=`position:absolute;inset:0;width:${size.width}px;height:${size.height}px;opacity:0;pointer-events:none`;
++      svg.append(renderScene(true,routes));
++      $('nsCanvas').append(svg);
++      declutterLabels(svg);
++    }
++    const drawing=published?svg.querySelector(':scope > svg'):svg;
++    const matrix=drawing.getScreenCTM();
++    if(!matrix)return null;
++    const spans=[];
++    for(const points of routes.values())for(let index=1;index<points.length;index++){
++      const a=new DOMPoint(points[index-1].x,points[index-1].y).matrixTransform(matrix);
++      const b=new DOMPoint(points[index].x,points[index].y).matrixTransform(matrix);
++      spans.push({horizontal:Math.abs(a.y-b.y)<.005,left:Math.min(a.x,b.x),right:Math.max(a.x,b.x),
++        top:Math.min(a.y,b.y),bottom:Math.max(a.y,b.y)});
++    }
++    const labelled=[...drawing.querySelectorAll('[data-ns-label],[data-ns-edge-label],[data-ns-reach-count],[data-ns-route-classifications]')]
++      .filter(label=>!label.hasAttribute('data-ns-label-suppressed'));
++    const boxes=labelled.map(label=>label.getBoundingClientRect()).filter(box=>box.width&&box.height);
++    const near=(a,b)=>a.left+.6<b.right&&a.right-.6>b.left&&a.top+.6<b.bottom&&a.bottom-.6>b.top;
++    const routeCollision=box=>spans.some(span=>span.horizontal?
++      span.top>box.top+.4&&span.top<box.bottom-.4&&span.right>box.left+.4&&span.left<box.right-.4:
++      span.left>box.left+.4&&span.left<box.right-.4&&span.bottom>box.top+.4&&span.top<box.bottom-.4);
++    const clipped=box=>{
++      const area=drawing.getBoundingClientRect();
++      return box.left<area.left-.1||box.right>area.right+.1||box.top<area.top-.1||box.bottom>area.bottom+.1;
++    };
++    const edges=[...drawing.querySelectorAll('[data-ns-edge]')];
++    const byId=new Map(edges.map(edge=>[edge.dataset.nsEdge,edge]));
++    if(byId.size!==graph.edges.length||drawing.querySelectorAll('[data-ns-node]').length!==graph.nodes.length)return null;
++    const arrows=new Set();
++    for(const edge of graph.edges){
++      const group=byId.get(edge.id);
++      if(!group)return null;
++      const arrow=group.querySelector('[data-ns-direction]');
++      if(C.directionInfo(edge).uncertain){
++        if(arrow||!group.querySelector('[data-ns-wire]').getAttribute('stroke-dasharray'))return null;
++      }else if(arrow)arrows.add(edge.id);
++    }
++    const annotations=new Set(labelled.filter(label=>label.hasAttribute('data-ns-reach-count')||
++      label.hasAttribute('data-ns-route-classifications')).map(label=>label.parentElement.dataset.nsEdge));
++    return {arrows,annotations,labels:boxes.length,monitors:drawing.querySelectorAll('[data-ns-monitor]').length,
++      labelHits:boxes.filter(routeCollision).length,
++      labelOverlaps:boxes.reduce((count,box,index)=>count+boxes.slice(index+1).filter(other=>near(box,other)).length,0),
++      clipped:published?0:boxes.filter(clipped).length};
++  }finally{
++    svg?.remove();network.camera=previous;cyclicMeasurement=null;
++  }
++}
++function cyclicScenesPass(native,graph,size){
++  for(const published of [false,true]){
++    const before=measureCyclicScene(native,size,published),after=measureCyclicScene(graph,size,published);
++    if(!before||!after||after.labelHits>before.labelHits||after.labelOverlaps>before.labelOverlaps||
++      after.labels<before.labels||after.monitors!==before.monitors||after.clipped>before.clipped||
++      [...before.arrows].some(id=>!after.arrows.has(id))||[...before.annotations].some(id=>!after.annotations.has(id)))return false;
++  }
++  return true;
++}
++function updateCyclicControl(graph,settings){
++  const button=$('nsCyclicLayout');
++  button.hidden=!cyclicView()||!D.cyclicSpec(graph,settings);
++  button.textContent=cyclicRequest?'Cancel layout preview':cyclicPreview?'Show default layout':'Preview cyclic layout';
++}
+ function monitorGroups(){
+   if(monitorCache)return monitorCache;
+   const {byAsset}=R.monitorIndex(network);
+@@ -115,12 +294,13 @@ function monitorGroups(){
+   }
+   return monitorCache;
+ }
+-function resetReviewCaches(){overviewCache=null;monitorCache=null;}
++function resetReviewCaches(){clearCyclicPreview();overviewCache=null;monitorCache=null;}
+ function changeOverview(value){
+   changeDiagramMode(value?'engineering':'detailed');
+ }
+ function changeDiagramMode(mode){
+   const current=viewMode();if(current===mode)return;
++  clearCyclicPreview();
+   const before=current==='detailed'?{}:diagramOptions(current);
+   setDiagramOptions({...before,camera:{...network.camera}},current);
+   if(mode!=='detailed')simulationView?.reset('Simulation playback uses the detailed network.');
+@@ -214,8 +394,10 @@ function contract(b){const item=sourceFor(b);return item?{quantity:seriesQuantit
+ function signature(n){return JSON.stringify({methodVersion:2,bindings:n.bindings.map(b=>({sha256:b.sha256,column:b.column,role:b.role,scenario:b.scenario,years:b.years,threshold:b.threshold,comparison:C.thresholdRule(b),quantity:b.quantity,unit:b.unit,datum:b.datum,current:contract(b),found:Boolean(sourceFor(b))})),defaults:n.defaults,gap:n.gap,exclusions:n.exclusions,confirmed:n.confirmed});}
+ function isFresh(n){if(!freshness.has(n.id))freshness.set(n.id,Boolean(n.applied&&n.applied.signature===signature(n)));return freshness.get(n.id);}
+ function checkpoint(){resetReviewCaches();redo=[];history.push(JSON.stringify(network));if(history.length>30)history.shift();}
+-function snapshot(){return JSON.parse(JSON.stringify(network));}
+-function flushSave(){clearTimeout(saveTimer);try{localStorage.setItem(STORE,JSON.stringify(network));}catch(error){status('Browser save unavailable; use Save network to keep this layout.');}}
++function snapshot(){
++  return JSON.parse(JSON.stringify(cyclicPreview?{...network,camera:cyclicPreview.camera}:network));
++}
++function flushSave(){clearTimeout(saveTimer);try{localStorage.setItem(STORE,JSON.stringify(cyclicPreview?{...network,camera:cyclicPreview.camera}:network));}catch(error){status('Browser save unavailable; use Save network to keep this layout.');}}
+ function persist(){state.networkSchematicWorkspace=snapshot();clearTimeout(saveTimer);saveTimer=setTimeout(flushSave,250);}
+ function status(message){if($('nsStatus'))$('nsStatus').textContent=message;}
+ function changed(geometry=false){if(!geometry)freshness.clear();persist();renderCanvas();if(!geometry)renderFilters();renderReview();}
+@@ -783,6 +965,7 @@ function focusSelected(){
+   status('Selected object centred.');
+ }
+ function resetView(){
++  clearCyclicPreview();
+   highlight=null;branchIsolated=false;
+   network.preferences={...prefs(),type:'all',health:'all',result:'all',detail:'auto'};
+   render();fit();status('Full network view restored.');
+@@ -791,6 +974,7 @@ function traceSelection(direction){
+   const e=edge(),start=node()?.id||(direction==='up'?e?.from:e?.to);
+   if(!start){status('Select an asset or link to trace.');return;}
+   if(e&&D.describeLink(e).uncertain){status('This link has no confirmed nominal direction. Select an endpoint to trace from it.');return;}
++  clearCyclicPreview();
+   network.preferences={...prefs(),type:'all',health:'all',result:'all'};
+   highlight=R.trace(network.nodes,network.edges.filter(link=>!D.describeLink(link).uncertain),start,direction);
+   traceOwner=selectionKind+':'+selected;
+@@ -800,6 +984,7 @@ function traceSelection(direction){
+ }
+ function toggleIsolation(){
+   if(!highlight)return;
++  clearCyclicPreview();
+   branchIsolated=!branchIsolated;
+   if(inOverview())fit();else renderCanvas();
+   renderReview();status(branchIsolated?'Showing only the traced branch.':'Showing the full filtered network.');
+@@ -897,6 +1082,9 @@ function endTouch(event){
+ }
+ function renderCanvas(){
+   const svg=$('nsSvg');if(!svg)return;
++  if((cyclicPreview||cyclicRequest)&&!cyclicView())clearCyclicPreview();
++  const size=dimensions();
++  if(cyclicPreview&&cyclicPreview.dimensionsAtFit!==size.width+'×'+size.height)clearCyclicPreview();
+   const hasNetwork=network.nodes.length>0;
+   $('nsWorkbench').toggleAttribute('data-ns-empty',!hasNetwork);
+   $('nsStartImport').classList.toggle('ns-primary-action',!hasNetwork);
+@@ -906,7 +1094,7 @@ function renderCanvas(){
+   $('nsModeHint').hidden=hasNetwork;
+   const active=document.activeElement;
+   const focused=svg.contains(active)&&active.closest('[data-ns-node],[data-ns-edge]');
+-  const d=dimensions();svg.setAttribute('viewBox','0 0 '+d.width+' '+d.height);paintedCamera={...network.camera};
++  svg.setAttribute('viewBox','0 0 '+size.width+' '+size.height);paintedCamera={...network.camera};
+   svg.toggleAttribute('data-ns-labels-hidden',!prefs().showLabels);
+   $('nsCanvas').toggleAttribute('data-ns-derived-view',inOverview());
+   svg.replaceChildren(renderScene());
+@@ -955,20 +1143,28 @@ function renderGeometry(){
+   for(const g of $('nsSvg').querySelectorAll('[data-ns-edge]')){const route=routes.get(g.dataset.nsEdge);if(!route){g.style.visibility='hidden';continue;}g.style.visibility='';for(const path of g.querySelectorAll(':scope > path'))path.setAttribute('d',route.path);g.querySelector('[data-ns-direction]')?.setAttribute('points',polygonPoints(route.arrow));if(g.dataset.nsFlowDirection)positionRecordedDirection(g);g.querySelector('[data-ns-monitor]')?.setAttribute('transform',translate(route.label.x+14,route.label.y-13));g.querySelector('[data-ns-structure]')?.setAttribute('transform',translate(route.label.x,route.label.y+12));const e=edges.get(g.dataset.nsEdge),offset=e.labelOffset||{x:0,y:0},label=g.querySelector('[data-ns-edge-label]');g.querySelector('[data-ns-detriment]')?.setAttribute('transform','translate('+(route.label.x-10)+' '+(route.label.y-5)+')');if(label){label.setAttribute('x',route.label.x+offset.x);label.setAttribute('y',route.label.y+offset.y);}for(const handle of g.querySelectorAll('[data-ns-bend]')){const p=route.points[Number(handle.dataset.nsBend)+1];handle.setAttribute('cx',p.x);handle.setAttribute('cy',p.y);}for(const handle of g.querySelectorAll('[data-ns-add-bend]')){const i=Number(handle.dataset.nsAddBend),a=route.points[i],b=route.points[i+1],x=(a.x+b.x)/2,y=(a.y+b.y)/2;handle.querySelector('circle').setAttribute('cx',x);handle.querySelector('circle').setAttribute('cy',y);handle.querySelector('path').setAttribute('d','M'+(x-3)+' '+y+'h6M'+x+' '+(y-3)+'v6');}}
+   if(drag?.kind==='node'||drag?.kind==='bend')renderMinimap();else updateMinimapViewport();
+ }
++function geometryExtents(points){
++  return points.reduce(([left,right,top,bottom],p)=>[Math.min(left,p.x),Math.max(right,p.x),Math.min(top,p.y),Math.max(bottom,p.y)],
++    [Infinity,-Infinity,Infinity,-Infinity]);
++}
++function diagramFitCamera(points,{width,height}){
++  const [left,right,top,bottom]=geometryExtents(points);
++  const areaWidth=width>=640?width-160:width;
++  const areaHeight=width>=640?height:height-120;
++  const zoom=Math.max(.002,Math.min(1.65,(areaWidth-110)/Math.max(140,right-left+96),
++    (areaHeight-100)/Math.max(140,bottom-top+112)));
++  return {zoom,x:areaWidth/2-(left+right)*zoom/2,y:(areaHeight-16)/2-(top+bottom)*zoom/2};
++}
+ function fit(focusPoints){
+   const graph=sceneGraph(),d=dimensions();if(!graph.nodes.length){network.camera={x:0,y:0,zoom:1};changed(true);return;}
+   const filtered=inOverview()?visibleNodes(graph.nodes):graph.nodes;
+   const shown=new Set(filtered.map(node=>node.id));
+   const geometry=[...(filtered.length?filtered:graph.nodes),...graph.edges.filter(e=>!inOverview()||shown.has(e.from)&&shown.has(e.to)).flatMap(e=>e.bends||[])];
+-  const extents=points=>points.reduce(([left,right,top,bottom],p)=>[Math.min(left,p.x),Math.max(right,p.x),Math.min(top,p.y),Math.max(bottom,p.y)],[Infinity,-Infinity,Infinity,-Infinity]);
+-  const [left,right,top,bottom]=extents(Array.isArray(focusPoints)&&focusPoints.length?focusPoints:geometry);
++  const points=Array.isArray(focusPoints)&&focusPoints.length?focusPoints:geometry;
+   if(inOverview()){
+-    const areaWidth=d.width>=640?d.width-160:d.width;
+-    const areaHeight=d.width>=640?d.height:d.height-120;
+-    const z=Math.max(.002,Math.min(1.65,(areaWidth-110)/Math.max(140,right-left+96),
+-      (areaHeight-100)/Math.max(140,bottom-top+112)));
+-    network.camera={zoom:z,x:areaWidth/2-(left+right)*z/2,y:(areaHeight-16)/2-(top+bottom)*z/2};changed(true);return;
++    network.camera=diagramFitCamera(points,d);changed(true);return;
+   }
++  const [left,right,top,bottom]=geometryExtents(points);
+   const offsets=new Map([...$('nsSvg').querySelectorAll('[data-ns-node]')].map(el=>[el.dataset.nsNode,el.getBBox()]));
+   const scene=z=>{
+     const xs=[],ys=[];
+@@ -2688,6 +2884,7 @@ function updateDiagramControls(){
+   if(!active)return;
+   const options=diagramOptions(),graph=overviewGraph(),focus=diagramSelection();
+   const geographic=mode==='simplified';
++  updateCyclicControl(graph,options);
+   $('nsDiagramOrientation').closest('label').hidden=geographic;
+   $('nsSimplification').closest('label').hidden=geographic||mode==='system';
+   $('nsDiagramAuto').disabled=geographic;
+@@ -3902,6 +4099,7 @@ function mountDiagramTools(controls){
+     '<label>Network component<select id="nsDiagramComponent"></select></label>'+
+     '<label class="ns-diagram-check"><input id="nsSecondaryControls" type="checkbox"> Secondary controls</label></div>'+
+     '<div class="ns-diagram-action-row"><button id="nsDiagramAuto" type="button">Arrange automatically</button>'+
++    '<button id="nsCyclicLayout" type="button" hidden>Preview cyclic layout</button>'+
+     '<button id="nsDiagramResetLayout" type="button">Restore default layout</button>'+
+     '<button id="nsDiagramEdit" type="button" aria-pressed="false">Manual layout</button><button id="nsPinDiagramPosition" type="button">Pin position</button>'+
+     '<button id="nsDiagramWaypoint" type="button">Place connector bend</button><button id="nsDiagramResetRoute" type="button">Reset connector routing</button>'+
+@@ -3917,6 +4115,10 @@ function mountDiagramTools(controls){
+   change('nsSimplification','level',input=>input.value);
+   change('nsDiagramComponent','component',input=>input.value||undefined);
+   change('nsSecondaryControls','controls',input=>input.checked);
++  $('nsCyclicLayout').onclick=()=>void toggleCyclicPreview();
++  window.addEventListener('icm:route-changed',({detail})=>{
++    if(detail.workspace!=='network'||detail.page!=='schematic')clearCyclicPreview();
++  });
+   $('nsDiagramAuto').onclick=()=>{
+     changeDiagram(options=>({...options,routes:[]}),true);status('Automatically arranged. Pinned positions retained.');
+   };
+@@ -3925,9 +4127,11 @@ function mountDiagramTools(controls){
+     status('Default diagram layout restored. Undo restores your arrangement.');
+   };
+   $('nsDiagramEdit').onclick=()=>{
++    const preview=Boolean(cyclicPreview);clearCyclicPreview();
+     diagramEditing=!diagramEditing;diagramWaypoint=null;tool='select';
+     $('nsCanvas').toggleAttribute('data-ns-diagram-edit',diagramEditing);
+-    updateDiagramControls();status(diagramEditing?'Drag a diagram point to move and pin it.':'Manual layout closed.');
++    if(preview)renderCanvas();else updateDiagramControls();
++    status(diagramEditing?'Drag a diagram point to move and pin it.':'Manual layout closed.');
+   };
+   $('nsPinDiagramPosition').onclick=()=>{
+     const point=diagramSelection();if(selectionKind!=='node'||!point)return;
+@@ -3946,6 +4150,8 @@ function mountDiagramTools(controls){
+   };
+   $('nsDiagramCollapse').onclick=()=>changeDiagram(options=>({...options,expanded:[]}),true);
+   $('nsDiagramWaypoint').onclick=()=>{
++    const preview=Boolean(cyclicPreview);clearCyclicPreview();
++    if(preview)renderCanvas();else updateDiagramControls();
+     const item=diagramSelection();if(!item?.sourceEdges)return;
+     diagramWaypoint={key:item.key,members:item.sourceEdges};
+     status('Click to place the next bend, or press Enter to use the centre. Escape cancels.');
+@@ -4038,7 +4244,9 @@ function mountRouteReview(){
+   };
+   $('nsShowLabels').onchange=()=>{
+     const enabled=$('nsShowLabels').checked,svg=$('nsSvg');
++    const preview=Boolean(cyclicPreview);clearCyclicPreview();
+     network.preferences={...prefs(),showLabels:enabled};
++    if(preview)renderCanvas();else updateDiagramControls();
+     svg.toggleAttribute('data-ns-labels-hidden',!enabled);
+     persist();
+     if(enabled){
+@@ -4046,7 +4254,7 @@ function mountRouteReview(){
+       declutterLabels(svg);
+     }
+   };
+-  $('nsShowMonitors').onchange=()=>{overviewCache=null;network.preferences={...prefs(),showMonitors:$('nsShowMonitors').checked};changed(true);};
++  $('nsShowMonitors').onchange=()=>{clearCyclicPreview();overviewCache=null;network.preferences={...prefs(),showMonitors:$('nsShowMonitors').checked};changed(true);};
+   $('nsLongSection').onclick=()=>{
+     $('nsRoute').hidden=false;renderRoute();updateProfileSelection();renderRouteTrace();$('nsRouteStart').focus();
+   };

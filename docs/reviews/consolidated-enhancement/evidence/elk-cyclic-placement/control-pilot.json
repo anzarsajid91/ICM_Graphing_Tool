@@ -1,0 +1,98 @@
+{
+  "chromium": {
+    "browser": "140.0.7339.186",
+    "baseSha": "b7c835f97b289469b6ca63ce46bd57064a7e8a35",
+    "sourceHashes": [
+      {
+        "resource": "assets/network-schematic.js",
+        "sha256": "23c7bf1bc76144b79a1bf6ae82dfda34f4e47aab7ebfee21cf092b76d73f8cbd"
+      },
+      {
+        "resource": "assets/network-diagram-core.js",
+        "sha256": "ac4c9d2802db0ea3f883ee37d358774a9689b76b1b8ae49889091f594c93ad10"
+      },
+      {
+        "resource": "vendor/elkjs-0.12.2/elk-api.js",
+        "sha256": "ccca46175c05bbd280b5de6c9853103711e52c666a101f145b717e345363e24d"
+      },
+      {
+        "resource": "vendor/elkjs-0.12.2/elk-worker.min.js",
+        "sha256": "217396b27499391bf3a44890a9c54946ce9e1449fec5c2e195ad1df7f8aa7443"
+      }
+    ],
+    "elapsed": 1676.3504519999997,
+    "svgSha256": "46acbacb9ba806286e97280872f8ffb9d585c31842ea2a320d592641b82db155",
+    "published": {
+      "native": {
+        "crossingOccurrences": 254,
+        "labelHits": 1,
+        "missingPorts": 0,
+        "coincidentPorts": 0,
+        "portOrderInversions": 0,
+        "nonOrthogonalSegments": 0,
+        "forwardArrowErrors": 0,
+        "nodeObstructions": 0
+      },
+      "candidate": {
+        "crossingOccurrences": 12,
+        "labelHits": 0,
+        "missingPorts": 0,
+        "coincidentPorts": 0,
+        "portOrderInversions": 0,
+        "nonOrthogonalSegments": 0,
+        "forwardArrowErrors": 0,
+        "nodeObstructions": 0
+      }
+    },
+    "observedRequests": 36,
+    "observedViolations": 0
+  },
+  "firefox": {
+    "browser": "141.0",
+    "baseSha": "b7c835f97b289469b6ca63ce46bd57064a7e8a35",
+    "sourceHashes": [
+      {
+        "resource": "assets/network-schematic.js",
+        "sha256": "23c7bf1bc76144b79a1bf6ae82dfda34f4e47aab7ebfee21cf092b76d73f8cbd"
+      },
+      {
+        "resource": "assets/network-diagram-core.js",
+        "sha256": "ac4c9d2802db0ea3f883ee37d358774a9689b76b1b8ae49889091f594c93ad10"
+      },
+      {
+        "resource": "vendor/elkjs-0.12.2/elk-api.js",
+        "sha256": "ccca46175c05bbd280b5de6c9853103711e52c666a101f145b717e345363e24d"
+      },
+      {
+        "resource": "vendor/elkjs-0.12.2/elk-worker.min.js",
+        "sha256": "217396b27499391bf3a44890a9c54946ce9e1449fec5c2e195ad1df7f8aa7443"
+      }
+    ],
+    "elapsed": 1921.7041769999996,
+    "svgSha256": "46acbacb9ba806286e97280872f8ffb9d585c31842ea2a320d592641b82db155",
+    "published": {
+      "native": {
+        "crossingOccurrences": 254,
+        "labelHits": 1,
+        "missingPorts": 0,
+        "coincidentPorts": 0,
+        "portOrderInversions": 0,
+        "nonOrthogonalSegments": 0,
+        "forwardArrowErrors": 0,
+        "nodeObstructions": 0
+      },
+      "candidate": {
+        "crossingOccurrences": 12,
+        "labelHits": 0,
+        "missingPorts": 0,
+        "coincidentPorts": 0,
+        "portOrderInversions": 0,
+        "nonOrthogonalSegments": 0,
+        "forwardArrowErrors": 0,
+        "nodeObstructions": 0
+      }
+    },
+    "observedRequests": 37,
+    "observedViolations": 0
+  }
+}

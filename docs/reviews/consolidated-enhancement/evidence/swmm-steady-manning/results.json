@@ -1,0 +1,56 @@
+{
+  "hydra_commit": "7866c921b5b9256ae3e6cbdc0be4b89bd5767057",
+  "swmm_tag": "v5.2.4",
+  "swmm_commit": "7952ca837988b1c32f791812eccc9fd64547e093",
+  "pilot_limits": {
+    "depth_absolute_m": 0.002,
+    "capacity_relative_pct": 0.5,
+    "continuity_pct": 0.01
+  },
+  "synthetic_inputs": {
+    "diameter_m": 0.6,
+    "length_m": 100.0,
+    "slope_m_per_m": 0.005,
+    "manning_n": 0.013,
+    "target_m3_s": 0.22,
+    "hydra_viscosity_m2_s": 1e-06
+  },
+  "hydra_method": "circular-manning-uniform-si-v1",
+  "hydra_depth_m": 0.30236976557837486,
+  "hydra_full_bore_m3_s": 0.4341717259865819,
+  "hydra_reynolds": 929037.01073244,
+  "swmm": [
+    {
+      "step_s": 30,
+      "first_sample_s": 120.0,
+      "last_sample_s": 3570.0,
+      "sample_count": 116,
+      "terminal_time_zero_sentinel": true,
+      "internal_gradient_m_per_m": 0.0050000625011718995,
+      "depth_m": 0.3024036440911689,
+      "flow_m3_s": 0.22,
+      "full_bore_m3_s": 0.43424658370260233,
+      "flow_continuity_error_pct": 9.999999974752427e-07,
+      "warnings": 0,
+      "swmm_minus_hydra_depth_mm": 0.03387851279401666,
+      "swmm_minus_hydra_full_bore_l_s": 0.07485771602044888,
+      "swmm_minus_hydra_full_bore_pct": 0.017241499512743452
+    },
+    {
+      "step_s": 5,
+      "first_sample_s": 120.0,
+      "last_sample_s": 3595.0,
+      "sample_count": 696,
+      "terminal_time_zero_sentinel": true,
+      "internal_gradient_m_per_m": 0.0050000625011718995,
+      "depth_m": 0.3024036440911689,
+      "flow_m3_s": 0.22,
+      "full_bore_m3_s": 0.43424658370260233,
+      "flow_continuity_error_pct": 9.999999974752427e-07,
+      "warnings": 0,
+      "swmm_minus_hydra_depth_mm": 0.03387851279401666,
+      "swmm_minus_hydra_full_bore_l_s": 0.07485771602044888,
+      "swmm_minus_hydra_full_bore_pct": 0.017241499512743452
+    }
+  ]
+}

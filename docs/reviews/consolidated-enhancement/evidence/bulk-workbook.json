@@ -1,0 +1,38 @@
+[
+  {
+    "engine": "chromium",
+    "browser": "140.0.7339.186",
+    "points": 40,
+    "maxError": 6.652106776527944e-8,
+    "errors": [
+      "formula",
+      "missing",
+      "uncovered"
+    ],
+    "textId": "00127",
+    "textType": "s",
+    "numericLongitude": "n",
+    "safeIdentifierCsv": "\"'=untrusted\"",
+    "numericCsv": "\"-6.3\"",
+    "inputBytes": 20843,
+    "requests": 0
+  },
+  {
+    "engine": "firefox",
+    "browser": "141.0",
+    "points": 40,
+    "maxError": 6.652106776527944e-8,
+    "errors": [
+      "formula",
+      "missing",
+      "uncovered"
+    ],
+    "textId": "00127",
+    "textType": "s",
+    "numericLongitude": "n",
+    "safeIdentifierCsv": "\"'=untrusted\"",
+    "numericCsv": "\"-6.3\"",
+    "inputBytes": 20843,
+    "requests": 0
+  }
+]
