@@ -1,0 +1,579 @@
+diff --git a/web/assets/comparison-readiness-controls.js b/web/assets/comparison-readiness-controls.js
+index 95a337a..35ed390 100644
+--- a/web/assets/comparison-readiness-controls.js
++++ b/web/assets/comparison-readiness-controls.js
+@@ -10,7 +10,7 @@ const watchedControls=new Set(['analysisStart','analysisEnd','offsetInput','gapI
+   'spillObservedSelect','graphObsThreshold','graphModelThreshold','verificationEventModel','verificationEventSelect',
+   'ratingObsDepth','ratingModelDepth','ratingObsDepthUnit','ratingModelDepthUnit','ratingObsFlow','ratingModelFlow',
+   'ratingObsFlowUnit','ratingModelFlowUnit']);
+-function mountComparisonReadiness(host,getPairs){
++function mountComparisonReadiness(host,getPairs,{hideWithoutPair=false}={}){
+   const details=element('details'),summary=element('summary'),body=element('div');
+   host.classList.add('comparison-readiness');
+   body.className='comparison-readiness-body';
+@@ -20,6 +20,7 @@ function mountComparisonReadiness(host,getPairs){
+   function refresh(){
+     const pairs=getPairs().filter(pair=>pair.observed&&pair.model);
+     const pair=pairs.find(item=>item.key===selected)||pairs[0];
++    host.hidden=hideWithoutPair&&!pair;
+     if(!pair){
+       summary.textContent='Comparison readiness · Not applicable';
+       body.replaceChildren(element('p','Select both observed and modelled sources to assess a pair. Independent assessments remain available.'));
+@@ -78,21 +79,30 @@ function mountComparisonReadiness(host,getPairs){
+     if(watchedControls.has(target.id)||target.closest?.('#exclusionRows'))refresh();
+   });
+   refresh();
+-  return {refresh,open(key){if(key)selected=key;details.open=true;refresh();summary.focus();}};
++  return {refresh,open(key){
++    if(key)selected=key;
++    for(let parent=host.parentElement;parent;parent=parent.parentElement){
++      if(parent.tagName==='DETAILS')parent.open=true;
++      if(parent.classList.contains('tool-collapsed'))parent.querySelector('.tool-collapse-toggle')?.click();
++    }
++    details.open=true;
++    refresh();
++    summary.focus();
++  }};
+ }
+ diagnostic.mountComparisonReadiness=mountComparisonReadiness;
+ diagnostic.mountDataComparisonReadiness=()=>{
+   const host=$('comparisonBasisNotice');
+   if(!host||host.dataset.readinessMounted)return;
+   host.dataset.readinessMounted='true';
+-  mountComparisonReadiness(host,()=>{
++  diagnostic.dataComparisonReadiness=mountComparisonReadiness(host,()=>{
+     const observed=mappingObject(state.mapping.observed);
+     const fresh=state.comparisonSnapshot&&state.comparisonSnapshot.signature===comparisonInputSignature();
+     return currentModels().map(model=>({
+       key:sourceKey(model.id,model.col),observed,model,
+       options:{coverage:fresh?state.comparisons.find(row=>row.model.id===model.id&&row.model.col===model.col)?.result?.coverage:null},
+     }));
+-  });
++  },{hideWithoutPair:true});
+ };
+ document.addEventListener('DOMContentLoaded',()=>{
+   const result=$('ratingSummary');
+diff --git a/web/assets/comparison-readiness-core.js b/web/assets/comparison-readiness-core.js
+index 51856c5..38929c0 100644
+--- a/web/assets/comparison-readiness-core.js
++++ b/web/assets/comparison-readiness-core.js
+@@ -117,7 +117,7 @@
+     if (confirmed) return check(CONFIRMED, 'The engineer confirmed this source pair and its applied model time offset.');
+     const reason = offsetMinutes
+       ? 'Review the common project clock and confirm the applied model time offset for this pair.'
+-      : 'Confirm a common model-clock time basis for this pair using source records, including the handling of daylight-saving changes.';
++      : 'The source records do not establish a shared clock. Check how each source records time, including any daylight-saving changes. Confirm only if the clocks align. Matching timestamps alone cannot establish this.';
+     return check(REVIEW, reason, {confirmable:true});
+   }
+
+diff --git a/web/assets/precision-workbench.css b/web/assets/precision-workbench.css
+index 23354e3..254fe38 100644
+--- a/web/assets/precision-workbench.css
++++ b/web/assets/precision-workbench.css
+@@ -249,7 +249,6 @@ body.precision-workbench{
+ .pw-scenario-option:hover{background:#f4f8f9}
+ .pw-scenario-option input{min-height:auto!important}
+ .pw-scenario-option span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+-.pw-scenario-count{font-size:12px;line-height:18px;color:var(--pw-muted);font-weight:500}
+ .precision-workbench #modelSelect.pw-canonical-select{position:absolute!important;left:-10000px!important;width:1px!important;height:1px!important;overflow:hidden!important}
+ [hidden]{display:none!important}
+ .pw-legacy-framing{display:none!important}
+@@ -667,25 +666,7 @@ body.pw-route-about-security .panel:has(#reviewNotes){display:none!important}
+ .hb-review-tools fieldset{min-width:0;max-width:100%;padding:0;border:0;margin:12px 0 0}
+ .hb-review-tools .mapping-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+ .hb-review-tools :is(select,textarea){width:100%;min-width:0}
+-#guidedImportReview{background:var(--hb-soft);margin-block:12px 18px}
+-#guidedImportReview[open]>summary{margin-bottom:12px}
+-#guidedImportReview .table-wrap{background:var(--hb-elevated)}
+-#guidedImportReview .data-table{min-width:0;table-layout:fixed}
+-#guidedImportReview th:first-child{width:34%}
+-#guidedImportReview th:last-child{width:30%}
+-#guidedImportReview :is(td,th){overflow-wrap:anywhere}
+-#guidedImportReview th{white-space:normal}
+-#guidedImportReview td:first-child small{display:block;color:var(--hb-muted)}
+-#guidedImportReview td select{min-width:0;width:100%}
+ .hb-review-tools button.primary{margin-top:12px}
+-#guidedImportReview [data-needs-review]{background:#f8eecf;color:#755010}
+-#guidedImportApply{margin-top:12px}
+-.hb-import-grid{display:grid;grid-template-columns:minmax(0,3fr) minmax(190px,1fr);gap:12px;align-items:start}
+-.hb-import-grid>.table-wrap{min-width:0}
+-.hb-import-guidance{background:var(--hb-elevated);border:1px solid var(--hb-border);border-radius:var(--hb-radius-control);padding:12px}
+-.hb-import-guidance h3{margin:0 0 8px}
+-.hb-import-guidance p{font-size:13px;color:var(--hb-muted);margin:8px 0}
+-@media(max-width:1180px){.hb-import-grid{grid-template-columns:minmax(0,1fr)}}
+ @media(max-width:1040px){.hb-review-grid{grid-template-columns:minmax(0,1fr)}}
+
+ .hb-project-home{display:grid;gap:16px;margin-top:16px}
+diff --git a/web/assets/precision-workbench.js b/web/assets/precision-workbench.js
+index 080570d..92aa409 100644
+--- a/web/assets/precision-workbench.js
++++ b/web/assets/precision-workbench.js
+@@ -283,12 +283,12 @@ function ensureDataTimeSeriesSurface(){
+     setup=document.createElement('section');
+     setup.id='pwDataSetupSurface';
+     setup.className='pw-page-surface pw-data-setup-surface';
+-    setup.innerHTML='<div class="pw-surface-head"><div><h3>Data setup</h3><p>Upload, inspect and assign every source here. Automatic interpretation is a starting point; generic CSV quantities remain independently overridable.</p></div></div>';
++    setup.innerHTML='<div class="pw-surface-head"><div><h3>Data setup</h3></div></div>';
+     const source=qs('.source-panel'),mapping=qs('.mapping-panel'),shared=$('sharedAnalysisPanel');
+     if(source){source.classList.add('pw-embedded-panel','pw-data-source-panel');setup.appendChild(source);}
+     const locations=document.createElement('button');
+-    locations.id='pwImportMonitorLocations';locations.type='button';locations.textContent='Import monitor locations';
+-    const locationActions=makeActionGroup();locationActions.append(locations);setup.append(locationActions);
++    locations.id='pwImportMonitorLocations';locations.type='button';locations.className='btn';locations.textContent='Import monitor locations';
++    qs('.panel-head .actions',source)?.append(locations);
+     locations.addEventListener('click',async()=>{
+       locations.disabled=true;
+       try{
+@@ -308,7 +308,6 @@ function ensureDataTimeSeriesSurface(){
+       events.id='pwTimeSeriesEventSurface';
+       events.className='pw-page-surface pw-timeseries-event-surface';
+       events.innerHTML='<summary><span><strong>Rainfall events on Time series</strong><small>WAPUG presets or manual event criteria</small></span><span class="pw-disclosure-hint">Settings and overlay</span></summary>';
+-      events.open=true;
+       legacy.classList.add('pw-embedded-panel');
+       const title=qs('.panel-head h2',legacy),copy=qs('.panel-head p',legacy);
+       if(title)title.textContent='Time series WAPUG / manual rainfall events';
+@@ -754,13 +753,12 @@ function createScenarioChecklist(){
+   const oldSmall=select.nextElementSibling?.tagName==='SMALL'?select.nextElementSibling:null;
+   if(oldSmall)oldSmall.hidden=true;
+   const wrap=document.createElement('div');wrap.id='pwScenarioPicker';wrap.className='pw-scenario-picker';
+-  wrap.innerHTML='<button id="modelPickerTrigger" class="pw-model-picker-trigger" type="button" aria-haspopup="true" aria-controls="modelPickerPopover" aria-expanded="false">No models</button><div id="modelPickerPopover" class="pw-model-picker-popover" hidden><input class="pw-model-search" type="search" placeholder="Search model series…" aria-label="Search model series"><div class="pw-model-picker-actions"><button type="button" data-action="all">Select all</button><button type="button" data-action="none">Deselect all</button></div><div class="pw-scenario-list" role="group" aria-label="Model scenarios"></div></div><div class="pw-scenario-count">No models selected.</div>';
++  wrap.innerHTML='<button id="modelPickerTrigger" class="pw-model-picker-trigger" type="button" aria-haspopup="true" aria-controls="modelPickerPopover" aria-expanded="false">No models</button><div id="modelPickerPopover" class="pw-model-picker-popover" hidden><input class="pw-model-search" type="search" placeholder="Search model series…" aria-label="Search model series"><div class="pw-model-picker-actions"><button type="button" data-action="all">Select all</button><button type="button" data-action="none">Deselect all</button></div><div class="pw-scenario-list" role="group" aria-label="Model scenarios"></div></div>';
+   select.insertAdjacentElement('afterend',wrap);
+-  const trigger=$('modelPickerTrigger'),popover=$('modelPickerPopover'),search=qs('input[type="search"]',popover),list=qs('.pw-scenario-list',popover),count=qs('.pw-scenario-count',wrap);
++  const trigger=$('modelPickerTrigger'),popover=$('modelPickerPopover'),search=qs('input[type="search"]',popover),list=qs('.pw-scenario-list',popover);
+   const updateCount=()=>{
+     const n=select.selectedOptions.length;
+     trigger.textContent=n===0?'No models':n===1?'1 model selected':n+' models selected';
+-    count.textContent=n===0?'No comparison models selected.':n===1?'1 comparison model selected.':n+' comparison models selected.';
+   };
+   const render=()=>{
+     const selected=new Set([...select.selectedOptions].map(o=>o.value)),term=(search.value||'').trim().toLowerCase();
+@@ -1151,81 +1149,6 @@ function buildSecurityPage(){
+   installReleaseAssurance(article);
+   panel.appendChild(article);qs('main.shell').appendChild(panel);
+ }
+-function wireGuidedImport(){
+-  const review=$('guidedImportReview'),body=$('guidedImportRows'),status=$('guidedImportStatus');
+-  const roles={observed:'Observed',model:'Modelled',rainfall:'Rainfall'};
+-  function render(){
+-    const registry=window.ICMProjectRegistry,series=registry?.listSeries()||[];
+-    const previous=new Map(qsa('select',body).map(item=>[item.dataset.series,item.value]));
+-    review.hidden=!series.length;
+-    if(!series.length)review.open=false;
+-    body.replaceChildren();
+-    status.textContent='';
+-    const unresolved=series.filter(item=>!item.quantity||!item.unit).length;
+-    $('guidedImportReadiness').textContent=unresolved?unresolved+' of '+series.length+' series need quantity or unit review.':series.length+' series with detected quantities and units.';
+-    for(const item of series){
+-      const row=body.insertRow(), source=registry.source(item.sourceId);
+-      const recognised=Boolean(item.quantity&&item.unit);
+-      const role=Object.hasOwn(roles,item.role)?roles[item.role]:'Review required';
+-      const possible=recognised?role:role+' · confirm quantity and unit';
+-      const identity=row.insertCell();
+-      const label=document.createElement('strong');
+-      label.textContent=item.label;
+-      const metadata=document.createElement('small');
+-      metadata.textContent=[source?.format||'Unknown',item.assetId].filter(Boolean).join(' · ');
+-      identity.append(label,metadata);
+-      row.insertCell().textContent=(item.quantity||'Unresolved')+' · '+(item.unit||'Unresolved');
+-      const suggestion=row.insertCell();
+-      suggestion.textContent=possible;
+-      if(!recognised)suggestion.setAttribute('data-needs-review','');
+-      const choose=document.createElement('select');
+-      choose.dataset.series=item.key;
+-      choose.setAttribute('aria-label','Role for '+item.label);
+-      choose.add(new Option('Keep existing assignments',''));
+-      for(const [key,label] of Object.entries(roles))choose.add(new Option(label,key));
+-      choose.value=previous.get(item.key)||'';
+-      row.insertCell().append(choose);
+-    }
+-  }
+-  $('guidedImportApply').addEventListener('click',()=>{
+-    const selected=qsa('select',body).filter(control=>control.value);
+-    const checkedRoles={observed:[],model:[],rainfall:[]};
+-    for(const control of selected){
+-      const series=window.ICMProjectRegistry?.getSeries(control.dataset.series);
+-      if(!series){render();status.textContent='Sources changed. Review the current rows again.';return;}
+-      checkedRoles[control.value].push(series.key);
+-    }
+-    if(!selected.length){status.textContent='Choose at least one role to stage.';return;}
+-    if(checkedRoles.observed.length>1||checkedRoles.rainfall.length>1){
+-      status.textContent='Choose at most one observed series and one rainfall series.';
+-      return;
+-    }
+-    const plans=[
+-      [$('observedSelect'),checkedRoles.observed],
+-      [$('modelSelect'),checkedRoles.model],
+-      [$('rainSelect'),checkedRoles.rainfall],
+-    ];
+-    if(plans.some(([control,keys])=>keys.some(key=>![...control.options].some(option=>option.value===key)))){
+-      status.textContent='A chosen series is unavailable for that assignment. Check its interpretation and try again.';
+-      return;
+-    }
+-    for(const [control,keys] of plans){
+-      if(!keys.length)continue;
+-      if(control.multiple){
+-        for(const option of control.options)if(keys.includes(option.value))option.selected=true;
+-      }else{
+-        control.value=keys[0];
+-      }
+-      control.dispatchEvent(new Event('change',{bubbles:true}));
+-    }
+-    status.textContent='Selections staged. Review quantity and units and use Apply assignments to confirm.';
+-  });
+-  review.addEventListener('toggle',()=>{if(review.open)render();});
+-  window.addEventListener('icm:source-pool-changed',()=>{
+-    if(review.open)render();
+-    else review.hidden=!(window.ICMProjectRegistry?.listSeries().length);
+-  });
+-}
+ function wireComparisonRecovery(){
+   const head=$('runCompareBtn')?.closest('.panel-head');
+   if(!head)return;
+@@ -1739,7 +1662,7 @@ function mount(){
+   const networkPanel=document.createElement('section');networkPanel.id='tab-spill-network';networkPanel.className='tab-panel';networkPanel.hidden=true;qs('main.shell').appendChild(networkPanel);
+   window.HydraProjectHome.mount(navigate,ROUTES);
+   installDiagnosticLauncher();
+-  buildAboutPage();buildSecurityPage();wireGuidedImport();wireVerificationOverview();wireVerificationEvents();
++  buildAboutPage();buildSecurityPage();wireVerificationOverview();wireVerificationEvents();
+   const openPipeTrial=wirePipeCapacity();
+   identifySubpanels();buildShell();preparePageComposition();createScenarioChecklist();wireContextUpdates();wireLegacyNavigation();wireScrollMemory();
+   const initial=parseHash()||DEFAULT_ROUTE;navigate(initial.workspace,initial.page,false);
+diff --git a/web/assets/runtime.release.js b/web/assets/runtime.release.js
+index 3434036..e571bba 100644
+--- a/web/assets/runtime.release.js
++++ b/web/assets/runtime.release.js
+@@ -786,13 +786,21 @@ function genericSeriesSemanticsRows(){
+   };
+   return seriesSemanticsRowsFor([...observedKeys,...models.flat(),rainKey].filter(Boolean),roleFor);
+ }
++function renderPendingAssignmentNotice(){
++  const notice=$('pendingAssignmentNotice');
++  if(!notice)return;
++  const models=orderedSelectedModelKeys();
++  notice.hidden=$('observedSelect').value===state.mapping.observed&&$('rainSelect').value===state.mapping.rain&&
++    models.length===state.mapping.models.length&&models.every((model,index)=>model===state.mapping.models[index]);
++}
+ function renderSeriesSemanticsOverrides(){
+   const panel=$('seriesSemanticsPanel'),target=$('seriesSemanticsRows');
+   if(!panel||!target)return;
+   const rows=genericSeriesSemanticsRows();
+   panel.hidden=!rows.length;target.innerHTML=seriesSemanticsMarkup(rows);
+   bindSeriesSemanticsControls(target);
+-  renderSourceSeriesUnits();
++  renderSourceSeriesUnits(new Set(rows.map(row=>row.key)));
++  renderPendingAssignmentNotice();
+ }
+ function seriesSemanticsMarkup(rows){
+   const options=[
+@@ -843,18 +851,19 @@ function bindSeriesSemanticsControls(target,prefix='series'){
+     if(state.seriesSemanticsPending.has(key))select.disabled=true;
+   });
+ }
+-function renderSourceSeriesUnits(){
+-  const source=document.querySelector('.source-panel');if(!source)return;
++function renderSourceSeriesUnits(selectedKeys){
++  const status=$('mappingStatus');if(!status)return;
+   let panel=$('sourceSeriesUnits');
+   if(!panel){
+-    panel=document.createElement('details');panel.id='sourceSeriesUnits';panel.className='subpanel source-series-units';panel.open=true;
+-    panel.innerHTML='<summary>Source channel units · before role assignment</summary><p>Every imported numeric channel can be reviewed independently. Known hydraulic units convert the display; unknown units are assigned to source values. Rainfall unit assignment never silently converts values. Role assignment is separate.</p><label>Source file<select id="sourceSeriesUnitFile"></select></label><div id="sourceSeriesUnitRows" class="series-semantics-rows"></div><div class="actions"><button type="button" id="sourceUnitsPrevious">Previous channels</button><span id="sourceUnitsPage" role="status"></span><button type="button" id="sourceUnitsNext">Next channels</button></div>';
+-    source.appendChild(panel);
+-    $('sourceSeriesUnitFile').addEventListener('change',()=>{panel.dataset.page='0';renderSourceSeriesUnits();});
+-    for(const [id,delta] of [['sourceUnitsPrevious',-1],['sourceUnitsNext',1]])$(id).addEventListener('click',()=>{panel.dataset.page=String(Number(panel.dataset.page||0)+delta);renderSourceSeriesUnits();});
++    panel=document.createElement('details');panel.id='sourceSeriesUnits';panel.className='subpanel source-series-units';
++    panel.innerHTML='<summary>Interpret unassigned channels</summary><p>Review quantities and units for other imported channels, including unclassified rainfall and channels used in other workspaces. Each interpretation follows its source channel.</p><label>Source file<select id="sourceSeriesUnitFile"></select></label><div id="sourceSeriesUnitRows" class="series-semantics-rows"></div><div class="actions"><button type="button" id="sourceUnitsPrevious">Previous channels</button><span id="sourceUnitsPage" role="status"></span><button type="button" id="sourceUnitsNext">Next channels</button></div>';
++    status.before(panel);
++    $('sourceSeriesUnitFile').addEventListener('change',()=>{panel.dataset.page='0';renderSeriesSemanticsOverrides();});
++    for(const [id,delta] of [['sourceUnitsPrevious',-1],['sourceUnitsNext',1]])$(id).addEventListener('click',()=>{panel.dataset.page=String(Number(panel.dataset.page||0)+delta);renderSeriesSemanticsOverrides();});
+   }
+-  const all=allSeries(),files=[...new Map(all.map(series=>[series.item.id,series.item])).values()],select=$('sourceSeriesUnitFile'),previous=select.value;
++  const all=allSeries().filter(series=>!selectedKeys.has(series.key)),files=[...new Map(all.map(series=>[series.item.id,series.item])).values()],select=$('sourceSeriesUnitFile'),previous=select.value;
+   panel.hidden=!files.length;
++  panel.querySelector('summary').textContent='Interpret unassigned channels ('+all.length+')';
+   select.replaceChildren(...files.map(item=>new Option(item.displayName,item.id)));
+   if(files.some(item=>item.id===previous))select.value=previous;
+   const channels=all.filter(series=>series.item.id===select.value),page=Math.max(0,Math.min(Number(panel.dataset.page||0),Math.max(0,Math.ceil(channels.length/25)-1)));
+diff --git a/web/assets/workbench-v2.js b/web/assets/workbench-v2.js
+index 597103c..17bf7aa 100644
+--- a/web/assets/workbench-v2.js
++++ b/web/assets/workbench-v2.js
+@@ -577,6 +577,7 @@
+     state.mapping.observed = $('observedSelect').value;
+     state.mapping.models = orderedSelectedModelKeys();
+     state.mapping.rain = $('rainSelect').value;
++    renderPendingAssignmentNotice();
+     const thresholdMessages=[
+       reconcileThresholdContext('observed',previousObservedContext,thresholdContext(observedThresholdSelection())),
+       reconcileThresholdContext('model',previousModelContext,thresholdContext(modelThresholdSelection())),
+@@ -814,10 +815,14 @@
+     const rows=comparisons.map(entry=>{
+       const scenario=entry.model?.item?.displayName||'Model';
+       const column=entry.model?.col||'series';
+-      if(!entry.result)return '<tr><td><strong>'+esc(scenario)+'</strong><br><small>'+esc(column)+'</small></td><td colspan="9">'+esc(entry.error||'No valid paired data')+'</td></tr>';
++      const heading='<tr><th scope="row"><strong>'+esc(scenario)+'</strong><br><small>'+esc(column)+'</small></th>';
++      if(!entry.result||entry.result.support_only){
++        const reason=entry.error||entry.result?.reason||'No valid paired data';
++        const modelKey=sourceKey(entry.model.id,entry.model.col);
++        return heading+'<td colspan="9">'+esc(reason)+' <button type="button" class="btn" data-calibration-readiness="'+esc(modelKey)+'">Review comparison basis</button></td></tr>';
++      }
+       const q=entry.result.metrics||{},unit=entry.result.comparison_unit||'';
+-      return '<tr><td><strong>'+esc(scenario)+'</strong><br><small>'+esc(column)+'</small></td>'+
+-        '<td>'+metric(q,'regression_r2')+'</td>'+
++      return heading+'<td>'+metric(q,'regression_r2')+'</td>'+
+         '<td>'+metric(q,'regression_slope')+'</td>'+
+         '<td>'+metric(q,'regression_intercept',unit)+'</td>'+
+         '<td>'+metric(q,'rmse',unit)+'</td>'+
+@@ -828,6 +833,9 @@
+         '<td>'+metric(q,'correlation')+'</td></tr>';
+     }).join('');
+     target.innerHTML='<div class="table-wrap" tabindex="0" role="region" aria-label="Model scenario diagnostics table"><table class="data-table"><thead><tr><th>Model scenario</th><th>Regression R²</th><th>Slope</th><th>Intercept</th><th>RMSE</th><th>MAE</th><th>Bias (M−O)</th><th>NSE</th><th>KGE</th><th>Pearson r</th></tr></thead><tbody>'+rows+'</tbody></table></div>';
++    for(const button of target.querySelectorAll('[data-calibration-readiness]')){
++      button.onclick=()=>diagnostic.dataComparisonReadiness?.open(button.dataset.calibrationReadiness);
++    }
+   }
+
+   function timeSeriesRouteActive(){
+diff --git a/web/index.html b/web/index.html
+index d159998..5f975e5 100644
+--- a/web/index.html
++++ b/web/index.html
+@@ -32,27 +32,11 @@
+       <input id="folderInput" type="file" webkitdirectory multiple hidden />
+       <div class="dropzone" id="dropzone"><strong>Drop survey files or a folder here</strong><span>Recognised data: .CSV, .FDV, .R · survey association: fm_rg_assoc.xlsx</span></div>
+       <div class="pool-summary" id="poolSummary">No files loaded.</div>
+-      <details id="guidedImportReview" class="subpanel" hidden>
+-        <summary>Import Review</summary>
+-        <div class="hb-import-grid">
+-        <div class="table-wrap" tabindex="0" role="region" aria-label="Imported series review">
+-          <table class="data-table compact"><thead><tr><th>Source / series</th><th>Quantity &amp; unit</th><th>Suggested role</th><th>Role to stage</th></tr></thead>
+-            <tbody id="guidedImportRows"></tbody></table>
+-        </div>
+-        <section class="hb-import-guidance" aria-labelledby="guidedImportHeading">
+-          <h3 id="guidedImportHeading">Review suggested setup</h3>
+-          <p id="guidedImportReadiness"></p>
+-          <p>Review the detected quantities and units. Choose which roles to stage, then confirm them in Assign &amp; interpret series.</p>
+-          <button id="guidedImportApply" type="button" class="btn primary">Apply suggested setup</button>
+-          <p id="guidedImportStatus" role="status"></p>
+-        </section>
+-        </div>
+-      </details>
+       <div class="table-wrap" tabindex="0" role="region" aria-label="Source files table"><table class="data-table"><thead><tr><th>File</th><th>Format</th><th>Rows</th><th>Period</th><th>Audit</th><th>Status</th><th class="source-remove-head" aria-label="Remove source"></th></tr></thead><tbody id="poolBody"></tbody></table></div>
+     </section>
+
+     <section class="panel mapping-panel">
+-      <div class="panel-head"><div><h2>2. Assign &amp; interpret series</h2><p>Assign observed, modelled/comparison and rainfall roles from the same source pool, then confirm quantity interpretation where the format permits user override.</p></div><button class="btn primary" id="applyMappingBtn">Apply assignments</button></div>
++      <div class="panel-head"><div><h2>2. Assign &amp; interpret series</h2><p>Choose observed, modelled and rainfall series. Review their quantities and units, then apply the assignments.</p><small id="pendingAssignmentNotice" role="status" hidden>Selections changed. Apply assignments to update the graph and results.</small></div><button class="btn primary" id="applyMappingBtn">Apply assignments</button></div>
+       <div class="mapping-grid">
+         <label>Observed series<select id="observedSelect"><option value="">Select…</option></select></label>
+         <label>Modelled / comparison series<select id="modelSelect" multiple size="4"></select><small>Ctrl/Cmd-click for multiple scenarios.</small></label>
+@@ -61,7 +45,7 @@
+       </div>
+       <div class="mapping-status" id="comparisonBasisNotice"></div>
+       <div class="series-semantics-panel" id="seriesSemanticsPanel" hidden>
+-        <div class="series-semantics-copy"><strong>Selected series interpretation</strong><span>Selected Observed, Modelled and Rainfall series. For unitless data, unknown units are assigned to raw values. For rainfall, no rainfall unit conversion is applied.</span></div>
++        <div class="series-semantics-copy"><strong>Selected series interpretation</strong><span>Review units for the selected roles. Known hydraulic units can be converted for display. For unitless values, assign the source unit. Rainfall unit selection is assignment only.</span></div>
+         <div class="series-semantics-rows" id="seriesSemanticsRows"></div>
+       </div>
+       <div class="mapping-status" id="mappingStatus">Map at least one observed and one modelled series.</div>
+diff --git a/web/tests/comparison-readiness-spill-smoke.mjs b/web/tests/comparison-readiness-spill-smoke.mjs
+index 749f21a..7ac111b 100644
+--- a/web/tests/comparison-readiness-spill-smoke.mjs
++++ b/web/tests/comparison-readiness-spill-smoke.mjs
+@@ -66,8 +66,24 @@ try{
+   await page.locator('#applyMappingBtn').click();
+   await page.waitForFunction(()=>__ICM_WORKBENCH__.stateSummary().modelCount===3);
+   if(!baseline){
++    const calibration=page.locator('#v2CalibrationMetricsBody');
++    const verifiedRow=calibration.getByRole('row').filter({hasText:'-model-baseline'});
++    await verifiedRow.getByRole('cell').nth(3).waitFor({timeout:120000});
++    const verifiedMetrics=await verifiedRow.getByRole('cell').allTextContents();
++    assert.equal(Number(verifiedMetrics[0]),1,'Identical supported series have R² = 1');
++    assert.equal(Number.parseFloat(verifiedMetrics[3]),0,'Identical mm/m series have RMSE = 0');
++    assert.equal(Number(verifiedMetrics[6]),1,'Identical series have NSE = 1');
++    const reviewRow=calibration.getByRole('row').filter({hasText:'-model-review'});
++    await reviewRow.getByText(/Matching timestamps alone/).waitFor();
++    assert.equal(await reviewRow.getByRole('cell').count(),1,'Unverified pairs show a reason in place of numerical statistics');
++    const setupToggle=page.locator('#pwDataSetupSurface .tool-collapse-toggle').first();
++    await setupToggle.click();
++    assert.equal(await page.locator('#comparisonBasisNotice').isVisible(),false);
++    await reviewRow.getByRole('button',{name:'Review comparison basis'}).click();
++    assert.equal(await page.locator('#comparisonBasisNotice summary').evaluate(el=>el===document.activeElement),true);
+     const view=await readiness('#comparisonBasisNotice');
+     const scenario=view.getByLabel('Comparison scenario');
++    assert.equal(await scenario.inputValue(),modelKeys[1],'Calibration opens the shared readiness panel for the affected comparison');
+     await scenario.selectOption(modelKeys[0]);
+     assert.equal(await view.locator('[data-readiness-confirm]').count(),0,'Explicit fixed project clocks need no attestation');
+     assert.match(await view.innerText(),/Time basis · Verified/);
+@@ -77,6 +93,8 @@ try{
+     await scenario.selectOption(modelKeys[1]);
+     await view.locator('[data-readiness-confirm="clock"]').click();
+     assert.match(await view.innerText(),/Time basis · Engineer confirmed/);
++    await reviewRow.getByRole('cell').nth(3).waitFor({timeout:120000});
++    assert.ok(Number.parseFloat(await reviewRow.getByRole('cell').nth(3).textContent())>0,'Statistics refresh after confirmation for the exact pair');
+     await page.setInputFiles('#fileInput',input('unrelated',[0,0,0,0,0],'m','synth-unrelated'));
+     await waitReady(5);
+     assert.match(await view.innerText(),/Time basis · Engineer confirmed/,'An unrelated source preserves the exact-pair record');
+diff --git a/web/tests/data-process-controls-acceptance.mjs b/web/tests/data-process-controls-acceptance.mjs
+index 1c48b4e..eb16c2c 100644
+--- a/web/tests/data-process-controls-acceptance.mjs
++++ b/web/tests/data-process-controls-acceptance.mjs
+@@ -151,7 +151,8 @@ try {
+       { initialOpen: opened },
+     );
+   }
+-  await disclosure("#guidedImportReview", "summary:Import Review");
++  assert.equal(await page.locator("#guidedImportReview").count(), 0);
++  assert.equal(await page.getByRole("button", { name: "Apply assignments", exact: true }).count(), 1);
+   const fdv =
+     "**IDENTIFIER: 1,SYNTHETIC-FM\n**FIELD: 3,FLOW,LEVEL,VELOCITY\n**UNITS: 3,m3/s,m,m/s\n**CONSTANTS: 2,START,INTERVAL\n*CSTART\n2601010000 2\n*CEND\n" +
+     Array.from(
+diff --git a/web/tests/per-series-units-smoke.mjs b/web/tests/per-series-units-smoke.mjs
+index 9bc6616..a40515a 100644
+--- a/web/tests/per-series-units-smoke.mjs
++++ b/web/tests/per-series-units-smoke.mjs
+@@ -13,13 +13,19 @@ const privacy=installPrivacyGuard(context,base),page=await context.newPage(),err
+ page.on('pageerror',error=>errors.push(error.message));
+ const nav=route=>page.evaluate(route=>window.__ICM_PRECISION_WORKBENCH__.navigate(...route.split('/'),false),route);
+ const sourcePanel=page.locator('#sourceSeriesUnits');
+-async function file(name){await page.locator('#sourceSeriesUnitFile').selectOption({label:name});}
+-async function unit(column,value){
+- const index=await page.locator('#sourceSeriesUnitRows [data-source-unit-key]').evaluateAll((els,column)=>els.findIndex(el=>JSON.parse(el.dataset.sourceUnitKey)[1]===column),column);assert.ok(index>=0,'Chooser exists for '+column);
+- const select=page.locator('#sourceSeriesUnitRows [data-source-unit-key]').nth(index),key=await select.getAttribute('data-source-unit-key');
++async function file(name){
++ if(!await sourcePanel.evaluate(el=>el.open))await sourcePanel.locator('summary').press('Enter');
++ await page.locator('#sourceSeriesUnitFile').selectOption({label:name});
++}
++async function unit(column,value,selected=false){
++ const attribute=selected?'data-series-unit-key':'data-source-unit-key';
++ const controls=page.locator((selected?'#seriesSemanticsRows':'#sourceSeriesUnitRows')+' ['+attribute+']');
++ const index=await controls.evaluateAll((els,{column,attribute})=>els.findIndex(el=>JSON.parse(el.getAttribute(attribute))[1]===column),{column,attribute});
++ assert.ok(index>=0,'Chooser exists for '+column);
++ const select=controls.nth(index),key=await select.getAttribute(attribute);
+  await select.selectOption(value);
+  await page.waitForFunction(({key,value})=>!state.seriesSemanticsPending.has(key)&&state.seriesUnitOverrides.get(key)===value,{key,value});
+- assert.equal(await page.locator('#sourceSeriesUnitRows [data-source-unit-key]').nth(index).inputValue(),value);
++ assert.equal(await controls.nth(index).inputValue(),value);
+  return key;
+ }
+ const values=()=>page.evaluate(async()=>{
+@@ -41,6 +47,9 @@ try{
+  const csv='timestamp,Flow (L/s),Depth (mm),Velocity (m/s)\n'+Array.from({length:5},(_,i)=>'2026-01-05T00:0'+i+':00,100,200,0.5').join('\n')+'\n';
+  await page.setInputFiles('#fileInput',[{name:'Channels-FM01.fdv',mimeType:'text/plain',buffer:Buffer.from(fdv)},{name:'Channels-multiple.csv',mimeType:'text/csv',buffer:Buffer.from(csv)}]);
+  await page.waitForFunction(()=>[...state.files.values()].filter(item=>item.status==='ready').length===2,null,{timeout:120000});
++ assert.equal(await page.locator('.mapping-panel #sourceSeriesUnits').count(),1);
++ assert.equal(await page.locator('.source-panel #sourceSeriesUnits').count(),0);
++ assert.equal(await sourcePanel.evaluate(el=>el.open),false);
+  // No staged role is required to reach and edit any channel unit.
+  await page.selectOption('#observedSelect','');await page.selectOption('#modelSelect',[]);await page.selectOption('#rainSelect','');
+  const before=await values();
+@@ -65,18 +74,27 @@ try{
+  assert.equal(await page.locator('#seriesSemanticsRows [data-series-unit-key]').count(),3,'Every selected FDV hydraulic channel has its own chooser');
+  const selected=await page.locator('#seriesSemanticsRows [data-series-unit-key]').evaluateAll(els=>els.map(el=>({column:JSON.parse(el.dataset.seriesUnitKey)[1],unit:el.value})));
+  assert.deepEqual(Object.fromEntries(selected.map(x=>[x.column,x.unit])),{depth:'m',flow:'m³/s',velocity:'m/s'});
++ assert.deepEqual(await page.locator('#sourceSeriesUnitFile option').allTextContents(),['Channels-multiple.csv']);
++ const csvFlow=await page.locator('#modelSelect option').evaluateAll(options=>options.find(option=>option.textContent.includes('Channels-multiple.csv')&&option.textContent.includes('Flow'))?.value);
++ assert.ok(csvFlow);
++ await page.selectOption('#modelSelect',csvFlow);
++ assert.equal(await page.locator('#seriesSemanticsRows [data-series-unit-key]').count(),4);
++ assert.equal(await page.locator('#sourceSeriesUnitRows [data-source-unit-key]').count(),2);
++ await page.selectOption('#modelSelect',[]);
++ assert.equal(await page.locator('#sourceSeriesUnitRows [data-source-unit-key]').count(),3);
++
+  const plotted=await page.locator('#timeChart').evaluate(el=>el.data.filter(t=>t.type!=='table').map(t=>({name:t.name,first:t.y.find(v=>v!==null)})));
+  assert.equal(plotted.find(t=>/flow/i.test(t.name)).first,.1);assert.equal(plotted.find(t=>/depth/i.test(t.name)).first,.2);assert.equal(plotted.find(t=>/velocity/i.test(t.name)).first,.5);
+  evidence.plotted=plotted;
+  // Restore the exact source/channel choices via the user's local JSON export/intake.
+  await nav('reports/workspace');const pending=page.waitForEvent('download');await page.locator('#downloadWorkspaceBtn').click();const download=await pending;
+  const bytes=await fs.readFile(await download.path()),snapshot=JSON.parse(bytes.toString());assert.equal(snapshot.series_unit_overrides.length,6);
+- await nav('data/time-series');await file('Channels-FM01.fdv');await unit('flow','L/s');await unit('depth','mm');
++ await nav('data/time-series');await unit('flow','L/s',true);await unit('depth','mm',true);
+  await nav('reports/workspace');await page.setInputFiles('#workspaceInput',{name:'channel-units-workspace.json',mimeType:'application/json',buffer:bytes});
+  await page.waitForFunction(()=>state.seriesUnitOverrides.size===6&&[...state.seriesUnitOverrides.values()].filter(v=>v==='m³/s').length===2&&[...state.seriesUnitOverrides.values()].filter(v=>v==='m').length===2,null,{timeout:120000});
+  await page.waitForFunction(()=>window.__ICM_WORKBENCH__.workspaceRestore?.matched===2&&Boolean(window.__ICM_WORKBENCH__.workspaceRestore?.completedAt),null,{timeout:120000});
+  await nav('data/time-series');const restored=await values();assert.deepEqual(restored,changed);
+- await file('Channels-FM01.fdv');assert.deepEqual(await page.locator('#sourceSeriesUnitRows [data-source-unit-key]').evaluateAll(els=>els.map(el=>el.value)),['m³/s','m','m/s']);
++ assert.deepEqual(await page.locator('#seriesSemanticsRows [data-series-unit-key]').evaluateAll(els=>els.map(el=>({column:JSON.parse(el.dataset.seriesUnitKey)[1],unit:el.value}))),selected);
+  evidence.before=before;evidence.changed=changed;evidence.restored=restored;evidence.workspaceEntries=snapshot.series_unit_overrides;
+  evidence.screenshot=await writeEvidence((process.env.ICM_EVIDENCE_DIR||'/tmp/hydra-channel-units')+'/'+name+'.png',await page.screenshot({fullPage:false}));
+  privacy.assertClean();assert.deepEqual(errors,[]);evidence.status='PASS';console.log(name+' CHANNEL_UNITS_PASS');
+diff --git a/web/tests/prerequisite-report-smoke.mjs b/web/tests/prerequisite-report-smoke.mjs
+index 6c3d2b2..ca4c0e8 100644
+--- a/web/tests/prerequisite-report-smoke.mjs
++++ b/web/tests/prerequisite-report-smoke.mjs
+@@ -48,11 +48,9 @@ try{
+   await workspace('graphs');
+   await page.locator('#comparisonInputAction').click();
+   assert.equal(await page.evaluate(()=>document.activeElement.id),'observedSelect');
+-  await page.locator('#guidedImportReview summary').click();
+-  const review=page.locator('#guidedImportReview');
+-  await review.getByRole('combobox',{name:/Role for Observed-synthetic/}).selectOption('observed');
+-  await review.getByRole('combobox',{name:/Role for Model-synthetic/}).selectOption('model');
+-  await review.getByRole('button',{name:'Apply suggested setup'}).click();
++  const observed=page.locator('#observedSelect'),model=page.locator('#modelSelect');
++  await observed.selectOption(await observed.locator('option').filter({hasText:'Observed-synthetic'}).first().getAttribute('value'));
++  await model.selectOption(await model.locator('option').filter({hasText:'Model-synthetic'}).first().getAttribute('value'));
+   await page.locator('#applyMappingBtn').click();
+   await page.waitForFunction(()=>state.mapping.observed&&state.mapping.models.length===1);
+   await workspace('graphs');
+diff --git a/web/tests/verification-overview-smoke.mjs b/web/tests/verification-overview-smoke.mjs
+index f72bcad..e8f467b 100644
+--- a/web/tests/verification-overview-smoke.mjs
++++ b/web/tests/verification-overview-smoke.mjs
+@@ -26,27 +26,27 @@ try{
+   }
+   await page.setInputFiles('#fileInput',[file('Observed-synthetic.csv',0),file('Model-synthetic.csv',.01)]);
+   await page.waitForFunction(()=>[...state.files.values()].filter(item=>item.status==='ready').length===2,null,{timeout:60000});
+-  await page.locator('#guidedImportReview summary').click();
+-  const review=page.locator('#guidedImportReview');
+-  await review.getByRole('combobox',{name:/Role for Observed-synthetic/}).waitFor();
+-  assert.match(await review.locator('tbody').textContent(),/Observed-synthetic.*flow/i);
+-  for(const width of [1440,1024,768]){
++  const assignment=page.locator('.mapping-panel');
++  assert.match(await page.locator('#poolBody').innerText(),/Observed-synthetic/);
++  assert.equal(await page.getByRole('button',{name:'Apply suggested setup'}).count(),0);
++  assert.equal(await page.locator('#comparisonBasisNotice').isVisible(),false);
++  assert.equal(await page.locator('#pwTimeSeriesEventSurface').evaluate(el=>el.open),false);
++  const before=await page.evaluate(()=>JSON.stringify(state.mapping));
++  const observed=page.locator('#observedSelect'),model=page.locator('#modelSelect');
++  await observed.selectOption(await observed.locator('option').filter({hasText:'Observed-synthetic'}).first().getAttribute('value'));
++  await model.selectOption(await model.locator('option').filter({hasText:'Model-synthetic'}).first().getAttribute('value'));
++  assert.equal(await page.evaluate(()=>JSON.stringify(state.mapping)),before);
++  assert.equal(await page.locator('#pendingAssignmentNotice').isVisible(),true);
++  for(const width of [1440,1024,768,390]){
+     await page.setViewportSize({width,height:1050});
+-    const clipped=await review.locator('th').evaluateAll(headers=>headers
+-      .filter(header=>header.scrollWidth>header.clientWidth+1)
+-      .map(header=>header.textContent));
+-    assert.deepEqual(clipped,[],`Import Review column headings fit at ${width}px`);
++    assert.equal(await assignment.evaluate(el=>el.scrollWidth>el.clientWidth+1),false,'Assignments fit at '+width+'px');
++    assert.equal(await page.locator('#applyMappingBtn').isVisible(),true);
+   }
+   await page.setViewportSize({width:1440,height:1050});
+-  await review.getByRole('combobox',{name:/Role for Observed-synthetic/}).selectOption('observed');
+-  await review.getByRole('combobox',{name:/Role for Model-synthetic/}).selectOption('model');
+-  if(evidence){await review.scrollIntoViewIfNeeded();await page.screenshot({path:evidence+'/import-review.png'});}
+-  const before=await page.evaluate(()=>JSON.stringify(state.mapping));
+-  await review.getByRole('button',{name:'Apply suggested setup'}).click();
+-  assert.match(await page.locator('#guidedImportStatus').textContent(),/Selections staged/);
+-  assert.equal(await page.evaluate(()=>JSON.stringify(state.mapping)),before);
++  if(evidence){await assignment.scrollIntoViewIfNeeded();await page.screenshot({path:evidence+'/time-series-assignments.png'});}
+   await page.locator('#applyMappingBtn').click();
+   await page.waitForFunction(()=>state.mapping.observed&&state.mapping.models.length===1);
++  assert.equal(await page.locator('#pendingAssignmentNotice').isVisible(),false);
+   await confirmReviewedClock(page);
+   await page.evaluate(()=>window.__ICM_WORKBENCH__.ensureTimeSeriesComparisonMetrics());
+   await page.evaluate(()=>window.__ICM_PRECISION_WORKBENCH__.navigate('graphs','overview'));
+@@ -168,10 +168,8 @@ try{
+   const fixtures=new URL('../../docs/reviews/v3.0.1/technical/',import.meta.url);
+   await page.setInputFiles('#fileInput',['A-TECH-observed.csv','A-TECH-model.csv'].map(name=>new URL(name,fixtures).pathname));
+   await page.waitForFunction(()=>[...state.files.values()].filter(item=>item.status==='ready').length===2);
+-  if(!await review.evaluate(element=>element.open))await review.locator('summary').click();
+-  await review.getByRole('combobox',{name:/Role for A-TECH-observed/}).selectOption('observed');
+-  await review.getByRole('combobox',{name:/Role for A-TECH-model/}).selectOption('model');
+-  await review.getByRole('button',{name:'Apply suggested setup'}).click();
++  await observed.selectOption(await observed.locator('option').filter({hasText:'A-TECH-observed'}).first().getAttribute('value'));
++  await model.selectOption(await model.locator('option').filter({hasText:'A-TECH-model'}).first().getAttribute('value'));
+   await page.locator('#applyMappingBtn').click();
+   await page.waitForFunction(()=>state.mapping.observed&&state.mapping.models.length===1);
+   await confirmReviewedClock(page);

@@ -182,3 +182,24 @@ The user approved running the checks. The separate branch-history
 operation and exact-source, claim and licence decisions are still
 awaiting explicit approval. The remote PR branch and production
 were not changed in this checkpoint.
+
+
+### Time Series assignment and calibration checkpoint
+
+Consolidated the duplicate Import Review role selectors and source-unit
+editors into Assign & interpret series. Preserved unassigned-channel
+interpretation as an optional disclosure, source diagnostics, staged versus
+applied roles, local workspace restore and existing numerical contracts.
+The calibration table links unavailable statistics to the existing
+scenario-specific Comparison Readiness control. Paired metrics remain
+guarded by clock, datum, units and common support. Both desktop browsers
+passed the key unit, calibration and spill paths with zero observed
+privacy violations. [Patch, matched images and verification](evidence/time-series-workflow/README.md)
+
+The user removed the Codex goal and asked for continued normal development
+within the existing PR workflow. PR #126 remains an internal checkpoint.
+PR #127 remains blocked at `5c204df7`. Once the maintainer explicitly
+authorizes the proposed unmerged branch reconciliation, apply the
+published package and supplemental patch, refresh the exact source and
+claim review scope, record the worker license and CodeQL dispositions, and
+run the protected full matrix before both independent exact-head reviews.
