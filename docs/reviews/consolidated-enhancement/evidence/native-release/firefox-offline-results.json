@@ -1,0 +1,39 @@
+{
+  "engine": "firefox",
+  "browser": "141.0",
+  "sha": "local",
+  "files": 165,
+  "installRequestsObserved": 165,
+  "networkNodes": 101,
+  "offlineCoordinate": {
+    "reference": "OSTN15 TP01",
+    "source": "EPSG:27700",
+    "target": "EPSG:4258",
+    "sourcePreserved": true
+  },
+  "spill": [
+    [
+      1,
+      0.25
+    ],
+    [
+      1,
+      0.25
+    ]
+  ],
+  "offlineBulk": {
+    "versionMatched": true,
+    "sourceReference": "001",
+    "workbookPassed": true,
+    "openWorkspacePreserved": true
+  },
+  "nativeCyclicExport": {
+    "mode": "engineering",
+    "nodes": 100,
+    "links": 108,
+    "arrows": 106,
+    "description": "99 points / 107 links visible · 100 source nodes / 108 source links represented · Direction: recorded nominal from / to; dotted connections are unconfirmed.",
+    "sourcePreserved": true
+  },
+  "result": "pass"
+}

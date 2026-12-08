@@ -245,3 +245,24 @@ requires integration of the reviewed package and protected CI at its own
 final revision.
 [Pull request secret detection](https://github.com/anzarsajid91/ICM_Graphing_Tool/actions/runs/48047942426) ·
 [Push secret detection](https://github.com/anzarsajid91/ICM_Graphing_Tool/actions/runs/48047931292)
+
+
+### Native-only production candidate
+
+The maintainer excluded ELK from production distribution and caching.
+Removed the adapter, preview controls, worker, compiled component
+inventory and runtime notices from the candidate. The native core and
+approved vendor manifest match the clean head. Preserved the operating
+prototype and benchmarks as research. The exact worker remains blocked
+pending a verified compatible dependency chain or qualified open-source
+licensing counsel clearing its actual distribution.
+
+The native-only replay matched every recorded input after fresh
+application from `dbc5980`. Chromium and Firefox passed the local
+native topology, publication, offline reopening, coordinate, spill and
+network-privacy checks. No ELK bytes appear in the rebuilt package,
+offline cache, manifest or SBOM. This is the active review packet and
+supersedes the earlier ELK-enabled proposal. First-party source and
+claim approvals, protected integrated CI, CodeQL disposition and both
+exact-head expert reviews remain required. No merge or deploy occurred.
+[Native replay, evidence and approval inputs](evidence/native-release/README.md)

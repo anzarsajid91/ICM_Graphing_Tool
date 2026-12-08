@@ -1,0 +1,2779 @@
+diff --git a/.github/workflows/pages.yml b/.github/workflows/pages.yml
+index 982f765..12c484e 100644
+--- a/.github/workflows/pages.yml
++++ b/.github/workflows/pages.yml
+@@ -503,6 +503,10 @@ jobs:
+             ICM_BROWSER="$engine" node web/tests/accessibility-v301-smoke.mjs
+             ICM_BROWSER="$engine" node web/tests/verification-event-review-smoke.mjs
+             ICM_BROWSER="$engine" node web/tests/comparison-readiness-spill-smoke.mjs
++            ICM_OFFLINE_SITE_ROOT="$PWD/_site" ICM_BROWSER="$engine" node web/tests/offline-workspace-smoke.mjs
++            ICM_BROWSER="$engine" node web/tests/bulk-coordinate-validation-smoke.mjs
++            ICM_BROWSER="$engine" node web/tests/fastpath-gap-hover-smoke.mjs
++            HB_NETWORK_REPORT_ALL=1 ICM_BROWSER="$engine" node web/tests/network-report-mode-proof.mjs
+             ICM_BROWSER="$engine" node web/tests/network-publication-review.mjs
+             ICM_BROWSER="$engine" node web/tests/network-detail-levels-smoke.mjs
+             ICM_BROWSER="$engine" node web/tests/per-series-units-smoke.mjs
+diff --git a/SECURITY.md b/SECURITY.md
+index dce7ad5..becbef6 100644
+--- a/SECURITY.md
++++ b/SECURITY.md
+@@ -20,6 +20,9 @@ anonymisation does not create an upload exception.
+ - Download fixed, reviewed application code and dependencies. Production resources
+   must be served from the application's own origin. Requests must contain no
+   protected information; a fixed release-version token is permitted.
++- On explicit preparation, retain the release’s fixed application files in a
++  browser cache for offline use. Verify each response against the build inventory.
++  Keep project data, request-derived cache keys and third-party URLs out of this cache.
+ - Transfer data between the UI and browser workers; calculate in local memory and
+   Pyodide's browser-local virtual filesystem; save in browser-local storage.
+ - On explicit user action, export files to the user's device, open local print
+@@ -52,6 +55,21 @@ security sandbox or a substitute for review. Browser assertions apply to the
+ executed flows. Record test limitations honestly. Never state that a passing gate
+ proves every possible browser/environment behaviour.
+
++## Offline application copy
++
++The Home control prepares the fixed application bundle from the current
++release. Setup requires connectivity and a secure browser context. An
++installed copy uses one release-specific cache. A controlled application
++tab serves known resources from that cache and fails closed if a resource
++is missing. An update becomes active after the browser retires tabs
++controlled by the previous copy. No uploaded file, result, report or
++project-derived identifier is stored in the release cache.
++
++Browser storage controls may limit or remove the copy. The Home setup
++also provides scoped removal of the application cache. Save any local
++workspace before closing application tabs to switch copies or return to
++online operation. See [Offline use](docs/offline-use.md) for the supported workflow.
++
+ ## Repository administration
+
+ Configure `Data confidentiality / confidentiality` as a required status check for
+diff --git a/docs/offline-use.md b/docs/offline-use.md
+new file mode 100644
+index 0000000..b11d269
+--- /dev/null
++++ b/docs/offline-use.md
+@@ -0,0 +1,47 @@
++# Use Hydra Bench offline
++
++From Home, expand **Offline access** and choose **Prepare offline copy**
++while connected. The setup panel estimates the size of the fixed application files.
++The browser downloads and verifies those files. Wait for **Offline copy prepared**, save your
++workspace as needed, then reopen the same address in the same browser.
++New imports, analysis and exports run in the browser.
++
++The copy contains application files and the engineering engine. Use the
++existing workspace download and local-file workflows to retain project
++data between sessions. If an offline update is ready, save work and close
++all Hydra Bench tabs before reopening. An existing tab continues to use
++the previous complete application release.
++
++To prepare a fresh copy, choose **Remove offline copy**, save any work,
++close all Hydra Bench tabs, and reopen online. This removes only the
++fixed application cache for this deployment path. The browser can also
++evict data under its own storage limits and private browsing policy. If a
++missing offline file prevents even the Home screen from opening, use the
++browser’s site storage tools to remove this site’s service worker and app
++cache. Consult the browser before clearing all site storage, which can
++also clear saved workspaces.
++
++The supported verification scope is desktop Chromium and Firefox. The
++first setup requires connectivity and a secure browser context. Explicit
++links to external reference documents still require connectivity.
++
++## Maintaining an installed offline release
++
++A rollback to a Pages artifact predating offline support can leave installed
++browsers running their cached release even while fresh browsers receive the
++rollback. When online rollback must reach current installations, preserve
++the worker’s existing URL on the same deployment path through a protected
++revert PR. A compatible retained worker can transition to the corrected
++release inventory. If offline support itself must be withdrawn, review
++the repository’s retirement worker template as part of that rollback
++candidate and publish it at the existing worker URL through the normal
++protected process. Run the registered-browser and fresh-browser rollback
++checks before release.
++
++An open controlled tab keeps its coherent incumbent release until it closes.
++Ask users to save work, close all Hydra Bench tabs, then reopen online.
++The retirement worker removes this deployment’s application cache and
++unregisters. It leaves other cache namespaces and project storage intact.
++Validate build identity in a previously installed browser after closing
++the last old tab and in a fresh browser. A missing worker script at the
++deployment URL does not retire an installed worker.
+diff --git a/scripts/build_pages.py b/scripts/build_pages.py
+index fe161e4..182e44a 100644
+--- a/scripts/build_pages.py
++++ b/scripts/build_pages.py
+@@ -33,7 +33,7 @@ def _inject_v2_assets(build_token: str) -> None:
+         "workbench-v2.js", "fastpath-preview.js", "workbench-v2-domfix.js",
+         "workbench-v3.js", "workbook-reader.js", "workbench-survey.js",
+         "workflow-26.js", "detriment-workspace.js", "network-schematic-loader.js",
+-        "project-home.js", "method-library.js", "precision-workbench.js",
++        "project-home.js", "method-library.js", "precision-workbench.js", "offline-controls.js",
+     )
+     html = html.replace('<body>', '<body class="hb-starting">', 1)
+     html = html.replace('id="hbStartup" hidden', 'id="hbStartup"', 1)
+@@ -90,6 +90,7 @@ def _inject_v2_assets(build_token: str) -> None:
+         "assets/method-library.js",
+         "assets/precision-workbench.js",
+         "assets/network-schematic-loader.js",
++        "assets/offline-controls.js",
+     ]
+     for asset in local_assets:
+         html = html.replace(f'"{asset}"', f'"{asset}?v={build_token}"')
+@@ -99,6 +100,39 @@ def _inject_v2_assets(build_token: str) -> None:
+     index.write_text(html, encoding="utf-8")
+
+
++def stage_bulk_coordinates(site: Path, build_token: str) -> None:
++    """Bind the standalone converter entry and its fixed assets to this build."""
++    if not re.fullmatch(r"[a-f0-9]{40}|local", build_token):
++        raise ValueError("Invalid coordinate converter release token")
++    home = site / "index.html"
++    bulk = site / "bulk" / "index.html"
++    home_markup = home.read_text(encoding="utf-8")
++    bulk_markup = bulk.read_text(encoding="utf-8")
++    entry = 'href="bulk/index.html"'
++    if home_markup.count(entry) != 1:
++        raise ValueError("Coordinate converter entry is missing or ambiguous")
++    assets = (
++        "bulk.css",
++        "bulk.js",
++        "../assets/workbook-reader.js",
++        "../vendor/sheetjs-0.20.3/xlsx.full.min.js",
++    )
++    for asset in (*assets, "../assets/network-coordinate-worker.js"):
++        if not (bulk.parent / asset).is_file():
++            raise ValueError(f"Missing staged coordinate converter resource: {asset}")
++    pairs = [
++        ('<meta name="icm-build-sha" content="local">',
++         f'<meta name="icm-build-sha" content="{build_token}">'),
++    ]
++    pairs.extend((f'"{asset}?v=local"', f'"{asset}?v={build_token}"') for asset in assets)
++    for marker, staged in pairs:
++        if bulk_markup.count(marker) != 1:
++            raise ValueError(f"Coordinate converter resource marker is missing or ambiguous: {marker}")
++        bulk_markup = bulk_markup.replace(marker, staged, 1)
++    bulk.write_text(bulk_markup, encoding="utf-8")
++    home.write_text(home_markup.replace(entry, f'href="bulk/index.html?v={build_token}"', 1), encoding="utf-8")
++
++
+ def copy_browser_sources(source, destination):
+     """Stage browser sources without test runners or host-generated bytecode."""
+     shutil.copytree(source, destination,
+@@ -145,8 +179,12 @@ def build() -> None:
+     shutil.copytree(PACKAGE, python_root / "icm_workbench", ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+
+     shutil.copy2(WEB / "assets" / "runtime.release.js", SITE / "assets" / "runtime.js")
++    # These source-tree bootstraps are not part of the published runtime.
++    (SITE / "assets" / "app.js").unlink()
++    (SITE / "assets" / "runtime.release.js").unlink()
+     build_token = os.environ.get("GITHUB_SHA", "local")
+     _inject_v2_assets(build_token)
++    stage_bulk_coordinates(SITE, build_token)
+     index = SITE / "index.html"
+     html = index.read_text(encoding="utf-8").replace('id="appVersion">v1.000', f'id="appVersion">{version["app_version"]}')
+     html = html.replace('  <meta name="icm-build-sha"', f'  <meta name="icm-export-toolkit-version" content="{toolkit_version}" />\n  <meta name="icm-build-sha"')
+@@ -193,6 +231,8 @@ def build() -> None:
+
+     if not manifest:
+         raise RuntimeError("No Python modules were discovered for the Pages artifact")
++    from stage_offline import stage_offline
++    stage_offline(SITE, build_token)
+     from release_integrity import write_manifest
+     write_manifest(SITE)
+     print(f"Built {SITE} with {len(manifest)} Python modules")
+diff --git a/scripts/stage_offline.py b/scripts/stage_offline.py
+new file mode 100644
+index 0000000..a59a9c2
+--- /dev/null
++++ b/scripts/stage_offline.py
+@@ -0,0 +1,40 @@
++"""Bind the offline application cache inventory to the staged release."""
++from __future__ import annotations
++
++import hashlib
++import json
++import re
++from pathlib import Path
++
++from release_integrity import entries
++
++
++def stage_offline(site: Path, build_token: str) -> None:
++    if not re.fullmatch(r"[a-f0-9]{40}|local", build_token):
++        raise ValueError("Invalid offline release token")
++    worker = site / "offline-worker.js"
++    index = site / "index.html"
++    original = index.read_text(encoding="utf-8")
++    size_markup = '<span id="hbOfflineSize">37 MB</span>'
++    if original.count(size_markup) != 1:
++        raise ValueError("Offline download size marker is missing or ambiguous")
++    size_bytes = sum(p.stat().st_size for p in site.rglob("*")
++                     if p.is_file() and p not in {worker, site / ".nojekyll", site / "release-integrity.json"})
++    size_mb = max(1, (size_bytes + 999999) // 1000000)
++    index.write_text(original.replace(size_markup, f'<span id="hbOfflineSize">{size_mb} MB</span>', 1),
++                     encoding="utf-8")
++    files = entries(site)
++    files.pop(".nojekyll", None)
++    files.pop(worker.name)
++    if any(not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_./-]*", path) or
++           any(part in {"", ".", ".."} for part in path.split("/")) for path in files):
++        raise ValueError("Invalid offline release asset path")
++    source = worker.read_text(encoding="utf-8")
++    cache_key = hashlib.sha256(json.dumps(
++        {"sha": build_token, "files": files, "worker": source}, separators=(",", ":")
++    ).encode()).hexdigest()
++    inventory = json.dumps({"sha": build_token, "key": cache_key, "files": files}, separators=(",", ":"))
++    marker = "/* HYDRA_RELEASE */ null"
++    if source.count(marker) != 1:
++        raise ValueError("Offline worker inventory marker is missing or ambiguous")
++    worker.write_text(source.replace(marker, inventory, 1), encoding="utf-8")
+diff --git a/scripts/templates/offline-retirement.js b/scripts/templates/offline-retirement.js
+new file mode 100644
+index 0000000..f8a2c99
+--- /dev/null
++++ b/scripts/templates/offline-retirement.js
+@@ -0,0 +1,13 @@
++/* SPDX-FileCopyrightText: 2026 Anzar Sajid and other applicable rights holders
++ * SPDX-License-Identifier: AGPL-3.0-only */
++'use strict';
++
++// This template only replaces the worker in a separately reviewed rollback
++// release. Wait for the incumbent release's controlled tabs to close.
++self.addEventListener('activate', event => event.waitUntil((async () => {
++  const scope = new URL(self.registration.scope);
++  const namespace = 'hydra-bench-assets-v1:' + scope.pathname + ':';
++  const keys = await caches.keys();
++  await Promise.all(keys.filter(key => key.startsWith(namespace)).map(key => caches.delete(key)));
++  await self.registration.unregister();
++})()));
+diff --git a/scripts/verify_data_confidentiality.py b/scripts/verify_data_confidentiality.py
+index d3831bc..233a150 100644
+--- a/scripts/verify_data_confidentiality.py
++++ b/scripts/verify_data_confidentiality.py
+@@ -10,7 +10,8 @@ from pathlib import Path
+ ROOT = Path(__file__).resolve().parents[1]
+ NETWORK_JS = re.compile(
+     r"\b(?:fetch|XMLHttpRequest|WebSocket|EventSource|RTCPeerConnection|"
+-    r"RTCDataChannel|WebTransport|importScripts|sendBeacon|sendDataToCloud)\b"
++    r"RTCDataChannel|WebTransport|importScripts|serviceWorker|navigationPreload|sendBeacon|sendDataToCloud)\b"
++    r"|\.addAll\s*\(|\b(?:cache|[A-Za-z0-9_$]*Cache)\s*\.add\s*\("
+     r"|\bnew\s+(?:Worker|SharedWorker|Image)\b"
+     r"|\.(?:src|href|action)\s*=(?!=)|\.(?:submit|share)\s*\("
+     r"|\bwindow\.open\s*\(|\bimport\s*\(|\bnew\s+Function\b"
+diff --git a/tests/privacy/test_browser_source_staging.py b/tests/privacy/test_browser_source_staging.py
+index d1ff88a..d812f99 100644
+--- a/tests/privacy/test_browser_source_staging.py
++++ b/tests/privacy/test_browser_source_staging.py
+@@ -5,7 +5,7 @@ import unittest
+ from pathlib import Path
+
+ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'scripts'))
+-from build_pages import copy_browser_sources
++from build_pages import copy_browser_sources, stage_bulk_coordinates
+
+
+ class BrowserStagingTests(unittest.TestCase):
+@@ -26,3 +26,41 @@ class BrowserStagingTests(unittest.TestCase):
+                       for p in (root / 'site').rglob('*') if p.is_file()}
+             self.assertEqual(actual, {'index.html', '.nojekyll', 'python_bridge.py',
+                                       'assets/runtime.js'})
++
++    def test_versions_fixed_coordinate_converter_resources(self):
++        with tempfile.TemporaryDirectory() as tmp:
++            site = Path(tmp)
++            home = site / 'index.html'
++            entry = 'href="bulk/index.html"'
++            home.write_text(f'<a {entry}>Convert coordinate workbook</a>')
++            bulk = site / 'bulk' / 'index.html'
++            bulk.parent.mkdir()
++            assets = (
++                'bulk.css', 'bulk.js', '../assets/workbook-reader.js',
++                '../vendor/sheetjs-0.20.3/xlsx.full.min.js',
++            )
++            for asset in (*assets, '../assets/network-coordinate-worker.js'):
++                path = bulk.parent / asset
++                path.parent.mkdir(parents=True, exist_ok=True)
++                path.touch()
++            marker = '<meta name="icm-build-sha" content="local">'
++            pristine = marker + '\n'.join(f'"{asset}?v=local"' for asset in assets)
++            bulk.write_text(pristine)
++
++            with self.assertRaisesRegex(ValueError, 'release token'):
++                stage_bulk_coordinates(site, 'untrusted-token')
++            self.assertIn(entry, home.read_text())
++
++            bulk.write_text(pristine.replace('"bulk.js?v=local"', ''))
++            with self.assertRaisesRegex(ValueError, 'missing or ambiguous'):
++                stage_bulk_coordinates(site, 'a' * 40)
++            self.assertIn(entry, home.read_text())
++
++            bulk.write_text(pristine)
++            revision = 'a' * 40
++            stage_bulk_coordinates(site, revision)
++            self.assertIn(f'href="bulk/index.html?v={revision}"', home.read_text())
++            staged = bulk.read_text()
++            self.assertIn(f'name="icm-build-sha" content="{revision}"', staged)
++            for asset in assets:
++                self.assertIn(f'"{asset}?v={revision}"', staged)
+diff --git a/tests/privacy/test_offline_inventory.py b/tests/privacy/test_offline_inventory.py
+new file mode 100644
+index 0000000..9bdc5c2
+--- /dev/null
++++ b/tests/privacy/test_offline_inventory.py
+@@ -0,0 +1,36 @@
++import hashlib
++import json
++import sys
++from pathlib import Path
++import tempfile
++import unittest
++
++sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
++from stage_offline import stage_offline
++
++
++class OfflineInventoryTests(unittest.TestCase):
++    def test_size_disclosure_matches_cached_resource_set(self):
++        with tempfile.TemporaryDirectory() as directory:
++            site = Path(directory)
++            index = site / "index.html"
++            index.write_text('<span id="hbOfflineSize">37 MB</span>', encoding="utf-8")
++            worker = site / "offline-worker.js"
++            worker.write_text("const release = /* HYDRA_RELEASE */ null;", encoding="utf-8")
++            (site / "fixed-resource.bin").write_bytes(b"x" * 1_000_001)
++            (site / ".nojekyll").touch()
++
++            stage_offline(site, "local")
++
++            self.assertIn('id="hbOfflineSize">2 MB', index.read_text(encoding="utf-8"))
++            manifest = json.loads(worker.read_text(encoding="utf-8").split(" = ", 1)[1].rstrip(";"))
++            self.assertEqual(set(manifest["files"]), {"index.html", "fixed-resource.bin"})
++            self.assertEqual(manifest["files"]["index.html"], hashlib.sha256(index.read_bytes()).hexdigest())
++
++    def test_staging_fails_if_size_disclosure_missing(self):
++        with tempfile.TemporaryDirectory() as directory:
++            site = Path(directory)
++            (site / "index.html").write_text("<p>Missing size disclosure</p>", encoding="utf-8")
++            (site / "offline-worker.js").write_text("const release = /* HYDRA_RELEASE */ null;", encoding="utf-8")
++            with self.assertRaisesRegex(ValueError, "size marker"):
++                stage_offline(site, "local")
+diff --git a/tests/privacy/test_source_gate.py b/tests/privacy/test_source_gate.py
+index 247d6ba..c4fed76 100644
+--- a/tests/privacy/test_source_gate.py
++++ b/tests/privacy/test_source_gate.py
+@@ -19,6 +19,10 @@ class SourceGateTests(unittest.TestCase):
+                      "form.submit()", "navigator.share({files})", "importScripts(url)",
+                      "document.createElement('script')", "window.location.href=url",
+                      "window.open(url)", "element.setAttribute('src',url)",
++                     "navigator.serviceWorker.register('offline-worker.js')",
++                     "offlineCache.add('/fixed-resource')",
++                     "targetStore.addAll(['/fixed-resource'])",
++                     "registration.navigationPreload.enable()",
+                      "import(url)", "new Function('payload')"]:
+             with self.subTest(code=code):self.assertTrue(network_capable(code,'.js'))
+
+diff --git a/web/assets/comparison-readiness-controls.js b/web/assets/comparison-readiness-controls.js
+index 95a337a..35ed390 100644
+--- a/web/assets/comparison-readiness-controls.js
++++ b/web/assets/comparison-readiness-controls.js
+@@ -10,7 +10,7 @@ const watchedControls=new Set(['analysisStart','analysisEnd','offsetInput','gapI
+   'spillObservedSelect','graphObsThreshold','graphModelThreshold','verificationEventModel','verificationEventSelect',
+   'ratingObsDepth','ratingModelDepth','ratingObsDepthUnit','ratingModelDepthUnit','ratingObsFlow','ratingModelFlow',
+   'ratingObsFlowUnit','ratingModelFlowUnit']);
+-function mountComparisonReadiness(host,getPairs){
++function mountComparisonReadiness(host,getPairs,{hideWithoutPair=false}={}){
+   const details=element('details'),summary=element('summary'),body=element('div');
+   host.classList.add('comparison-readiness');
+   body.className='comparison-readiness-body';
+@@ -20,6 +20,7 @@ function mountComparisonReadiness(host,getPairs){
+   function refresh(){
+     const pairs=getPairs().filter(pair=>pair.observed&&pair.model);
+     const pair=pairs.find(item=>item.key===selected)||pairs[0];
++    host.hidden=hideWithoutPair&&!pair;
+     if(!pair){
+       summary.textContent='Comparison readiness · Not applicable';
+       body.replaceChildren(element('p','Select both observed and modelled sources to assess a pair. Independent assessments remain available.'));
+@@ -78,21 +79,30 @@ function mountComparisonReadiness(host,getPairs){
+     if(watchedControls.has(target.id)||target.closest?.('#exclusionRows'))refresh();
+   });
+   refresh();
+-  return {refresh,open(key){if(key)selected=key;details.open=true;refresh();summary.focus();}};
++  return {refresh,open(key){
++    if(key)selected=key;
++    for(let parent=host.parentElement;parent;parent=parent.parentElement){
++      if(parent.tagName==='DETAILS')parent.open=true;
++      if(parent.classList.contains('tool-collapsed'))parent.querySelector('.tool-collapse-toggle')?.click();
++    }
++    details.open=true;
++    refresh();
++    summary.focus();
++  }};
+ }
+ diagnostic.mountComparisonReadiness=mountComparisonReadiness;
+ diagnostic.mountDataComparisonReadiness=()=>{
+   const host=$('comparisonBasisNotice');
+   if(!host||host.dataset.readinessMounted)return;
+   host.dataset.readinessMounted='true';
+-  mountComparisonReadiness(host,()=>{
++  diagnostic.dataComparisonReadiness=mountComparisonReadiness(host,()=>{
+     const observed=mappingObject(state.mapping.observed);
+     const fresh=state.comparisonSnapshot&&state.comparisonSnapshot.signature===comparisonInputSignature();
+     return currentModels().map(model=>({
+       key:sourceKey(model.id,model.col),observed,model,
+       options:{coverage:fresh?state.comparisons.find(row=>row.model.id===model.id&&row.model.col===model.col)?.result?.coverage:null},
+     }));
+-  });
++  },{hideWithoutPair:true});
+ };
+ document.addEventListener('DOMContentLoaded',()=>{
+   const result=$('ratingSummary');
+diff --git a/web/assets/comparison-readiness-core.js b/web/assets/comparison-readiness-core.js
+index c28c22e..38929c0 100644
+--- a/web/assets/comparison-readiness-core.js
++++ b/web/assets/comparison-readiness-core.js
+@@ -117,15 +117,24 @@
+     if (confirmed) return check(CONFIRMED, 'The engineer confirmed this source pair and its applied model time offset.');
+     const reason = offsetMinutes
+       ? 'Review the common project clock and confirm the applied model time offset for this pair.'
+-      : 'Confirm a common model-clock time basis for this pair using source records, including the handling of daylight-saving changes.';
++      : 'The source records do not establish a shared clock. Check how each source records time, including any daylight-saving changes. Confirm only if the clocks align. Matching timestamps alone cannot establish this.';
+     return check(REVIEW, reason, {confirmable:true});
+   }
+
++  function quantityWithUnit(source, quantity) {
++    const name = quantity === 'level' ? 'absolute level' : quantity;
++    return name + ' (' + (declared(source.unit) || 'unit unresolved') + ')';
++  }
++
+   function quantityCheck(observed, model) {
+     const a = word(observed.quantity);
+     const b = word(model.quantity);
+     if (declared(a) && declared(b) && a !== b) {
+-      return check(INCOMPATIBLE, 'Select like-for-like quantities. Depth and absolute level have different physical references.');
++      const depthAgainstLevel = [a, b].includes('depth') && [a, b].includes('level');
++      const guidance = depthAgainstLevel
++        ? 'Depth and absolute level have different physical references. Select like-for-like quantities.'
++        : 'Select like-for-like quantities.';
++      return check(INCOMPATIBLE, `Observed ${quantityWithUnit(observed, a)} is incompatible with modelled ${quantityWithUnit(model, b)}. ${guidance}`);
+     }
+     if (!quantities.includes(a) || !quantities.includes(b)) {
+       return check(INSUFFICIENT, 'Assign a supported engineering quantity to both sources.');
+diff --git a/web/assets/fastpath-preview.js b/web/assets/fastpath-preview.js
+index c261f83..660fa1b 100644
+--- a/web/assets/fastpath-preview.js
++++ b/web/assets/fastpath-preview.js
+@@ -1,6 +1,7 @@
+ (function(root){
+   'use strict';
+   const previewState={item:null,mode:'combined'};
++  let previewGeneration=0;
+   const nextPaint=function(){return new Promise(function(resolve){requestAnimationFrame(function(){requestAnimationFrame(resolve);});});};
+   const numberText=function(v){return v==null||!Number.isFinite(Number(v))?'—':Number(v).toLocaleString(undefined,{maximumFractionDigits:4});};
+   const unitText=function(s){return s.canonical_unit||s.original_unit||'unresolved';};
+@@ -88,12 +89,89 @@
+     if(q==='rainfall')return '#4A90E2';
+     return index===0?'#ff0000':['#c73333','#a63e3e','#d45a5a','#8e3030','#e06b6b'][index%5];
+   }
++  function disconnectPreviewHover(){
++    ++previewGeneration;
++    const chart=document.getElementById('timeChart'),owned=chart?.__icmFastPathGapHover;
++    if(!owned)return;
++    chart.removeEventListener('mousemove',owned.hover);
++    if(typeof chart.removeListener==='function'){
++      chart.removeListener('plotly_hover',owned.hover);
++      chart.removeListener('plotly_unhover',owned.clearStatus);
++      chart.removeListener('plotly_relayout',owned.refresh);
++    }
++    delete chart.__icmFastPathGapHover;
++    owned.clearStatus();
++  }
++
++  function installGapHover(chart,series){
++    const missingSeries=series.filter(item=>item.values?.some(value=>value==null));
++    if(!chart||!missingSeries.length)return;
++    const status=document.getElementById('fastpathPreviewStatus');
++    let support=[];
++    let previousStatus;
++    const clearStatus=()=>{
++      if(previousStatus&&status?.textContent.startsWith('Missing source value')){
++        status.textContent=previousStatus.text;
++        status.classList.toggle('warning',previousStatus.warning);
++      }
++      previousStatus=null;
++    };
++    const refresh=()=>{
++      const axis=chart._fullLayout?.xaxis;
++      if(!axis)return;
++      support=missingSeries.map(item=>({
++        name:item.column,
++        points:(item.timestamps||[]).map((time,index)=>({
++          pixel:axis.d2p(time),time,missing:item.values[index]==null,
++        })).filter(point=>Number.isFinite(point.pixel)).sort((a,b)=>a.pixel-b.pixel),
++      })).filter(item=>item.points.length);
++    };
++    const hover=event=>{
++      const axis=chart._fullLayout?.xaxis,pointer=event.clientX??event.event?.clientX;
++      if(!axis||!Number.isFinite(pointer))return;
++      const local=pointer-chart.getBoundingClientRect().left-axis._offset;
++      if(local<0||local>axis._length){clearStatus();return;}
++      const missing=[];
++      for(const {name,points} of support){
++        if(local<points[0].pixel||local>points.at(-1).pixel)continue;
++        let low=0,high=points.length;
++        while(low<high){
++          const middle=(low+high)>>1;
++          if(points[middle].pixel<local)low=middle+1;
++          else high=middle;
++        }
++        const before=points[low-1],after=points[low];
++        const beforeDistance=before?local-before.pixel:Infinity;
++        const afterDistance=after?after.pixel-local:Infinity;
++        const nearest=beforeDistance<afterDistance||(beforeDistance===afterDistance&&before?.missing)?before:after;
++        if(nearest?.missing)missing.push(name+' at '+nearest.time);
++      }
++      if(!missing.length){clearStatus();return;}
++      // Plotly skips null picks and can carry a valid tooltip across the gap.
++      // Withhold the unified tooltip instead of showing that earlier reading.
++      Plotly.Fx.unhover(chart);
++      if(!status)return;
++      if(!previousStatus)previousStatus={text:status.textContent,warning:status.classList.contains('warning')};
++      const message='Missing source value in '+missing.join(' · ')+(series.length>1?' · other series values hidden':'');
++      if(status.textContent!==message)status.textContent=message;
++      status.classList.add('warning');
++    };
++    refresh();
++    chart.__icmFastPathGapHover={hover,clearStatus,refresh};
++    chart.addEventListener('mousemove',hover);
++    chart.on('plotly_relayout',refresh);
++    chart.on('plotly_hover',hover);
++    chart.on('plotly_unhover',clearStatus);
++  }
++
+   async function renderPreview(item,requestedMode,navigate){
+     if(!item||!item.preview||!item.preview.eligible||!item.preview.series||!item.preview.series.length)return null;
++    disconnectPreviewHover();
++    const generation=previewGeneration;
+     previewState.item=item;
+     if(requestedMode)previewState.mode=requestedMode;
+     await loadVendorScript('Plotly');
+-    if(previewState.item!==item)return null;
++    if(generation!==previewGeneration||previewState.item!==item)return null;
+     renderBar(item);
+     if(navigate!==false&&root.__ICM_PRECISION_WORKBENCH__&&root.__ICM_PRECISION_WORKBENCH__.navigate)root.__ICM_PRECISION_WORKBENCH__.navigate('data','time-series',false);
+     const series=selectedSeries(item,previewState.mode);
+@@ -123,6 +201,8 @@
+     const chart=document.getElementById('timeChart');
+     if(chart){chart.style.height=layout.height+'px';chart.style.minHeight=layout.height+'px';}
+     await Plotly.react('timeChart',traces,layout,{responsive:true,displaylogo:false,scrollZoom:true});
++    if(generation!==previewGeneration||previewState.item!==item)return null;
++    installGapHover(chart,series);
+     const graphPaintAt=performance.now();
+     await nextPaint();
+     const statsPaintAt=performance.now();
+@@ -139,9 +219,10 @@
+     }
+   }
+   function clear(){
++    disconnectPreviewHover();
+     previewState.item=null;previewState.mode='combined';
+     const bar=document.getElementById('fastpathPreviewBar');if(bar)bar.hidden=true;
+   }
+   function active(){return previewState.item?{sourceId:previewState.item.id,mode:previewState.mode}:null;}
+-  root.ICMFastPath=Object.freeze({renderPreview:renderPreview,markValidated:markValidated,clear:clear,active:active});
++  root.ICMFastPath=Object.freeze({renderPreview:renderPreview,markValidated:markValidated,clear:clear,disconnectPreviewHover:disconnectPreviewHover,active:active});
+ })(window);
+diff --git a/web/assets/network-schematic.js b/web/assets/network-schematic.js
+index fe51af1..b340460 100644
+--- a/web/assets/network-schematic.js
++++ b/web/assets/network-schematic.js
+@@ -2003,6 +2003,12 @@ function placePublicationLabels(drawing, area){
+   }
+   return unresolved;
+ }
++function publicationPageDimensions({paper,orientation}){
++  const sizes={A4:[210,297],A3:[297,420],Letter:[215.9,279.4]};
++  const size=sizes[Object.hasOwn(sizes,paper)?paper:'A4'];
++  const dimensions=orientation==='portrait'?size:[...size].reverse();
++  return dimensions.map(value=>value-20);
++}
+ function publicationSvg(options){
+   if(!network.nodes.length)throw new Error('Add or import a network before exporting.');
+   if(options.scope==='branch'&&!highlight)throw new Error('Trace a branch before exporting that scope.');
+@@ -2077,8 +2083,10 @@ function publicationSvg(options){
+   const header=38+titleLines.length*24,legendHeight=options.legend?90+14*(Math.ceil(routeKinds.size/2)+Math.ceil(types.size/4)):20;
+   const footer=legendHeight+(fallbackRows.length?16+14*fallbackRows.length:0);
+   const height=Math.max(180,box.height)+header+footer;
+-  // 1,000 CSS pixels approximates the printable width of landscape A4.
+-  const tooSmall=viewMode()==='detailed'&&prefs().showLabels&&13*Math.min(1000/width,700/height)<7;
++  const [printWidth,printHeight]=publicationPageDimensions(options);
++  const pageFit=Math.min(printWidth/width,printHeight/height)*96/25.4;
++  // The 11-unit scope caption bounds the readability of labelled report sheets.
++  const tooSmall=prefs().showLabels&&11*pageFit<7;
+   if(crowdedLabels||tooSmall)paper.setAttribute('data-ns-publication-crowded','');
+   const publicationName=diagramModeName()+' · '+options.scope+' · '+(options.title||'Network review');
+   paper.setAttribute('aria-label',publicationName);
+@@ -2120,7 +2128,7 @@ function publicationSvg(options){
+   return paper;
+ }
+ function confirmPublicationDensity(figure){
+-  return !figure.hasAttribute('data-ns-publication-crowded')||window.confirm('Detailed labels may be crowded or too small at report size. For readable detail, trace a route and export a traced branch, or zoom and pan to export overlapping visible areas. Keep the scope captions to follow the route between sheets. Continue with this export?');
++  return !figure.hasAttribute('data-ns-publication-crowded')||window.confirm('Labels or legend text may be crowded or too small on the selected page. Choose a larger page, trace a branch, or zoom and pan to export overlapping visible areas. Keep the scope captions to follow the route between sheets. Continue with this export?');
+ }
+ async function diagramDownload(format){
+   const figure=publicationSvg(publicationOptions());
+@@ -2154,24 +2162,22 @@ function printDiagram(){
+   if(!report)throw new Error('Allow the diagram print window to open.');
+   const doc=report.document,style=doc.createElement('style'),button=doc.createElement('button');
+   doc.title=figure.getAttribute('aria-label');
+-  const sizes={A4:[210,297],A3:[297,420],Letter:[215.9,279.4]};
+-  const size=Object.hasOwn(sizes,options.paper)?options.paper:'A4';
++  const size=['A4','A3','Letter'].includes(options.paper)?options.paper:'A4';
+   const orientation=options.orientation==='portrait'?'portrait':'landscape';
+-  const dimensions=orientation==='portrait'?sizes[size]:[...sizes[size]].reverse();
+-  const width=dimensions[0]-20,height=dimensions[1]-20;
++  const [width,height]=publicationPageDimensions(options);
+   style.textContent='body{margin:18px;font:14px system-ui}button{margin-bottom:12px}body>svg{width:100%;height:auto;max-height:85vh;display:block}@page{size:'+size+' '+orientation+';margin:10mm}@media print{body{margin:0}button{display:none}body>svg{width:'+width+'mm;height:'+height+'mm;max-height:none;object-fit:contain}}';
+   button.type='button';button.textContent='Print / save PDF';button.onclick=()=>report.print();
+   doc.head.append(style);doc.body.replaceChildren(button,doc.importNode(figure,true));
+ }
+ function reportGeometry(){
+   if(!network.nodes.length)return null;
+-  const overview=inOverview(),graph=sceneGraph();
++  const overview=inOverview(),graph=sceneGraph(),modeLabel=diagramModeName();
+   const figure=wholeSceneSvg();
+   figure.setAttribute('role','img');
+-  figure.setAttribute('aria-label','Network schematic');
++  figure.setAttribute('aria-label',modeLabel);
+   figure.setAttribute('width','100%');
+   figure.removeAttribute('height');
+-  return {figure:new XMLSerializer().serializeToString(figure),overview,nodes:graph.nodes.length,links:graph.edges.length};
++  return {figure:new XMLSerializer().serializeToString(figure),overview,modeLabel,nodes:graph.nodes.length,links:graph.edges.length};
+ }
+ async function exportReport(){
+   const report=window.open('','_blank');
+diff --git a/web/assets/offline-controls.js b/web/assets/offline-controls.js
+new file mode 100644
+index 0000000..7ee7834
+--- /dev/null
++++ b/web/assets/offline-controls.js
+@@ -0,0 +1,116 @@
++/* SPDX-FileCopyrightText: 2026 Anzar Sajid and other applicable rights holders
++ * SPDX-License-Identifier: AGPL-3.0-only */
++(() => {
++  'use strict';
++  const action = document.getElementById('hbOfflinePrepare');
++  const remove = document.getElementById('hbOfflineRemove');
++  const status = document.getElementById('hbOfflineStatus');
++  const build = document.querySelector('meta[name="icm-build-sha"]')?.content;
++  if (!action || !remove || !status || !build) return;
++  const scope = new URL('./', document.baseURI);
++  const script = new URL('offline-worker.js', scope);
++  const cachePrefix = 'hydra-bench-assets-v1:' + scope.pathname + ':';
++  const preparing = 'Preparing the offline application. Keep this page open.';
++  const failed = 'Offline preparation did not finish. Check your connection and available storage, then try again.';
++  if (!('serviceWorker' in navigator)) {
++    action.disabled = true;
++    status.textContent = 'Offline setup requires a supported browser and a secure connection.';
++    return;
++  }
++  const observed = new WeakSet();
++  let observation = 0;
++  let removing = false;
++  function update(message, disabled) {
++    action.disabled = disabled;
++    status.textContent = message;
++  }
++  function releaseOf(worker) {
++    return new Promise(resolve => {
++      const channel = new MessageChannel();
++      const end = value => {
++        clearTimeout(timeout);
++        channel.port1.close();
++        resolve(value);
++      };
++      const timeout = setTimeout(() => end(null), 3000);
++      channel.port1.onmessage = event => end(event.data);
++      try {
++        worker.postMessage('hydra-offline-release', [channel.port2]);
++      } catch {
++        end(null);
++      }
++    });
++  }
++  async function inspect(registration, attempted = false) {
++    if (removing) return;
++    const sequence = ++observation;
++    const active = registration?.active;
++    const transition = registration?.installing || registration?.waiting ||
++      (active?.state === 'activating' ? active : null);
++    remove.hidden = active?.scriptURL !== script.href;
++    remove.disabled = Boolean(transition);
++    if (transition) {
++      const updating = Boolean(active && registration.waiting);
++      update(updating ? 'An offline update is ready. Save your work and close all Hydra Bench tabs before reopening.' : preparing, true);
++      transition.addEventListener('statechange', () => void inspect(registration, true), {once: true});
++      return;
++    }
++    if (active?.scriptURL === script.href) {
++      const revision = await releaseOf(active);
++      if (sequence !== observation) return;
++      if (revision?.sha === build && revision.complete) {
++        update('Offline copy prepared for this browser. Save your work, then reopen this same address to use it offline.', true);
++        return;
++      }
++      if (revision?.sha && revision.sha !== build) {
++        update('A different release is prepared. Close other Hydra Bench tabs and reload while online to finish updating.', false);
++        return;
++      }
++      if (revision?.sha === build) {
++        update('This browser no longer has the full offline copy. Remove it and prepare it again while online.', true);
++        return;
++      }
++    }
++    if (attempted) update(failed, false);
++  }
++  function observe(registration) {
++    if (registration && !observed.has(registration)) {
++      observed.add(registration);
++      registration.addEventListener('updatefound', () => void inspect(registration, true));
++    }
++  }
++  navigator.serviceWorker.getRegistration(scope.href).then(registration => {
++    observe(registration);
++    void inspect(registration);
++  }, () => {});
++  remove.addEventListener('click', async () => {
++    removing = true;
++    ++observation;
++    update('Removing the offline application copy.', true);
++    remove.disabled = true;
++    try {
++      const registration = await navigator.serviceWorker.getRegistration(scope.href);
++      if (registration?.scope === scope.href && registration.active?.scriptURL === script.href) {
++        await registration.unregister();
++      }
++      const cacheNames = await caches.keys();
++      await Promise.all(cacheNames.filter(name => name.startsWith(cachePrefix)).map(name => caches.delete(name)));
++      remove.hidden = true;
++      update('Offline copy removed. Save your work and close all Hydra Bench tabs before reopening while online.', true);
++    } catch {
++      remove.disabled = false;
++      removing = false;
++      update('The offline copy could not be removed. Try again.', true);
++    }
++  });
++  action.addEventListener('click', async () => {
++    update(preparing, true);
++    try {
++      const registration = await navigator.serviceWorker.register(script, {scope: scope.href, updateViaCache: 'none'});
++      observe(registration);
++      void inspect(registration, true);
++    } catch {
++      update(failed, false);
++    }
++  });
++})();
+diff --git a/web/assets/precision-workbench.css b/web/assets/precision-workbench.css
+index 2bb31a2..254fe38 100644
+--- a/web/assets/precision-workbench.css
++++ b/web/assets/precision-workbench.css
+@@ -249,7 +249,6 @@ body.precision-workbench{
+ .pw-scenario-option:hover{background:#f4f8f9}
+ .pw-scenario-option input{min-height:auto!important}
+ .pw-scenario-option span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+-.pw-scenario-count{font-size:12px;line-height:18px;color:var(--pw-muted);font-weight:500}
+ .precision-workbench #modelSelect.pw-canonical-select{position:absolute!important;left:-10000px!important;width:1px!important;height:1px!important;overflow:hidden!important}
+ [hidden]{display:none!important}
+ .pw-legacy-framing{display:none!important}
+@@ -667,29 +666,16 @@ body.pw-route-about-security .panel:has(#reviewNotes){display:none!important}
+ .hb-review-tools fieldset{min-width:0;max-width:100%;padding:0;border:0;margin:12px 0 0}
+ .hb-review-tools .mapping-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+ .hb-review-tools :is(select,textarea){width:100%;min-width:0}
+-#guidedImportReview{background:var(--hb-soft);margin-block:12px 18px}
+-#guidedImportReview[open]>summary{margin-bottom:12px}
+-#guidedImportReview .table-wrap{background:var(--hb-elevated)}
+-#guidedImportReview .data-table{min-width:0;table-layout:fixed}
+-#guidedImportReview th:first-child{width:34%}
+-#guidedImportReview th:last-child{width:30%}
+-#guidedImportReview :is(td,th){overflow-wrap:anywhere}
+-#guidedImportReview th{white-space:normal}
+-#guidedImportReview td:first-child small{display:block;color:var(--hb-muted)}
+-#guidedImportReview td select{min-width:0;width:100%}
+ .hb-review-tools button.primary{margin-top:12px}
+-#guidedImportReview [data-needs-review]{background:#f8eecf;color:#755010}
+-#guidedImportApply{margin-top:12px}
+-.hb-import-grid{display:grid;grid-template-columns:minmax(0,3fr) minmax(190px,1fr);gap:12px;align-items:start}
+-.hb-import-grid>.table-wrap{min-width:0}
+-.hb-import-guidance{background:var(--hb-elevated);border:1px solid var(--hb-border);border-radius:var(--hb-radius-control);padding:12px}
+-.hb-import-guidance h3{margin:0 0 8px}
+-.hb-import-guidance p{font-size:13px;color:var(--hb-muted);margin:8px 0}
+-@media(max-width:1180px){.hb-import-grid{grid-template-columns:minmax(0,1fr)}}
+ @media(max-width:1040px){.hb-review-grid{grid-template-columns:minmax(0,1fr)}}
+
+ .hb-project-home{display:grid;gap:16px;margin-top:16px}
+ .hb-project-home .panel>h2{margin-top:0}
++.hb-offline{margin-block-start:12px}
++.hb-offline > summary{width:fit-content;color:var(--hb-action);cursor:pointer;font-weight:650}
++.hb-offline > summary:focus-visible{outline:2px solid var(--hb-focus);outline-offset:3px}
++.hb-offline > p{margin-block:8px;color:var(--hb-muted)}
++.hb-offline > p:empty{display:none}
+ .hb-project-status{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:12px}
+ .hb-project-status article{padding:12px;border:1px solid var(--hb-border);border-radius:var(--hb-radius-card);min-width:0}
+ .hb-project-status article > button{
+diff --git a/web/assets/precision-workbench.js b/web/assets/precision-workbench.js
+index cb1f1b5..2470d74 100644
+--- a/web/assets/precision-workbench.js
++++ b/web/assets/precision-workbench.js
+@@ -283,12 +283,12 @@ function ensureDataTimeSeriesSurface(){
+     setup=document.createElement('section');
+     setup.id='pwDataSetupSurface';
+     setup.className='pw-page-surface pw-data-setup-surface';
+-    setup.innerHTML='<div class="pw-surface-head"><div><h3>Data setup</h3><p>Upload, inspect and assign every source here. Automatic interpretation is a starting point; generic CSV quantities remain independently overridable.</p></div></div>';
++    setup.innerHTML='<div class="pw-surface-head"><div><h3>Data setup</h3></div></div>';
+     const source=qs('.source-panel'),mapping=qs('.mapping-panel'),shared=$('sharedAnalysisPanel');
+     if(source){source.classList.add('pw-embedded-panel','pw-data-source-panel');setup.appendChild(source);}
+     const locations=document.createElement('button');
+-    locations.id='pwImportMonitorLocations';locations.type='button';locations.textContent='Import monitor locations';
+-    const locationActions=makeActionGroup();locationActions.append(locations);setup.append(locationActions);
++    locations.id='pwImportMonitorLocations';locations.type='button';locations.className='btn';locations.textContent='Import monitor locations';
++    qs('.panel-head .actions',source)?.append(locations);
+     locations.addEventListener('click',async()=>{
+       locations.disabled=true;
+       try{
+@@ -308,7 +308,6 @@ function ensureDataTimeSeriesSurface(){
+       events.id='pwTimeSeriesEventSurface';
+       events.className='pw-page-surface pw-timeseries-event-surface';
+       events.innerHTML='<summary><span><strong>Rainfall events on Time series</strong><small>WAPUG presets or manual event criteria</small></span><span class="pw-disclosure-hint">Settings and overlay</span></summary>';
+-      events.open=true;
+       legacy.classList.add('pw-embedded-panel');
+       const title=qs('.panel-head h2',legacy),copy=qs('.panel-head p',legacy);
+       if(title)title.textContent='Time series WAPUG / manual rainfall events';
+@@ -418,6 +417,27 @@ function refreshReportScenarioOptions(){
+   const mapped=[...models.selectedOptions].filter(o=>o.value);
+   const shouldSelectAll=select.options.length===0||previous.size===0;
+   select.innerHTML=mapped.map(o=>'<option value="'+esc(o.value)+'" '+((shouldSelectAll||previous.has(o.value))?'selected':'')+'>'+esc(o.textContent)+'</option>').join('');
++  refreshReportEventStatus();
++}
++function refreshReportEventStatus(){
++  const note=$('reportEventReadiness');
++  if(!note||current.workspace!=='reports'||current.page!=='report-generation')return;
++  const {status,review,modelled}=reportEventSelection($('reportIncludeComparison').checked);
++  const scenario=source=>source.display_name+' · '+source.column;
++  let text;
++  if(status==='included'){
++    const {start,end,modelled}=review.basis;
++    text='Event Review included · '+start+' to '+end+' (model clock) · '+scenario(modelled);
++  }else if(status==='scenario-excluded'){
++    text='Event Review · Select '+scenario(modelled)+' in Comparison scenarios to include the reviewed event.';
++  }else if(status==='comparison-disabled'){
++    text='Event Review · Enable Comparison diagnostics to include event evidence.';
++  }else if(status==='inputs-invalid'){
++    text='Event Review · Correct invalid event inputs, including exclusion bounds, before exporting.';
++  }else{
++    text='Event Review · Run Compare selected event for the current rainfall event and scenario in Verification.';
++  }
++  if(note.textContent!==text)note.textContent=text;
+ }
+ function mountReportSheetSelection(options,enabled){
+   const group=document.createElement('fieldset'),legend=document.createElement('legend'),list=document.createElement('div');
+@@ -565,8 +585,11 @@ function ensureReportSurfaces(){
+         '<ol id="reportSectionList"></ol><small role="status" id="reportSectionStatus"></small></div>'+
+       '<label>Scatter view<select id="reportScatterScale"><option value="current">Current Plots view</option><option value="linear">Linear</option><option value="log">Log₁₀ (positive pairs only)</option></select><small>Report statistics follow the eligible pair population for this selected view.</small></label>'+
+       '<label>Comparison scenarios<select id="reportScenarioSelect" multiple size="4"></select><small>Only currently mapped model scenarios are available.</small></label>'+
+-    '</div>';
++    '</div><small id="reportEventReadiness" role="status"></small>';
+   builder.appendChild(options);mountReportLayout(options);refreshReportScenarioOptions();
++  document.addEventListener('change',refreshReportEventStatus);
++  for(const type of ['icm:route-changed','icm:comparison-mapping-changed','icm:comparison-readiness-changed',
++    'icm:comparison-interpretation-changed','icm:exclusions-changed'])window.addEventListener(type,refreshReportEventStatus);
+   const reportActions=makeActionGroup();for(const id of ['downloadReportBtn','downloadFourPeriodBtn']){const b=$(id);if(b){b.classList.toggle('primary',id==='downloadReportBtn');b.textContent=id==='downloadReportBtn'?'Export assessment report':'Export four-period report';reportActions.appendChild(b);}}builder.appendChild(reportActions);
+   mountAssessmentPreview(reportActions,builder);
+   const mirror=document.createElement('div');mirror.id='pwReportStatusMirror';mirror.className='report-status pw-status-mirror';mirror.textContent=wsStatus?.textContent||'Report export ready when required analyses are current.';builder.appendChild(mirror);
+@@ -730,13 +753,12 @@ function createScenarioChecklist(){
+   const oldSmall=select.nextElementSibling?.tagName==='SMALL'?select.nextElementSibling:null;
+   if(oldSmall)oldSmall.hidden=true;
+   const wrap=document.createElement('div');wrap.id='pwScenarioPicker';wrap.className='pw-scenario-picker';
+-  wrap.innerHTML='<button id="modelPickerTrigger" class="pw-model-picker-trigger" type="button" aria-haspopup="true" aria-controls="modelPickerPopover" aria-expanded="false">No models</button><div id="modelPickerPopover" class="pw-model-picker-popover" hidden><input class="pw-model-search" type="search" placeholder="Search model series…" aria-label="Search model series"><div class="pw-model-picker-actions"><button type="button" data-action="all">Select all</button><button type="button" data-action="none">Deselect all</button></div><div class="pw-scenario-list" role="group" aria-label="Model scenarios"></div></div><div class="pw-scenario-count">No models selected.</div>';
++  wrap.innerHTML='<button id="modelPickerTrigger" class="pw-model-picker-trigger" type="button" aria-haspopup="true" aria-controls="modelPickerPopover" aria-expanded="false">No models</button><div id="modelPickerPopover" class="pw-model-picker-popover" hidden><input class="pw-model-search" type="search" placeholder="Search model series…" aria-label="Search model series"><div class="pw-model-picker-actions"><button type="button" data-action="all">Select all</button><button type="button" data-action="none">Deselect all</button></div><div class="pw-scenario-list" role="group" aria-label="Model scenarios"></div></div>';
+   select.insertAdjacentElement('afterend',wrap);
+-  const trigger=$('modelPickerTrigger'),popover=$('modelPickerPopover'),search=qs('input[type="search"]',popover),list=qs('.pw-scenario-list',popover),count=qs('.pw-scenario-count',wrap);
++  const trigger=$('modelPickerTrigger'),popover=$('modelPickerPopover'),search=qs('input[type="search"]',popover),list=qs('.pw-scenario-list',popover);
+   const updateCount=()=>{
+     const n=select.selectedOptions.length;
+     trigger.textContent=n===0?'No models':n===1?'1 model selected':n+' models selected';
+-    count.textContent=n===0?'No comparison models selected.':n===1?'1 comparison model selected.':n+' comparison models selected.';
+   };
+   const render=()=>{
+     const selected=new Set([...select.selectedOptions].map(o=>o.value)),term=(search.value||'').trim().toLowerCase();
+@@ -1127,81 +1149,6 @@ function buildSecurityPage(){
+   installReleaseAssurance(article);
+   panel.appendChild(article);qs('main.shell').appendChild(panel);
+ }
+-function wireGuidedImport(){
+-  const review=$('guidedImportReview'),body=$('guidedImportRows'),status=$('guidedImportStatus');
+-  const roles={observed:'Observed',model:'Modelled',rainfall:'Rainfall'};
+-  function render(){
+-    const registry=window.ICMProjectRegistry,series=registry?.listSeries()||[];
+-    const previous=new Map(qsa('select',body).map(item=>[item.dataset.series,item.value]));
+-    review.hidden=!series.length;
+-    if(!series.length)review.open=false;
+-    body.replaceChildren();
+-    status.textContent='';
+-    const unresolved=series.filter(item=>!item.quantity||!item.unit).length;
+-    $('guidedImportReadiness').textContent=unresolved?unresolved+' of '+series.length+' series need quantity or unit review.':series.length+' series with detected quantities and units.';
+-    for(const item of series){
+-      const row=body.insertRow(), source=registry.source(item.sourceId);
+-      const recognised=Boolean(item.quantity&&item.unit);
+-      const role=Object.hasOwn(roles,item.role)?roles[item.role]:'Review required';
+-      const possible=recognised?role:role+' · confirm quantity and unit';
+-      const identity=row.insertCell();
+-      const label=document.createElement('strong');
+-      label.textContent=item.label;
+-      const metadata=document.createElement('small');
+-      metadata.textContent=[source?.format||'Unknown',item.assetId].filter(Boolean).join(' · ');
+-      identity.append(label,metadata);
+-      row.insertCell().textContent=(item.quantity||'Unresolved')+' · '+(item.unit||'Unresolved');
+-      const suggestion=row.insertCell();
+-      suggestion.textContent=possible;
+-      if(!recognised)suggestion.setAttribute('data-needs-review','');
+-      const choose=document.createElement('select');
+-      choose.dataset.series=item.key;
+-      choose.setAttribute('aria-label','Role for '+item.label);
+-      choose.add(new Option('Keep existing assignments',''));
+-      for(const [key,label] of Object.entries(roles))choose.add(new Option(label,key));
+-      choose.value=previous.get(item.key)||'';
+-      row.insertCell().append(choose);
+-    }
+-  }
+-  $('guidedImportApply').addEventListener('click',()=>{
+-    const selected=qsa('select',body).filter(control=>control.value);
+-    const checkedRoles={observed:[],model:[],rainfall:[]};
+-    for(const control of selected){
+-      const series=window.ICMProjectRegistry?.getSeries(control.dataset.series);
+-      if(!series){render();status.textContent='Sources changed. Review the current rows again.';return;}
+-      checkedRoles[control.value].push(series.key);
+-    }
+-    if(!selected.length){status.textContent='Choose at least one role to stage.';return;}
+-    if(checkedRoles.observed.length>1||checkedRoles.rainfall.length>1){
+-      status.textContent='Choose at most one observed series and one rainfall series.';
+-      return;
+-    }
+-    const plans=[
+-      [$('observedSelect'),checkedRoles.observed],
+-      [$('modelSelect'),checkedRoles.model],
+-      [$('rainSelect'),checkedRoles.rainfall],
+-    ];
+-    if(plans.some(([control,keys])=>keys.some(key=>![...control.options].some(option=>option.value===key)))){
+-      status.textContent='A chosen series is unavailable for that assignment. Check its interpretation and try again.';
+-      return;
+-    }
+-    for(const [control,keys] of plans){
+-      if(!keys.length)continue;
+-      if(control.multiple){
+-        for(const option of control.options)if(keys.includes(option.value))option.selected=true;
+-      }else{
+-        control.value=keys[0];
+-      }
+-      control.dispatchEvent(new Event('change',{bubbles:true}));
+-    }
+-    status.textContent='Selections staged. Review quantity and units and use Apply assignments to confirm.';
+-  });
+-  review.addEventListener('toggle',()=>{if(review.open)render();});
+-  window.addEventListener('icm:source-pool-changed',()=>{
+-    if(review.open)render();
+-    else review.hidden=!(window.ICMProjectRegistry?.listSeries().length);
+-  });
+-}
+ function wireComparisonRecovery(){
+   const head=$('runCompareBtn')?.closest('.panel-head');
+   if(!head)return;
+@@ -1391,11 +1338,22 @@ function wireVerificationEvents(){
+     const observed=mappingObject(state.mapping.observed),model=mappingObject(modelKey);
+     return comparisonInputSignature(observed,model?[model]:[]);
+   };
+-  let generation=0,plottedEvent=null;
+-  function clearGraph(){plottedEvent=null;graph.disabled=true;}
++  let generation=0,reviewedEvent=null;
++  const selectedEvent=()=>events.value?state.rainEvents[Number(events.value)]:null;
++  function currentEventReview(){
++    if(!reviewedEvent||!rainEventsFresh()||reviewedEvent.event!==selectedEvent()||
++       reviewedEvent.scenario!==models.value||!state.mapping.models.includes(reviewedEvent.scenario)||
++       reviewedEvent.rainfall!==state.rainEventSignature||
++       reviewedEvent.signature!==selectedComparisonSignature())return null;
++    const observed=mappingObject(state.mapping.observed),model=mappingObject(models.value);
++    if(rainfallPairs(observed,model).some(pair=>!comparisonReadiness(pair.observed,pair.model,pair.options).canCalculate))return null;
++    return reviewedEvent;
++  }
++  diagnostic.currentEventReview=currentEventReview;
++  function clearReview(){reviewedEvent=null;graph.disabled=true;}
+   const active=()=>current.workspace==='graphs'&&current.page==='events';
+   function refresh(){
+-    ++generation;clearGraph();
++    ++generation;clearReview();
+     events.replaceChildren();models.replaceChildren();
+     if(rainEventsFresh()){
+       for(const [index,event] of state.rainEvents.entries())
+@@ -1410,37 +1368,39 @@ function wireVerificationEvents(){
+     output.textContent=run.disabled?'Apply an observed and modelled mapping, then calculate rainfall events in Time series.':'Choose a rainfall event and modelled scenario.';
+   }
+   for(const control of [events,models])control.addEventListener('change',()=>{
+-    ++generation;clearGraph();run.disabled=false;output.textContent='Selection changed. Compare the selected event to refresh results.';
++    ++generation;clearReview();run.disabled=false;output.textContent='Selection changed. Compare the selected event to refresh results.';
+   });
+   run.addEventListener('click',async()=>{
+     if(!rainEventsFresh()){refresh();return;}
+     const obs=mappingObject(state.mapping.observed),model=mappingObject(models.value);
+-    const event=state.rainEvents[Number(events.value)];
++    const event=selectedEvent();
+     if(!obs||!model||!event)return;
+     const readiness=comparisonReadiness(obs,model,{start:event.start,end:event.end});
+     if(!readiness.canCalculate&&!readiness.emptySupport){
+-      ++generation;clearGraph();output.textContent=readiness.reason;readinessView.open(models.value);return;
++      ++generation;clearReview();output.textContent=readiness.reason;readinessView.open(models.value);return;
+     }
+     for(const pair of rainfallPairs(obs,model)){
+       const gauge=comparisonReadiness(pair.observed,pair.model,pair.options);
+       if(!gauge.canCalculate){
+-        ++generation;clearGraph();output.textContent='Rainfall clock · '+gauge.reason;readinessView.open(pair.key);return;
++        ++generation;clearReview();output.textContent='Rainfall clock · '+gauge.reason;readinessView.open(pair.key);return;
+       }
+     }
+-    const request=++generation,signature=selectedComparisonSignature(),rainfall=state.rainEventSignature;
+-    clearGraph();run.disabled=true;output.textContent='Comparing event…';
++    const request=++generation,scenario=models.value,signature=selectedComparisonSignature(),rainfall=state.rainEventSignature;
++    clearReview();run.disabled=true;output.textContent='Comparing event…';
+     try{
++      const basis={
++        start:event.start,end:event.end,rainfall_depth_mm:event.total_depth_mm,
++        observed:workspaceSeries(state.mapping.observed),modelled:workspaceSeries(scenario),
++        rainfall:workspaceSeries(state.mapping.rain),rainfall_criteria:appliedRainCriteria(),
++        max_gap_seconds:Number($('gapInput').value||900),offset_minutes:Number($('offsetInput').value||0),
++        exclusions:[...exclusionPayload(true,'observed',state.mapping.observed),...exclusionPayload(true,'model',scenario)],
++      };
+       const values=await engine.call('verification_event_comparison',{
+         obs_path:obs.item.virtualPath,obs_col:obs.col,model_path:model.item.virtualPath,model_col:model.col,
+-        start:event.start,end:event.end,max_gap_seconds:Number($('gapInput').value||900),
+-        offset_minutes:Number($('offsetInput').value||0),
+-        exclusions_json:JSON.stringify([...exclusionPayload(true,'observed',state.mapping.observed),...exclusionPayload(true,'model',models.value)]),
++        start:basis.start,end:basis.end,max_gap_seconds:basis.max_gap_seconds,
++        offset_minutes:basis.offset_minutes,exclusions_json:JSON.stringify(basis.exclusions),
+       });
+       if(request!==generation||!active())return;
+-      if(!rainEventsFresh()||rainfall!==state.rainEventSignature||signature!==selectedComparisonSignature()){
+-        refresh();output.textContent='Event inputs changed. Recalculate before using the result.';return;
+-      }
+-      plottedEvent={range:[event.start,event.end],signature,rainfall};graph.disabled=false;
+       const number=value=>Number.isFinite(value)?Number(value.toPrecision(5)).toString():'—';
+       const rate=value=>Number.isFinite(value)?number(value)+' '+values.unit:'Unavailable';
+       const rows=[
+@@ -1452,6 +1412,11 @@ function wireVerificationEvents(){
+         ['Peak lag (model − observed)',values.peak_time_ambiguous?'Ambiguous (tied peak)':Number.isFinite(values.peak_lag_minutes)?number(values.peak_lag_minutes)+' min':'Unavailable'],
+       ];
+       if(values.observed_volume_m3!==null)rows.push(['Observed volume',number(values.observed_volume_m3)+' m³'],['Modelled volume',number(values.modelled_volume_m3)+' m³']);
++      reviewedEvent={event,scenario,signature,rainfall,basis,values,rows};
++      if(!currentEventReview()){
++        refresh();output.textContent='Event inputs changed. Recalculate before using the result.';return;
++      }
++      graph.disabled=false;
+       output.replaceChildren();
+       for(const [label,value] of rows){
+         const card=document.createElement('div'),title=document.createElement('strong'),caption=document.createElement('span');
+@@ -1464,11 +1429,11 @@ function wireVerificationEvents(){
+     }
+   });
+   graph.addEventListener('click',async()=>{
+-    if(!plottedEvent||!rainEventsFresh()||plottedEvent.rainfall!==state.rainEventSignature||
+-       plottedEvent.signature!==selectedComparisonSignature()){
++    const review=currentEventReview();
++    if(!review){
+       refresh();output.textContent='Event inputs changed. Recalculate before opening the graph.';return;
+     }
+-    const {range}=plottedEvent;
++    const range=[review.basis.start,review.basis.end];
+     navigate('data','time-series',true);
+     try{await window.ICMGraph.draw(range);}
+     catch(error){$('mappingStatus').textContent=conciseErrorMessage(error);}
+@@ -1478,7 +1443,7 @@ function wireVerificationEvents(){
+       if(!rainEventsFresh()||!events.value||!models.value)return null;
+       const signature=selectedComparisonSignature(),rainfall=state.rainEventSignature;
+       return {event:events.value,model:models.value,signature,rainfall,
+-        reviewed:plottedEvent?.signature===signature&&plottedEvent?.rainfall===rainfall};
++        reviewed:Boolean(currentEventReview())};
+     },
+     restore(context){
+       if(!active()||!rainEventsFresh()||state.rainEventSignature!==context.rainfall||
+@@ -1697,7 +1662,7 @@ function mount(){
+   const networkPanel=document.createElement('section');networkPanel.id='tab-spill-network';networkPanel.className='tab-panel';networkPanel.hidden=true;qs('main.shell').appendChild(networkPanel);
+   window.HydraProjectHome.mount(navigate,ROUTES);
+   installDiagnosticLauncher();
+-  buildAboutPage();buildSecurityPage();wireGuidedImport();wireVerificationOverview();wireVerificationEvents();
++  buildAboutPage();buildSecurityPage();wireVerificationOverview();wireVerificationEvents();
+   const openPipeTrial=wirePipeCapacity();
+   identifySubpanels();buildShell();preparePageComposition();createScenarioChecklist();wireContextUpdates();wireLegacyNavigation();wireScrollMemory();
+   const initial=parseHash()||DEFAULT_ROUTE;navigate(initial.workspace,initial.page,false);
+diff --git a/web/assets/runtime.release.js b/web/assets/runtime.release.js
+index 5152769..e571bba 100644
+--- a/web/assets/runtime.release.js
++++ b/web/assets/runtime.release.js
+@@ -786,13 +786,21 @@ function genericSeriesSemanticsRows(){
+   };
+   return seriesSemanticsRowsFor([...observedKeys,...models.flat(),rainKey].filter(Boolean),roleFor);
+ }
++function renderPendingAssignmentNotice(){
++  const notice=$('pendingAssignmentNotice');
++  if(!notice)return;
++  const models=orderedSelectedModelKeys();
++  notice.hidden=$('observedSelect').value===state.mapping.observed&&$('rainSelect').value===state.mapping.rain&&
++    models.length===state.mapping.models.length&&models.every((model,index)=>model===state.mapping.models[index]);
++}
+ function renderSeriesSemanticsOverrides(){
+   const panel=$('seriesSemanticsPanel'),target=$('seriesSemanticsRows');
+   if(!panel||!target)return;
+   const rows=genericSeriesSemanticsRows();
+   panel.hidden=!rows.length;target.innerHTML=seriesSemanticsMarkup(rows);
+   bindSeriesSemanticsControls(target);
+-  renderSourceSeriesUnits();
++  renderSourceSeriesUnits(new Set(rows.map(row=>row.key)));
++  renderPendingAssignmentNotice();
+ }
+ function seriesSemanticsMarkup(rows){
+   const options=[
+@@ -843,18 +851,19 @@ function bindSeriesSemanticsControls(target,prefix='series'){
+     if(state.seriesSemanticsPending.has(key))select.disabled=true;
+   });
+ }
+-function renderSourceSeriesUnits(){
+-  const source=document.querySelector('.source-panel');if(!source)return;
++function renderSourceSeriesUnits(selectedKeys){
++  const status=$('mappingStatus');if(!status)return;
+   let panel=$('sourceSeriesUnits');
+   if(!panel){
+-    panel=document.createElement('details');panel.id='sourceSeriesUnits';panel.className='subpanel source-series-units';panel.open=true;
+-    panel.innerHTML='<summary>Source channel units · before role assignment</summary><p>Every imported numeric channel can be reviewed independently. Known hydraulic units convert the display; unknown units are assigned to source values. Rainfall unit assignment never silently converts values. Role assignment is separate.</p><label>Source file<select id="sourceSeriesUnitFile"></select></label><div id="sourceSeriesUnitRows" class="series-semantics-rows"></div><div class="actions"><button type="button" id="sourceUnitsPrevious">Previous channels</button><span id="sourceUnitsPage" role="status"></span><button type="button" id="sourceUnitsNext">Next channels</button></div>';
+-    source.appendChild(panel);
+-    $('sourceSeriesUnitFile').addEventListener('change',()=>{panel.dataset.page='0';renderSourceSeriesUnits();});
+-    for(const [id,delta] of [['sourceUnitsPrevious',-1],['sourceUnitsNext',1]])$(id).addEventListener('click',()=>{panel.dataset.page=String(Number(panel.dataset.page||0)+delta);renderSourceSeriesUnits();});
++    panel=document.createElement('details');panel.id='sourceSeriesUnits';panel.className='subpanel source-series-units';
++    panel.innerHTML='<summary>Interpret unassigned channels</summary><p>Review quantities and units for other imported channels, including unclassified rainfall and channels used in other workspaces. Each interpretation follows its source channel.</p><label>Source file<select id="sourceSeriesUnitFile"></select></label><div id="sourceSeriesUnitRows" class="series-semantics-rows"></div><div class="actions"><button type="button" id="sourceUnitsPrevious">Previous channels</button><span id="sourceUnitsPage" role="status"></span><button type="button" id="sourceUnitsNext">Next channels</button></div>';
++    status.before(panel);
++    $('sourceSeriesUnitFile').addEventListener('change',()=>{panel.dataset.page='0';renderSeriesSemanticsOverrides();});
++    for(const [id,delta] of [['sourceUnitsPrevious',-1],['sourceUnitsNext',1]])$(id).addEventListener('click',()=>{panel.dataset.page=String(Number(panel.dataset.page||0)+delta);renderSeriesSemanticsOverrides();});
+   }
+-  const all=allSeries(),files=[...new Map(all.map(series=>[series.item.id,series.item])).values()],select=$('sourceSeriesUnitFile'),previous=select.value;
++  const all=allSeries().filter(series=>!selectedKeys.has(series.key)),files=[...new Map(all.map(series=>[series.item.id,series.item])).values()],select=$('sourceSeriesUnitFile'),previous=select.value;
+   panel.hidden=!files.length;
++  panel.querySelector('summary').textContent='Interpret unassigned channels ('+all.length+')';
+   select.replaceChildren(...files.map(item=>new Option(item.displayName,item.id)));
+   if(files.some(item=>item.id===previous))select.value=previous;
+   const channels=all.filter(series=>series.item.id===select.value),page=Math.max(0,Math.min(Number(panel.dataset.page||0),Math.max(0,Math.ceil(channels.length/25)-1)));
+@@ -2872,6 +2881,37 @@ function reportAnalysisPeriod(){
+   const end=explicit.end||(ends.length?ends[ends.length-1]:null);
+   return [start,end];
+ }
++function reportEventSelection(includeComparison){
++  if(!includeComparison)return {status:'comparison-disabled',review:null};
++  let review;
++  try{
++    review=diagnostic.currentEventReview?.();
++  }catch{
++    // The builder can inspect an edited or restored exclusion before strict export validation.
++    return {status:'inputs-invalid',review:null};
++  }
++  if(!review)return {status:'review-required',review:null};
++  const scenarioControl=$('reportScenarioSelect');
++  if(scenarioControl&&![...scenarioControl.selectedOptions].some(option=>option.value===review.scenario))
++    return {status:'scenario-excluded',review:null,modelled:review.basis.modelled};
++  return {status:'included',review};
++}
++function reportEventReview({basis,rows}){
++  const label=source=>source.display_name+' · '+source.column;
++  const details=[
++    ['Event window (model clock)',basis.start+' to '+basis.end],
++    ['Rainfall depth',basis.rainfall_depth_mm+' mm'],
++    ['Rainfall source',label(basis.rainfall)],
++    ['Observed series',label(basis.observed)],
++    ['Modelled scenario',label(basis.modelled)],
++    ...rows
++  ];
++  return '<section id="verification-event-review"><h2>Verification event review</h2>'+
++    '<p>Event metrics use common valid hydraulic support within the selected rainfall event.</p>'+
++    '<div class="table-wrap"><table><tbody>'+details.map(([name,value])=>
++      '<tr><th scope="row">'+esc(name)+'</th><td>'+esc(value)+'</td></tr>').join('')+
++    '</tbody></table></div></section>';
++}
+ async function compileAssessmentReport(){
+   const options=reportOptions();
+   assertFreshResults(options);
+@@ -2900,6 +2940,7 @@ async function compileAssessmentReport(){
+   const reportSignature=analysisSignature(),reportSpillSignature=spillInputSignature(),period=!mapped&&storageEvidence?
+     [state.storage.physical?.analysis_start,state.storage.physical?.analysis_end]:reportAnalysisPeriod();
+   const reportSettings=JSON.stringify(options);
++  const eventReview=reportEventSelection(options.include_comparison).review;
+   const sections={};
+   let timeFigure='';
+   if(options.include_time_series&&mapped){
+@@ -2956,13 +2997,13 @@ async function compileAssessmentReport(){
+     }
+     if(!allSelected)comparison+='<p class="muted">Residual, cumulative and exceedance plots use the full mapped scenario set. Select all mapped scenarios to include them.</p>';
+     if(diag.length)comparison+='<div class="report-grid">'+diag.join('')+'</div>';
+-    sections.comparison=comparison;
++    sections.comparison=(eventReview?reportEventReview(eventReview):'')+comparison;
+   }
+
+   if(professional||survey)sections.survey=professional+(survey||'');
+   if(network)sections.network='<h2>Network schematic</h2><figure class="figure">'+network.figure+'<figcaption>'+
+-    network.nodes+(network.overview?' points · ':' nodes · ')+network.links+(network.overview?' reaches and links · Simplified overview':' links · Detailed schematic')+
+-    ' · Nominal connectivity</figcaption></figure>';
++    esc(network.modeLabel)+' · '+network.nodes+(network.overview?' points · ':' nodes · ')+
++    network.links+(network.overview?' reaches and links':' links')+' · Nominal connectivity</figcaption></figure>';
+   if(sheets)sections.calculations='<h2>Engineering calculation sheets</h2>'+sheets.html;
+   if(!calculationOnly)body+=diagnostic.reportReadinessSummary?.(options)||'';
+   body+=arrangeReportSections(sections,options.section_order);
+@@ -2981,6 +3022,7 @@ async function compileAssessmentReport(){
+     report_options:options,
+     ...(options.include_spills_storage?{spills:state.spillSnapshot,storage:state.storage}:{}),
+     ...(options.include_comparison?{comparison:state.comparisonSnapshot,rating_diagnostic:state.rating||null}:{}),
++    ...(eventReview?{verification_event_review:{basis:eventReview.basis,metrics:eventReview.values}}:{}),
+     ...(options.include_survey?{professional_flow_survey:diagnostic.lastProfessionalSurvey||null}:{}),
+     project_registry:window.ICMProjectRegistry?.snapshot()||null,execution:diagnostic.execution||'unknown'
+   },null,2))+'</pre></details>';
+@@ -2991,6 +3033,8 @@ async function compileAssessmentReport(){
+   const html=body.includes('class="report-plot"')?await interactiveReportHtml(shell):shell;
+   if(reportSignature!==analysisSignature()||reportSpillSignature!==spillInputSignature()||reportSettings!==JSON.stringify(reportOptions()))
+     throw new Error('Inputs or sections changed during report generation. Generate it again.');
++  if(eventReview!==reportEventSelection(options.include_comparison).review)
++    throw new Error('Event Review changed during report generation. Generate it again.');
+   if(sheets&&JSON.stringify(sheets.revisions)!==JSON.stringify(selectedSheets().reportSheets(options.calculation_sheets,false).revisions))
+     throw new Error('Calculation sheets changed during report generation. Generate it again.');
+   return {html,filename:(surveyOnly?'icm-workbench-survey-report-':'icm-workbench-report-')+new Date().toISOString().slice(0,10)+'.html',
+diff --git a/web/assets/workbench-v2.js b/web/assets/workbench-v2.js
+index ea45f4e..17bf7aa 100644
+--- a/web/assets/workbench-v2.js
++++ b/web/assets/workbench-v2.js
+@@ -577,6 +577,7 @@
+     state.mapping.observed = $('observedSelect').value;
+     state.mapping.models = orderedSelectedModelKeys();
+     state.mapping.rain = $('rainSelect').value;
++    renderPendingAssignmentNotice();
+     const thresholdMessages=[
+       reconcileThresholdContext('observed',previousObservedContext,thresholdContext(observedThresholdSelection())),
+       reconcileThresholdContext('model',previousModelContext,thresholdContext(modelThresholdSelection())),
+@@ -814,10 +815,14 @@
+     const rows=comparisons.map(entry=>{
+       const scenario=entry.model?.item?.displayName||'Model';
+       const column=entry.model?.col||'series';
+-      if(!entry.result)return '<tr><td><strong>'+esc(scenario)+'</strong><br><small>'+esc(column)+'</small></td><td colspan="9">'+esc(entry.error||'No valid paired data')+'</td></tr>';
++      const heading='<tr><th scope="row"><strong>'+esc(scenario)+'</strong><br><small>'+esc(column)+'</small></th>';
++      if(!entry.result||entry.result.support_only){
++        const reason=entry.error||entry.result?.reason||'No valid paired data';
++        const modelKey=sourceKey(entry.model.id,entry.model.col);
++        return heading+'<td colspan="9">'+esc(reason)+' <button type="button" class="btn" data-calibration-readiness="'+esc(modelKey)+'">Review comparison basis</button></td></tr>';
++      }
+       const q=entry.result.metrics||{},unit=entry.result.comparison_unit||'';
+-      return '<tr><td><strong>'+esc(scenario)+'</strong><br><small>'+esc(column)+'</small></td>'+
+-        '<td>'+metric(q,'regression_r2')+'</td>'+
++      return heading+'<td>'+metric(q,'regression_r2')+'</td>'+
+         '<td>'+metric(q,'regression_slope')+'</td>'+
+         '<td>'+metric(q,'regression_intercept',unit)+'</td>'+
+         '<td>'+metric(q,'rmse',unit)+'</td>'+
+@@ -828,6 +833,9 @@
+         '<td>'+metric(q,'correlation')+'</td></tr>';
+     }).join('');
+     target.innerHTML='<div class="table-wrap" tabindex="0" role="region" aria-label="Model scenario diagnostics table"><table class="data-table"><thead><tr><th>Model scenario</th><th>Regression R²</th><th>Slope</th><th>Intercept</th><th>RMSE</th><th>MAE</th><th>Bias (M−O)</th><th>NSE</th><th>KGE</th><th>Pearson r</th></tr></thead><tbody>'+rows+'</tbody></table></div>';
++    for(const button of target.querySelectorAll('[data-calibration-readiness]')){
++      button.onclick=()=>diagnostic.dataComparisonReadiness?.open(button.dataset.calibrationReadiness);
++    }
+   }
+
+   function timeSeriesRouteActive(){
+@@ -921,6 +929,7 @@
+   });
+
+   async function v2DrawGraph(range=ui.graphRange,options={}) {
++    window.ICMFastPath?.disconnectPreviewHover?.();
+     if (!state.mapping.observed && !(state.mapping.models||[]).length && !state.mapping.rain) {
+       globalThis.Plotly?.purge('timeChart');
+       updatePointNavigator([],[]);
+diff --git a/web/assets/workbook-reader.js b/web/assets/workbook-reader.js
+index 41da936..b0eed3a 100644
+--- a/web/assets/workbook-reader.js
++++ b/web/assets/workbook-reader.js
+@@ -32,9 +32,9 @@
+     if (offset !== stop) throw new Error('Invalid XLSX directory size.');
+     return data;
+   }
+-  function read(bytes) {
++  function read(bytes, { cellDates = false } = {}) {
+     const data = validate(bytes);
+-    const book = XLSX.read(data, { type: 'array', cellDates: false, sheetRows: 10002 });
++    const book = XLSX.read(data, { type: 'array', cellDates, sheetRows: 10002 });
+     if (!book.SheetNames.length || book.SheetNames.length > 100) throw new Error('Workbook must contain between 1 and 100 sheets.');
+     for (const name of book.SheetNames) {
+       const sheet = book.Sheets[name];
+diff --git a/web/bulk/bulk.css b/web/bulk/bulk.css
+new file mode 100644
+index 0000000..d4e9b01
+--- /dev/null
++++ b/web/bulk/bulk.css
+@@ -0,0 +1,49 @@
++:root {
++  font: 16px/1.5 system-ui, sans-serif;
++  color: #172b38;
++  background: #f2f5f6;
++}
++body { margin: 0; }
++main { max-width: 1150px; margin: auto; padding: 2rem; }
++h1 { margin-bottom: .2rem; }
++h2 { margin-top: 0; font-size: 1.2rem; }
++section {
++  background: white;
++  border: 1px solid #cbd7dc;
++  border-radius: .4rem;
++  padding: 1.25rem;
++  margin: 1rem 0;
++}
++.notice { background: #fff5d8; padding: .8rem; border-left: 4px solid #b16a00; }
++label { display: block; font-weight: 650; margin-top: .6rem; }
++select, input, button { font: inherit; padding: .45rem; }
++select { max-width: 100%; min-width: 12rem; }
++button {
++  margin-top: 1rem;
++  background: #006284;
++  color: white;
++  border: 0;
++  border-radius: .2rem;
++  cursor: pointer;
++}
++button:disabled { background: #88979e; cursor: not-allowed; }
++button:focus-visible, select:focus-visible, input:focus-visible, .table-wrap:focus-visible {
++  outline: 3px solid #ffb900;
++  outline-offset: 2px;
++}
++.fields { display: flex; flex-wrap: wrap; gap: 1rem; }
++.confirmation { margin: 1rem 0; font-weight: 500; }
++.confirmation input { margin-right: .4rem; }
++.table-wrap { overflow: auto; max-height: 32rem; }
++table { border-collapse: collapse; width: 100%; font-size: .9rem; }
++th, td { padding: .5rem; text-align: left; border-bottom: 1px solid #d3dde0; white-space: nowrap; }
++th { position: sticky; top: 0; background: #e9f0f2; }
++td:last-child { white-space: normal; min-width: 12rem; }
++@media (max-width: 700px) {
++  main { padding: .75rem; }
++  section { padding: .8rem; }
++  .fields { display: block; }
++  .fields select { width: 100%; }
++  th, td { padding: .6rem; }
++  .table-wrap { max-height: 24rem; }
++}
+diff --git a/web/bulk/bulk.js b/web/bulk/bulk.js
+new file mode 100644
+index 0000000..c336f47
+--- /dev/null
++++ b/web/bulk/bulk.js
+@@ -0,0 +1,318 @@
++/* SPDX-FileCopyrightText: 2026 Anzar Sajid and other applicable rights holders
++ * SPDX-License-Identifier: AGPL-3.0-only */
++'use strict';
++(() => {
++  const $ = id => document.getElementById(id);
++  const file = $('file');
++  const sheet = $('sheet');
++  const reference = $('reference');
++  const east = $('east');
++  const north = $('north');
++  const confirm = $('confirm');
++  const convert = $('convert');
++  const cancel = $('cancel');
++  const output = $('export');
++  const status = $('status');
++  const body = $('rows');
++  const selectAll = $('select-all');
++  const clearAll = $('clear-all');
++  const previous = $('previous');
++  const next = $('next');
++  const pageInfo = $('page-info');
++  const pageSize = 100;
++  let book, worker, pendingReject;
++  let results = [];
++  let generation = 0;
++  let page = 0;
++
++  function clearResults() {
++    results = [];
++    page = 0;
++    body.replaceChildren();
++    output.disabled = selectAll.disabled = clearAll.disabled = true;
++    previous.disabled = next.disabled = true;
++    pageInfo.textContent = '';
++  }
++
++  function stop() {
++    generation++;
++    if (worker) worker.terminate();
++    worker = null;
++    if (pendingReject) {
++      const reject = pendingReject;
++      pendingReject = null;
++      reject(Error('Cancelled'));
++    }
++    cancel.disabled = true;
++    convert.disabled = !book || !confirm.checked;
++  }
++
++  function option(select, value, label) {
++    const node = document.createElement('option');
++    node.value = value;
++    node.textContent = label;
++    select.append(node);
++  }
++
++  function columns() {
++    confirm.checked = false;
++    convert.disabled = true;
++    clearResults();
++    const ws = book.Sheets[sheet.value];
++    for (const select of [reference, east, north]) {
++      select.replaceChildren();
++      option(select, '', select === reference ? 'None' : 'Choose a column');
++      if (ws['!ref']) {
++        const range = XLSX.utils.decode_range(ws['!ref']);
++        for (let c = 0; c <= range.e.c; c++) {
++          const letter = XLSX.utils.encode_col(c);
++          const cell = ws[XLSX.utils.encode_cell({r: 0, c})];
++          option(select, String(c), letter + ' — ' + (cell?.w ?? cell?.v ?? '(blank heading)'));
++        }
++      }
++      select.disabled = !ws['!ref'];
++    }
++    status.textContent = ws['!ref']
++      ? 'Assign columns and confirm the input CRS before converting.'
++      : 'This worksheet is empty. Choose another worksheet.';
++  }
++
++  file.addEventListener('change', async () => {
++    stop();
++    const token = generation;
++    book = null;
++    clearResults();
++    sheet.replaceChildren();
++    sheet.disabled = true;
++    for (const select of [reference, east, north]) select.disabled = true;
++    convert.disabled = true;
++    if (!file.files.length) {
++      status.textContent = 'Choose a workbook to begin.';
++      return;
++    }
++    try {
++      if (file.files[0].size > 20 * 1024 * 1024) throw Error('Workbook exceeds 20 MB.');
++      const bytes = await file.files[0].arrayBuffer();
++      if (token !== generation) return;
++      book = ICMWorkbookReader.read(bytes, {cellDates: true});
++      book.SheetNames.forEach((name, index) => {
++        const hidden = book.Workbook?.Sheets?.[index]?.Hidden;
++        option(sheet, name, name + (hidden ? ' (hidden)' : ''));
++      });
++      sheet.disabled = false;
++      columns();
++    } catch (error) {
++      if (token === generation) status.textContent = 'Could not open workbook: ' + error.message;
++    }
++  });
++
++  sheet.addEventListener('change', () => { stop(); columns(); });
++  for (const select of [reference, east, north]) {
++    select.addEventListener('change', () => {
++      stop();
++      confirm.checked = false;
++      convert.disabled = true;
++      clearResults();
++      status.textContent = 'Assignments changed. Convert again to preview.';
++    });
++  }
++  confirm.addEventListener('change', () => {
++    stop();
++    clearResults();
++    convert.disabled = !book || !confirm.checked || !book.Sheets[sheet.value]['!ref'];
++    status.textContent = confirm.checked ? 'CRS confirmed. Convert to preview.' : 'Confirm the input CRS to convert.';
++  });
++  cancel.addEventListener('click', () => {
++    stop();
++    clearResults();
++    status.textContent = 'Conversion cancelled.';
++  });
++
++  function updateSelection() {
++    const included = results.filter(item => item.included).length;
++    const pages = Math.ceil(results.length / pageSize);
++    pageInfo.textContent = results.length
++      ? 'Page ' + (page + 1) + ' of ' + pages + ' · ' + included + ' rows included in download.' : '';
++    selectAll.disabled = !results.some(item => !item.error);
++    clearAll.disabled = output.disabled = included === 0;
++  }
++
++  function draw() {
++    body.replaceChildren();
++    const pages = Math.ceil(results.length / pageSize);
++    page = Math.max(0, Math.min(page, pages - 1));
++    previous.disabled = page <= 0;
++    next.disabled = page >= pages - 1;
++    updateSelection();
++    for (const item of results.slice(page * pageSize, (page + 1) * pageSize)) {
++      const tr = document.createElement('tr');
++      const check = document.createElement('input');
++      check.type = 'checkbox';
++      check.checked = !!item.included;
++      check.disabled = !!item.error;
++      check.setAttribute('aria-label', 'Include source row ' + item.row + ' in download');
++      check.addEventListener('change', () => { item.included = check.checked; updateSelection(); });
++      const td = document.createElement('td');
++      td.append(check);
++      tr.append(td);
++      for (const value of [item.row, item.ref, item.x, item.y, item.lon, item.lat, item.error || 'Converted']) {
++        const cell = document.createElement('td');
++        cell.textContent = value ?? '';
++        tr.append(cell);
++      }
++      body.append(tr);
++    }
++  }
++
++  function batch(points) {
++    return new Promise((resolve, reject) => {
++      pendingReject = reject;
++      worker.onmessage = event => {
++        pendingReject = null;
++        if (event.data.error) reject(Error(event.data.error));
++        else resolve(event.data.points);
++      };
++      worker.onerror = () => {
++        pendingReject = null;
++        reject(Error('Coordinate worker unavailable.'));
++      };
++      worker.postMessage({points}, [points.buffer]);
++    });
++  }
++
++  async function transform(items, token) {
++    if (token !== generation) return;
++    try {
++      const points = new Float64Array(items.flatMap(item => [item.x, item.y]));
++      const converted = await batch(points);
++      if (token !== generation) return;
++      items.forEach((item, index) => {
++        item.lon = converted[index * 2];
++        item.lat = converted[index * 2 + 1];
++      });
++    } catch (error) {
++      if (token !== generation) return;
++      if (!error.message.includes('outside the supported grid')) throw error;
++      if (items.length === 1) {
++        items[0].error = 'Outside grid or conversion unavailable; check source and grid.';
++        return;
++      }
++      const middle = Math.floor(items.length / 2);
++      await transform(items.slice(0, middle), token);
++      await transform(items.slice(middle), token);
++    }
++  }
++
++  function isFormula(cell) {
++    return cell && ['f', 'F', 'D'].some(key => Object.hasOwn(cell, key));
++  }
++
++  function isNumericCoordinate(cell) {
++    return cell?.t === 'n' && Number.isFinite(cell.v);
++  }
++
++  convert.addEventListener('click', async () => {
++    stop();
++    clearResults();
++    if (!book || !confirm.checked) {
++      status.textContent = 'Confirm the input CRS before conversion.';
++      return;
++    }
++    if (east.value === '' || north.value === '' || east.value === north.value) {
++      status.textContent = 'Choose different easting and northing columns.';
++      return;
++    }
++    const ws = book.Sheets[sheet.value];
++    if (!ws['!ref']) {
++      status.textContent = 'This worksheet is empty. Choose another worksheet.';
++      return;
++    }
++    const range = XLSX.utils.decode_range(ws['!ref']);
++    const ec = Number(east.value), nc = Number(north.value);
++    const rc = reference.value === '' ? null : Number(reference.value);
++    for (let r = 1; r <= range.e.r; r++) {
++      const a = ws[XLSX.utils.encode_cell({r, c: ec})];
++      const b = ws[XLSX.utils.encode_cell({r, c: nc})];
++      const ref = rc === null ? null : ws[XLSX.utils.encode_cell({r, c: rc})];
++      if (!a && !b && !ref) continue;
++      // Preserve text identifiers and the displayed format of numeric identifiers.
++      const item = {row: r + 1, ref: ref?.w ?? ref?.v ?? '', x: a?.v ?? '', y: b?.v ?? ''};
++      if (isFormula(a) || isFormula(b)) item.error = 'Formula in coordinate cell.';
++      else if (isFormula(ref)) item.error = 'Formula in reference cell.';
++      else if (a?.t === 'e' || b?.t === 'e') item.error = 'Spreadsheet error in coordinate cell.';
++      else if (ref?.t === 'e') item.error = 'Spreadsheet error in reference cell.';
++      else if (a?.t === 'd' || b?.t === 'd') item.error = 'Date or time in coordinate cell.';
++      else if (!isNumericCoordinate(a) || !isNumericCoordinate(b)) item.error = 'Both coordinates must be numeric.';
++      if (item.error) {
++        item.x = a?.w ?? item.x;
++        item.y = b?.w ?? item.y;
++      }
++      results.push(item);
++    }
++    if (!results.length) {
++      status.textContent = 'No data rows found.';
++      return;
++    }
++    const good = results.filter(item => !item.error);
++    if (!good.length) {
++      draw();
++      status.textContent = 'No valid coordinate rows. Check the errors below.';
++      return;
++    }
++    const token = ++generation;
++    const build = document.querySelector('meta[name="icm-build-sha"]')?.content;
++    if (!/^(?:local|[a-f0-9]{40})$/.test(build || '')) {
++      clearResults();
++      status.textContent = 'Application version unavailable. Reload and try again.';
++      return;
++    }
++    convert.disabled = true;
++    cancel.disabled = false;
++    status.textContent = 'Converting locally…';
++    try {
++      worker = new Worker('../assets/network-coordinate-worker.js?v=' + build);
++      for (let i = 0; i < good.length; i += 6000) {
++        await transform(good.slice(i, i + 6000), token);
++        if (token !== generation) return;
++      }
++    } catch (error) {
++      if (token !== generation) return;
++      stop();
++      clearResults();
++      status.textContent = 'Conversion unavailable. Check the fixed application resources and try again.';
++      return;
++    }
++    if (token !== generation) return;
++    worker.terminate();
++    worker = null;
++    cancel.disabled = true;
++    convert.disabled = !confirm.checked;
++    draw();
++    status.textContent = results.length + ' rows: ' + good.filter(item => !item.error).length +
++      ' converted, ' + results.filter(item => item.error).length + ' with errors.';
++  });
++
++  selectAll.addEventListener('click', () => {
++    for (const item of results) if (!item.error) item.included = true;
++    draw();
++  });
++  clearAll.addEventListener('click', () => {
++    for (const item of results) item.included = false;
++    draw();
++  });
++  previous.addEventListener('click', () => { page--; draw(); });
++  next.addEventListener('click', () => { page++; draw(); });
++  output.addEventListener('click', () => {
++    const selected = results.filter(item => item.included && !item.error);
++    if (!selected.length) return;
++    const rows = [
++      ['Source sheet', 'Source row', 'Reference', 'Easting (m), BNG', 'Northing (m), BNG',
++        'Longitude (degrees), ETRS89', 'Latitude (degrees), ETRS89', 'Status', 'Operation'],
++      ...selected.map(item => [sheet.value, item.row, String(item.ref), item.x, item.y,
++        item.lon, item.lat, 'Converted', 'OSTN15 BNG to ETRS89'])
++    ];
++    const workbook = XLSX.utils.book_new();
++    XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(rows), 'Converted');
++    XLSX.writeFile(workbook, 'converted-coordinates.xlsx');
++  });
++})();
+diff --git a/web/bulk/index.html b/web/bulk/index.html
+new file mode 100644
+index 0000000..509380b
+--- /dev/null
++++ b/web/bulk/index.html
+@@ -0,0 +1,90 @@
++<!doctype html>
++<html lang="en">
++<head>
++<meta charset="utf-8">
++<meta name="referrer" content="no-referrer">
++<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; worker-src 'self'; connect-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'">
++<meta name="icm-build-sha" content="local">
++<meta name="viewport" content="width=device-width, initial-scale=1">
++<title>Bulk coordinate conversion — Hydra Bench</title>
++<link rel="stylesheet" href="bulk.css?v=local">
++</head>
++<body>
++<main>
++<p><a href="../">Hydra Bench Home</a></p>
++<h1>Bulk coordinate conversion</h1>
++<p class="notice">Check results before use. The workbook and results remain in this tab’s memory until you replace the workbook or reload the page.</p>
++<p>Convert British National Grid (OSGB36 / EPSG:27700) eastings and northings in metres to ETRS89 (EPSG:4258) longitude and latitude in decimal degrees using OSTN15. Heights are not converted. This tool exports an XLSX file; it does not import or edit an ICM model. To use offline, prepare an offline copy from Home while online, then reopen the same address in this browser. Save your workspace separately.</p>
++<section>
++<h2>1. Choose a workbook</h2>
++<label for="file">Excel workbook (.xlsx, up to 20 MB)</label>
++<input id="file" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
++<p>Maximum 100 sheets, 10,000 rows and 256 columns per sheet. The first row contains headings. Formulas in coordinate cells cannot be converted.</p>
++<label for="sheet">Worksheet</label>
++<select id="sheet" disabled>
++</select>
++</section>
++<section>
++<h2>2. Assign columns</h2>
++<p>Confirm the source CRS and select the columns yourself; headings do not determine the coordinate system. Values must be numeric metres.</p>
++<div class="fields">
++<div>
++<label for="reference">Reference (optional)</label>
++<select id="reference" disabled>
++</select>
++</div>
++<div>
++<label for="east">Easting (m)</label>
++<select id="east" disabled>
++</select>
++</div>
++<div>
++<label for="north">Northing (m)</label>
++<select id="north" disabled>
++</select>
++</div>
++</div>
++<label class="confirmation">
++<input id="confirm" type="checkbox"> I confirm these columns contain British National Grid (OSGB36 / EPSG:27700) eastings and northings in metres.</label>
++<button id="convert" disabled>Convert and preview</button> <button id="cancel" disabled>Cancel</button>
++</section>
++<section>
++<h2>3. Review results</h2>
++<p>Check source coordinates, results and status before including rows in the download. Rows with errors remain visible and cannot be included.</p>
++<p>Reference cells containing formulas are rejected, including cached results. References use the displayed cell value; store identifiers as text to preserve any leading zeros not present in the display.</p>
++<p id="status" role="status" aria-live="polite">Choose a workbook to begin.</p>
++<button id="select-all" disabled>Include all valid rows</button> <button id="clear-all" disabled>Clear included rows</button>
++<p id="page-info" aria-live="polite">
++</p>
++<button id="previous" disabled>Previous page</button> <button id="next" disabled>Next page</button>
++<p id="scroll-help">The table scrolls horizontally. Focus the table region and use the arrow keys to see all columns.</p>
++<div class="table-wrap" role="region" aria-label="Coordinate results table" aria-describedby="scroll-help" tabindex="0">
++<table>
++<thead>
++<tr>
++<th scope="col">Export</th>
++<th scope="col">Source row</th>
++<th scope="col">Reference</th>
++<th scope="col">Easting (m)</th>
++<th scope="col">Northing (m)</th>
++<th scope="col">Longitude (°)</th>
++<th scope="col">Latitude (°)</th>
++<th scope="col">Status</th>
++</tr>
++</thead>
++<tbody id="rows">
++</tbody>
++</table>
++</div>
++<button id="export" disabled>Download included rows (.xlsx)</button>
++</section>
++<footer><p>Hydra Bench · Originally created by Anzar Sajid · <a href="../LICENSE.txt">GNU AGPLv3</a></p></footer>
++</main>
++<script src="../vendor/sheetjs-0.20.3/xlsx.full.min.js?v=local">
++</script>
++<script src="../assets/workbook-reader.js?v=local">
++</script>
++<script src="bulk.js?v=local">
++</script>
++</body>
++</html>
+diff --git a/web/index.html b/web/index.html
+index 79132ad..5f975e5 100644
+--- a/web/index.html
++++ b/web/index.html
+@@ -32,27 +32,11 @@
+       <input id="folderInput" type="file" webkitdirectory multiple hidden />
+       <div class="dropzone" id="dropzone"><strong>Drop survey files or a folder here</strong><span>Recognised data: .CSV, .FDV, .R · survey association: fm_rg_assoc.xlsx</span></div>
+       <div class="pool-summary" id="poolSummary">No files loaded.</div>
+-      <details id="guidedImportReview" class="subpanel" hidden>
+-        <summary>Import Review</summary>
+-        <div class="hb-import-grid">
+-        <div class="table-wrap" tabindex="0" role="region" aria-label="Imported series review">
+-          <table class="data-table compact"><thead><tr><th>Source / series</th><th>Quantity &amp; unit</th><th>Suggested role</th><th>Role to stage</th></tr></thead>
+-            <tbody id="guidedImportRows"></tbody></table>
+-        </div>
+-        <section class="hb-import-guidance" aria-labelledby="guidedImportHeading">
+-          <h3 id="guidedImportHeading">Review suggested setup</h3>
+-          <p id="guidedImportReadiness"></p>
+-          <p>Review the detected quantities and units. Choose which roles to stage, then confirm them in Assign &amp; interpret series.</p>
+-          <button id="guidedImportApply" type="button" class="btn primary">Apply suggested setup</button>
+-          <p id="guidedImportStatus" role="status"></p>
+-        </section>
+-        </div>
+-      </details>
+       <div class="table-wrap" tabindex="0" role="region" aria-label="Source files table"><table class="data-table"><thead><tr><th>File</th><th>Format</th><th>Rows</th><th>Period</th><th>Audit</th><th>Status</th><th class="source-remove-head" aria-label="Remove source"></th></tr></thead><tbody id="poolBody"></tbody></table></div>
+     </section>
+
+     <section class="panel mapping-panel">
+-      <div class="panel-head"><div><h2>2. Assign &amp; interpret series</h2><p>Assign observed, modelled/comparison and rainfall roles from the same source pool, then confirm quantity interpretation where the format permits user override.</p></div><button class="btn primary" id="applyMappingBtn">Apply assignments</button></div>
++      <div class="panel-head"><div><h2>2. Assign &amp; interpret series</h2><p>Choose observed, modelled and rainfall series. Review their quantities and units, then apply the assignments.</p><small id="pendingAssignmentNotice" role="status" hidden>Selections changed. Apply assignments to update the graph and results.</small></div><button class="btn primary" id="applyMappingBtn">Apply assignments</button></div>
+       <div class="mapping-grid">
+         <label>Observed series<select id="observedSelect"><option value="">Select…</option></select></label>
+         <label>Modelled / comparison series<select id="modelSelect" multiple size="4"></select><small>Ctrl/Cmd-click for multiple scenarios.</small></label>
+@@ -61,7 +45,7 @@
+       </div>
+       <div class="mapping-status" id="comparisonBasisNotice"></div>
+       <div class="series-semantics-panel" id="seriesSemanticsPanel" hidden>
+-        <div class="series-semantics-copy"><strong>Selected series interpretation</strong><span>Selected Observed, Modelled and Rainfall series. For unitless data, unknown units are assigned to raw values. For rainfall, no rainfall unit conversion is applied.</span></div>
++        <div class="series-semantics-copy"><strong>Selected series interpretation</strong><span>Review units for the selected roles. Known hydraulic units can be converted for display. For unitless values, assign the source unit. Rainfall unit selection is assignment only.</span></div>
+         <div class="series-semantics-rows" id="seriesSemanticsRows"></div>
+       </div>
+       <div class="mapping-status" id="mappingStatus">Map at least one observed and one modelled series.</div>
+@@ -85,6 +69,15 @@
+             <h2 id="hbWelcomeHeading">Verify model response.<br />Assess network performance.</h2>
+             <p>Review flow surveys, compare observed and modelled data, and assess spills and detriment.</p>
+             <a class="btn primary" id="welcomeAddSources" href="#/data/time-series">Open Data / time series</a>
++            <details class="hb-offline" id="hbOfflineAccess">
++              <summary>Offline access</summary>
++              <p>Save about <span id="hbOfflineSize">37 MB</span> of application files in this browser. Save your workspace separately.</p>
++              <div class="actions left">
++                <button type="button" class="btn" id="hbOfflinePrepare">Prepare offline copy</button>
++                <button type="button" class="btn quiet" id="hbOfflineRemove" hidden>Remove offline copy</button>
++              </div>
++              <p id="hbOfflineStatus" role="status"></p>
++            </details>
+             <p class="hb-creator-credit"><small>Originally created by Anzar Sajid</small></p>
+           </div>
+           <figure class="hb-welcome-network">
+@@ -120,6 +113,7 @@
+           <a href="#/survey/fdv-check">Review flow survey</a>
+           <a href="#/spills/assessment">Assess spills</a>
+           <a href="#/network/schematic">Open network schematic</a>
++          <a href="bulk/index.html" target="_blank" rel="noopener">Convert coordinate workbook <small>(opens in new tab)</small></a>
+           <a href="#/hydraulics/capacity">Run hydraulic calculations</a>
+           <a href="#/detriment/flooding">Compare detriment scenarios</a>
+           <a href="#/reports/workspace">Restore workspace</a>
+diff --git a/web/offline-worker.js b/web/offline-worker.js
+new file mode 100644
+index 0000000..ec2f6d6
+--- /dev/null
++++ b/web/offline-worker.js
+@@ -0,0 +1,83 @@
++/* SPDX-FileCopyrightText: 2026 Anzar Sajid and other applicable rights holders
++ * SPDX-License-Identifier: AGPL-3.0-only */
++'use strict';
++
++const release = /* HYDRA_RELEASE */ null;
++const scope = new URL(self.registration.scope);
++const prefix = 'hydra-bench-assets-v1:' + scope.pathname + ':';
++const cacheName = prefix + release.key;
++const entries = new Map(Object.entries(release.files));
++const localUrl = path => new URL(path, scope).href;
++const digestHex = bytes => Array.from(new Uint8Array(bytes), value => value.toString(16).padStart(2, '0')).join('');
++
++async function prepare() {
++  // Verify every fetched response before placing it in this release cache.
++  const cache = await caches.open(cacheName);
++  const pending = Array.from(entries);
++  async function next() {
++    for (let entry = pending.shift(); entry; entry = pending.shift()) {
++      const [path, hash] = entry;
++      const url = localUrl(path);
++      const response = await fetch(url, {
++        cache: 'no-store', credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer',
++      });
++      if (!response.ok || response.url !== url) throw new Error('Offline resource was unavailable.');
++      const actual = digestHex(await crypto.subtle.digest('SHA-256', await response.clone().arrayBuffer()));
++      if (actual !== hash) throw new Error('Offline resource did not match the release.');
++      await cache.put(url, response);
++    }
++  }
++  // Settle all writes before removing an incomplete candidate cache. The
++  // incumbent release uses its own cache key and remains available.
++  const results = await Promise.allSettled(Array.from({length: 4}, next));
++  if (results.some(result => result.status === 'rejected')) {
++    await caches.delete(cacheName);
++    throw new Error('Offline preparation did not finish.');
++  }
++}
++
++self.addEventListener('install', event => event.waitUntil(prepare()));
++self.addEventListener('activate', event => {
++  // Browser activation waits for clients of the preceding release to close.
++  // This worker deliberately does not replace a worker already controlling them.
++  event.waitUntil((async () => {
++    const names = await caches.keys();
++    await Promise.all(names.filter(name => name.startsWith(prefix) && name !== cacheName).map(name => caches.delete(name)));
++  })());
++});
++
++self.addEventListener('message', event => {
++  if (event.data === 'hydra-offline-release' && event.ports.length === 1) {
++    event.waitUntil((async () => {
++      const cache = await caches.open(cacheName);
++      const paths = new Set((await cache.keys()).map(request => request.url));
++      const complete = paths.size === entries.size && [...entries.keys()].every(path => paths.has(localUrl(path)));
++      event.ports[0].postMessage({sha: release.sha, complete});
++    })());
++  }
++});
++
++self.addEventListener('fetch', event => {
++  const url = new URL(event.request.url);
++  if (url.origin !== scope.origin || !url.pathname.startsWith(scope.pathname)) return;
++  const relative = url.pathname.slice(scope.pathname.length);
++  const path = relative || 'index.html';
++  if (!entries.has(path)) return;
++  // The controlling release is an immutable set. The browser updates the
++  // worker script outside this handler and activates only after old tabs close.
++  if (event.request.method !== 'GET' || event.request.headers.has('range') ||
++      (url.search && url.search !== '?v=' + release.sha)) {
++    event.respondWith(Response.error());
++    return;
++  }
++  event.respondWith((async () => {
++    const cached = await caches.match(localUrl(path), {cacheName});
++    if (!cached || !url.search) return cached || Response.error();
++    // A cached response has its original URL. Construct a response without
++    // that URL so versioned worker scripts keep their requested query string.
++    const headers = new Headers(cached.headers);
++    headers.delete('Content-Encoding');
++    headers.delete('Content-Length');
++    return new Response(cached.body, {status: cached.status, headers});
++  })());
++});
+diff --git a/web/tests/bulk-coordinate-validation-smoke.mjs b/web/tests/bulk-coordinate-validation-smoke.mjs
+new file mode 100644
+index 0000000..f5254bf
+--- /dev/null
++++ b/web/tests/bulk-coordinate-validation-smoke.mjs
+@@ -0,0 +1,78 @@
++import assert from 'node:assert/strict';
++import {readFile} from 'node:fs/promises';
++import {chromium,firefox} from 'playwright';
++import {browserLaunchOptions,browserContextOptions} from './browser-environment.mjs';
++import {installPrivacyGuard} from './privacy-network.mjs';
++
++const engine=process.env.ICM_BROWSER||'chromium';
++const base=process.env.ICM_BASE_URL||'http://127.0.0.1:8000/';
++const browser=await (engine==='firefox'?firefox:chromium).launch(browserLaunchOptions());
++try{
++  const context=await browser.newContext({...browserContextOptions(),acceptDownloads:true,viewport:{width:1280,height:900}});
++  const guard=installPrivacyGuard(context,base,{canaries:['Synthetic-public-workbook']});
++  const home=await context.newPage();
++  await guard.navigate(home,base);
++  const popup=context.waitForEvent('page');
++  await home.getByRole('link',{name:/Convert coordinate workbook.*opens in new tab/}).click();
++  const converter=await popup;
++  await converter.waitForFunction(()=>globalThis.ICMWorkbookReader&&globalThis.XLSX);
++  const workbook=await converter.evaluate(()=>{
++    const east=91492.146,north=11318.804;
++    const sheet=XLSX.utils.aoa_to_sheet([
++      ['Reference','Easting','Northing'],
++      ['001',east,north],
++      [7,east,north],
++      ['Débit α',east,north],
++      ['Date',east,46000],
++      ['Error',east,7],
++      ['Array anchor',east,north],
++      ['Cached array follower',east,north],
++      ['Reference formula',east,north],
++    ]);
++    sheet.A3.z='00000';
++    sheet.C5.z='yyyy-mm-dd';
++    sheet.C6={t:'e',v:7};
++    sheet.C7={t:'n',v:north,f:'11318.804',F:'C7:C8'};
++    sheet.C8={t:'n',v:north,F:'C7:C8'};
++    sheet.A9={t:'n',v:3,f:'1+2'};
++    const book=XLSX.utils.book_new();
++    XLSX.utils.book_append_sheet(book,sheet,'Synthetic');
++    const bytes=new Uint8Array(XLSX.write(book,{type:'array',bookType:'xlsx'}));
++    const reread=ICMWorkbookReader.read(bytes,{cellDates:true}).Sheets.Synthetic;
++    if(reread.C5.t!=='d'||reread.C6.t!=='e'||reread.C8.f||!reread.C8.F)
++      throw new Error('Workbook fixture did not retain invalid source cell types');
++    return [...bytes];
++  });
++  await converter.setInputFiles('#file',{name:'Synthetic-public-workbook.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:Buffer.from(workbook)});
++  await converter.selectOption('#reference','0');
++  await converter.selectOption('#east','1');
++  await converter.selectOption('#north','2');
++  await converter.locator('#confirm').check();
++  await converter.locator('#convert').click();
++  await converter.locator('#status').getByText(/3 converted, 5 with errors/).waitFor();
++  const rows=converter.locator('#rows tr');
++  assert.deepEqual(await rows.locator('td:last-child').allTextContents(),[
++    'Converted','Converted','Converted','Date or time in coordinate cell.','Spreadsheet error in coordinate cell.',
++    'Formula in coordinate cell.','Formula in coordinate cell.','Formula in reference cell.',
++  ]);
++  assert.equal(await rows.locator('input:disabled').count(),5);
++  await converter.locator('#select-all').click();
++  assert.equal(await rows.locator('input:checked').count(),3);
++  const download=converter.waitForEvent('download');
++  await converter.locator('#export').click();
++  const data=await readFile(await (await download).path());
++  const exported=await converter.evaluate(bytes=>{
++    const result=XLSX.read(new Uint8Array(bytes),{type:'array'});
++    return XLSX.utils.sheet_to_json(result.Sheets.Converted,{header:1}).slice(1);
++  },[...data]);
++  assert.deepEqual(exported.map(row=>row[2]),['001','00007','Débit α']);
++  for(const row of exported){
++    assert.deepEqual(row.slice(3,5),[91492.146,11318.804]);
++    assert.ok(Math.abs(row[5]+6.29977752)<3e-7&&Math.abs(row[6]-49.92226394)<3e-7);
++  }
++  assert.equal(new URL(home.url()).pathname,new URL(base).pathname);
++  guard.assertClean();
++  console.log(JSON.stringify({engine,browser:browser.version(),valid:3,rejected:5,exactIds:true,numericalTP01:true,newTab:true}));
++}finally{
++  await browser.close();
++}
+diff --git a/web/tests/comparison-readiness-spill-smoke.mjs b/web/tests/comparison-readiness-spill-smoke.mjs
+index 749f21a..7ac111b 100644
+--- a/web/tests/comparison-readiness-spill-smoke.mjs
++++ b/web/tests/comparison-readiness-spill-smoke.mjs
+@@ -66,8 +66,24 @@ try{
+   await page.locator('#applyMappingBtn').click();
+   await page.waitForFunction(()=>__ICM_WORKBENCH__.stateSummary().modelCount===3);
+   if(!baseline){
++    const calibration=page.locator('#v2CalibrationMetricsBody');
++    const verifiedRow=calibration.getByRole('row').filter({hasText:'-model-baseline'});
++    await verifiedRow.getByRole('cell').nth(3).waitFor({timeout:120000});
++    const verifiedMetrics=await verifiedRow.getByRole('cell').allTextContents();
++    assert.equal(Number(verifiedMetrics[0]),1,'Identical supported series have R² = 1');
++    assert.equal(Number.parseFloat(verifiedMetrics[3]),0,'Identical mm/m series have RMSE = 0');
++    assert.equal(Number(verifiedMetrics[6]),1,'Identical series have NSE = 1');
++    const reviewRow=calibration.getByRole('row').filter({hasText:'-model-review'});
++    await reviewRow.getByText(/Matching timestamps alone/).waitFor();
++    assert.equal(await reviewRow.getByRole('cell').count(),1,'Unverified pairs show a reason in place of numerical statistics');
++    const setupToggle=page.locator('#pwDataSetupSurface .tool-collapse-toggle').first();
++    await setupToggle.click();
++    assert.equal(await page.locator('#comparisonBasisNotice').isVisible(),false);
++    await reviewRow.getByRole('button',{name:'Review comparison basis'}).click();
++    assert.equal(await page.locator('#comparisonBasisNotice summary').evaluate(el=>el===document.activeElement),true);
+     const view=await readiness('#comparisonBasisNotice');
+     const scenario=view.getByLabel('Comparison scenario');
++    assert.equal(await scenario.inputValue(),modelKeys[1],'Calibration opens the shared readiness panel for the affected comparison');
+     await scenario.selectOption(modelKeys[0]);
+     assert.equal(await view.locator('[data-readiness-confirm]').count(),0,'Explicit fixed project clocks need no attestation');
+     assert.match(await view.innerText(),/Time basis · Verified/);
+@@ -77,6 +93,8 @@ try{
+     await scenario.selectOption(modelKeys[1]);
+     await view.locator('[data-readiness-confirm="clock"]').click();
+     assert.match(await view.innerText(),/Time basis · Engineer confirmed/);
++    await reviewRow.getByRole('cell').nth(3).waitFor({timeout:120000});
++    assert.ok(Number.parseFloat(await reviewRow.getByRole('cell').nth(3).textContent())>0,'Statistics refresh after confirmation for the exact pair');
+     await page.setInputFiles('#fileInput',input('unrelated',[0,0,0,0,0],'m','synth-unrelated'));
+     await waitReady(5);
+     assert.match(await view.innerText(),/Time basis · Engineer confirmed/,'An unrelated source preserves the exact-pair record');
+diff --git a/web/tests/data-process-controls-acceptance.mjs b/web/tests/data-process-controls-acceptance.mjs
+index 1c48b4e..eb16c2c 100644
+--- a/web/tests/data-process-controls-acceptance.mjs
++++ b/web/tests/data-process-controls-acceptance.mjs
+@@ -151,7 +151,8 @@ try {
+       { initialOpen: opened },
+     );
+   }
+-  await disclosure("#guidedImportReview", "summary:Import Review");
++  assert.equal(await page.locator("#guidedImportReview").count(), 0);
++  assert.equal(await page.getByRole("button", { name: "Apply assignments", exact: true }).count(), 1);
+   const fdv =
+     "**IDENTIFIER: 1,SYNTHETIC-FM\n**FIELD: 3,FLOW,LEVEL,VELOCITY\n**UNITS: 3,m3/s,m,m/s\n**CONSTANTS: 2,START,INTERVAL\n*CSTART\n2601010000 2\n*CEND\n" +
+     Array.from(
+diff --git a/web/tests/fastpath-gap-hover-smoke.mjs b/web/tests/fastpath-gap-hover-smoke.mjs
+new file mode 100644
+index 0000000..668f929
+--- /dev/null
++++ b/web/tests/fastpath-gap-hover-smoke.mjs
+@@ -0,0 +1,65 @@
++import assert from 'node:assert/strict';
++import {chromium,firefox} from 'playwright';
++import {browserLaunchOptions,browserContextOptions} from './browser-environment.mjs';
++import {installPrivacyGuard} from './privacy-network.mjs';
++
++const engine=process.env.ICM_BROWSER||'chromium';
++const base=process.env.ICM_BASE_URL||'http://127.0.0.1:8000/';
++const timezoneId=process.env.ICM_PREVIEW_TIME_ZONE||'America/New_York';
++const browser=await (engine==='firefox'?firefox:chromium).launch(browserLaunchOptions());
++try{
++  const context=await browser.newContext({...browserContextOptions(),viewport:{width:1440,height:1000},timezoneId});
++  const guard=installPrivacyGuard(context,base);
++  const page=await context.newPage();
++  await guard.navigate(page,base);
++  await page.locator('button[data-workspace="data"]').click();
++  await page.evaluate(async()=>{
++    await loadVendorScript('Plotly');
++    const chart=document.getElementById('timeChart');
++    await Plotly.newPlot(chart,[],{});
++    window.syntheticOtherHover=0;
++    chart.on('plotly_hover',()=>window.syntheticOtherHover++);
++    const times=['00:00','00:04','00:06','00:09','00:24','00:37','00:46'];
++    const stamps=times.map(time=>'2025-07-01T'+time+':00');
++    const series=(column,timestamps,values)=>({column,timestamps,values,quantity:'flow',
++      canonical_unit:'m³/s',unit_status:'resolved',display_count:values.length});
++    window.syntheticPreview={
++      id:'synthetic-preview-clock',displayName:'Synthetic preview',
++      preview:{eligible:true,series:[
++        series('Synthetic sparse flow',stamps.slice(0,6),[1,null,null,24,3,null]),
++        series('Synthetic continuous flow',stamps,[2,3,4,5,6,7,8]),
++      ]},
++    };
++    await ICMFastPath.renderPreview(window.syntheticPreview,'combined',false);
++  });
++  const chart=page.locator('#timeChart');
++  await chart.scrollIntoViewIfNeeded();
++  const status=page.locator('#fastpathPreviewStatus');
++  const move=async time=>{
++    const pixel=await chart.evaluate((el,time)=>{
++      const position=el.getBoundingClientRect(),x=el._fullLayout.xaxis,y=el._fullLayout.yaxis;
++      return [position.left+x._offset+x.d2p('2025-07-01T'+time+':00'),position.top+y._offset+y._length/2];
++    },time);
++    await page.mouse.move(...pixel);
++  };
++  await move('00:05');
++  await status.getByText(/Missing source value in Synthetic sparse flow.*other series values hidden/).waitFor();
++  assert.match(await status.textContent(),/2025-07-01T00:0[46]:00/);
++  assert.equal(await chart.locator('.hoverlayer .hovertext').count(),0);
++  await move('00:09');
++  assert.doesNotMatch(await status.textContent(),/Missing source value/);
++  await move('00:46');
++  assert.doesNotMatch(await status.textContent(),/Missing source value/);
++  await chart.evaluate(el=>Plotly.relayout(el,{'xaxis.range':['2025-07-01T00:02:00','2025-07-01T00:12:00']}));
++  await move('00:04');
++  await status.getByText(/Missing source value/).waitFor();
++  assert.deepEqual(await chart.evaluate(el=>el.data[0].y),[1,null,null,24,3,null]);
++  assert.ok(await page.evaluate(()=>window.syntheticOtherHover>0),'Existing hover listener still receives events');
++  await page.evaluate(()=>drawTimeChart());
++  assert.equal(await chart.evaluate(el=>Boolean(el.__icmFastPathGapHover)),false);
++  guard.assertClean();
++  console.log(JSON.stringify({engine,browser:browser.version(),timezoneId,explicitGap:true,
++    legitimateExtrema:true,unrelatedLaterSample:true,zoom:true,preservedListener:true,canonicalHandoff:true}));
++}finally{
++  await browser.close();
++}
+diff --git a/web/tests/network-report-mode-proof.mjs b/web/tests/network-report-mode-proof.mjs
+new file mode 100644
+index 0000000..e6295c8
+--- /dev/null
++++ b/web/tests/network-report-mode-proof.mjs
+@@ -0,0 +1,53 @@
++import assert from 'node:assert/strict';
++import {readFile} from 'node:fs/promises';
++import {chromium,firefox} from 'playwright';
++import {browserLaunchOptions,browserContextOptions} from './browser-environment.mjs';
++import {installPrivacyGuard,resourcePaths} from './privacy-network.mjs';
++
++const engine=process.env.ICM_BROWSER||'chromium';
++const base=process.env.ICM_BASE_URL;
++const browser=await (engine==='firefox'?firefox:chromium).launch(browserLaunchOptions());
++const context=await browser.newContext({...browserContextOptions(),acceptDownloads:true});
++const sources=resourcePaths(process.env.HB_FIXTURE_SOURCE_ROOT||process.cwd());
++const privacy=installPrivacyGuard(context,base,{paths:sources,canaries:['SyntheticNetworkReport']});
++const page=await context.newPage();
++try{
++  await privacy.navigate(page,base);
++  const reportPage=page.locator('.pw-primary-nav [data-workspace="reports"]');
++  const template=page.getByLabel('Report template',{exact:true});
++  await reportPage.click();
++  await template.selectOption('network');
++  await page.locator('#downloadReportBtn').click();
++  await page.locator('#pwReportStatusMirror').getByText(/Import or create a network/).waitFor();
++  await page.locator('.pw-primary-nav [data-workspace="network"]').click();
++  await page.setInputFiles('#nsLoadInput',{name:'SyntheticNetworkReport.csv',mimeType:'text/csv',buffer:await readFile(new URL('../../docs/reviews/v3.0.1/evidence/branched-network.csv',import.meta.url))});
++  await page.locator('#nsContextUnits').check();
++  await page.locator('#nsContextApply').click();
++  await page.locator('#nsContextApply').waitFor({state:'hidden'});
++  const modes=process.env.HB_NETWORK_REPORT_ALL?
++    [['nsDetailed','Detailed network'],['nsSimplified','Simplified network'],['nsOverview','Engineering schematic'],['nsStrategic','Strategic asset diagram'],['nsSystem','System overview']]:
++    [['nsStrategic','Strategic asset diagram']];
++  const observed=[];
++  for(const [button,expected] of modes){
++    await page.locator('#'+button).click();
++    assert.equal(await page.locator('#nsSvg').getAttribute('aria-label'),expected);
++    await reportPage.click();
++    assert.equal(await template.inputValue(),'network','Report template survives moving between report and network');
++    const pending=page.waitForEvent('download',{timeout:30000});
++    await page.locator('#downloadReportBtn').click();
++    const report=await readFile(await (await pending).path(),'utf8');
++    const output=await page.evaluate(html=>{
++      const doc=new DOMParser().parseFromString(html,'text/html');
++      const heading=[...doc.querySelectorAll('h2')].find(el=>el.textContent==='Network schematic');
++      const figure=heading?.nextElementSibling;
++      return {label:figure?.querySelector('svg')?.getAttribute('aria-label'),caption:figure?.querySelector('figcaption')?.textContent};
++    },report);
++    const desired=process.env.HB_EXPECT_REPORT_MODE!=='baseline';
++    assert.equal(output.label===expected,desired,JSON.stringify(output));
++    assert.equal(output.caption.includes(expected),desired,JSON.stringify(output));
++    observed.push({expected,...output});
++    await page.locator('.pw-primary-nav [data-workspace="network"]').click();
++  }
++  privacy.assertClean();
++  console.log(JSON.stringify({engine,observed}));
++}finally{await browser.close();}
+diff --git a/web/tests/offline-install-server.mjs b/web/tests/offline-install-server.mjs
+new file mode 100644
+index 0000000..326c522
+--- /dev/null
++++ b/web/tests/offline-install-server.mjs
+@@ -0,0 +1,68 @@
++// Acceptance fixture only. Observe browser-managed service worker reads at
++// the HTTP boundary because page-level request events omit install fetches.
++import assert from 'node:assert/strict';
++import {createServer} from 'node:http';
++import {createReadStream} from 'node:fs';
++import {readFile} from 'node:fs/promises';
++import {extname,resolve} from 'node:path';
++
++const MIME = new Map([
++  ['.html','text/html'], ['.js','application/javascript'], ['.css','text/css'],
++  ['.json','application/json'], ['.svg','image/svg+xml'], ['.png','image/png'],
++  ['.wasm','application/wasm'], ['.woff2','font/woff2'],
++]);
++
++export async function offlineInstallServer(site, buildToken) {
++  const manifest = JSON.parse(await readFile(resolve(site,'release-integrity.json'),'utf8'));
++  assert.equal(manifest.commit,buildToken);
++  const expected = Object.keys(manifest.files).filter(path =>
++    path!=='offline-worker.js' && !Object.hasOwn(manifest.deployment_controls,path));
++  const regular = new Set([...expected,'offline-worker.js','release-integrity.json']);
++  const readPaths = new Set(expected);
++  for(const path of regular)assert.match(path,/^(?:[A-Za-z0-9_][A-Za-z0-9_.-]*\/)*[A-Za-z0-9_][A-Za-z0-9_.-]*$/);
++  const scope = '/ICM_Graphing_Tool/';
++  const installed = new Set(), violations = [];
++  let watching = false;
++  const server = createServer((request,response)=>{
++    const url = new URL(request.url,'http://127.0.0.1');
++    if(url.pathname==='/favicon.ico'&&!url.search&&request.method==='GET'){response.writeHead(404).end();return;}
++    const path = url.pathname.slice(scope.length)||'index.html';
++    if(!url.pathname.startsWith(scope)||!regular.has(path)||url.hash||request.method!=='GET'||
++       request.headers['content-length']||request.headers['transfer-encoding']||
++       (url.search&&url.search!=='?v='+buildToken)){
++      violations.push('Unexpected request method, body, path or query');
++      response.writeHead(400).end();
++      return;
++    }
++    if(watching&&readPaths.has(path)&&!url.search&&!request.headers.referer&&!request.headers.cookie)
++      installed.add(path);
++    const stream=createReadStream(resolve(site,path));
++    stream.once('open',()=>{
++      response.writeHead(200,{'Content-Type':MIME.get(extname(path))||'application/octet-stream','Cache-Control':'no-store'});
++      stream.pipe(response);
++    });
++    stream.once('error',()=>{
++      violations.push('Fixed release resource unavailable');
++      if(!response.headersSent)response.writeHead(404);
++      response.end();
++    });
++  });
++  await new Promise((success,fail)=>{
++    server.once('error',fail);
++    server.listen(0,'127.0.0.1',success);
++  });
++  return {
++    base:'http://127.0.0.1:'+server.address().port+scope,
++    observePreparation(){watching=true;},
++    assertPrepared(){
++      watching=false;
++      assert.deepEqual([...installed].sort(),expected.sort(),'Every installed resource is observed as a fixed queryless, cookie- and referrer-free request');
++      return installed.size;
++    },
++    assertClean(){assert.deepEqual(violations,[],'Unexpected requests reached the offline HTTP fixture');},
++    async close(){
++      server.closeAllConnections();
++      await new Promise(success=>server.close(success));
++    }
++  };
++}
+diff --git a/web/tests/offline-workspace-smoke.mjs b/web/tests/offline-workspace-smoke.mjs
+new file mode 100644
+index 0000000..1f722de
+--- /dev/null
++++ b/web/tests/offline-workspace-smoke.mjs
+@@ -0,0 +1,187 @@
++import assert from 'node:assert/strict';
++import {mkdir,readFile,writeFile} from 'node:fs/promises';
++import {chromium,firefox} from 'playwright';
++import {browserLaunchOptions,browserContextOptions} from './browser-environment.mjs';
++import {installPrivacyGuard,resourcePaths} from './privacy-network.mjs';
++import {offlineInstallServer} from './offline-install-server.mjs';
++
++const engine=process.env.ICM_BROWSER||'chromium';
++const evidence=process.env.ICM_EVIDENCE_DIR;
++const sha=process.env.TARGET_SHA||process.env.GITHUB_SHA||'local';
++const observer=process.env.ICM_OFFLINE_SITE_ROOT?await offlineInstallServer(process.env.ICM_OFFLINE_SITE_ROOT,sha):null;
++const base=observer?.base||process.env.ICM_BASE_URL||'http://127.0.0.1:8000/';
++const fixture=new URL('../../docs/reviews/v3.0.1/evidence/branched-network.csv',import.meta.url);
++const browser=await (engine==='firefox'?firefox:chromium).launch(browserLaunchOptions());
++const proof={engine,browser:browser.version(),sha};
++if(evidence)await mkdir(evidence,{recursive:true});
++try{
++  const context=await browser.newContext({...browserContextOptions(),viewport:{width:1280,height:900},acceptDownloads:true});
++  const paths=resourcePaths();
++  const page=await context.newPage();
++  const privacy=installPrivacyGuard(context,base,{buildToken:sha,paths,canaries:['SYNTH-OFFLINE-LOCAL']});
++  await privacy.navigate(page,base);
++  assert.equal(await page.locator('meta[name="icm-build-sha"]').getAttribute('content'),sha);
++  const manifest=await page.evaluate(async()=>await (await fetch('release-integrity.json')).json());
++  const expected=Object.keys(manifest.files).filter(path=>path!=='offline-worker.js'&&!manifest.deployment_controls[path]).sort();
++  assert.ok(!expected.some(path=>/elkjs|elk-worker/i.test(path)),'ELK resources are excluded from the release');
++  for(const path of expected)paths.add(path);
++  const access=page.locator('#hbOfflineAccess > summary');
++  await access.focus();
++  await page.keyboard.press('Space');
++  observer?.observePreparation();
++  await page.locator('#hbOfflinePrepare').click();
++  await page.locator('#hbOfflineStatus').getByText(/Offline copy prepared/).waitFor({timeout:120000});
++  const cacheInventory=browserPage=>browserPage.evaluate(async root=>{
++    const names=await caches.keys();
++    const prefix='hydra-bench-assets-v1:'+root+':';
++    const name=names.find(key=>key.startsWith(prefix));
++    const cache=name&&await caches.open(name);
++    return cache?(await cache.keys()).map(request=>new URL(request.url).pathname.slice(root.length)).sort():[];
++  },new URL(base).pathname);
++  assert.deepEqual(await cacheInventory(page),expected,'Offline copy contains only fixed files in the built release');
++  proof.files=expected.length;
++  if(observer)proof.installRequestsObserved=observer.assertPrepared();
++  if(evidence)await page.screenshot({path:evidence+'/'+engine+'-offline-ready.png'});
++  await context.setOffline(true);
++  const offline=await context.newPage();
++  await privacy.navigate(offline,base);
++  assert.equal(await offline.locator('meta[name="icm-build-sha"]').getAttribute('content'),sha);
++  await offline.getByRole('link',{name:'Open network schematic'}).click();
++  await offline.locator('#nsDetailed').waitFor();
++  offline.on('dialog', dialog=>dialog.accept());
++  await offline.setInputFiles('#nsLoadInput',{name:'SYNTH-OFFLINE-LOCAL-network.csv',mimeType:'text/csv',buffer:await readFile(fixture)});
++  await offline.locator('#nsContextUnits').check();
++  await offline.locator('#nsContextApply').click();
++  await offline.waitForFunction(()=>ICMNetworkSchematic.snapshot().nodes.length===101);
++  proof.networkNodes=101;
++  await offline.locator('#nsOverview').click();
++  await offline.locator('#nsOverview[aria-pressed=true]').waitFor();
++  const download=offline.waitForEvent('download');
++  await offline.getByRole('button',{name:'Save as PNG',exact:true}).click();
++  const png=await download;
++  assert.match(png.suggestedFilename(),/\.png$/);
++  assert.equal((await readFile(await png.path())).subarray(1,4).toString(),'PNG');
++  // The new first-party coordinate grid and worker must work from the installed set.
++  await offline.evaluate(()=>ICMNetworkSchematic.restore(null));
++  const coordinate=Buffer.from('**** hw_node\nnode_id,node_type,x,y\nA,Manhole,91492.146,11318.804\nB,Outfall,91528.146,11318.804\n'+
++    '**** hw_conduit\nus_node_id,ds_node_id,link_suffix\nA,B,1\n');
++  await offline.setInputFiles('#nsLoadInput',{name:'SYNTH-OFFLINE-LOCAL-bng.csv',mimeType:'text/csv',buffer:coordinate});
++  await offline.locator('#nsContextUnits').check();
++  await offline.locator('#nsContextApply').click();
++  const original=await offline.evaluate(()=>ICMNetworkSchematic.snapshot());
++  await offline.locator('.ns-export-menu > summary').click();
++  await offline.locator('#nsCoordinateExport').click();
++  await offline.locator('#nsCoordinateConfirm').check();
++  const coordinatePending=offline.waitForEvent('download');
++  await offline.locator('#nsCoordinateDownload').click();
++  const coordinateJson=JSON.parse(await readFile(await (await coordinatePending).path(),'utf8'));
++  const checkPoint=coordinateJson.nodes.find(node=>node.id==='A');
++  assert.equal(coordinateJson.operation,'OSTN15');
++  assert.ok(Math.abs(checkPoint.longitude+6.29977752)<3e-7&&Math.abs(checkPoint.latitude-49.92226394)<3e-7);
++  assert.deepEqual(await offline.evaluate(()=>ICMNetworkSchematic.snapshot()),original);
++  proof.offlineCoordinate={reference:'OSTN15 TP01',source:coordinateJson.source,target:coordinateJson.target,sourcePreserved:true};
++
++  const route=(workspace,subpage)=>offline.evaluate(([w,p])=>__ICM_PRECISION_WORKBENCH__.navigate(w,p,true),[workspace,subpage]);
++  await route('data','time-series');
++  const sample=Buffer.from('Timestamp,Depth (m),Hydra Bench fixed model clock\n2026-01-01T00:00:00,0,fixture-01\n2026-01-01T00:15:00,1,fixture-01\n2026-01-01T00:30:00,0,fixture-01\n');
++  await offline.setInputFiles('#fileInput',['observed','modelled'].map(role=>({name:'SYNTH-OFFLINE-LOCAL-'+role+'.csv',mimeType:'text/csv',buffer:sample})));
++  await offline.waitForFunction(()=>__ICM_WORKBENCH__.stateSummary().readyFiles===2,null,{timeout:180000});
++  const option=(id,name)=>offline.locator(id+' option').filter({hasText:name}).first().getAttribute('value');
++  await offline.selectOption('#observedSelect',await option('#observedSelect','-observed'));
++  await offline.selectOption('#modelSelect',await option('#modelSelect','-modelled'));
++  await offline.locator('#applyMappingBtn').click();
++  await offline.waitForFunction(()=>__ICM_WORKBENCH__.stateSummary().modelCount===1);
++  await route('spills','assessment');
++  await offline.locator('#obsThreshold').fill('0.5');
++  await offline.locator('#modelThreshold').fill('0.5');
++  await offline.locator('#runSpillsBtn').click();
++  await offline.waitForFunction(()=>state.spills?.observed?.total_spill_count===1&&state.spills?.model?.total_spill_count===1,null,{timeout:60000});
++  proof.spill=await offline.evaluate(()=>[state.spills.observed,state.spills.model].map(row=>[row.total_spill_count,row.total_spill_duration_hours]));
++  assert.deepEqual(proof.spill,[[1,.25],[1,.25]]);
++  if(evidence)await offline.screenshot({path:evidence+'/'+engine+'-offline-spill.png'});
++  await route('home','overview');
++  const separateTab=context.waitForEvent('page');
++  await offline.getByRole('link',{name:/Convert coordinate workbook.*opens in new tab/}).click();
++  const bulk=await separateTab;
++  await bulk.waitForFunction(()=>globalThis.XLSX&&globalThis.ICMWorkbookReader);
++  const expectedBulk=new URL('bulk/index.html?v='+sha,base).href;
++  assert.equal(bulk.url(),expectedBulk);
++  assert.equal(await bulk.locator('meta[name="icm-build-sha"]').getAttribute('content'),sha);
++  const workbook=await bulk.evaluate(()=>{
++    const book=XLSX.utils.book_new();
++    const sheet=XLSX.utils.aoa_to_sheet([['Reference','Easting','Northing'],['001',91492.146,11318.804]]);
++    XLSX.utils.book_append_sheet(book,sheet,'Synthetic');
++    return [...new Uint8Array(XLSX.write(book,{type:'array',bookType:'xlsx'}))];
++  });
++  await bulk.setInputFiles('#file',{name:'SYNTH-OFFLINE-LOCAL-coordinates.xlsx',
++    mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:Buffer.from(workbook)});
++  await bulk.selectOption('#reference','0');
++  await bulk.selectOption('#east','1');
++  await bulk.selectOption('#north','2');
++  await bulk.locator('#confirm').check();
++  await bulk.locator('#convert').click();
++  await bulk.locator('#status').getByText(/1 converted/).waitFor({timeout:60000});
++  await bulk.locator('#select-all').click();
++  const bulkPending=bulk.waitForEvent('download');
++  await bulk.locator('#export').click();
++  const bytes=await readFile(await (await bulkPending).path());
++  const rows=await bulk.evaluate(data=>{
++    const converted=XLSX.read(new Uint8Array(data),{type:'array'});
++    return XLSX.utils.sheet_to_json(converted.Sheets.Converted,{header:1});
++  },[...bytes]);
++  assert.equal(rows[1][2],'001');
++  assert.ok(Math.abs(rows[1][5]+6.29977752)<3e-7&&Math.abs(rows[1][6]-49.92226394)<3e-7);
++  await bulk.close();
++  assert.equal(await offline.evaluate(()=>state.spills.observed.total_spill_count),1);
++  proof.offlineBulk={versionMatched:true,sourceReference:rows[1][2],workbookPassed:true,openWorkspacePreserved:true};
++  await route('network','schematic');
++  await offline.evaluate(()=>ICMNetworkSchematic.restore(null));
++  const cyclicFixture=new URL('../../docs/reviews/consolidated-enhancement/evidence/elk-cyclic-placement/cyclic-network.csv',import.meta.url);
++  await offline.setInputFiles('#nsLoadInput',{name:'SYNTH-OFFLINE-LOCAL-cyclic.csv',mimeType:'text/csv',buffer:await readFile(cyclicFixture)});
++  await offline.locator('#nsContextUnits').check();
++  await offline.locator('#nsContextApply').click();
++  await offline.locator('#nsContextApply').waitFor({state:'hidden'});
++  await offline.locator('#nsOverview').click();
++  await offline.locator('#nsFit').click();
++  const settings=offline.locator('#nsDiagramOptions > summary');
++  if(!await settings.evaluate(element=>element.parentElement.open))await settings.click();
++  assert.equal(await offline.locator('#nsCyclicLayout').count(),0);
++  const snapshot=()=>offline.evaluate(()=>ICMNetworkSchematic.snapshot());
++  const before=await snapshot();
++  assert.deepEqual([before.nodes.length,before.edges.length],[100,108]);
++  const menu=offline.locator('.ns-export-menu > summary');
++  if(!await menu.evaluate(element=>element.parentElement.open))await menu.press('Enter');
++  await offline.locator('#nsPublicationScope').selectOption('entire');
++  const svgPending=offline.waitForEvent('download');
++  await offline.locator('#nsSvgExport').press('Enter');
++  const xml=await readFile(await (await svgPending).path(),'utf8');
++  const lineage=await offline.evaluate(svg=>{
++    const doc=new DOMParser().parseFromString(svg,'image/svg+xml');
++    const source=JSON.parse(doc.querySelector('metadata').textContent);
++    return {mode:source.mode,nodes:source.sourceNodes.length,links:source.sourceEdges.length,
++      arrows:doc.querySelectorAll('[data-ns-direction]').length,description:doc.querySelector('desc').textContent};
++  },xml);
++  assert.equal(lineage.mode,'engineering');
++  assert.deepEqual([lineage.nodes,lineage.links,lineage.arrows],[100,108,106]);
++  assert.match(lineage.description,/dotted connections are unconfirmed/);
++  assert.deepEqual(await snapshot(),before);
++  assert.equal(await offline.evaluate(()=>typeof globalThis.ELK),'undefined');
++  proof.nativeCyclicExport={...lineage,sourcePreserved:true};
++  assert.deepEqual(await cacheInventory(offline),expected,'Project imports and exports do not expand the release cache');
++  await route('home','overview');
++  await offline.locator('#hbOfflineAccess > summary').click();
++  await offline.locator('#hbOfflineStatus').getByText(/Offline copy prepared/).waitFor();
++  await offline.evaluate(()=>localStorage.setItem('SYNTH-OFFLINE-LOCAL-preserve','test'));
++  await offline.locator('#hbOfflineRemove').click();
++  await offline.locator('#hbOfflineStatus').getByText(/Offline copy removed/).waitFor();
++  assert.deepEqual(await cacheInventory(offline),[]);
++  assert.equal(await offline.evaluate(()=>localStorage.getItem('SYNTH-OFFLINE-LOCAL-preserve')),'test');
++  privacy.assertClean();
++  observer?.assertClean();
++  proof.result='pass';
++  console.log('OFFLINE_WORKSPACE_PASS',JSON.stringify(proof));
++}finally{
++  if(evidence)await writeFile(evidence+'/'+engine+'-offline-results.json',JSON.stringify(proof,null,2)+'\n');
++  await browser.close();
++  await observer?.close();
++}
+diff --git a/web/tests/per-series-units-smoke.mjs b/web/tests/per-series-units-smoke.mjs
+index 9bc6616..a40515a 100644
+--- a/web/tests/per-series-units-smoke.mjs
++++ b/web/tests/per-series-units-smoke.mjs
+@@ -13,13 +13,19 @@ const privacy=installPrivacyGuard(context,base),page=await context.newPage(),err
+ page.on('pageerror',error=>errors.push(error.message));
+ const nav=route=>page.evaluate(route=>window.__ICM_PRECISION_WORKBENCH__.navigate(...route.split('/'),false),route);
+ const sourcePanel=page.locator('#sourceSeriesUnits');
+-async function file(name){await page.locator('#sourceSeriesUnitFile').selectOption({label:name});}
+-async function unit(column,value){
+- const index=await page.locator('#sourceSeriesUnitRows [data-source-unit-key]').evaluateAll((els,column)=>els.findIndex(el=>JSON.parse(el.dataset.sourceUnitKey)[1]===column),column);assert.ok(index>=0,'Chooser exists for '+column);
+- const select=page.locator('#sourceSeriesUnitRows [data-source-unit-key]').nth(index),key=await select.getAttribute('data-source-unit-key');
++async function file(name){
++ if(!await sourcePanel.evaluate(el=>el.open))await sourcePanel.locator('summary').press('Enter');
++ await page.locator('#sourceSeriesUnitFile').selectOption({label:name});
++}
++async function unit(column,value,selected=false){
++ const attribute=selected?'data-series-unit-key':'data-source-unit-key';
++ const controls=page.locator((selected?'#seriesSemanticsRows':'#sourceSeriesUnitRows')+' ['+attribute+']');
++ const index=await controls.evaluateAll((els,{column,attribute})=>els.findIndex(el=>JSON.parse(el.getAttribute(attribute))[1]===column),{column,attribute});
++ assert.ok(index>=0,'Chooser exists for '+column);
++ const select=controls.nth(index),key=await select.getAttribute(attribute);
+  await select.selectOption(value);
+  await page.waitForFunction(({key,value})=>!state.seriesSemanticsPending.has(key)&&state.seriesUnitOverrides.get(key)===value,{key,value});
+- assert.equal(await page.locator('#sourceSeriesUnitRows [data-source-unit-key]').nth(index).inputValue(),value);
++ assert.equal(await controls.nth(index).inputValue(),value);
+  return key;
+ }
+ const values=()=>page.evaluate(async()=>{
+@@ -41,6 +47,9 @@ try{
+  const csv='timestamp,Flow (L/s),Depth (mm),Velocity (m/s)\n'+Array.from({length:5},(_,i)=>'2026-01-05T00:0'+i+':00,100,200,0.5').join('\n')+'\n';
+  await page.setInputFiles('#fileInput',[{name:'Channels-FM01.fdv',mimeType:'text/plain',buffer:Buffer.from(fdv)},{name:'Channels-multiple.csv',mimeType:'text/csv',buffer:Buffer.from(csv)}]);
+  await page.waitForFunction(()=>[...state.files.values()].filter(item=>item.status==='ready').length===2,null,{timeout:120000});
++ assert.equal(await page.locator('.mapping-panel #sourceSeriesUnits').count(),1);
++ assert.equal(await page.locator('.source-panel #sourceSeriesUnits').count(),0);
++ assert.equal(await sourcePanel.evaluate(el=>el.open),false);
+  // No staged role is required to reach and edit any channel unit.
+  await page.selectOption('#observedSelect','');await page.selectOption('#modelSelect',[]);await page.selectOption('#rainSelect','');
+  const before=await values();
+@@ -65,18 +74,27 @@ try{
+  assert.equal(await page.locator('#seriesSemanticsRows [data-series-unit-key]').count(),3,'Every selected FDV hydraulic channel has its own chooser');
+  const selected=await page.locator('#seriesSemanticsRows [data-series-unit-key]').evaluateAll(els=>els.map(el=>({column:JSON.parse(el.dataset.seriesUnitKey)[1],unit:el.value})));
+  assert.deepEqual(Object.fromEntries(selected.map(x=>[x.column,x.unit])),{depth:'m',flow:'m³/s',velocity:'m/s'});
++ assert.deepEqual(await page.locator('#sourceSeriesUnitFile option').allTextContents(),['Channels-multiple.csv']);
++ const csvFlow=await page.locator('#modelSelect option').evaluateAll(options=>options.find(option=>option.textContent.includes('Channels-multiple.csv')&&option.textContent.includes('Flow'))?.value);
++ assert.ok(csvFlow);
++ await page.selectOption('#modelSelect',csvFlow);
++ assert.equal(await page.locator('#seriesSemanticsRows [data-series-unit-key]').count(),4);
++ assert.equal(await page.locator('#sourceSeriesUnitRows [data-source-unit-key]').count(),2);
++ await page.selectOption('#modelSelect',[]);
++ assert.equal(await page.locator('#sourceSeriesUnitRows [data-source-unit-key]').count(),3);
++
+  const plotted=await page.locator('#timeChart').evaluate(el=>el.data.filter(t=>t.type!=='table').map(t=>({name:t.name,first:t.y.find(v=>v!==null)})));
+  assert.equal(plotted.find(t=>/flow/i.test(t.name)).first,.1);assert.equal(plotted.find(t=>/depth/i.test(t.name)).first,.2);assert.equal(plotted.find(t=>/velocity/i.test(t.name)).first,.5);
+  evidence.plotted=plotted;
+  // Restore the exact source/channel choices via the user's local JSON export/intake.
+  await nav('reports/workspace');const pending=page.waitForEvent('download');await page.locator('#downloadWorkspaceBtn').click();const download=await pending;
+  const bytes=await fs.readFile(await download.path()),snapshot=JSON.parse(bytes.toString());assert.equal(snapshot.series_unit_overrides.length,6);
+- await nav('data/time-series');await file('Channels-FM01.fdv');await unit('flow','L/s');await unit('depth','mm');
++ await nav('data/time-series');await unit('flow','L/s',true);await unit('depth','mm',true);
+  await nav('reports/workspace');await page.setInputFiles('#workspaceInput',{name:'channel-units-workspace.json',mimeType:'application/json',buffer:bytes});
+  await page.waitForFunction(()=>state.seriesUnitOverrides.size===6&&[...state.seriesUnitOverrides.values()].filter(v=>v==='m³/s').length===2&&[...state.seriesUnitOverrides.values()].filter(v=>v==='m').length===2,null,{timeout:120000});
+  await page.waitForFunction(()=>window.__ICM_WORKBENCH__.workspaceRestore?.matched===2&&Boolean(window.__ICM_WORKBENCH__.workspaceRestore?.completedAt),null,{timeout:120000});
+  await nav('data/time-series');const restored=await values();assert.deepEqual(restored,changed);
+- await file('Channels-FM01.fdv');assert.deepEqual(await page.locator('#sourceSeriesUnitRows [data-source-unit-key]').evaluateAll(els=>els.map(el=>el.value)),['m³/s','m','m/s']);
++ assert.deepEqual(await page.locator('#seriesSemanticsRows [data-series-unit-key]').evaluateAll(els=>els.map(el=>({column:JSON.parse(el.dataset.seriesUnitKey)[1],unit:el.value}))),selected);
+  evidence.before=before;evidence.changed=changed;evidence.restored=restored;evidence.workspaceEntries=snapshot.series_unit_overrides;
+  evidence.screenshot=await writeEvidence((process.env.ICM_EVIDENCE_DIR||'/tmp/hydra-channel-units')+'/'+name+'.png',await page.screenshot({fullPage:false}));
+  privacy.assertClean();assert.deepEqual(errors,[]);evidence.status='PASS';console.log(name+' CHANNEL_UNITS_PASS');
+diff --git a/web/tests/prerequisite-report-smoke.mjs b/web/tests/prerequisite-report-smoke.mjs
+index 6c3d2b2..ca4c0e8 100644
+--- a/web/tests/prerequisite-report-smoke.mjs
++++ b/web/tests/prerequisite-report-smoke.mjs
+@@ -48,11 +48,9 @@ try{
+   await workspace('graphs');
+   await page.locator('#comparisonInputAction').click();
+   assert.equal(await page.evaluate(()=>document.activeElement.id),'observedSelect');
+-  await page.locator('#guidedImportReview summary').click();
+-  const review=page.locator('#guidedImportReview');
+-  await review.getByRole('combobox',{name:/Role for Observed-synthetic/}).selectOption('observed');
+-  await review.getByRole('combobox',{name:/Role for Model-synthetic/}).selectOption('model');
+-  await review.getByRole('button',{name:'Apply suggested setup'}).click();
++  const observed=page.locator('#observedSelect'),model=page.locator('#modelSelect');
++  await observed.selectOption(await observed.locator('option').filter({hasText:'Observed-synthetic'}).first().getAttribute('value'));
++  await model.selectOption(await model.locator('option').filter({hasText:'Model-synthetic'}).first().getAttribute('value'));
+   await page.locator('#applyMappingBtn').click();
+   await page.waitForFunction(()=>state.mapping.observed&&state.mapping.models.length===1);
+   await workspace('graphs');
+diff --git a/web/tests/verification-event-review-smoke.mjs b/web/tests/verification-event-review-smoke.mjs
+index 83c78cf..274fbd4 100644
+--- a/web/tests/verification-event-review-smoke.mjs
++++ b/web/tests/verification-event-review-smoke.mjs
+@@ -1,5 +1,6 @@
+ import {confirmReviewedClock} from "./readiness-controls.mjs";
+ import assert from 'node:assert/strict';
++import {readFile} from 'node:fs/promises';
+ import {chromium,firefox} from 'playwright';
+ import {browserLaunchOptions,browserContextOptions} from './browser-environment.mjs';
+ import {installPrivacyGuard} from './privacy-network.mjs';
+@@ -13,38 +14,123 @@ page.setDefaultTimeout(30000);
+ page.on('pageerror',error=>errors.push(error.message));
+ const file=(name,rows)=>({name,mimeType:'text/csv',buffer:Buffer.from('Timestamp,Flow (m3/s)\n'+rows.join('\n')+'\n')});
+ const row=(minute,value)=>`2026-01-01T00:0${minute}:00,${value}`;
+-const obs=[row(0,1),row(1,2),row(2,1),row(3,2),row(4,1),row(5,1)];
++const obs=[row(0,1),row(1,2),row(2,1),row(3,1.5),row(4,1),row(5,1)];
+ const model=[row(0,1),row(1,1),row(2,2.2),row(3,1),row(4,1),row(5,1)];
+ const rain={name:'synthetic-event-rain.R',mimeType:'text/plain',buffer:Buffer.from('**FIELD: 1,RAINFALL\n**UNITS: 1,mm/h\n*CSTART\n2601010000 2601010006 1\n*CEND\n0 60 60 60 0 0 0\n')};
+ const option=async(id,label)=>page.locator(id+' option').filter({hasText:label}).first().getAttribute('value');
++const navigate=(workspace,route)=>page.evaluate(([workspace,route])=>window.__ICM_PRECISION_WORKBENCH__.navigate(workspace,route),[workspace,route]);
++async function downloadReport(){
++  const [download]=await Promise.all([page.waitForEvent('download',{timeout:120000}),page.locator('#downloadReportBtn').click()]);
++  const html=await readFile(await download.path(),'utf8');
++  return {
++    event:html.match(/<section id="verification-event-review">([\s\S]*?)<\/section>/)?.[1],
++    paired:html.includes('300 / 300 s common / requested'),
++    audit:await page.evaluate(html=>{
++      const appendix=new DOMParser().parseFromString(html,'text/html').querySelector('details pre');
++      return JSON.parse(appendix.textContent).verification_event_review;
++    },html)
++  };
++}
+ try {
+   await guard.navigate(page,base);
+   await page.locator('button[data-workspace="data"]').click();
+   await page.setInputFiles('#fileInput',[file('SYNTHETIC-EVENT-REVIEW-observed.csv',obs),file('SYNTHETIC-EVENT-REVIEW-clean.csv',model),
++    file('SYNTHETIC-EVENT-REVIEW-tied.csv',[row(0,1),row(1,2.2),row(2,2.2),...model.slice(3)]),
+     file('SYNTHETIC-EVENT-REVIEW-duplicate.csv',[...model.slice(0,3),row(2,5),...model.slice(3)]),
+     file('SYNTHETIC-EVENT-REVIEW-nonoverlap.csv',model.map(line=>line.replace('2026-01-01','2026-01-02'))),rain]);
+-  await page.waitForFunction(()=>window.__ICM_WORKBENCH__.stateSummary().readyFiles===5,null,{timeout:120000});
++  await page.waitForFunction(()=>window.__ICM_WORKBENCH__.stateSummary().readyFiles===6,null,{timeout:120000});
+   await page.selectOption('#observedSelect',await option('#observedSelect','SYNTHETIC-EVENT-REVIEW-observed'));
+-  await page.selectOption('#modelSelect',[await option('#modelSelect','SYNTHETIC-EVENT-REVIEW-clean'),await option('#modelSelect','SYNTHETIC-EVENT-REVIEW-duplicate'),await option('#modelSelect','SYNTHETIC-EVENT-REVIEW-nonoverlap')]);
++  await page.selectOption('#modelSelect',[await option('#modelSelect','SYNTHETIC-EVENT-REVIEW-clean'),await option('#modelSelect','SYNTHETIC-EVENT-REVIEW-tied'),await option('#modelSelect','SYNTHETIC-EVENT-REVIEW-duplicate'),await option('#modelSelect','SYNTHETIC-EVENT-REVIEW-nonoverlap')]);
+   await page.selectOption('#rainSelect',await option('#rainSelect','synthetic-event-rain'));
+   await page.locator('#applyMappingBtn').click();
+   await page.locator('#rainCriteriaMode').selectOption('manual');
+   for(const [id,value] of Object.entries({rainMinIntensity:'1',rainIntensityDuration:'1',rainEventDuration:'2',rainTotalDepth:'.1',rainDryGap:'2'})) await page.locator('#'+id).fill(value);
+   await page.locator('#runRainEventsBtn').click();
+   await page.waitForFunction(()=>rainEventsFresh()&&state.rainEvents.length>0&&!document.body.classList.contains('operation-busy'),null,{timeout:120000});
+-  await page.evaluate(()=>window.__ICM_PRECISION_WORKBENCH__.navigate('graphs','events'));
++  await navigate('reports','report-generation');
++  const readiness=page.locator('#reportEventReadiness');
++  assert.equal(await readiness.isVisible(),true);
++  assert.match(await readiness.innerText(),/^Event Review · Run Compare selected event/);
++  await navigate('graphs','events');
+   const result=page.locator('#verificationEventResult'),run=page.locator('#verificationEventRun'),graph=page.locator('#verificationEventGraph');
+-  await page.selectOption('#verificationEventModel',await option('#verificationEventModel','SYNTHETIC-EVENT-REVIEW-clean'));
+-  await confirmReviewedClock(page,{rainfall:true,target:'#eventComparisonReadiness'});
+-  await run.click();await result.getByText('Observed volume',{exact:true}).waitFor({timeout:120000});
++  const compareEvent=async label=>{
++    await page.selectOption('#verificationEventModel',await option('#verificationEventModel',label));
++    await confirmReviewedClock(page,{rainfall:true,target:'#eventComparisonReadiness'});
++    await run.click();
++    await result.getByText('Observed volume',{exact:true}).waitFor({timeout:120000});
++  };
++  await compareEvent('SYNTHETIC-EVENT-REVIEW-tied');
++  assert.match(await result.innerText(),/Ambiguous \(tied peak\)[\s\S]*Peak lag/);
++  await compareEvent('SYNTHETIC-EVENT-REVIEW-clean');
+   const text=await result.innerText();
+-  assert.match(text,/Ambiguous \(tied peak\)[\s\S]*Peak lag/);
++  assert.match(text,/1 min[\s\S]*Peak lag/);
+   assert.match(text,/2 m³\/s[\s\S]*Observed peak/);
+   assert.match(text,/2\.2 m³\/s[\s\S]*Modelled peak/);
+-  assert.match(text,/270 m³[\s\S]*Observed volume/);
++  assert.match(text,/240 m³[\s\S]*Observed volume/);
+   assert.match(text,/252 m³[\s\S]*Modelled volume/);
+   assert.match(text,/3 min · complete/);
+   assert.equal(await graph.isEnabled(),true);
++
++  await navigate('reports','report-generation');
++  await page.locator('#reportTemplate').selectOption('verification');
++  await page.locator('#reportIncludeTimeSeries').uncheck();
++  const scenarios=page.locator('#reportScenarioSelect');
++  const clean=await option('#reportScenarioSelect','SYNTHETIC-EVENT-REVIEW-clean');
++  await scenarios.selectOption(clean);
++  assert.match(await readiness.innerText(),/^Event Review included · 2026-01-01T00:01:00 to 2026-01-01T00:04:00 \(model clock\) · SYNTHETIC-EVENT-REVIEW-clean/);
++  const eventOnly=await downloadReport();
++  assert.match(eventOnly.event,/2026-01-01T00:01:00 to 2026-01-01T00:04:00/);
++  assert.match(eventOnly.event,/Rainfall depth<\/th><td>3 mm/);
++  assert.match(eventOnly.event,/synthetic-event-rain/);
++  assert.match(eventOnly.event,/SYNTHETIC-EVENT-REVIEW-observed/);
++  assert.match(eventOnly.event,/SYNTHETIC-EVENT-REVIEW-clean/);
++  assert.match(eventOnly.event,/Common valid support<\/th><td>3 min · complete/);
++  assert.match(eventOnly.event,/Excluded time<\/th><td>0 min/);
++  assert.match(eventOnly.event,/Peak lag \(model − observed\)<\/th><td>1 min/);
++  assert.match(eventOnly.event,/Observed volume<\/th><td>240 m³/);
++  assert.match(eventOnly.event,/Modelled volume<\/th><td>252 m³/);
++  assert.equal(eventOnly.audit.metrics.common_support_seconds,180);
++  assert.equal(eventOnly.paired,false);
++  await scenarios.selectOption(await option('#reportScenarioSelect','SYNTHETIC-EVENT-REVIEW-tied'));
++  assert.match(await readiness.innerText(),/^Event Review · Select SYNTHETIC-EVENT-REVIEW-clean.* in Comparison scenarios/);
++  assert.deepEqual(await downloadReport(),{event:undefined,paired:false,audit:undefined});
++  await scenarios.selectOption(clean);
++  await page.locator('#reportIncludeComparison').uncheck();
++  assert.match(await readiness.innerText(),/^Event Review · Enable Comparison diagnostics/);
++  assert.deepEqual(await downloadReport(),{event:undefined,paired:false,audit:undefined});
++  await page.locator('#reportIncludeComparison').check();
++  await page.evaluate(()=>{
++    // Workspace restore can render an exclusion before it clears the prior review.
++    addExclusionRow({scope:'observed',reason:'Synthetic reversed exclusion',
++      start:'2026-01-01T00:03:00',end:'2026-01-01T00:02:00'});
++  });
++  assert.match(await readiness.innerText(),/^Event Review · Correct invalid event inputs/);
++  await page.locator('#downloadReportBtn').click();
++  await page.locator('#pwReportStatusMirror').getByText(/Exclusion end must be after start/).waitFor();
++  await page.evaluate(()=>{state.exclusions=[];renderExclusions();});
++  assert.match(await readiness.innerText(),/^Event Review included/);
++  await page.locator('#gapInput').evaluate(input=>{
++    input.value='120';
++    input.dispatchEvent(new Event('input',{bubbles:true}));
++    input.dispatchEvent(new Event('change',{bubbles:true}));
++  });
++  assert.match(await readiness.innerText(),/^Event Review · Run Compare selected event/);
++  assert.deepEqual(await downloadReport(),{event:undefined,paired:false,audit:undefined});
++
++  await navigate('graphs','events');
++  await compareEvent('SYNTHETIC-EVENT-REVIEW-clean');
++  await navigate('graphs','comparison');
++  await page.locator('#runCompareBtn').click();
++  await page.waitForFunction(()=>state.comparisonSnapshot?.results.some(row=>row.result?.coverage?.common_support_seconds===300),
++    null,{timeout:120000});
++  await navigate('reports','report-generation');
++  assert.match(await readiness.innerText(),/^Event Review included/);
++  const combined=await downloadReport();
++  assert.equal(combined.event,eventOnly.event);
++  assert.equal(combined.audit.metrics.peak_lag_minutes,1);
++  assert.equal(combined.paired,true);
++
++  await navigate('graphs','events');
+   await page.selectOption('#verificationEventModel',await option('#verificationEventModel','SYNTHETIC-EVENT-REVIEW-duplicate'));
+   assert.equal(await graph.isDisabled(),true);assert.doesNotMatch(await result.innerText(),/Observed volume/);
+   await run.click();await page.waitForFunction(()=>/conflicting or duplicate timestamps|Modelled source has invalid/.test(document.querySelector('#verificationEventResult').textContent),null,{timeout:120000});
+@@ -67,5 +153,5 @@ try {
+   await result.getByText('Observed peak',{exact:true}).waitFor({timeout:30000});
+   assert.equal(await page.locator('#verificationEventModel').inputValue(),reviewed.model,'Event Review restores the saved non-default model');
+   assert.deepEqual(errors,[]);guard.assertClean();
+-  console.log('Event Review cleared invalid results and recovered on a clean source.');
++  console.log('Event Review report verified canonical event metrics, whole-window separation, scenario scope and freshness.');
+ } finally {await browser.close();}
+diff --git a/web/tests/verification-overview-smoke.mjs b/web/tests/verification-overview-smoke.mjs
+index f72bcad..e8f467b 100644
+--- a/web/tests/verification-overview-smoke.mjs
++++ b/web/tests/verification-overview-smoke.mjs
+@@ -26,27 +26,27 @@ try{
+   }
+   await page.setInputFiles('#fileInput',[file('Observed-synthetic.csv',0),file('Model-synthetic.csv',.01)]);
+   await page.waitForFunction(()=>[...state.files.values()].filter(item=>item.status==='ready').length===2,null,{timeout:60000});
+-  await page.locator('#guidedImportReview summary').click();
+-  const review=page.locator('#guidedImportReview');
+-  await review.getByRole('combobox',{name:/Role for Observed-synthetic/}).waitFor();
+-  assert.match(await review.locator('tbody').textContent(),/Observed-synthetic.*flow/i);
+-  for(const width of [1440,1024,768]){
++  const assignment=page.locator('.mapping-panel');
++  assert.match(await page.locator('#poolBody').innerText(),/Observed-synthetic/);
++  assert.equal(await page.getByRole('button',{name:'Apply suggested setup'}).count(),0);
++  assert.equal(await page.locator('#comparisonBasisNotice').isVisible(),false);
++  assert.equal(await page.locator('#pwTimeSeriesEventSurface').evaluate(el=>el.open),false);
++  const before=await page.evaluate(()=>JSON.stringify(state.mapping));
++  const observed=page.locator('#observedSelect'),model=page.locator('#modelSelect');
++  await observed.selectOption(await observed.locator('option').filter({hasText:'Observed-synthetic'}).first().getAttribute('value'));
++  await model.selectOption(await model.locator('option').filter({hasText:'Model-synthetic'}).first().getAttribute('value'));
++  assert.equal(await page.evaluate(()=>JSON.stringify(state.mapping)),before);
++  assert.equal(await page.locator('#pendingAssignmentNotice').isVisible(),true);
++  for(const width of [1440,1024,768,390]){
+     await page.setViewportSize({width,height:1050});
+-    const clipped=await review.locator('th').evaluateAll(headers=>headers
+-      .filter(header=>header.scrollWidth>header.clientWidth+1)
+-      .map(header=>header.textContent));
+-    assert.deepEqual(clipped,[],`Import Review column headings fit at ${width}px`);
++    assert.equal(await assignment.evaluate(el=>el.scrollWidth>el.clientWidth+1),false,'Assignments fit at '+width+'px');
++    assert.equal(await page.locator('#applyMappingBtn').isVisible(),true);
+   }
+   await page.setViewportSize({width:1440,height:1050});
+-  await review.getByRole('combobox',{name:/Role for Observed-synthetic/}).selectOption('observed');
+-  await review.getByRole('combobox',{name:/Role for Model-synthetic/}).selectOption('model');
+-  if(evidence){await review.scrollIntoViewIfNeeded();await page.screenshot({path:evidence+'/import-review.png'});}
+-  const before=await page.evaluate(()=>JSON.stringify(state.mapping));
+-  await review.getByRole('button',{name:'Apply suggested setup'}).click();
+-  assert.match(await page.locator('#guidedImportStatus').textContent(),/Selections staged/);
+-  assert.equal(await page.evaluate(()=>JSON.stringify(state.mapping)),before);
++  if(evidence){await assignment.scrollIntoViewIfNeeded();await page.screenshot({path:evidence+'/time-series-assignments.png'});}
+   await page.locator('#applyMappingBtn').click();
+   await page.waitForFunction(()=>state.mapping.observed&&state.mapping.models.length===1);
++  assert.equal(await page.locator('#pendingAssignmentNotice').isVisible(),false);
+   await confirmReviewedClock(page);
+   await page.evaluate(()=>window.__ICM_WORKBENCH__.ensureTimeSeriesComparisonMetrics());
+   await page.evaluate(()=>window.__ICM_PRECISION_WORKBENCH__.navigate('graphs','overview'));
+@@ -168,10 +168,8 @@ try{
+   const fixtures=new URL('../../docs/reviews/v3.0.1/technical/',import.meta.url);
+   await page.setInputFiles('#fileInput',['A-TECH-observed.csv','A-TECH-model.csv'].map(name=>new URL(name,fixtures).pathname));
+   await page.waitForFunction(()=>[...state.files.values()].filter(item=>item.status==='ready').length===2);
+-  if(!await review.evaluate(element=>element.open))await review.locator('summary').click();
+-  await review.getByRole('combobox',{name:/Role for A-TECH-observed/}).selectOption('observed');
+-  await review.getByRole('combobox',{name:/Role for A-TECH-model/}).selectOption('model');
+-  await review.getByRole('button',{name:'Apply suggested setup'}).click();
++  await observed.selectOption(await observed.locator('option').filter({hasText:'A-TECH-observed'}).first().getAttribute('value'));
++  await model.selectOption(await model.locator('option').filter({hasText:'A-TECH-model'}).first().getAttribute('value'));
+   await page.locator('#applyMappingBtn').click();
+   await page.waitForFunction(()=>state.mapping.observed&&state.mapping.models.length===1);
+   await confirmReviewedClock(page);
