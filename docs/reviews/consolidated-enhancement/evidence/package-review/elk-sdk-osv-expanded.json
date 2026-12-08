@@ -1,0 +1,113 @@
+{
+  "queried_at": "2026-12-08T04:38:24.802964+00:00",
+  "endpoint": "https://api.osv.dev/v1/querybatch",
+  "packages": [
+    {
+      "scope": "source-backed browser parts",
+      "name": "org.eclipse.xtext:org.eclipse.xtext.xbase.lib",
+      "version": "2.36.0",
+      "findings": []
+    },
+    {
+      "scope": "source-backed browser parts",
+      "name": "org.eclipse.xtend:org.eclipse.xtend.lib",
+      "version": "2.36.0",
+      "findings": []
+    },
+    {
+      "scope": "source-backed browser parts",
+      "name": "org.eclipse.elk:org.eclipse.elk.core",
+      "version": "0.12.2",
+      "findings": []
+    },
+    {
+      "scope": "source-backed browser parts",
+      "name": "org.eclipse.elk:org.eclipse.elk.graph",
+      "version": "0.12.2",
+      "findings": []
+    },
+    {
+      "scope": "source-backed browser parts",
+      "name": "org.eclipse.elk:org.eclipse.elk.graph.json",
+      "version": "0.12.2",
+      "findings": []
+    },
+    {
+      "scope": "source-backed browser parts",
+      "name": "org.eclipse.elk:org.eclipse.elk.alg.common",
+      "version": "0.12.2",
+      "findings": []
+    },
+    {
+      "scope": "source-backed browser parts",
+      "name": "org.eclipse.elk:org.eclipse.elk.alg.disco",
+      "version": "0.12.2",
+      "findings": []
+    },
+    {
+      "scope": "source-backed browser parts",
+      "name": "org.eclipse.elk:org.eclipse.elk.alg.force",
+      "version": "0.12.2",
+      "findings": []
+    },
+    {
+      "scope": "source-backed browser parts",
+      "name": "org.eclipse.elk:org.eclipse.elk.alg.layered",
+      "version": "0.12.2",
+      "findings": []
+    },
+    {
+      "scope": "source-backed browser parts",
+      "name": "org.eclipse.elk:org.eclipse.elk.alg.mrtree",
+      "version": "0.12.2",
+      "findings": []
+    },
+    {
+      "scope": "source-backed browser parts",
+      "name": "org.eclipse.elk:org.eclipse.elk.alg.rectpacking",
+      "version": "0.12.2",
+      "findings": []
+    },
+    {
+      "scope": "source-backed browser parts",
+      "name": "org.eclipse.elk:org.eclipse.elk.alg.radial",
+      "version": "0.12.2",
+      "findings": []
+    },
+    {
+      "scope": "source-backed browser parts",
+      "name": "org.eclipse.elk:org.eclipse.elk.alg.spore",
+      "version": "0.12.2",
+      "findings": []
+    },
+    {
+      "scope": "build-only SDK and bootstrap",
+      "name": "org.gwtproject:gwt-dev",
+      "version": "2.13.0",
+      "findings": []
+    },
+    {
+      "scope": "build-only SDK and bootstrap",
+      "name": "org.gwtproject:gwt",
+      "version": "2.13.0",
+      "findings": []
+    },
+    {
+      "scope": "build-only SDK and bootstrap",
+      "name": "com.google.guava:guava",
+      "version": "33.3.0-jre",
+      "findings": [
+        {
+          "id": "GHSA-xxph-c9ww-hj94",
+          "modified": "2026-12-01T16:30:34.141113Z"
+        }
+      ]
+    },
+    {
+      "scope": "build-only SDK and bootstrap",
+      "name": "org.eclipse.elk:org.eclipse.elk.core.meta",
+      "version": "0.12.2",
+      "findings": []
+    }
+  ]
+}

@@ -105,3 +105,14 @@ Dex and open-source dispositions list the remaining scope and evidence.
 [Dex disposition](dex-assurance-disposition.md) ·
 [Open-source disposition](open-source-disposition.md) ·
 [Secret scan disposition](security-review.md).
+
+
+The December 8 [packaging checkpoint](evidence/package-review/README.md)
+preserves the byte-identical recovered ELK worker recipe, the exact input
+inventory, browser proofs, dependency and source verification, and the
+independent provisional technical/design findings. The worker source offer
+leads with the reproducible locked build. The source-backed audit
+coordinates are incorporated into the proposed manifest. The remaining
+blocking actions are maintainer review of branch replacement and the exact
+security/claim and licence scopes. The protected-branch final reviews and
+live release remain outstanding.

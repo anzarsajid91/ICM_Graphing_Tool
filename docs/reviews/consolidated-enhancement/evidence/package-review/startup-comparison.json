@@ -1,0 +1,94 @@
+{
+  "browser": "140.0.7339.186",
+  "scope": "Synthetic loopback, five alternate cold contexts at 1440 × 1000. Exploratory timings.",
+  "summary": {
+    "baseline": {
+      "startupMedian": 199.89999999990687,
+      "firstContentfulPaintMedian": 100,
+      "bytesMedian": 1358689,
+      "requestMedian": 29
+    },
+    "candidate": {
+      "startupMedian": 208.29999999981374,
+      "firstContentfulPaintMedian": 92,
+      "bytesMedian": 1373286,
+      "requestMedian": 30
+    }
+  },
+  "results": {
+    "baseline": [
+      {
+        "observedMs": 277,
+        "firstContentfulPaintMs": 164,
+        "build": "115fcf0c29b1f8d7f7070166e062c28b1d7d8cb4",
+        "bytes": 1358689,
+        "requests": 29
+      },
+      {
+        "observedMs": 208,
+        "firstContentfulPaintMs": 112,
+        "build": "115fcf0c29b1f8d7f7070166e062c28b1d7d8cb4",
+        "bytes": 1358689,
+        "requests": 29
+      },
+      {
+        "observedMs": 188.1999999997206,
+        "firstContentfulPaintMs": 88,
+        "build": "115fcf0c29b1f8d7f7070166e062c28b1d7d8cb4",
+        "bytes": 1358689,
+        "requests": 29
+      },
+      {
+        "observedMs": 199.89999999990687,
+        "firstContentfulPaintMs": 100,
+        "build": "115fcf0c29b1f8d7f7070166e062c28b1d7d8cb4",
+        "bytes": 1358689,
+        "requests": 29
+      },
+      {
+        "observedMs": 183.20000000018626,
+        "firstContentfulPaintMs": 92,
+        "build": "115fcf0c29b1f8d7f7070166e062c28b1d7d8cb4",
+        "bytes": 1358689,
+        "requests": 29
+      }
+    ],
+    "candidate": [
+      {
+        "observedMs": 264.70000000018626,
+        "firstContentfulPaintMs": 124,
+        "build": "local",
+        "bytes": 1373286,
+        "requests": 30
+      },
+      {
+        "observedMs": 218.70000000018626,
+        "firstContentfulPaintMs": 108,
+        "build": "local",
+        "bytes": 1373286,
+        "requests": 30
+      },
+      {
+        "observedMs": 208.29999999981374,
+        "firstContentfulPaintMs": 80,
+        "build": "local",
+        "bytes": 1373286,
+        "requests": 30
+      },
+      {
+        "observedMs": 195.5,
+        "firstContentfulPaintMs": 92,
+        "build": "local",
+        "bytes": 1373286,
+        "requests": 30
+      },
+      {
+        "observedMs": 161.90000000037253,
+        "firstContentfulPaintMs": 76,
+        "build": "local",
+        "bytes": 1373286,
+        "requests": 30
+      }
+    ]
+  }
+}

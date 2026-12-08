@@ -1,0 +1,17 @@
+{
+  "engine": "chromium",
+  "browser": "140.0.7339.186",
+  "availableTest": true,
+  "blocked": 1,
+  "sourcePreserved": true,
+  "fallbackSvgIdentical": true,
+  "nominalArrows": 106,
+  "sourceLinks": 108,
+  "dismissed": true,
+  "visibleSourceLinks": 48,
+  "keyboardCancelled": true,
+  "digests": {
+    "native": "f4e1d862946789a71fc06c7e4e57a9124d40e2f1140e72830537623aea8469f0",
+    "preview": "bda1d35bd3bf8de75bc4f4b5f652f439e3f0133f02dbd8a15c44e5555d1a4efb"
+  }
+}

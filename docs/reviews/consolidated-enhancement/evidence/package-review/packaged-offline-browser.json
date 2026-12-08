@@ -1,0 +1,84 @@
+{
+  "chromium": {
+    "browser": {
+      "engine": "chromium",
+      "browser": "140.0.7339.186",
+      "sha": "local",
+      "files": 190,
+      "installRequestsObserved": 190,
+      "networkNodes": 101,
+      "offlineCoordinate": {
+        "reference": "OSTN15 TP01",
+        "source": "EPSG:27700",
+        "target": "EPSG:4258",
+        "sourcePreserved": true
+      },
+      "spill": [
+        [
+          1,
+          0.25
+        ],
+        [
+          1,
+          0.25
+        ]
+      ],
+      "offlineBulk": {
+        "versionMatched": true,
+        "sourceReference": "001",
+        "workbookPassed": true,
+        "openWorkspacePreserved": true
+      },
+      "offlineCyclicPreview": {
+        "workerOnly": true,
+        "defaultLayoutRestored": true,
+        "sourcePreserved": true
+      },
+      "result": "pass"
+    },
+    "requests": 157,
+    "violations": 0
+  },
+  "firefox": {
+    "browser": {
+      "engine": "firefox",
+      "browser": "141.0",
+      "sha": "local",
+      "files": 190,
+      "installRequestsObserved": 190,
+      "networkNodes": 101,
+      "offlineCoordinate": {
+        "reference": "OSTN15 TP01",
+        "source": "EPSG:27700",
+        "target": "EPSG:4258",
+        "sourcePreserved": true
+      },
+      "spill": [
+        [
+          1,
+          0.25
+        ],
+        [
+          1,
+          0.25
+        ]
+      ],
+      "offlineBulk": {
+        "versionMatched": true,
+        "sourceReference": "001",
+        "workbookPassed": true,
+        "openWorkspacePreserved": true
+      },
+      "offlineCyclicPreview": {
+        "workerOnly": true,
+        "defaultLayoutRestored": true,
+        "sourcePreserved": true
+      },
+      "result": "pass"
+    },
+    "requests": 152,
+    "violations": 0
+  },
+  "stagedFixtureManifest": "f475b00425a97ed2e0bb970549f0f96aeffdced7fa31c2357ed8a98d45ebd12c",
+  "scope": "Synthetic local release-shaped fixture. Protected source and claim evidence pending."
+}
