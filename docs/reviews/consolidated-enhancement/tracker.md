@@ -161,3 +161,24 @@ finite coordinate values, and uses fixed same-origin projection and grid
 resources. The GitHub alert API returned HTTP 403 for #48. The PR
 discussion is the available evidence, and the alert remains subject to
 explicit final-head review. [PR alert](https://github.com/anzarsajid91/ICM_Graphing_Tool/pull/127#discussion_r4827610085)
+
+
+### Dedicated coordinate worker browser check
+
+Chromium 140 and Firefox 141 passed a focused synthetic check of the
+unchanged coordinate worker at SHA-256
+`9dae2262cbdd37b81d906ecf336ef3cb7c2ba139045bae9f50174670b139d52f`.
+The exact worker rejected an unsupported batch, converted official
+reference point TP01 within 3 × 10⁻⁷ degrees per axis and returned through
+its Worker object. A separate synthetic browser probe confirmed that
+dedicated-worker inbound messages use an empty origin and null source
+in both engines. The actual worker replies exhibited the same fields.
+A window-style origin equality condition would reject this valid message
+contract. The existing request guard observed 35 and 34 requests with
+zero violations. This evidence supports a scoped alert disposition.
+It does not dismiss the GitHub alert or replace final-head review.
+
+The user approved running the checks. The separate branch-history
+operation and exact-source, claim and licence decisions are still
+awaiting explicit approval. The remote PR branch and production
+were not changed in this checkpoint.
