@@ -27,3 +27,19 @@ import('../pilot/profile-pilot.mjs').then(pilot=>pilot.install({drawProfile,long
 Serve on 127.0.0.1. From the repository root set ICM_BASE_URL to that local site and TARGET_SHA to the original site's asset token. Run `node validation/swmm/profile-check.mjs`. This refreshes the two browser captures and both SVG downloads, and renders the downloaded documents into PNGs in the native reference folder.
 
 The profile pilot accepts two synthetic controls by exact SHA-256. Geometry comes from that INP, including depth offsets applied to node inverts. The shared longSection and drawProfile code supplies the plot. Intermediate screens do not change the engineer's network. No implicit inference of ground level from maximum depth. Only node heads are marked. The fixture view has no pan or zoom and removes the clipping boundary on its full-extent copy to keep both endpoint dots visible. Reassess clipping separately in zoomable views.
+
+## SIM-03 distribution review inputs
+
+The build now emits a linker map, extracts the contributing archive members and fails if the [reviewed list](review/linked-members.txt) or the [notice review inputs](review/notice-review.txt) change. The map-enabled build remained byte-identical to expected.sha256. The normalized list omits temporary paths and compiler offsets. Its 147 unique members cover four static archives. They do not describe all JavaScript, inlined headers or compiler-generated code.
+
+| Component | Evidence and proposed treatment |
+|---|---|
+| SWMM 5.2.4 | The pinned US EPA README declares the solver source public domain. Retain authorship, source pin, method limitations and build instructions. No EPA endorsement. |
+| Emscripten 4.0.9, stubs, MEMFS | Select the MIT option for Emscripten. Keep the emitted licence header and include the complete terms, including Joyent/Node portions. The build modifies SDK resource loading and removes lazy file APIs. |
+| libc | musl 1.2.5 plus Emscripten system code. Preserve the musl copyright file, embedded Sun/Arm and other applicable per-file permissions. The source-name scan supplements the licence file and needs manual review for architecture overrides and headers. |
+| compiler-rt | Preserve the supplied Apache-2.0 text with LLVM exceptions and included notices. The exact SDK licence file is captured. |
+| dlmalloc and sbrk | Record Doug Lea's public-domain dedication and include the Emscripten wrapper notices. |
+
+The evidence supports further AGPL-3.0-only distribution review. It does not grant runtime approval. Before serving any solver, review the complete glue/runtime provenance and corresponding source, bundle the required notices with the actual distribution, extend the browser inventory and SBOM, and approve the exact resources. Keep the pinned source archives reproducible without any browser download of build tools. Never publish the raw map or SDK cache.
+
+The test worker uses a fixed relative WASM resource, omits credentials and referrers, rejects redirects and uses a dedicated worker with owned model bytes. The current production source scanner treats .js as JavaScript. Do not introduce an unreviewed .mjs runtime. Ensure all production modules are covered by source and dependency review, the versioned Pages loader, the existing request guard and the integrity manifest. Review memory caps, cancellation and malformed inputs before widening the pilot.

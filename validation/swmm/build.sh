@@ -48,7 +48,7 @@ python3 "$root/remove-lazy-files.py" "$libfs"
 
 "$sdk/emscripten/emcc" --version
 "$sdk/emscripten/emcc" -O2 -I "$solver/include" "$solver"/*.c \
-    --no-entry --pre-js "$root/require-wasm-bytes.js" -o "$stage/swmm-5.2.4.mjs" \
+    "-Wl,-Map,$stage/link.map" --no-entry --pre-js "$root/require-wasm-bytes.js" -o "$stage/swmm-5.2.4.mjs" \
     -sMODULARIZE=1 -sEXPORT_ES6=1 -sEXPORT_NAME=createSwmm -sENVIRONMENT=worker \
     -sALLOW_MEMORY_GROWTH=1 -sDYNAMIC_EXECUTION=0 \
     -sWASM_ASYNC_COMPILATION=0 -sEMIT_EMSCRIPTEN_LICENSE=1 \
@@ -66,3 +66,6 @@ cd -- "$artifacts"
 sha256sum swmm-5.2.4.mjs swmm-5.2.4.wasm > SHA256SUMS
 cat SHA256SUMS
 sha256sum --check "$root/expected.sha256"
+python3 "$root/inventory.py" "$sdk/emscripten" "$stage/source" "$stage/link.map" "$artifacts"
+cmp "$root/review/linked-members.txt" "$artifacts/linked-members.txt"
+cmp "$root/review/notice-review.txt" "$artifacts/notice-review.txt"
