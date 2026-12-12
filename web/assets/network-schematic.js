@@ -3137,7 +3137,9 @@ function drawProfile(view,steps,settings,model,phase,geometryDatum=''){
         const level=imported.get(nodeId);
         if(!Number.isFinite(level)||drawnLevels.has(nodeId))continue;
         drawnLevels.add(nodeId);
-        const dot=svgElement('circle',{cx:x(station),cy:y(level),r:5,fill:'#1a62a0',stroke:'#fff','stroke-width':1.5});
+        const dot=phase==='swmm-route'
+          ?svgElement('rect',{x:x(station)-4.5,y:y(level)-4.5,width:9,height:9,fill:'#00736a',stroke:'#fff','stroke-width':1.5})
+          :svgElement('circle',{cx:x(station),cy:y(level),r:5,fill:'#1a62a0',stroke:'#fff','stroke-width':1.5});
         const freeboard=Number.isFinite(ground)?' · ground freeboard '+f(ground-level,3)+' m':'';
         dot.append(svgElement('title',{},nodeId+' · modelled node level '+f(level,3)+' m'+freeboard));pointLayer.append(dot);
       }

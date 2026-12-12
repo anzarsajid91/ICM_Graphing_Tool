@@ -51,10 +51,11 @@ export function openSetup({drawProfile,longSection,settings}){
     <p role="status">Choose a local model and enter its vertical datum.</p>
     <div class="sim-row"><button class="sim-run" disabled>Run simulation</button><button disabled>Cancel run</button>
     <button disabled>Open long section</button><button>Close</button></div>
-    <section hidden><h3></h3><p></p><div class="sim-row"><label>Saved frame<input type="range" min="0" step="1"></label>
+    <section hidden><h3></h3><p></p><div class="sim-row"><label><span class="sim-times" aria-hidden="true"><span></span><strong></strong><span></span></span>
+    <input aria-label="Saved frame" type="range"  min="0" step="1"></label>
     <button>Download SVG</button></div>
     <div class="sim-scroll" tabindex="0" role="region" aria-label="Route profile"></div>
-    <p>Solid invert · Dashed soffit · Dots show node heads only. Flow is signed from → to. No internal water surface inferred.</p>
+    <p>Solid invert · Dashed soffit · Squares show node heads only. Flow is signed from → to. No internal water surface inferred.</p>
     <div class="sim-scroll" tabindex="0" role="region" aria-label="Saved hydraulic results">
     <table><thead><tr><th>Conduit</th><th>From → to</th><th>From head (m)</th><th>To head (m)</th><th>Flow (m³/s)</th></tr></thead><tbody></tbody></table></div></section>`;
   const [file,datum,slider]=dialog.querySelectorAll('input');
@@ -129,6 +130,11 @@ export function openSetup({drawProfile,longSection,settings}){
     const title='SWMM 5.2.4 · Run '+result.run+' · '+clock+' model clock · '+result.hash.slice(0,12);
     const basis='Head datum (m) · '+model.datum;
     slider.setAttribute('aria-valuetext',clock+' model clock, frame '+(+slider.value+1)+' of '+result.count);
+    const [start,selected,end]=panel.querySelector('.sim-times').children;
+    const hhmmss=ms=>new Date(ms).toISOString().slice(11,19);
+    start.textContent=hhmmss(model.first);
+    selected.textContent=hhmmss(stamp)+' · Frame '+(+slider.value+1)+' of '+result.count;
+    end.textContent=hhmmss(model.first+(result.count-1)*model.step);
     panel.querySelector('h3').textContent=title;panel.querySelector('p').textContent=basis;
     const values=[pipes[0].from,...pipes.map(p=>p.to)].map(node=>({node,level:result.sample('node',node,stamp)}));
     const lines=[title,basis,status.textContent,panel.querySelectorAll('p')[1].textContent];
@@ -142,7 +148,7 @@ export function openSetup({drawProfile,longSection,settings}){
       lines.push(cells[0]+' · '+cells[1], 'Heads '+cells[2]+' → '+cells[3]+' m     Flow '+cells[4]+' m³/s');
     });
     plot.replaceChildren();
-    drawProfile(plot,longSection({nodes:[]},pipes),settings,{values},'swmm');
+    drawProfile(plot,longSection({nodes:[]},pipes),settings,{values},'swmm-route');
     const graph=plot.querySelector('svg').cloneNode(true);
     for(const el of graph.querySelectorAll('[role=button]')){
       el.removeAttribute('role');el.removeAttribute('tabindex');
@@ -153,8 +159,14 @@ export function openSetup({drawProfile,longSection,settings}){
     for(const link of graph.querySelectorAll('[data-ns-profile-link]')){
       const label=link.querySelector('text'),path=link.querySelector('path');
       if(!label||!path)continue;
+      label.setAttribute('font-size','13');
       const endpoints=[path.getPointAtLength(0),path.getPointAtLength(path.getTotalLength())];
-      if(Math.abs(endpoints[1].x-endpoints[0].x)<label.textContent.length*9+10)label.remove();
+      if(Math.abs(endpoints[1].x-endpoints[0].x)<label.textContent.length*12+10)label.remove();
+      const paths=link.querySelectorAll('path');
+      if(paths.length===2){
+        const mid=Array.from(paths,p=>p.getPointAtLength(p.getTotalLength()/2).y);
+        if(Math.abs(mid[0]-mid[1])>28)label.setAttribute('y',(mid[0]+mid[1])/2+4);
+      }
     }
     plot.replaceChildren(graph);
     save.onclick=()=>download(graph,lines,'Source SHA-256 '+result.hash+' · Normalized SHA-256 '+source.solverHash);

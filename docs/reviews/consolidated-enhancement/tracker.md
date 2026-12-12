@@ -271,3 +271,7 @@ Next executable step is SIM-05, independently qualify a branched network with tw
 ### SPILL-14 · Keyboard investigation on a narrow screen
 - Base 96a424b. GPT-6.3 Astra Medium reproduced February hidden behind the sticky year on reverse navigation at 768×850 and overflowing annual labels. Changed only screen matrix layout and focus handling. No change to 12/24, RAG, duration, data selection or print sizing. See evidence/workspace14/spill-before.png and keyboard-matrix images.
 - Comparison readiness spill smoke passed Chromium 107 and Firefox 105 guarded requests, zero violations, both directions, Escape return and horizontal wheel navigation. Spill evidence unit passed. Next integrated assessment and print/export checks. No release clearance.
+
+### SIM-17 · Review legibility
+- Base 28f80e1. Independent interim UI review by GPT-6.1 Terra Medium flagged indistinct dots, small pipe IDs and missing visible clock context. Added saved range and frame position, square head markers, a matching export legend and centred larger labels when the pipe has room. Table and SVG retain complete endpoint IDs. Profile phase isolated from imported-result plots and pilot. Actual screenshots and SVG in evidence/swmm-route, earlier versions in 96a424b.
+- Inspected re-rendered SVG. Guarded integrated development browser smoke passed Chromium 64 and Firefox 50, zero violations. Worker references passed after SIM-16 time tightening. Technical and UI reviews scoped only, final verdicts outstanding. Next verify native EPS beyond exact controls and keep ICM evidence distinct.

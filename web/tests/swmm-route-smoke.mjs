@@ -39,6 +39,8 @@ for(const engine of [chromium,firefox]){
     const slider=dialog.getByRole('slider');
     await slider.evaluate(el=>{el.value='239';el.dispatchEvent(new Event('input'));});
     assert.match(await dialog.locator('h3').textContent(),/00:40:00/);
+    assert.equal(await dialog.locator('.sim-times strong').textContent(),'00:40:00 · Frame 240 of 359');
+    assert.equal(await dialog.locator('svg rect > title').count(),2);
     assert.match(await dialog.locator('tbody').textContent(),/1\.066672.*\+0\.01466432/);
     const [download]=await Promise.all([page.waitForEvent('download'),button('Download SVG').click()]);
     const svg=await readFile(await download.path(),'utf8');

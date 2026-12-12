@@ -46,3 +46,8 @@ f39b0583719053540cc88b4cef6e79f59299e3b301ab3c9c3dd321dfd9801c4c  web/assets/swm
 SIM-16 tightens the saved timestamp test in the pure core. Superseding SHA-256 pending review
 
 f64e8a2b2a1a0bb85bd68f4639d07950a77dd5231496df8f265b2b3d8b34ce6d  web/assets/swmm-core.js
+
+SIM-17 isolates the local route renderer and clarifies the saved-frame controls. Superseding hashes pending review
+
+e03f91899f7ad4d25f187a1850312f65ad1a3d8a4752a694443fba89cd626e49  web/assets/network-schematic.js
+f2e3078f1f8ba3b5b1ae11121a11933781d3577037306414230bbf970868e63e  web/assets/swmm-simulation.js
