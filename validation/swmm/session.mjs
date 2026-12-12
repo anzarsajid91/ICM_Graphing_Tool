@@ -110,5 +110,15 @@ export function inspect(bytes,datum){
      assets.length*count>500000||assets.length>2000||assets.some(a=>!/^[-A-Za-z0-9_.]{1,31}$/.test(a.id))||
      new Set(assets.map(a=>a.kind+':'+a.id.toUpperCase())).size!==assets.length)
     throw Error('Unsupported asset identities or result size');
-  return {first:start+step,step,count,assets,datum};
+  if(links.length!==1||nodes.length!==2)throw Error('Expected one conduit');
+  const [[id,from,to,length,,inlet,outlet]]=links;
+  const section=sections.get('XSECTIONS')?.find(row=>row[0]===id);
+  const invert=node=>Number(nodes.find(row=>row[0]===node)?.[1]);
+  const diameter=Number(section?.[2])*1000;
+  const us=invert(from)+Number(inlet),ds=invert(to)+Number(outlet);
+  if(section?.[1]!=='CIRCULAR'||!(diameter>0)||!(Number(length)>0)||
+     ![diameter,Number(length),us,ds].every(Number.isFinite))throw Error('Unsupported pipe geometry');
+  const pipe={id,name:id,from,to,icm:{shape:'CIRC',conduit_length:Number(length),
+    conduit_width:diameter,conduit_height:diameter,us_invert:us,ds_invert:ds}};
+  return {first:start+step,step,count,assets,datum,pipe};
 }

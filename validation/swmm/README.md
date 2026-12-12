@@ -15,3 +15,15 @@ The harness serves only its test document and four fixed resources on loopback. 
 Use the [native reference](../../docs/reviews/consolidated-enhancement/evidence/swmm-dynamic-control/README.md) to regenerate the control. Both engines matched all 359 scheduled samples at 10–3590 s. Maximum differences against the 12-digit CSV were 4.99e-12 m head and 5.00e-14 m³/s flow. At 00:40:00 the synthetic J1 head was 1.066672206 m and C1 flow was +0.0146643184 m³/s. Routing continuity error was −0.353157%, with zero engine warnings. No inference about convergence in other models follows.
 
 Only the synthetic single-conduit DYNWAVE case is qualified. The module accepts a limited set of sections. It is a test adapter, unsuitable for untrusted production inputs. No EPANET, ICM equivalence, reversal benchmark, complete file resolver or in-app profile acceptance is claimed. The model clock is encoded on a neutral time axis, with no inferred time zone. No interpolation. The exact-time index checks period count against the schedule with a possible absent terminal sample. The independent fixture test checks the actual last saved sample.
+
+## Profile experiment on a disposable loopback site
+
+Use a separate copy of an already built development site. Do not stage this experiment in a release directory. The Pages build has no pilot hook. Copy session.mjs, worker.mjs, profile-pilot.mjs and the artifacts directory into a pilot directory at that site's root. In its copy of assets/network-schematic.js insert the following immediately after the mounted=true line wiring the container events.
+
+```js
+import('../pilot/profile-pilot.mjs').then(pilot=>pilot.install({drawProfile,longSection:R.longSection,settings:defaultProfileView}));
+```
+
+Serve on 127.0.0.1. From the repository root set ICM_BASE_URL to that local site and TARGET_SHA to the original site's asset token. Run `node validation/swmm/profile-check.mjs`. This refreshes the two browser captures and both SVG downloads, and renders the downloaded documents into PNGs in the native reference folder.
+
+The only accepted bytes are the synthetic reference identified by its full SHA-256. Geometry comes from that INP, including depth offsets applied to node inverts. The shared longSection and drawProfile code supplies the plot. Intermediate screens do not change the engineer's network. No implicit inference of ground level from maximum depth. Only node heads are marked. The one-conduit view has no pan or zoom and removes the clipping boundary on its full-extent copy to keep both endpoint dots visible. Reassess clipping separately in zoomable views.
