@@ -17,6 +17,8 @@ try{
   await dashboard.waitFor();
   assert.deepEqual(await route(),{workspace:'home',page:'overview'});
   assert.match(await dashboard.innerText(),/0 ready of 0/);
+  const firstPanel=()=>page.locator('.hb-project-home > :first-child').getAttribute('class');
+  assert.match(await firstPanel(),/hb-welcome/);
   assert.match(await recent.innerText(),/Open a workspace/);
   assert.equal(await guides.locator('summary').count(),6);
   await dashboard.getByRole('button',{name:'Open workspace for Imported sources'}).click();
@@ -26,8 +28,37 @@ try{
   await page.waitForFunction(()=>window.__ICM_WORKBENCH__.stateSummary().readyFiles===1,null,{timeout:90000});
   await page.locator('[data-workspace="home"]').click();
   assert.match(await dashboard.innerText(),/1 ready of 1/);
+  assert.equal(await page.locator('.hb-project-home > :first-child').getAttribute('id'),'hbRecentWork');
+  assert.equal(await dashboard.locator('.hb-project-status article').count(),8);
+  assert.equal(await dashboard.getByRole('link',{name:'Open reports'}).count(),1);
+  if(process.env.ICM_EVIDENCE_DIR){
+    await fs.mkdir(process.env.ICM_EVIDENCE_DIR,{recursive:true});
+    await page.screenshot({path:process.env.ICM_EVIDENCE_DIR+'/after-'+engine+'.png',fullPage:true});
+  }
   await recent.getByRole('button',{name:'Data / time series · Time series',exact:true}).click();
   assert.deepEqual(await route(),{workspace:'data',page:'time-series'});
+  const observed=page.locator('#observedSelect');
+  const sourceKey=await observed.locator('option').filter({hasText:'synthetic-home.csv'}).first().getAttribute('value');
+  await observed.selectOption(sourceKey);
+  await page.locator('#applyMappingBtn').click();
+  await page.waitForFunction(key=>state.mapping.observed===key&&!document.querySelector('#applyMappingBtn').disabled,sourceKey);
+  await observed.selectOption('');
+  await page.locator('[data-workspace="home"]').click();
+  const applied=dashboard.locator('#hbAppliedSeries');
+  assert.match(await dashboard.innerText(),/Series selections are pending/);
+  assert.match(await applied.innerText(),/1 observed · 0 modelled · 0 rainfall/);
+  await applied.locator('summary').press('Enter');
+  assert.match(await applied.innerText(),/synthetic-home[.]csv/);
+  assert.equal(await page.evaluate(()=>state.mapping.observed),sourceKey);
+  assert.doesNotMatch(await page.evaluate(()=>sessionStorage.getItem('icm-pw-recent-pages-v1')),/synthetic-home/);
+  if(process.env.ICM_EVIDENCE_DIR)await page.screenshot({path:process.env.ICM_EVIDENCE_DIR+'/pending-'+engine+'.png'});
+  for(const width of [1024,640]){
+    await page.setViewportSize({width,height:800});
+    assert(await dashboard.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  }
+  await page.setViewportSize({width:1440,height:1000});
+  await recent.getByRole('button',{name:'Data / time series · Time series',exact:true}).press('Enter');
+  await observed.selectOption(sourceKey);
   await page.locator('[data-workspace="home"]').click();
   await guides.locator('summary').filter({hasText:'Network investigation'}).focus();
   await page.keyboard.press('Space');
@@ -63,6 +94,8 @@ try{
   await dashboard.waitFor();
   assert.deepEqual(await route(),{workspace:'home',page:'overview'});
   assert.equal(await recent.getByRole('button',{name:'Network Schematic · Schematic',exact:true}).count(),1);
+  assert.equal(await applied.isVisible(),false);
+  assert.doesNotMatch(await dashboard.innerText(),/Series selections are pending/);
   assert.match(await dashboard.innerText(),/0 ready of 0/,'Reload reports the actual unloaded source pool');
   await recent.getByRole('button',{name:'Network Schematic · Schematic',exact:true}).click();
   await page.locator('#nsSvg [data-ns-node="A"]').waitFor();
