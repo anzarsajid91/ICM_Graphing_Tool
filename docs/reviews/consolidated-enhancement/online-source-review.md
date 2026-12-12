@@ -17,3 +17,18 @@ Alert 48 still needs a separate authenticated disposition in [GitHub code scanni
 ### SIM-06 additional scope for explicit maintainer review
 
 `web/assets/network-schematic.js` changed from approved SHA-256 `bac77eceb6d896b7d05a283511b5f24da6e72037fb69f0d28e7a5f9714efa82e` at 82883d6 to proposed `fcb8cf125fa0802d2be4f8c5a5143a33c858b8cf5250ca4f132aa6cc6e808c0b`. The diff sets the download control after rendering the current profile and adjusts SVG clipping at source bounds for markers. The existing local export handler, blob image sources, blank local windows, font helpers and coordinate worker path are unchanged. No new data destination, request, persistent storage or input-dependent URL. The EPS test observed 36 requests per engine with zero violations on the development shell. This review record grants no approval. Recheck the actual bytes before any inventory update.
+
+### SIM-14 and DATA-14 pending review
+
+These candidate sources supersede earlier proposals for the same paths. No approvals are implied. Data changes reorganise local controls, with existing resource paths. Network Schematic imports the first-party setup module on explicit request with a validated build token. Local input is handled via File.arrayBuffer. The only worker messages carry local model bytes and results, correlated by run and input identities. The worker imports the shared validator and fixed Emscripten glue. It requests the pinned WASM with same-origin mode, no credentials or referrer and redirect rejection, verifies SHA-256 and instantiates from bytes. Generated glue has no fetch, XMLHttpRequest, importScripts or WebSocket. No extension downloads, telemetry, uploads, installation or caching facility added. SVG uses a local Blob download. Review the exact solver build, notice chain, compiler runtime, memory limits and all changed sources before approval. Re-evaluate any subsequent changes at final HEAD.
+
+```
+89d4310895df281c1ed305ac1dcdf5ba60a8dd6a6573c67ab0b6655c8bbcebea  web/index.html
+46df93e07d5b884a312c5f293227897ffc0f9d21396d86420150f8da7f039d1b  web/assets/network-schematic.js
+05d28a6878ea6b9487f217a5813c1668822434f11069799e031ed3c6871878cd  web/assets/precision-workbench.js
+075a9597fcc35ea5972643475c880df0ee51305894c56b2b221f61c93ba17ef8  web/assets/runtime.release.js
+ca4cb2de51d1ed7501973bcd101920a976e2a6badf0be1e8c5b013681b2c4412  web/assets/swmm-simulation.js
+53a25dedf5efd554920d3751a035db67effa6a617b611a47c592938e027b6193  web/assets/swmm-worker.js
+812ef5d6c7da80e7f258c07dea6acd22bc879bfd8f506fa69f77a6e216b736c3  web/assets/swmm-core.js
+a493a5d18366861ddb574544526f7cd79019b1f86a1d0e82fd52ecfafe5c296c  web/vendor/manifest.json
+```

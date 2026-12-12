@@ -18,13 +18,13 @@ export async function qualify(bytes,datum){
   const model=inspect(bytes,datum);
   const hash=await fingerprint(bytes);
   if(!isProfileControl(hash)&&hash!==diagnostic)throw Error('Unqualified SWMM control');
-  return {...model,hash};
+  return {...model,hash,expectFailure:hash===diagnostic};
 }
 
 // Development harness. One worker and one owned byte copy per run.
 export function indexReply(reply,run,model){
   const {time,columns}=reply;
-  if(!model.hash||reply.hash!==model.hash||(model.hash===diagnostic&&reply.failedSteps===0)||
+  if(!model.hash||reply.hash!==model.hash||(model.expectFailure&&reply.failedSteps===0)||
      (model.rain&&!Number.isFinite(reply.runoffError))||reply.run!==run||reply.engine!==52004||reply.datum!==model.datum||
      !(time instanceof Float64Array)||!time.length||time.length>86400||
      !Array.isArray(columns)||columns.length!==model.assets.length||

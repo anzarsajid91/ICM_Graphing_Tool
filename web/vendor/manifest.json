@@ -48,6 +48,16 @@
       "source": "https://www.ordnancesurvey.co.uk/documents/resources/OSTN15-NTv2.zip",
       "license": "BSD-2-Clause",
       "type": "data"
+    },
+    "EPA SWMM": {
+      "version": "5.2.4",
+      "source": "https://github.com/USEPA/Stormwater-Management-Model/tree/7952ca837988b1c32f791812eccc9fd64547e093",
+      "license": "US EPA public domain solver source, see bundled notices"
+    },
+    "Emscripten SWMM runtime": {
+      "version": "4.0.9",
+      "source": "https://github.com/emscripten-core/emscripten/tree/4.0.9",
+      "license": "MIT with bundled C runtime and compiler notices in swmm-5.2.4/NOTICES.txt"
     }
   },
   "files": [
@@ -190,6 +200,21 @@
       "path": "ostn15-2016/OSTN15_NTv2_OSGBtoETRS.gsb.gz",
       "bytes": 6650509,
       "sha256": "cf4d4efcad15b74c1f3755edeb23cf05344ae4a1bdc80dd135b6483daef57cea"
+    },
+    {
+      "path": "swmm-5.2.4/NOTICES.txt",
+      "bytes": 32671,
+      "sha256": "d79b6150a1a5df9b2e30eacdf084865c838c3adcf89b1495a19e9dc9c11daecd"
+    },
+    {
+      "path": "swmm-5.2.4/swmm-5.2.4.js",
+      "bytes": 57217,
+      "sha256": "21ef672b73b96e41ddd18456b059247d8045fc07dc076c18c1d95b6f64700b70"
+    },
+    {
+      "path": "swmm-5.2.4/swmm-5.2.4.wasm",
+      "bytes": 455121,
+      "sha256": "f1e9dfcd40c1fddd041787dbe30c05487e1f5316a3fa01bb408a7fc9b5acff50"
     }
   ]
 }

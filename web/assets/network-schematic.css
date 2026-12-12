@@ -308,3 +308,29 @@
 #nsWorkbench :is(.ns-empty-hint,.ns-mode-hint){margin:0;color:var(--hb-muted);font-size:12px}
 #nsWorkbench .ns-empty-hint{flex:0 0 100%;order:10}
 #nsWorkbench[data-ns-empty] :is(.ns-network-legend,.ns-engineering-controls){display:none}
+
+.ns-simulation {
+  width:min(940px,94vw);max-height:92vh;overflow:auto;box-sizing:border-box;
+  border:1px solid #8799aa;border-radius:10px;padding:1.25rem;
+  color:#173549;background:#fff;line-height:1.45;
+}
+.ns-simulation::backdrop {background:#0d253c80}
+.ns-simulation h2,.ns-simulation h3 {margin:0 0 .5rem}
+.ns-simulation p {margin:.65rem 0;overflow-wrap:anywhere}
+.ns-simulation .sim-row {display:flex;gap:.65rem;align-items:center;flex-wrap:wrap}
+.ns-simulation label {display:grid;gap:.3rem;flex:1 1 230px;min-width:0;font-weight:600}
+.ns-simulation input {max-width:100%;min-width:0;width:100%;box-sizing:border-box}
+.ns-simulation button {min-height:36px;padding:.35rem .8rem;border-radius:5px}
+.ns-simulation button:enabled {cursor:pointer}
+.ns-simulation .sim-run:enabled {background:#075d71;color:white}
+.ns-simulation section {margin-top:1rem;padding-top:.8rem;border-top:1px solid #bfd0db}
+.ns-simulation .sim-scroll {overflow:auto}
+.ns-simulation svg {display:block;width:100%;min-width:780px;height:auto}
+.ns-simulation table {width:100%;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ns-simulation :is(th,td) {padding:.4rem;text-align:left;border-bottom:1px solid #dae4ea}
+.ns-simulation :focus-visible {outline:3px solid #007694;outline-offset:2px}
+.ns-simulation details {margin-bottom:.8rem}
+.ns-simulation button {background:#f1f6f8;color:#173549;border:1px solid #93abb8}
+.ns-simulation button:disabled {color:#596c77;background:#f5f6f7;border-color:#c3ccd2}
+.ns-simulation button:enabled:hover {border-color:#075d71;box-shadow:0 0 0 1px #075d71}
+.ns-simulation input[type=range] {accent-color:#075d71}

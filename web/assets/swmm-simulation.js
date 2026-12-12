@@ -1,0 +1,159 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+const suffix=new URL(import.meta.url).search;
+let sequence=0;
+
+function download(graph,lines,description){
+  const svg=document.createElementNS(graph.namespaceURI,'svg');
+  const top=24+lines.length*23;
+  svg.setAttribute('viewBox','0 0 1060 '+(top+348));
+  svg.setAttribute('font-family','sans-serif');
+  function add(tag,attributes,text){
+    const el=document.createElementNS(svg.namespaceURI,tag);
+    for(const [key,value] of Object.entries(attributes))el.setAttribute(key,value);
+    if(text)el.textContent=text;
+    svg.append(el);
+  }
+  add('desc',{},description);
+  add('rect',{width:'100%',height:'100%',fill:'white'});
+  lines.forEach((line,i)=>add('text',{x:20,y:28+i*23,'font-size':i?14:18,fill:'#173549'},line));
+  const copy=graph.cloneNode(true);
+  copy.setAttribute('width',1020);copy.setAttribute('height',330);
+  copy.setAttribute('x',20);copy.setAttribute('y',top);
+  svg.append(copy);
+  const link=document.createElement('a');
+  link.href=URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)],{type:'image/svg+xml'}));
+  link.download='swmm-profile.svg';link.click();
+  setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+}
+
+export function openSetup({drawProfile,longSection,settings}){
+  const dialog=document.createElement('dialog');
+  dialog.className='ns-simulation';
+  dialog.setAttribute('aria-labelledby','sim-title');
+  dialog.innerHTML=`<h2 id="sim-title">Simulation setup</h2>
+    <p>SWMM 5.2.4 · Run a local route without changing the open network.</p>
+    <details><summary>Supported INP inputs</summary>
+      One route of 1–12 circular conduits, one inline upstream inflow, free outfall.
+      DYNWAVE, CMS, midnight start, up to six hours, routing step 1 or 5 s, report step at least 10 s.
+      Maximum 64 KiB. No file references, controls or catchments. Only saved model times are shown.
+      Results require no warnings, all steps converged and absolute routing continuity error below 1%
+      (a conservative workbench screening limit).</details>
+    <div class="sim-row"><label>SWMM model (.inp)<input type="file" accept=".inp"></label>
+    <label>Vertical datum (m)<input type="text" maxlength="80" autocomplete="off" placeholder="Enter the model datum"></label></div>
+    <p role="status">Choose a local model and enter its vertical datum.</p>
+    <div class="sim-row"><button class="sim-run" disabled>Run simulation</button><button disabled>Cancel run</button>
+    <button disabled>Open long section</button><button>Close</button></div>
+    <section hidden><h3></h3><p></p><div class="sim-row"><label>Saved frame<input type="range" min="0" step="1"></label>
+    <button>Download SVG</button></div>
+    <div class="sim-scroll" tabindex="0" role="region" aria-label="Route profile"></div>
+    <p>Solid invert · Dashed soffit · Dots show node heads only. Flow is signed from → to. No internal water surface inferred.</p>
+    <div class="sim-scroll" tabindex="0" role="region" aria-label="Saved hydraulic results">
+    <table><thead><tr><th>Conduit</th><th>From → to</th><th>From head (m)</th><th>To head (m)</th><th>Flow (m³/s)</th></tr></thead><tbody></tbody></table></div></section>`;
+  const [file,datum,slider]=dialog.querySelectorAll('input');
+  const [run,cancel,open,close,save]=dialog.querySelectorAll('button');
+  const status=dialog.querySelector('[role=status]'),panel=dialog.querySelector('section');
+  const plot=panel.querySelector('.sim-scroll'),body=panel.querySelector('tbody');
+  let revision=0,source,result,worker,timer;
+  function stop(){
+    clearTimeout(timer);worker?.terminate();worker=null;
+    cancel.disabled=true;run.disabled=!source;
+  }
+  function reset(){
+    revision++;stop();result=null;open.disabled=true;panel.hidden=true;
+    plot.replaceChildren();body.replaceChildren();save.onclick=null;
+  }
+  close.onclick=()=>dialog.close();
+  dialog.onclose=()=>{source=null;reset();dialog.remove();};
+  file.onchange=datum.oninput=async()=>{
+    source=null;reset();
+    const current=revision,input=file.files[0],name=datum.value.trim();
+    if(!input||!name){status.textContent='Choose a local model and enter its vertical datum.';return;}
+    status.textContent='Validating model…';
+    try{
+      if(!input.size||input.size>65536||/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/u.test(name))throw Error();
+      const core=await import('./swmm-core.js'+suffix);
+      const bytes=new Uint8Array(await input.arrayBuffer());
+      const prepared=await core.prepareRoute(bytes,name);
+      if(current!==revision)return;
+      source={core,bytes,...prepared};
+      const model=source.source;
+      status.textContent='Validated · '+model.routes[0].pipes.length+' conduit(s) · '+model.step/1000+' s reports · '+model.count*model.step/60000+' min · m³/s';
+      run.disabled=false;
+    }catch{if(current===revision)status.textContent='Unsupported input. Check the INP format, size and supported route requirements.';}
+  };
+  cancel.onclick=()=>{reset();status.textContent='Run cancelled. Ready to run again.';run.focus();};
+  run.onclick=()=>{
+    reset();
+    const current=revision,id=++sequence;
+    const {core,bytes,source:model,sourceHash:hash,solverHash}=source;
+    function fail(){
+      if(current!==revision)return;
+      reset();status.textContent='Run failed or timed out. No validated results available.';
+    }
+    try{
+      worker=new Worker(new URL('./swmm-worker.js'+suffix,import.meta.url),{type:'module'});
+      run.disabled=true;cancel.disabled=false;status.textContent='Running dynamic wave locally…';
+      worker.onerror=worker.onmessageerror=fail;timer=setTimeout(fail,30000);
+      worker.onmessage=({data})=>{
+        if(current!==revision||!worker)return;
+        try{
+          if(data.solverHash!==solverHash)throw Error();
+          const checked=core.indexReply(data,id,{...model,hash});
+          stop();
+          const diagnostics=checked.warnings+' warnings · '+checked.failedSteps+' unconverged steps · routing continuity error '+checked.continuity.toFixed(5)+'%';
+          if(checked.warnings||!checked.converged||Math.abs(checked.continuity)>=1){
+            status.textContent='Results withheld · '+diagnostics;return;
+          }
+          result=checked;open.disabled=false;
+          status.textContent=checked.count+' saved frames · '+diagnostics;
+        }catch{fail();}
+      };
+      const copy=bytes.slice();
+      worker.postMessage({bytes:copy,run:id,datum:model.datum,hash,solverHash},[copy.buffer]);
+    }catch{fail();}
+  };
+  function draw(){
+    if(!result||panel.hidden)return;
+    save.onclick=null;
+    const model=source.source,pipes=model.routes[0].pipes;
+    const stamp=model.first+Number(slider.value)*model.step;
+    const clock=new Date(stamp).toISOString().slice(0,19).replace('T',' ');
+    const title='SWMM 5.2.4 · Run '+result.run+' · '+clock+' model clock · '+result.hash.slice(0,12);
+    const basis='Head datum (m) · '+model.datum;
+    slider.setAttribute('aria-valuetext',clock+' model clock, frame '+(+slider.value+1)+' of '+result.count);
+    panel.querySelector('h3').textContent=title;panel.querySelector('p').textContent=basis;
+    const values=[pipes[0].from,...pipes.map(p=>p.to)].map(node=>({node,level:result.sample('node',node,stamp)}));
+    const lines=[title,basis,status.textContent,panel.querySelectorAll('p')[1].textContent];
+    body.replaceChildren();
+    pipes.forEach((pipe,i)=>{
+      const flow=result.sample('link',pipe.id,stamp);
+      const cells=[pipe.id,pipe.from+' → '+pipe.to,values[i].level.toFixed(6),values[i+1].level.toFixed(6),
+        (flow>0?'+':'')+flow.toFixed(8)+(flow<0?' reverse':'')];
+      const row=body.insertRow();
+      for(const text of cells)row.insertCell().textContent=text;
+      lines.push(cells[0]+' · '+cells[1], 'Heads '+cells[2]+' → '+cells[3]+' m     Flow '+cells[4]+' m³/s');
+    });
+    plot.replaceChildren();
+    drawProfile(plot,longSection({nodes:[]},pipes),settings,{values},'swmm');
+    const graph=plot.querySelector('svg').cloneNode(true);
+    for(const el of graph.querySelectorAll('[role=button]')){
+      el.removeAttribute('role');el.removeAttribute('tabindex');
+    }
+    graph.querySelector('[clip-path]')?.removeAttribute('clip-path');
+    // Hide an inline ID only when its segment is too short. The complete
+    // ordered IDs and values remain in both the table and the download.
+    for(const link of graph.querySelectorAll('[data-ns-profile-link]')){
+      const label=link.querySelector('text'),path=link.querySelector('path');
+      if(!label||!path)continue;
+      const endpoints=[path.getPointAtLength(0),path.getPointAtLength(path.getTotalLength())];
+      if(Math.abs(endpoints[1].x-endpoints[0].x)<label.textContent.length*9+10)label.remove();
+    }
+    plot.replaceChildren(graph);
+    save.onclick=()=>download(graph,lines,'Source SHA-256 '+result.hash+' · Normalized SHA-256 '+source.solverHash);
+  }
+  open.onclick=()=>{
+    panel.hidden=false;slider.max=result.count-1;slider.value=0;draw();slider.focus();
+  };
+  slider.oninput=draw;
+  document.body.append(dialog);dialog.showModal();
+}

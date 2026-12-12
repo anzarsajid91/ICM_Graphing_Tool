@@ -26,7 +26,11 @@ function solve(api,bytes,model){
       }
       return {...asset,index,values:new Float64Array(model.count)};
     });
-    do{check(api._swmm_step(ptr));}while(api.HEAPF64[ptr/8]>0);
+    let iterations=0;
+    do{
+      if(++iterations>model.maxSteps+1)throw Error('Routing work limit exceeded');
+      check(api._swmm_step(ptr));
+    }while(api.HEAPF64[ptr/8]>0);
     check(api._swmm_end());
     check(api._swmm_getMassBalErr(ptr,ptr+4,ptr+8));
     const continuity=api.HEAPF32[ptr/4+1];
