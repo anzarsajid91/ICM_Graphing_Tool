@@ -1770,6 +1770,18 @@
       $('spillMatrixExpand').setAttribute('aria-pressed',String(mode));
     };
     root.onkeydown=matrixKeyNavigation;
+    // Native focus scrolling can leave a month behind the sticky year.
+    // Only adjust the owning scroller when a keyboard target is obscured.
+    for(const region of root.querySelectorAll('.spill-matrix-scroll')){
+      region.addEventListener('focusin',({target})=>{
+        if(!target.matches('button[data-matrix-field]:focus-visible'))return;
+        const cell=target.getBoundingClientRect();
+        const left=target.closest('tr').querySelector('th').getBoundingClientRect().right;
+        const right=region.getBoundingClientRect().left+region.clientLeft+region.clientWidth;
+        if(cell.left<left)region.scrollLeft-=Math.ceil(left-cell.left);
+        else if(cell.right>right)region.scrollLeft+=Math.ceil(cell.right-right);
+      });
+    }
     root.querySelectorAll('[data-matrix-field]').forEach(button=>button.onclick=()=>{
       if(!matrixFresh()){$('spillMatrixStatus').textContent='Calculate spills for the current inputs before inspecting evidence.';return;}
       spillMatrix.selected={field:button.dataset.matrixField,year:Number(button.dataset.matrixYear),month:Number(button.dataset.matrixMonth)};

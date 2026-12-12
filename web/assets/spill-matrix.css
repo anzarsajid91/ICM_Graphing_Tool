@@ -54,3 +54,16 @@
   #spillMatrixPrintDocument .spill-matrix-cell button span{white-space:normal}
   #spillMatrixPrintDocument .spill-matrix-table tr{break-inside:avoid}
 }
+
+/* Generic table padding shrinks targets and clips the annual column.
+   Keep the print document's page-fit rules independent of the screen layout. */
+@media screen{
+  #spillComparison .spill-matrix-table{min-width:900px}
+  #spillComparison .spill-matrix-table th{padding-inline:4px}
+  #spillComparison .spill-matrix-table .spill-matrix-cell{padding:0;vertical-align:middle}
+  #spillComparison .spill-matrix-cell button span{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+  #spillComparison .spill-matrix-cell button:focus-visible{
+    outline:3px solid var(--hb-focus);
+    outline-offset:-3px;
+  }
+}

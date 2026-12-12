@@ -144,8 +144,30 @@ try{
     }
     const cell=page.locator('[data-matrix-field="spill_count"][data-matrix-year="2023"][data-matrix-month="12"]');
     assert.equal(await page.locator('#spillMatrixEvidence').isVisible(),false,'Evidence is closed by default');
+    await page.setViewportSize({width:768,height:850});
+    const region=page.locator('.spill-matrix-scroll').first();
+    const visibleMonth=async month=>{
+      const focus=await region.evaluate(el=>{
+        const active=document.activeElement,rect=active.getBoundingClientRect();
+        const left=el.querySelector('tbody th').getBoundingClientRect().right;
+        const right=el.getBoundingClientRect().left+el.clientLeft+el.clientWidth;
+        return {month:active.dataset.matrixMonth,clear:rect.left>=left-1&&rect.right<=right+1};
+      });
+      assert.deepEqual(focus,{month:String(month),clear:true},'Focused period clears the sticky year and right edge');
+    };
+    await region.evaluate(el=>el.scrollIntoView({block:'center'}));
     await cell.focus();
+    await page.keyboard.press('End');await visibleMonth(0);
+    for(let month=12;month>=1;month--){
+      await page.keyboard.press('ArrowLeft');await visibleMonth(month);
+    }
+    for(let month=2;month<=12;month++){
+      await page.keyboard.press('ArrowRight');await visibleMonth(month);
+    }
+    assert(await region.evaluate(el=>[...el.querySelectorAll('button span')].every(span=>span.scrollWidth<=span.parentElement.clientWidth+1)));
+    if(evidence)await page.screenshot({path:evidence+'/'+engine+'-keyboard-matrix.png'});
     await cell.press('Enter');
+    if(evidence)await page.screenshot({path:evidence+'/'+engine+'-keyboard-evidence.png'});
     assert.match(await page.locator('#spillMatrixEvidence').innerText(),/2023/);
     const linked=page.locator('[data-matrix-field="duration_hours"][data-matrix-year="2023"][data-matrix-month="12"]');
     assert.equal(await linked.getAttribute('aria-pressed'),'true','The matching duration cell shares the selected period');
@@ -154,6 +176,11 @@ try{
     await page.locator('#spillMatrixEvidenceClose').press('Escape');
     assert.equal(await page.locator('#spillMatrixEvidence').isVisible(),false);
     assert.equal(await cell.evaluate(el=>el===document.activeElement),true,'Closing evidence returns to the selected cell');
+    await visibleMonth(12);
+    const priorLeft=await region.evaluate(el=>el.scrollLeft);
+    await region.hover();await page.mouse.wheel(-120,0);
+    await page.waitForFunction(left=>document.querySelector('.spill-matrix-scroll').scrollLeft<left,priorLeft);
+    await page.setViewportSize({width:1280,height:900});
     await cell.click();
     await page.locator('#obsThreshold').fill('0.6');
     assert.equal(await page.locator('#spillMatrixEvidence').isVisible(),false,'Editing a threshold withdraws the previous evidence');
