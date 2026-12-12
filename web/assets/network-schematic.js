@@ -2949,6 +2949,7 @@ function plotProfile(steps){
     }
   }else drawProfile(view,steps,settings,model,'baseline');
   updateProfileSelection();
+  $('nsProfileSvgDownload').disabled=!view.querySelector('svg');
 }
 function drawProfile(view,steps,settings,model,phase,geometryDatum=''){
   const datum=model?.datum||geometryDatum;
@@ -2997,7 +2998,12 @@ function drawProfile(view,steps,settings,model,phase,geometryDatum=''){
     const label=(absolute?'Chainage ':'Local distance ')+f(origin+horizontal.low,2)+' to '+f(origin+horizontal.high,2)+' m';
     const svg=svgElement('svg',{viewBox:'0 0 890 285','aria-label':label,role:'group'});
     const clipId='nsProfileClip-'+phase+'-'+index,clip=svgElement('clipPath',{id:clipId}),defs=svgElement('defs');
-    clip.append(svgElement('rect',{x:76,y:27,width:774,height:220}));defs.append(clip);svg.append(defs);
+    // Allow terminal markers (including the 7 px proposal ring and stroke)
+    // to extend beyond the axes, but never reveal data past a zoomed cut.
+    const left=horizontal.low===0?8:0,right=horizontal.high===distance?8:0;
+    const top=vertical.high===high?8:0,bottom=vertical.low===low?8:0;
+    clip.append(svgElement('rect',{x:76-left,y:32-top,width:774+left+right,height:213+top+bottom}));
+    defs.append(clip);svg.append(defs);
     const plot=svgElement('g',{'clip-path':'url(#'+clipId+')'}),linkLayer=svgElement('g'),pointLayer=svgElement('g');
     plot.append(linkLayer,pointLayer);
     for(let i=0;i<=5;i++){
@@ -3150,7 +3156,6 @@ function renderProfileControls(){
   $('nsProfilePanX').disabled=view.zoomX===1;$('nsProfilePanY').disabled=view.zoomY===1;
   $('nsProfileShading').checked=view.groundShading;
   $('nsProfilePlot').toggleAttribute('data-ns-profile-pannable',view.zoomX>1||view.zoomY>1);
-  $('nsProfileSvgDownload').disabled=!$('nsProfilePlot').querySelector('svg');
   const geometry=reviewedRouteGeometry();
   $('nsClearRevisedGeometry').hidden=!geometry;
   $('nsRevisedGeometryInfo').textContent=geometry?'Revised geometry '+geometry.revision+' · '+geometry.datum+' · Route SHA-256 '+geometry.sha256+'. Chainage and elevation scales are shown independently.':'';

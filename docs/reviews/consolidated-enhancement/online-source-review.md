@@ -13,3 +13,7 @@ Inspect [offline removal](https://github.com/anzarsajid91/ICM_Graphing_Tool/comm
 If accepted, identify this scope explicitly in the maintainer decision. Document rationale in the existing source inventory and record the claim review through the existing governance process. Then run both static verifiers, privacy suite, standard Pages build and exact-build browser workflows. Never derive approval from an old digest. No scope here covers SWMM distribution, ELK, a security alert dismissal, merge or deployment.
 
 Alert 48 still needs a separate authenticated disposition in [GitHub code scanning](https://github.com/anzarsajid91/ICM_Graphing_Tool/security/code-scanning/48). Record the rule, affected revision, status and resolution rationale. A 403 is not clearance.
+
+### SIM-06 additional scope for explicit maintainer review
+
+`web/assets/network-schematic.js` changed from approved SHA-256 `bac77eceb6d896b7d05a283511b5f24da6e72037fb69f0d28e7a5f9714efa82e` at 82883d6 to proposed `fcb8cf125fa0802d2be4f8c5a5143a33c858b8cf5250ca4f132aa6cc6e808c0b`. The diff sets the download control after rendering the current profile and adjusts SVG clipping at source bounds for markers. The existing local export handler, blob image sources, blank local windows, font helpers and coordinate worker path are unchanged. No new data destination, request, persistent storage or input-dependent URL. The EPS test observed 36 requests per engine with zero violations on the development shell. This review record grants no approval. Recheck the actual bytes before any inventory update.
