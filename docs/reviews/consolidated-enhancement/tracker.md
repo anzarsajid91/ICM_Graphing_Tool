@@ -100,3 +100,25 @@ CodeQL review disposition through the repository's normal process before
 release. The authenticated owner production acknowledgement applies.
 
 [Exact approved packet](https://github.com/anzarsajid91/ICM_Graphing_Tool/tree/6fcf2c231bf629a801422ca64b86f4ebd90eb680/docs/reviews/consolidated-enhancement/evidence/native-release)
+
+## v3.2 recovery · 2026-12-12 · current directive takes precedence
+
+One draft #127. #126 remains an ancestor checkpoint. Main and the live page meta tags both identified 115fcf0c29b1f8d7f7070166e062c28b1d7d8cb4 (v3.1.1). Recovered #127 at 1ca78b74b1bf27dec0590f3d2881f4b82ae52830, following c086b9f. The former shared-memory checkout and the later Dex replay were unavailable. Recovered the committed handoff and [evaluation matrix](https://github.com/anzarsajid91/ICM_Graphing_Tool/blob/e61cf9f781276a67a582b1f21057ecd3ae4e38ae/docs/reviews/open-source-programme/evaluation.md). The old offline plan is withdrawn. No offline install, app cache, service worker or reopening. Keep explicit local saves. ELK distribution remains licence-blocked.
+
+### HA-VF-001-RPT · applied assignment correction · pending source review
+
+The actual shell at 1ca78b7 populated report scenarios from draft controls. Reproduced a selected reviewed scenario becoming an empty list on draft change. The revised picker uses currentModels and typed keys, retains an intentional subset or empty choice, and refreshes on applied mapping changes. No changes to calculations, request destinations, persistence or report transport. Real local HTML downloads before and after the draft change matched including the event audit record, 180 s support, +1 min lag and 240/252 m³ volumes. Explicit scenario exclusion and stale cases remain tested.
+
+Development checks used a loopback c086b9f shell with offline UI, worker and controls removed and the current CSS and corrected shell substituted. This is not an approved Pages build. Corrected browser tests open the real rainfall disclosure and assert the view-specific Detailed network image name. After resolving local build-token and evidence-directory settings, Event Review, Verification Matrix, network route/profile and appearance tests passed respectively with 108/108/144/106 guarded requests on Chromium and 106/106/143/104 on Firefox, zero violations. The initial concurrent Firefox import timed out. Isolated retry passed unchanged. Repeat on the final artifact.
+
+### Protected checks · blocked
+
+At recovery, hosted confidentiality, security, Pages verification, browser interactions and both Workbench platforms failed. Raw job log redirects were inaccessible. Local preflight at the recovered head passed npm audit and unchanged Gitleaks (923 commits), then rejected web/index.html. The privacy unit suite returned 29/30 with the claim evidence check failing. Privacy network unit passed. CodeQL analysis completed but the alert 48 endpoint still returned 403. Require an authenticated disposition. No digest, protection, workflow or approval changes made.
+
+Review these exact proposed sources before authorising any new binding. The home markup only drops offline controls. The builder drops offline scripts, versioning for those scripts and offline staging (SC-02/06). The workbench shell changes only applied report selection and its notification handling (SC-03). Reassess the statements semantically and verify digests again if edits intervene.
+
+    351b16990c65f3ef389f373d36b56453d3d69ead07f99a5d4b545f919c2ed1a4  web/index.html
+    039a2e692b5d2557d270cb3f3c4f1bcb295055a3bd4933acdac67ca03d189719  scripts/build_pages.py
+    f5b1b635bb35727a760b579a18052ffd705b9deaa4e32da7e02e4bdec4f93643  web/assets/precision-workbench.js
+
+No release approval. Both independent first passes, cross-review and final exact-head dispositions are outstanding.

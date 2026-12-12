@@ -1,4 +1,4 @@
-import {confirmReviewedClock} from "./readiness-controls.mjs";
+import {confirmReviewedClock,openTimeSeriesRainfallSettings} from "./readiness-controls.mjs";
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {chromium,firefox} from 'playwright';
@@ -43,6 +43,7 @@ try {
   await page.selectOption('#modelSelect',[await option('#modelSelect','SYNTHETIC-EVENT-REVIEW-clean'),await option('#modelSelect','SYNTHETIC-EVENT-REVIEW-tied'),await option('#modelSelect','SYNTHETIC-EVENT-REVIEW-duplicate'),await option('#modelSelect','SYNTHETIC-EVENT-REVIEW-nonoverlap')]);
   await page.selectOption('#rainSelect',await option('#rainSelect','synthetic-event-rain'));
   await page.locator('#applyMappingBtn').click();
+  await openTimeSeriesRainfallSettings(page);
   await page.locator('#rainCriteriaMode').selectOption('manual');
   for(const [id,value] of Object.entries({rainMinIntensity:'1',rainIntensityDuration:'1',rainEventDuration:'2',rainTotalDepth:'.1',rainDryGap:'2'})) await page.locator('#'+id).fill(value);
   await page.locator('#runRainEventsBtn').click();
@@ -91,6 +92,18 @@ try {
   assert.match(eventOnly.event,/Modelled volume<\/th><td>252 m³/);
   assert.equal(eventOnly.audit.metrics.common_support_seconds,180);
   assert.equal(eventOnly.paired,false);
+
+  // A draft assignment must not displace the applied scenario or its reviewed evidence.
+  await navigate('data','time-series');
+  const applied=await page.locator('#modelSelect').evaluate(el=>Array.from(el.selectedOptions,o=>o.value));
+  await page.selectOption('#modelSelect',await option('#modelSelect','SYNTHETIC-EVENT-REVIEW-tied'));
+  await navigate('reports','report-generation');
+  assert.deepEqual(await scenarios.evaluate(el=>Array.from(el.selectedOptions,o=>o.value)),[clean]);
+  assert.deepEqual(await downloadReport(),eventOnly);
+  await navigate('data','time-series');
+  await page.selectOption('#modelSelect',applied);
+  await navigate('reports','report-generation');
+
   await scenarios.selectOption(await option('#reportScenarioSelect','SYNTHETIC-EVENT-REVIEW-tied'));
   assert.match(await readiness.innerText(),/^Event Review · Select SYNTHETIC-EVENT-REVIEW-clean.* in Comparison scenarios/);
   assert.deepEqual(await downloadReport(),{event:undefined,paired:false,audit:undefined});

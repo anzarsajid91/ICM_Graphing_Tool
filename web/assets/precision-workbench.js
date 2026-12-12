@@ -412,11 +412,14 @@ function ensureSpillSurfaces(){
 }
 function makeActionGroup(className='pw-surface-actions'){const x=document.createElement('div');x.className=className;return x;}
 function refreshReportScenarioOptions(){
-  const select=$('reportScenarioSelect'),models=$('modelSelect');if(!select||!models)return;
+  const select=$('reportScenarioSelect');if(!select)return;
+  // Reports follow applied assignments. Draft selections must not alter reviewed evidence.
   const previous=new Set([...select.selectedOptions].map(o=>o.value));
-  const mapped=[...models.selectedOptions].filter(o=>o.value);
-  const shouldSelectAll=select.options.length===0||previous.size===0;
-  select.innerHTML=mapped.map(o=>'<option value="'+esc(o.value)+'" '+((shouldSelectAll||previous.has(o.value))?'selected':'')+'>'+esc(o.textContent)+'</option>').join('');
+  const options=currentModels().map(({id,col,item})=>new Option(item.displayName+' · '+col,sourceKey(id,col)));
+  const all=previous.size===select.options.length;
+  const replaced=previous.size>0&&!options.some(o=>previous.has(o.value));
+  for(const option of options)option.selected=all||replaced||previous.has(option.value);
+  select.replaceChildren(...options);
   refreshReportEventStatus();
 }
 function refreshReportEventStatus(){
@@ -1026,7 +1029,8 @@ function renderAssets(){
 }
 function wireContextUpdates(){
   ['observedSelect','rainSelect','analysisStart','analysisEnd','workspaceName'].forEach(id=>$(id)?.addEventListener('change',refreshScope));
-  $('modelSelect')?.addEventListener('change',()=>{refreshReportScenarioOptions();refreshScope();});
+  $('modelSelect')?.addEventListener('change',refreshScope);
+  window.addEventListener('icm:comparison-mapping-changed',refreshReportScenarioOptions);
   window.addEventListener('icm:source-pool-changed',()=>{renderAssets();setTimeout(()=>{createScenarioChecklist();refreshReportScenarioOptions();refreshScope();},0);});
   const syncLocationRoute=()=>{const r=parseHash()||(!location.hash?DEFAULT_ROUTE:null);if(r&&(r.workspace!==current.workspace||r.page!==current.page))navigate(r.workspace,r.page,false);};
   window.addEventListener('hashchange',syncLocationRoute);
