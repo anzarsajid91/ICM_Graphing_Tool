@@ -7,7 +7,7 @@ const input=await readFile(new URL('../../docs/reviews/consolidated-enhancement/
 const datum='Synthetic local datum';
 const model=inspect(input,datum);
 const frame=()=>({
-  run:1,datum,engine:52004,converged:true,warnings:0,continuity:-0.35,
+  run:1,datum,engine:52004,steps:721,failedSteps:0,warnings:0,continuity:-0.35,
   time:Float64Array.from({length:359},(_,i)=>model.first+i*model.step),
   columns:model.assets.map(asset=>({...asset,values:new Float64Array(359).fill(asset.kind==='link'?-0.05:1.1)}))
 });
@@ -18,6 +18,7 @@ assert.equal(index.sample('node','J1',model.first+1),null);
 assert.equal(index.sample('node','J1',model.first-model.step),null);
 assert.equal(index.sample('node','J1',model.first+359*model.step),null);
 for(const change of [
+  x=>x.steps=0,x=>x.failedSteps=-1,x=>x.failedSteps=722,x=>x.steps=model.maxSteps+1,
   x=>x.run++,x=>x.engine--,x=>x.datum='other',x=>x.time[1]=x.time[0],x=>x.time[0]++,
   x=>x.columns.pop(),x=>x.columns[0].units='ft',x=>x.columns[2].from='OUT',
   x=>x.columns[0].values[0]=NaN,x=>x.columns[0].kind='link',x=>x.columns[1].id='J1',
@@ -57,6 +58,8 @@ for(const boundary of ['J1     OUT','J2     J1','J2     Missing'])
 let launches=0;
 const guarded=session(()=>{launches++;throw Error('Unexpected worker launch');});
 const mutations=[
+  ['[TITLE]','\ufeff[TITLE]'],['J1    1.0','J1    -1.0'],['J1    1.0','J1    0.0003'],
+  ['J1    1.0','J1    100.0'],
   ['FLOW_UNITS','FLOW_UN'],['FLOW_UNITS','FLOW_UNITS CMS\nFLOW_UNITS'],
   ['[OPTIONS]','[OPTIONS]\nVARIABLE_STEP 0.8'],['THREADS               1','THREADS 8'],
   ['ROUTING_STEP          00:00:05','ROUTING_STEP 00:00:00'],
@@ -86,3 +89,10 @@ for(const [original,replacement] of mutations){
 }
 assert.equal(launches,0);
 console.log('PASS',mutations.length,'invalid INP controls rejected before launch');
+
+// The maximum configured step alone would allow this 72 h, two-link case.
+// At the 0.5 s adaptive floor it exceeds one million link-steps.
+const longCase=reverse.toString().replace('END_DATE             01/01/2000','END_DATE             01/04/2000')
+  .replaceAll('01:00  ','72:00  ').replace('STAGE 01:00 ','STAGE 72:00 ');
+await assert.rejects(guarded.start(Buffer.from(longCase),datum),/routing work limit/);
+assert.equal(launches,0);

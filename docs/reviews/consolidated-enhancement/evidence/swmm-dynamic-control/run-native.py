@@ -35,10 +35,13 @@ def ok(code):
         lib.swmm_getError(b, 1023)
         raise RuntimeError(f'SWMM error {code}: {b.value.decode()}')
 
-reverse = sys.argv[1:] == ['--reversal']
+negative = sys.argv[1:] == ['--nonconvergent']
+reverse = negative or sys.argv[1:] == ['--reversal']
 if sys.argv[1:] and not reverse:
-    raise ValueError('Expected only --reversal')
+    raise ValueError('Use --reversal or --nonconvergent')
 inp = str(ROOT / ('reversal.inp' if reverse else 'dynamic-control.inp')).encode()
+if negative:
+    inp = str(ROOT / 'nonconvergent.inp').encode()
 target = ROOT / ('reversal.csv' if reverse else 'native-samples.csv')
 nodes = ['J1', 'J2', 'OUT'] if reverse else ['J1']
 links = ['C1', 'C2'] if reverse else ['C1']
@@ -59,6 +62,11 @@ try:
     ok(lib.swmm_end())
     warnings = lib.swmm_getWarnings()
     assert warnings == 0, warnings
+    steps = c.c_long.in_dll(lib, 'TotalStepCount').value
+    failed = c.c_long.in_dll(lib, 'NonConvergeCount').value
+    print('Routing steps', steps, 'nonconvergent', failed)
+    assert 0 <= failed <= steps and steps > 0
+    assert (failed > 0) == negative
     periods = int(lib.swmm_getValue(6, 0))
     assert periods > 1
     rows = []
@@ -76,6 +84,9 @@ try:
 finally:
     ok(lib.swmm_close())
 
+if negative:
+    print('Known failure reproduced, no reference samples published')
+    sys.exit(0)
 if reverse:
     assert 'Convergence obtained at all time steps.' in (RUN_DIR / 'native.rpt').read_text()
     assert min(row[-1] for row in rows) < 0 < max(row[-1] for row in rows)

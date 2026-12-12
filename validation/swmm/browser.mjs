@@ -69,8 +69,18 @@ for(const engine of [chromium,firefox]){
         rows.push([stamp,...nodes.map(id=>second.sample('node',id,stamp)),
           ...links.map(id=>second.sample('link',id,stamp))]);
       }
-      return {rows,converged:second.converged,engine:second.engine,warnings:second.warnings,continuity:second.continuity};
+      return {rows,steps:second.steps,failedSteps:second.failedSteps,converged:second.converged,engine:second.engine,warnings:second.warnings,continuity:second.continuity};
     },{input,reversal});
+    if(reversal){
+      const negative=await readFile(new URL('nonconvergent.inp',fixture),'utf8');
+      const counters=await page.evaluate(async text=>{
+        const {session}=await import('/session.mjs');
+        const runner=session(()=>new Worker('/worker.mjs',{type:'module'}));
+        const result=await runner.start(new TextEncoder().encode(text),'Synthetic local datum');
+        return [result.steps,result.failedSteps,result.converged];
+      },negative);
+      assert.deepEqual(counters,[721,13,false]);
+    }
     assert.deepEqual(violations,[]);
     // Firefox may not expose worker module loads to Playwright routing.
     // Verify the full set of requests received by the isolated origin as well.
@@ -78,6 +88,8 @@ for(const engine of [chromium,firefox]){
     assert.equal(results.rows.length,reference.length);
     const maxError=[0,0];
     assert.equal(results.warnings,0);
+    assert.equal(results.steps,reversal?3600:721);
+    assert.equal(results.failedSteps,0);
     assert.equal(results.converged,true);
     reference.forEach(([stamp,...expected],i)=>{
       const [time,...actual]=results.rows[i];

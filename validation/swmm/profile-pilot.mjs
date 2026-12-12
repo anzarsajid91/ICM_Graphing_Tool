@@ -10,9 +10,11 @@ export function install({drawProfile,longSection,settings}){
   dialog.setAttribute('aria-label','Simulation setup');
   Object.assign(dialog.style,{border:'1px solid #8b9aa8',borderRadius:'8px',padding:'20px',width:'min(934px,94vw)',maxHeight:'94vh',overflow:'auto'});
   dialog.innerHTML=`<h2>Simulation setup · SWMM 5.2.4</h2>
-    <p>Validation workspace · Two verified controls only. The current network stays unchanged.</p>
-    <label>Local model <input type="file" accept=".inp"></label>
-    <p role="status">Select the synthetic dynamic-wave INP.</p>
+    <p>Validation only · The current network stays unchanged.</p>
+    <p id="pilotFixtureHelp">Use <strong>dynamic-control.inp</strong> or <strong>reversal.inp</strong> from
+    <code style="overflow-wrap:anywhere">docs/reviews/consolidated-enhancement/evidence/swmm-dynamic-control/</code>.</p>
+    <label>Local model <input type="file" accept=".inp" aria-describedby="pilotFixtureHelp"></label>
+    <p role="status">Select an unchanged reference file to validate it.</p>
     <div class="actions"><button class="primary" disabled>Run simulation</button><button disabled>Cancel run</button>
     <button disabled>Open long section</button><button>Close</button></div>
     <section hidden><h3></h3><label>Saved frame <input type="range" min="0" step="1"></label>
@@ -21,6 +23,18 @@ export function install({drawProfile,longSection,settings}){
   const [run,cancel,open,close,save]=dialog.querySelectorAll('button');
   const [file,time]=dialog.querySelectorAll('input');
   const note=dialog.querySelector('[role=status]'),panel=dialog.querySelector('section'),plot=panel.querySelector('div');
+  Object.assign(plot.style,{overflowX:'auto',maxWidth:'100%'});
+  const hint=document.createElement('small');
+  hint.textContent='Scroll the profile horizontally or focus it and use the left and right arrow keys.';
+  hint.id='pilotPanHelp';hint.hidden=true;plot.before(hint);
+  plot.setAttribute('role','region');plot.setAttribute('aria-label','Long section profile');
+  function updatePanHelp(){
+    const overflow=plot.scrollWidth>plot.clientWidth;
+    hint.hidden=!overflow;plot.tabIndex=overflow?0:-1;
+    if(overflow)plot.setAttribute('aria-describedby',hint.id);
+    else plot.removeAttribute('aria-describedby');
+  }
+  new ResizeObserver(updatePanHelp).observe(plot);
   let revision=0,source,result,model;
   const datum='Synthetic local datum';
   entry.onclick=()=>dialog.showModal();
@@ -42,7 +56,7 @@ export function install({drawProfile,longSection,settings}){
       if(digest!=="26de0e6a77e4a8b03bd6ce3c32e407260bd604f8e299b61165403e4ced9495a2"&&digest!=='a8bffe38ac15f83201b24d60740be38c9481f95da5d28682823292ee25a4fac3')throw Error();
       model=inspect(bytes,datum);source=bytes;run.disabled=false;
       note.textContent='Validated · '+(model.pipes.length+1)+' nodes · '+model.pipes.length+' conduit(s) · DYNWAVE · m³/s · '+datum;
-    }catch{if(token===revision)note.textContent='Unsupported input. Select the dynamic-control.inp or reversal.inp fixture.';}
+    }catch{if(token===revision)note.textContent='Unsupported input. Choose an unchanged file from the reference folder shown above.';}
   };
   run.onclick=async()=>{
     invalidate();const token=revision;
@@ -50,9 +64,12 @@ export function install({drawProfile,longSection,settings}){
     try{
       const next=await runner.start(source,datum);
       if(token!==revision)return;
-      if(!next.converged)throw Error('Convergence unconfirmed');
+      if(!next.converged){
+        note.textContent=next.failedSteps+' of '+next.steps+' routing steps did not converge. Profile withheld.';
+        return;
+      }
       result=next;open.disabled=false;
-      note.textContent=next.count+' frames · all steps converged · '+next.warnings+' warnings · routing continuity error '+next.continuity.toFixed(3)+'%';
+      note.textContent=next.count+' frames · '+next.steps+' steps converged · '+next.warnings+' warnings · routing continuity error '+next.continuity.toFixed(3)+'%';
     }catch{if(token===revision)note.textContent='Run failed. Review the local model before retrying.';}
     finally{if(token===revision){run.disabled=false;cancel.disabled=true;}}
   };
@@ -67,6 +84,7 @@ export function install({drawProfile,longSection,settings}){
       return pipe.id+' flow '+(flow>0?'+':'')+flow.toFixed(8)+' m³/s'+(flow<0?' (reverse)':'');
     }).join(' · ');
     const clock=new Date(stamp).toISOString().slice(0,19).replace('T',' ');
+    time.setAttribute('aria-valuetext',clock+' model clock, frame '+(Number(time.value)+1)+' of '+result.count);
     const title='SWMM 5.2.4 · Run '+result.run+' · '+clock+' model clock · '+datum;
     const heads=values.map(v=>v.node+' head '+v.level.toFixed(6)+' m').join(' · ');
     const route='Nominal '+ids.join(' → ')+' · node heads only · no internal water surface inferred';
@@ -97,7 +115,8 @@ export function install({drawProfile,longSection,settings}){
     legend.textContent='Solid  Invert     ·     Dashed  Soffit     ·     Dots  Node head';
     graph.append(legend);
     graph.setAttribute('width','100%');graph.setAttribute('height','auto');
-    plot.replaceChildren(graph);
+    graph.style.minWidth='780px';
+    plot.replaceChildren(graph);updatePanHelp();
     save.onclick=()=>{
       if(panel.hidden||!result)return;
       const svg=document.createElementNS(graph.namespaceURI,'svg');
@@ -109,11 +128,11 @@ export function install({drawProfile,longSection,settings}){
         label.setAttribute('x','20');label.setAttribute('y',25+i*23);label.setAttribute('font-size',i?14:17);
         label.textContent=text;svg.append(label);
       }
-      const copy=graph.cloneNode(true);copy.setAttribute('width','890');copy.setAttribute('height','285');copy.setAttribute('x','20');copy.setAttribute('y','105');svg.append(copy);
+      const copy=graph.cloneNode(true);copy.removeAttribute('style');copy.setAttribute('width','890');copy.setAttribute('height','285');copy.setAttribute('x','20');copy.setAttribute('y','105');svg.append(copy);
       const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)],{type:'image/svg+xml'}));
       a.download='swmm-profile.svg';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
     };
   }
-  open.onclick=()=>{panel.hidden=false;time.max=result.count-1;time.value=0;draw();};
+  open.onclick=()=>{panel.hidden=false;time.max=result.count-1;time.value=0;draw();time.focus();panel.scrollIntoView({block:'nearest'});};
   time.oninput=draw;
 }

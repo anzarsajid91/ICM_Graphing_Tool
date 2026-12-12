@@ -39,10 +39,9 @@ function solve(api,bytes,model){
       time[i]=Math.round((days-25569)*86400)*1000;
       for(const col of columns)col.values[i]=api._swmm_getSavedValue(col.kind==='node'?304:410,col.index,i+1);
     }
-    check(api._swmm_report());
-    const report=api.FS.readFile('/model.rpt',{encoding:'utf8'});
-    const converged=report.includes('Convergence obtained at all time steps.');
-    return {time,columns,converged,continuity,warnings:api._swmm_getWarnings(),engine:api._swmm_getVersion(),datum:model.datum};
+    // Counters, not the rounded report, describe failed dynamic-wave steps.
+    const steps=api._hb_steps(),failedSteps=api._hb_unconverged();
+    return {time,columns,steps,failedSteps,continuity,warnings:api._swmm_getWarnings(),engine:api._swmm_getVersion(),datum:model.datum};
   }finally{api._swmm_close();api._free(ptr);}
 }
 self.onmessage=async event=>{

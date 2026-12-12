@@ -21,6 +21,7 @@ for(const engine of [chromium,firefox]){
     const click=name=>page.getByRole('button',{name,exact:true}).click({timeout:8000});
     await click('Simulation setup');
     const dialog=page.getByRole('dialog',{name:'Simulation setup'});
+    assert.match(await dialog.innerText(),/dynamic-control.inp[\s\S]*reversal.inp[\s\S]*swmm-dynamic-control/);
     const file=dialog.locator('input[type=file]');
     await file.setInputFiles({name:'bad.inp',mimeType:'text/plain',buffer:Buffer.from('[FILES]')});
     await dialog.getByText(/Unsupported input/).waitFor();
@@ -36,8 +37,10 @@ for(const engine of [chromium,firefox]){
       await dialog.getByText(/359 frames/).waitFor({timeout:8000});
       await click('Open long section');
       const slider=dialog.getByRole('slider');
+      assert.match(await slider.getAttribute('aria-valuetext'),/00:00:10 model clock, frame 1 of 359/);
       await slider.fill(reversal?'118':'238');await slider.press('ArrowRight');
       await dialog.getByText(reversal?/00:20:00/:/00:40:00/).waitFor({timeout:3000});
+      assert.match(await slider.getAttribute('aria-valuetext'),reversal?/00:20:00 model clock, frame 120/:/00:40:00 model clock, frame 240/);
       const download=page.waitForEvent('download',{timeout:5000});
       await click('Download SVG');
       const svg=await readFile(await (await download).path(),'utf8');
@@ -50,6 +53,14 @@ for(const engine of [chromium,firefox]){
       await rendered.locator('body > svg').screenshot({path:fixture+name+'-export.png'});
       await rendered.close();
       if(reversal){
+        await page.setViewportSize({width:800,height:700});
+        assert(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+        assert(await dialog.locator('svg').evaluate(el=>el.getBoundingClientRect().width>=780));
+        const region=dialog.getByRole('region',{name:'Long section profile'});
+        await dialog.getByText(/Scroll the profile horizontally/).waitFor();
+        assert.equal(await region.getAttribute('aria-describedby'),'pilotPanHelp');
+        await region.focus();await region.press('ArrowRight');
+        await page.waitForFunction(()=>document.querySelector('[aria-label="Long section profile"]').scrollLeft>0,null,{timeout:4000});
         await slider.press('End');
         assert.match(await dialog.innerText(),/00:59:50/);
         assert.doesNotMatch(await dialog.innerText(),/\(reverse\)/);

@@ -47,14 +47,14 @@ printf '%s  %s\n' c9d9f68826abb34d69b73d4722817a90362e8d7a8baff0143767ad5d5a6b4e
 python3 "$root/remove-lazy-files.py" "$libfs"
 
 "$sdk/emscripten/emcc" --version
-"$sdk/emscripten/emcc" -O2 -I "$solver/include" "$solver"/*.c \
+"$sdk/emscripten/emcc" -O2 -I "$solver/include" "$solver"/*.c "$root/diagnostics.c" \
     "-Wl,-Map,$stage/link.map" --no-entry --pre-js "$root/require-wasm-bytes.js" -o "$stage/swmm-5.2.4.mjs" \
     -sMODULARIZE=1 -sEXPORT_ES6=1 -sEXPORT_NAME=createSwmm -sENVIRONMENT=worker \
     -sALLOW_MEMORY_GROWTH=1 -sDYNAMIC_EXECUTION=0 \
     -sWASM_ASYNC_COMPILATION=0 -sEMIT_EMSCRIPTEN_LICENSE=1 \
     '-sINCOMING_MODULE_JS_API=["wasmBinary","print","printErr"]' \
     '-sEXPORTED_RUNTIME_METHODS=["FS","ccall","HEAPF32","HEAPF64","UTF8ToString"]' \
-    '-sEXPORTED_FUNCTIONS=["_free","_malloc","_swmm_close","_swmm_end","_swmm_getCount","_swmm_getError","_swmm_getIndex","_swmm_getMassBalErr","_swmm_getSavedValue","_swmm_getValue","_swmm_getVersion","_swmm_getWarnings","_swmm_open","_swmm_report","_swmm_run","_swmm_start","_swmm_step"]'
+    '-sEXPORTED_FUNCTIONS=["_hb_steps","_hb_unconverged","_free","_malloc","_swmm_close","_swmm_end","_swmm_getCount","_swmm_getError","_swmm_getIndex","_swmm_getMassBalErr","_swmm_getSavedValue","_swmm_getValue","_swmm_getVersion","_swmm_getWarnings","_swmm_open","_swmm_report","_swmm_run","_swmm_start","_swmm_step"]'
 
 if grep -oE '\b(fetch[[:space:]]*\(|XMLHttpRequest\b|importScripts[[:space:]]*\(|WebSocket\b|EventSource\b|sendBeacon\b)' "$stage/swmm-5.2.4.mjs"; then
     echo 'Generated glue contains an unexpected network API' >&2

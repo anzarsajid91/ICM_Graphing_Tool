@@ -6,7 +6,9 @@ export function indexReply(reply,run,model){
   if(reply.run!==run||reply.engine!==52004||reply.datum!==model.datum||
      !(time instanceof Float64Array)||!time.length||time.length>86400||
      !Array.isArray(columns)||columns.length!==model.assets.length||
-     typeof reply.converged!=="boolean"||!Number.isFinite(reply.continuity)||!Number.isInteger(reply.warnings)||reply.warnings<0)throw Error('Unexpected simulation response');
+     !Number.isSafeInteger(reply.steps)||reply.steps<=0||reply.steps>model.maxSteps||
+     !Number.isSafeInteger(reply.failedSteps)||reply.failedSteps<0||reply.failedSteps>reply.steps||
+     !Number.isFinite(reply.continuity)||!Number.isInteger(reply.warnings)||reply.warnings<0)throw Error('Unexpected simulation response');
   const index=new Map();
   time.forEach((stamp,i)=>{
     if(!Number.isSafeInteger(stamp)||stamp!==model.first+i*model.step)throw Error('Invalid model clock');
@@ -21,7 +23,7 @@ export function indexReply(reply,run,model){
       throw Error('Invalid simulation series');
     series.set(JSON.stringify([kind,id]),values);
   });
-  return Object.freeze({run,engine:reply.engine,datum:model.datum,converged:reply.converged,continuity:reply.continuity,warnings:reply.warnings,count:time.length,
+  return Object.freeze({run,engine:reply.engine,datum:model.datum,steps:reply.steps,failedSteps:reply.failedSteps,converged:reply.failedSteps===0,continuity:reply.continuity,warnings:reply.warnings,count:time.length,
     sample(kind,id,stamp){
       const i=index.get(stamp);
       return i===undefined?null:series.get(JSON.stringify([kind,id]))?.[i]??null;
@@ -66,7 +68,7 @@ export function inspect(bytes,datum){
     throw Error('Provide local INP bytes and a named vertical datum');
   const sections=new Map();
   let rows;
-  for(const raw of new TextDecoder('utf-8',{fatal:true}).decode(bytes).split(/\r?\n/)){
+  for(const raw of new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes).split(/\r?\n/)){
     if(raw.length>512||/[^\x20-\x7e\t]/.test(raw))throw Error('Unsupported input encoding or record length');
     const line=raw.split(';')[0].trim();
     if(!line)continue;
@@ -98,7 +100,7 @@ export function inspect(bytes,datum){
     return stamp+ms;
   }
   const start=date('START'),step=duration(get('REPORT_STEP')),count=(date('END')-start)/step;
-  validateInputs(sections,get,start,date('END')-start,duration);
+  const maxSteps=validateInputs(sections,get,start,date('END')-start,duration);
   const nodes=[...sections.get('JUNCTIONS')||[],...sections.get('OUTFALLS')||[]];
   const links=sections.get('CONDUITS')||[];
   const assets=[...nodes.map(([id])=>({kind:'node',id,units:'m',quantity:'head'})),
@@ -119,6 +121,9 @@ export function inspect(bytes,datum){
     const us=inverts.get(from)+Number(inlet),ds=inverts.get(to)+Number(outlet);
     if(section?.[1]!=='CIRCULAR'||!(diameter>0)||!(Number(length)>0)||
        ![diameter,Number(length),us,ds].every(Number.isFinite))throw Error('Unsupported pipe geometry');
+    // SWMM link.c uses a 0.001 ft minimum fall and may internally reverse
+    // adverse conduits. Do not qualify those cases under this orientation contract.
+    if(us-ds<0.001*0.3048||us-ds>=Number(length))throw Error('Unsupported conduit fall');
     if(outgoing.has(from)||incoming.has(to))throw Error('Select a linear route without branches');
     incoming.add(to);
     outgoing.set(from,{id,name:id,from,to,icm:{shape:'CIRC',conduit_length:Number(length),
@@ -133,5 +138,5 @@ export function inspect(bytes,datum){
     outgoing.delete(current);pipes.push(pipe);current=pipe.to;
   }
   if(outgoing.size||current!==sections.get('OUTFALLS')[0][0])throw Error('Incomplete route');
-  return {first:start+step,step,count,assets,datum,pipes};
+  return {first:start+step,step,count,assets,datum,pipes,maxSteps};
 }

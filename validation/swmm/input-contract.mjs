@@ -37,8 +37,10 @@ export function validateInputs(sections,get,start,span,duration){
   const routing=duration(get('ROUTING_STEP')),wet=duration(get('WET_STEP')),dry=duration(get('DRY_STEP'));
   const report=duration(get('REPORT_STEP'));
   const links=sections.get('CONDUITS')||[];
+  // The pinned engine's default adaptive floor is 0.5 s. Include a final partial step.
+  const maxSteps=Math.ceil(span/500)+1;
   if(!routing||!wet||!dry||!report||routing>wet||wet>dry||routing>report||
-     span<=0||span/routing*links.length>1000000||span/wet>1000000)
+     span<=0||maxSteps*links.length>1000000||span/wet>1000000)
     throw Error('Unsupported timing or routing work limit');
   const junctions=sections.get('JUNCTIONS')||[],outfalls=sections.get('OUTFALLS')||[];
   if(!junctions.length||outfalls.length!==1||!links.length)throw Error('Incomplete drainage route');
@@ -93,4 +95,5 @@ export function validateInputs(sections,get,start,span,duration){
   }
   for(const entry of series.values())if(entry.last===null||entry.last<span)
     throw Error('Incomplete time-series support');
+  return maxSteps;
 }
