@@ -10,7 +10,7 @@ node browser.mjs
 
 The pinned EPA solver and Emscripten 4.0.9 build use the original solver C sources, without OpenMP. The script removes browser resource readers and URL-backed lazy file methods from the disposable SDK, disables dynamic JS execution and checks generated glue for network API references. Two clean builds matched expected.sha256. The compiler warned about unsupported float_control pragmas in mathexpr.c. Generated artifacts are ignored and excluded from Pages. Licence, source distribution, notices, dependency review, resource limits and production CSP review remain mandatory before any packaging.
 
-The harness serves only its test document and four fixed resources on loopback. The dedicated worker reads the fixed same-origin WASM with credentials omitted, redirects rejected and no referrer. INP bytes cross a worker message channel only. The test checks intercepted requests and the server's request set, since Firefox routing can omit worker module loads. The harness has a separate restrictive CSP. This test does not certify production.
+The harness serves only its test document and five fixed resources on loopback. The dedicated worker reads the fixed same-origin WASM with credentials omitted, redirects rejected and no referrer. INP bytes cross a worker message channel only. The test checks intercepted requests and the server's request set, since Firefox routing can omit worker module loads. The harness has a separate restrictive CSP. This test does not certify production.
 
 Use the [native reference](../../docs/reviews/consolidated-enhancement/evidence/swmm-dynamic-control/README.md) to regenerate the control. Both engines matched all 359 scheduled samples at 10–3590 s. Maximum differences against the 12-digit CSV were 4.99e-12 m head and 5.00e-14 m³/s flow. At 00:40:00 the synthetic J1 head was 1.066672206 m and C1 flow was +0.0146643184 m³/s. Routing continuity error was −0.353157%, with zero engine warnings. No inference about convergence in other models follows.
 
@@ -18,7 +18,7 @@ Only the synthetic single-conduit and two-conduit reversal DYNWAVE controls are 
 
 ## Profile experiment on a disposable loopback site
 
-Use a separate copy of an already built development site. Do not stage this experiment in a release directory. The Pages build has no pilot hook. Copy session.mjs, worker.mjs, profile-pilot.mjs and the artifacts directory into a pilot directory at that site's root. In its copy of assets/network-schematic.js insert the following immediately after the mounted=true line wiring the container events.
+Use a separate copy of an already built development site. Do not stage this experiment in a release directory. The Pages build has no pilot hook. Copy input-contract.mjs, session.mjs, worker.mjs, profile-pilot.mjs and the artifacts directory into a pilot directory at that site's root. In its copy of assets/network-schematic.js insert the following immediately after the mounted=true line wiring the container events.
 
 ```js
 import('../pilot/profile-pilot.mjs').then(pilot=>pilot.install({drawProfile,longSection:R.longSection,settings:defaultProfileView}));
@@ -43,3 +43,9 @@ The build now emits a linker map, extracts the contributing archive members and 
 The evidence supports further AGPL-3.0-only distribution review. It does not grant runtime approval. Before serving any solver, review the complete glue/runtime provenance and corresponding source, bundle the required notices with the actual distribution, extend the browser inventory and SBOM, and approve the exact resources. Keep the pinned source archives reproducible without any browser download of build tools. Never publish the raw map or SDK cache.
 
 The test worker uses a fixed relative WASM resource, omits credentials and referrers, rejects redirects and uses a dedicated worker with owned model bytes. The current production source scanner treats .js as JavaScript. Do not introduce an unreviewed .mjs runtime. Ensure all production modules are covered by source and dependency review, the versioned Pages loader, the existing request guard and the integrity manifest. Review memory caps, cancellation and malformed inputs before widening the pilot.
+
+## SIM-04 input boundary
+
+The qualification parser accepts only a linear, single-outfall DYNWAVE route, circular single barrels, depth offsets, a free or inline stage boundary, inline flow inputs, explicit report flags and matching midnight model/report starts. Each undated series starts at zero and covers the full model interval. All other sections, unsupported columns and external inputs must fail before solver allocation. This intentionally excludes many valid SWMM files. The visual pilot still accepts only its two exact synthetic inputs.
+
+The pilot bounds input to 1 MiB, 512 characters per line, 2,000 typed assets, 86,400 reporting periods, 500,000 asset-periods, one million nominal routing link-steps and one million wet steps. These are preflight budgets for synthetic validation. Adaptive steps can exceed the nominal estimate. The parent also terminates a worker after 30 seconds. These checks do not establish production resource capacity or replace the solver's own validity checks.

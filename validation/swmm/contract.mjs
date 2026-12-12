@@ -52,3 +52,37 @@ assert.deepEqual(route.map(pipe=>pipe.icm.conduit_length),[100,80]);
 assert.deepEqual(route.map(pipe=>[pipe.icm.us_invert,pipe.icm.ds_invert]),[[0.4,0.25],[0.2,0]]);
 for(const boundary of ['J1     OUT','J2     J1','J2     Missing'])
   assert.throws(()=>inspect(Buffer.from(reverse.toString().replace('J2     OUT',boundary)),datum));
+
+// Reject before creating a worker or requesting runtime assets.
+let launches=0;
+const guarded=session(()=>{launches++;throw Error('Unexpected worker launch');});
+const mutations=[
+  ['FLOW_UNITS','FLOW_UN'],['FLOW_UNITS','FLOW_UNITS CMS\nFLOW_UNITS'],
+  ['[OPTIONS]','[OPTIONS]\nVARIABLE_STEP 0.8'],['THREADS               1','THREADS 8'],
+  ['ROUTING_STEP          00:00:05','ROUTING_STEP 00:00:00'],
+  ['ROUTING_STEP          00:00:05','ROUTING_STEP 00:00:11'],
+  ['END_DATE             01/01/2000','END_DATE 12/31/2099'],
+  ['END_DATE             01/01/2000','END_DATE 02/30/2000'],
+  ['NODES  ALL','NODES  NONE'],['LINKS  ALL','LINKS ALL\nLINKS ALL'],
+  ['[REPORT]','[REPORT]\nLID x y file.txt'],['[REPORT]','[FILES]\nUSE HOTSTART a\n[REPORT]'],
+  ['[TITLE]','[TIT]'],['[TITLE]','[Title]\n[TITLE]'],
+  ['[JUNCTIONS]','[JUNCTIONS]\nj1 1 3 0 0 0'],
+  ['J1    1.0','J1    0x10'],['J1    1.0','J1    Infinity'],
+  ['0.013','-0.013'],['0.013','0.013 0'],['CIRCULAR','CIRC'],
+  ['0.5    0    0    0    1','0.5 0 0 0 2'],
+  ['FREE        NO','FIXED 0 NO'],['FREE        NO','TIMESERIES STAGE NO'],
+  ['INFLOW  00:10','INFLOW  00:00'],['INFLOW  00:10','INFLOW  00:45'],
+  ['INFLOW  00:10','INFLOW  FILE'],['INFLOW  00:10','INFLOW  FI'],
+  ['INFLOW  00:10','inflow  00:10'],['INFLOW  00:10','UNKNOWN 00:10'],
+  ['INFLOW  01:00','INFLOW  00:59'],['INFLOW  00:00','INFLOW  00:01'],
+  ['FLOW   INFLOW','FLOW   missing'],['FLOW   INFLOW','FLOW   INFLOW FILE'],
+  ['[INFLOWS]','[COORDINATES]\nOTHER 1 2\n[INFLOWS]'],
+  ['[INFLOWS]','[COORDINATES]\nJ1 1 2\nJ1 2 3\n[INFLOWS]']
+];
+for(const [original,replacement] of mutations){
+  const modified=input.toString().replace(original,replacement);
+  assert.notEqual(modified,input.toString());
+  await assert.rejects(guarded.start(Buffer.from(modified),datum),replacement);
+}
+assert.equal(launches,0);
+console.log('PASS',mutations.length,'invalid INP controls rejected before launch');

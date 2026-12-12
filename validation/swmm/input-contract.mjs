@@ -1,0 +1,96 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Narrow DYNWAVE qualification contract. Never use SWMM defaults to fill omitted fields.
+const options={
+  FLOW_UNITS:'CMS',FLOW_ROUTING:'DYNWAVE',LINK_OFFSETS:'DEPTH',ALLOW_PONDING:'YES',THREADS:'1',
+  START_DATE:null,START_TIME:null,REPORT_START_DATE:null,REPORT_START_TIME:null,
+  END_DATE:null,END_TIME:null,REPORT_STEP:null,WET_STEP:null,DRY_STEP:null,ROUTING_STEP:null
+};
+const reporting={INPUT:'YES',CONTROLS:'YES',SUBCATCHMENTS:'NONE',NODES:'ALL',LINKS:'ALL'};
+function directives(rows,allowed){
+  const found=new Map();
+  for(const [key,value,...extra] of rows||[]){
+    if(!Object.hasOwn(allowed,key)||found.has(key)||!value||extra.length||
+       (allowed[key]!==null&&allowed[key]!==value))throw Error('Unsupported or repeated solver directive');
+    found.set(key,value);
+  }
+  if(found.size!==Object.keys(allowed).length)throw Error('Missing required solver directive');
+  return found;
+}
+function scalar(value){
+  if(typeof value!=='string'||!/^[-+]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(value)||
+     value.length>24||!Number.isFinite(Number(value)))throw Error('Expected a finite decimal input');
+  return Number(value);
+}
+function empty(value){return scalar(value)===0;}
+function unique(rows){
+  const seen=new Set();
+  for(const [key] of rows){
+    if(seen.has(key.toUpperCase()))throw Error('Duplicate record');
+    seen.add(key.toUpperCase());
+  }
+}
+export function settings(sections){
+  directives(sections.get('REPORT'),reporting);
+  return directives(sections.get('OPTIONS'),options);
+}
+export function validateInputs(sections,get,start,span,duration){
+  const routing=duration(get('ROUTING_STEP')),wet=duration(get('WET_STEP')),dry=duration(get('DRY_STEP'));
+  const report=duration(get('REPORT_STEP'));
+  const links=sections.get('CONDUITS')||[];
+  if(!routing||!wet||!dry||!report||routing>wet||wet>dry||routing>report||
+     span<=0||span/routing*links.length>1000000||span/wet>1000000)
+    throw Error('Unsupported timing or routing work limit');
+  const junctions=sections.get('JUNCTIONS')||[],outfalls=sections.get('OUTFALLS')||[];
+  if(!junctions.length||outfalls.length!==1||!links.length)throw Error('Incomplete drainage route');
+  const ids=new Set(junctions.map(row=>row[0]));
+  for(const [,z,depth,initial,surcharge,ponding,...extra] of junctions){
+    scalar(z);
+    if(extra.length||scalar(depth)<=0||![initial,surcharge,ponding].every(empty))
+      throw Error('Expected a positive junction depth and zero initial, surcharge and ponding inputs');
+  }
+  const [out,z,type,...args]=outfalls[0];
+  scalar(z);
+  const series=new Map();
+  function requireSeries(id){
+    if(!/^[-A-Za-z0-9_.]{1,31}$/.test(id)||series.has(id.toUpperCase()))
+      throw Error('Expected distinct inline series IDs');
+    series.set(id.toUpperCase(),{id,last:null});
+  }
+  if(type==='TIMESERIES'&&args.length===2&&args[1]==='NO')requireSeries(args[0]);
+  else if(type!=='FREE'||args.length!==1||args[0]!=='NO')throw Error('Unsupported outfall boundary');
+  for(const [,from,to,length,n,us,ds,initial,limit,...extra] of links){
+    if(extra.length||!ids.has(from)||(!ids.has(to)&&to!==out)||from===to||
+       scalar(length)<=0||scalar(n)<=0||scalar(us)<0||scalar(ds)<0||!empty(initial)||!empty(limit))
+      throw Error('Incomplete or unsupported conduit');
+  }
+  for(const [,shape,diameter,b,c,d,barrels,...extra] of sections.get('XSECTIONS')||[]){
+    if(extra.length||shape!=='CIRCULAR'||scalar(diameter)<=0||![b,c,d].every(empty)||barrels!=='1')
+      throw Error('Expected a single circular barrel');
+  }
+  const points=sections.get('COORDINATES')||[];
+  unique(points);
+  for(const [id,x,y,...extra] of points){
+    if(extra.length||(!ids.has(id)&&id!==out))throw Error('Unknown coordinate owner');
+    scalar(x);scalar(y);
+  }
+  const inflows=sections.get('INFLOWS')||[];
+  if(!inflows.length)throw Error('Missing inflow');
+  unique(inflows);
+  for(const [id,quantity,name,kind,conversion,factor,base,...extra] of inflows){
+    if(extra.length||!ids.has(id)||quantity!=='FLOW'||kind!=='FLOW'||
+       scalar(conversion)!==1||scalar(factor)!==1||!empty(base))throw Error('Unsupported inflow');
+    requireSeries(name);
+  }
+  // The pilot supports undated inline series on a midnight model clock only.
+  if(start%86400000!==0)throw Error('Undated series require midnight start');
+  for(const [name,clock,value,...extra] of sections.get('TIMESERIES')||[]){
+    const entry=series.get(name.toUpperCase());
+    if(extra.length||entry?.id!==name||!/^\d\d:[0-5]\d$/.test(clock))
+      throw Error('Expected inline model-clock samples');
+    const time=duration(clock+':00');
+    if(entry.last===null?time!==0:time<=entry.last)throw Error('Missing start or unordered sample');
+    scalar(value);entry.last=time;
+  }
+  for(const entry of series.values())if(entry.last===null||entry.last<span)
+    throw Error('Incomplete time-series support');
+}

@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import {chromium,firefox} from 'playwright';
 
-const paths=['/session.mjs','/worker.mjs','/artifacts/swmm-5.2.4.mjs','/artifacts/swmm-5.2.4.wasm'];
+const paths=['/input-contract.mjs','/session.mjs','/worker.mjs','/artifacts/swmm-5.2.4.mjs','/artifacts/swmm-5.2.4.wasm'];
 const resources=new Map(await Promise.all(paths.map(async path=>[path,await readFile(new URL('.'+path,import.meta.url))])));
 const served=[];
 const server=createServer((req,res)=>{

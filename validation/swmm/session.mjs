@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import {settings,validateInputs} from './input-contract.mjs';
 // Development harness. One worker and one owned byte copy per run.
 export function indexReply(reply,run,model){
   const {time,columns}=reply;
@@ -79,15 +80,10 @@ export function inspect(bytes,datum){
       rows.push(line.split(/\s+/));
     }
   }
-  const options=new Map();
-  for(const [key,value,...extra] of sections.get('OPTIONS')||[]){
-    if(options.has(key)||!value||extra.length)throw Error('Invalid option');
-    options.set(key,value);
-  }
+  const options=settings(sections);
   const get=key=>options.get(key);
-  if(get('FLOW_UNITS')!=='CMS'||get('FLOW_ROUTING')!=='DYNWAVE'||get('LINK_OFFSETS')!=='DEPTH'||
-     get('START_DATE')!==get('REPORT_START_DATE')||get('START_TIME')!==get('REPORT_START_TIME'))
-    throw Error('Requires CMS, DYNWAVE, depth offsets and matching report start');
+  if(get('START_DATE')!==get('REPORT_START_DATE')||get('START_TIME')!==get('REPORT_START_TIME'))
+    throw Error('Requires matching report start');
   function duration(text){
     if(!/^\d\d:[0-5]\d:[0-5]\d$/.test(text))throw Error('Expected hh:mm:ss');
     return text.split(':').reduce((sum,v)=>sum*60+Number(v),0)*1000;
@@ -102,6 +98,7 @@ export function inspect(bytes,datum){
     return stamp+ms;
   }
   const start=date('START'),step=duration(get('REPORT_STEP')),count=(date('END')-start)/step;
+  validateInputs(sections,get,start,date('END')-start,duration);
   const nodes=[...sections.get('JUNCTIONS')||[],...sections.get('OUTFALLS')||[]];
   const links=sections.get('CONDUITS')||[];
   const assets=[...nodes.map(([id])=>({kind:'node',id,units:'m',quantity:'head'})),

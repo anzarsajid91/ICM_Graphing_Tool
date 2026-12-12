@@ -6,7 +6,7 @@ import {installPrivacyGuard,resourcePaths} from '../../web/tests/privacy-network
 const base=process.env.ICM_BASE_URL;
 assert.equal(new URL(base).hostname,'127.0.0.1');
 const paths=resourcePaths();
-for(const file of ['session.mjs','worker.mjs','profile-pilot.mjs','artifacts/swmm-5.2.4.mjs','artifacts/swmm-5.2.4.wasm'])paths.add('pilot/'+file);
+for(const file of ['input-contract.mjs','session.mjs','worker.mjs','profile-pilot.mjs','artifacts/swmm-5.2.4.mjs','artifacts/swmm-5.2.4.wasm'])paths.add('pilot/'+file);
 const fixture='docs/reviews/consolidated-enhancement/evidence/swmm-dynamic-control/';
 for(const engine of [chromium,firefox]){
   const browser=await engine.launch();
