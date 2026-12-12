@@ -32,3 +32,13 @@ ca4cb2de51d1ed7501973bcd101920a976e2a6badf0be1e8c5b013681b2c4412  web/assets/swm
 812ef5d6c7da80e7f258c07dea6acd22bc879bfd8f506fa69f77a6e216b736c3  web/assets/swmm-core.js
 a493a5d18366861ddb574544526f7cd79019b1f86a1d0e82fd52ecfafe5c296c  web/vendor/manifest.json
 ```
+
+### HOME-14 and SIM-15 superseding hashes, review pending
+
+The dashboard uses existing navigation and session evidence. No new network path. The shared result index now rejects omitted columns and owns its samples. The export measures local text and sets SVG dimensions without network access. Earlier hashes for these files are superseded.
+
+```
+9d0784e9663cb2bde6630d7718e7db3f76da16dcbb1fd0c3d1da0a70b7dfa677  web/assets/project-home.js
+f39b0583719053540cc88b4cef6e79f59299e3b301ab3c9c3dd321dfd9801c4c  web/assets/swmm-core.js
+94fda8861c5eeedd41eb504e720e4030810c9b4907e03d6aa0cd0356cdbd07f5  web/assets/swmm-simulation.js
+```

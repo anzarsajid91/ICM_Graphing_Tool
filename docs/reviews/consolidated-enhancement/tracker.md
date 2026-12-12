@@ -255,3 +255,9 @@ Next executable step is SIM-05, independently qualify a branched network with tw
 
 - Base c651585. GPT-6.3 Astra Medium edited project-home.js and Home styles. Active navigation and Resume move ahead of guidance, dashboard actions are consolidated, and Applied series distinguishes pending changes. See evidence/workspace14 for synthetic before/after Home, pending and populated Data views. No new storage, network destinations or toolkit downloads.
 - Project Home smoke passed Chromium 143 and Firefox 133 guarded requests, zero violations, including keyboard, navigation, applied state and session recovery. Exact source review required for project-home.js. Next populated Spills assessment and full integrated Home validation.
+
+### SIM-15 · Interim technical review corrections
+
+- SIM-14 c651585. Sol 6.2 High scoped technical review found sparse reply columns skipped by forEach and clipping risk on wide IDs and datum. Reproduced missing exception, replaced iteration with complete owned-index checks and isolated samples. Added strict ±1% boundary and warning tests. Sized SVG from actual text widths. See validation/swmm/contract.mjs and web/tests/swmm-route-smoke.mjs.
+- Contract and packaging passed. Chromium 60 and Firefox 48 guarded requests, zero violations, including rendering 31-character labels and 80-character datum within SVG bounds. Neither reviewer has approved a release. All eight normalization cases had nonnegative saved link flows. Next check actual negative-flow availability without relaxing the free-outfall model contract.
+- CI c651585 Linux and Windows tests fail claim evidence on scripts/build_pages.py. Isolated preflight 942 commits, no leaks, npm 0 vulnerabilities, then blocked on source guard. Latest privacy 29/30 same claim, network policy unit passed. Pending scopes in online-source-review.md. No edits to approvals.

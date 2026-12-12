@@ -23,6 +23,7 @@ export async function qualify(bytes,datum){
 
 // Development harness. One worker and one owned byte copy per run.
 export function indexReply(reply,run,model){
+  if(reply?.error)throw Error('Failed simulation');
   const {time,columns}=reply;
   if(!model.hash||reply.hash!==model.hash||(model.expectFailure&&reply.failedSteps===0)||
      (model.rain&&!Number.isFinite(reply.runoffError))||reply.run!==run||reply.engine!==52004||reply.datum!==model.datum||
@@ -38,13 +39,15 @@ export function indexReply(reply,run,model){
   });
   if(time.length!==model.count&&time.length!==model.count-1)throw Error('Incomplete results');
   const series=new Map();
-  columns.forEach(({kind,id,units,quantity,values},i)=>{
+  for(let i=0;i<model.assets.length;i++){
+    if(!Object.hasOwn(columns,i)||!columns[i])throw Error('Missing simulation series');
+    const {kind,id,units,quantity,values}=columns[i];
     const expected=model.assets[i];
     if(id!==expected.id||expected.from!==columns[i].from||expected.to!==columns[i].to||kind!==expected.kind||units!==expected.units||quantity!==expected.quantity||
        !(values instanceof Float64Array)||values.length!==time.length||!values.every(Number.isFinite))
       throw Error('Invalid simulation series');
-    series.set(JSON.stringify([kind,id]),values);
-  });
+    series.set(JSON.stringify([kind,id]),values.slice());
+  }
   if(model.mixed){
     const rates=series.get(JSON.stringify(['rainfall','S']));
     const losses=series.get(JSON.stringify(['infiltration','S']));
@@ -57,6 +60,11 @@ export function indexReply(reply,run,model){
       const i=index.get(stamp);
       return i===undefined?null:series.get(JSON.stringify([kind,id]))?.[i]??null;
     }});
+}
+
+// Workbench qualification screen, independent of native convergence status.
+export function profileEligible(result){
+  return result.warnings===0&&result.converged===true&&Math.abs(result.continuity)<1;
 }
 
 export function session(createWorker){

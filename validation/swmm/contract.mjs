@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {indexReply,inspect,session,qualify} from './session.mjs';
+import {profileEligible,indexReply,inspect,session,qualify} from './session.mjs';
 
 const input=await readFile(new URL('../../docs/reviews/consolidated-enhancement/evidence/swmm-dynamic-control/dynamic-control.inp',import.meta.url));
 const datum='Synthetic local datum';
@@ -22,7 +22,8 @@ for(const change of [
   x=>delete x.hash,x=>x.hash='0'.repeat(64),x=>x.run++,x=>x.engine--,x=>x.datum='other',x=>x.time[1]=x.time[0],x=>x.time[0]++,
   x=>x.columns.pop(),x=>x.columns[0].units='ft',x=>x.columns[2].from='OUT',
   x=>x.columns[0].values[0]=NaN,x=>x.columns[0].kind='link',x=>x.columns[1].id='J1',
-  x=>x.columns[0].values=new Float64Array(1),x=>x.continuity=Infinity
+  x=>x.columns[0].values=new Float64Array(1),x=>x.continuity=Infinity,
+  x=>x.error=true,x=>delete x.columns[1],x=>x.columns=new Array(model.assets.length)
 ]){
   const reply=frame();change(reply);
   assert.throws(()=>indexReply(reply,1,model));
@@ -160,3 +161,14 @@ for(const [before,after] of [
 }
 assert.equal(launches,0);
 console.log('PASS invalid surface controls and inconsistent infiltration reply rejected');
+
+const replyForProfile=frame();
+const indexed=indexReply(replyForProfile,1,model);
+const original=indexed.sample('node','J1',model.first);
+replyForProfile.columns[0].values[0]=12345;
+assert.equal(indexed.sample('node','J1',model.first),original);
+for(const continuity of [-1,1,-1.01,1.01,NaN])assert(!profileEligible({...indexed,continuity}));
+for(const continuity of [-0.999,0,0.999])assert(profileEligible({...indexed,continuity}));
+assert(!profileEligible({...indexed,warnings:1}));
+assert(!profileEligible({...indexed,converged:false}));
+console.log('PASS dense owned columns and strict continuity, warning and convergence gates');

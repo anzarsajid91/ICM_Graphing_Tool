@@ -4,8 +4,16 @@ let sequence=0;
 
 function download(graph,lines,description){
   const svg=document.createElementNS(graph.namespaceURI,'svg');
+  // Reserve width for long source IDs and arbitrary named vertical datums.
+  // Keep each endpoint and the complete datum together in the exported text.
+  const measure=document.createElement('canvas').getContext('2d');
+  const lengths=lines.map((line,i)=>{
+    measure.font=(i?'14':'18')+'px sans-serif';
+    return Math.ceil(measure.measureText(line).width);
+  });
+  const width=Math.max(1060,...lengths.map(length=>length+48));
   const top=24+lines.length*23;
-  svg.setAttribute('viewBox','0 0 1060 '+(top+348));
+  svg.setAttribute('viewBox','0 0 '+width+' '+(top+348));
   svg.setAttribute('font-family','sans-serif');
   function add(tag,attributes,text){
     const el=document.createElementNS(svg.namespaceURI,tag);
@@ -15,10 +23,10 @@ function download(graph,lines,description){
   }
   add('desc',{},description);
   add('rect',{width:'100%',height:'100%',fill:'white'});
-  lines.forEach((line,i)=>add('text',{x:20,y:28+i*23,'font-size':i?14:18,fill:'#173549'},line));
+  lines.forEach((line,i)=>add('text',{x:20,y:28+i*23,'font-size':i?14:18,fill:'#173549',textLength:lengths[i],lengthAdjust:'spacingAndGlyphs'},line));
   const copy=graph.cloneNode(true);
   copy.setAttribute('width',1020);copy.setAttribute('height',330);
-  copy.setAttribute('x',20);copy.setAttribute('y',top);
+  copy.setAttribute('x',(width-1020)/2);copy.setAttribute('y',top);
   svg.append(copy);
   const link=document.createElement('a');
   link.href=URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)],{type:'image/svg+xml'}));
@@ -101,7 +109,7 @@ export function openSetup({drawProfile,longSection,settings}){
           const checked=core.indexReply(data,id,{...model,hash});
           stop();
           const diagnostics=checked.warnings+' warnings · '+checked.failedSteps+' unconverged steps · routing continuity error '+checked.continuity.toFixed(5)+'%';
-          if(checked.warnings||!checked.converged||Math.abs(checked.continuity)>=1){
+          if(!core.profileEligible(checked)){
             status.textContent='Results withheld · '+diagnostics;return;
           }
           result=checked;open.disabled=false;
