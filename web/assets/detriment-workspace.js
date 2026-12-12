@@ -4,6 +4,8 @@ const $=id=>document.getElementById(id);
 const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const forced=new WeakMap(),configs={},results={};
 let kind='flooding',generation=0,busy=false,selected=null,poolSignature='',drawerReturnFocus=null;
+const RESULT_PAGE_SIZE=75;
+let resultPage=0;
 const titles={flooding:'Flooding detriment',level:'Level detriment',spill:'Spill detriment'};
 const isReport=item=>item?.status==='ready'&&item.parsed?.metadata?.source_kind==='detriment_report';
 const reports=()=>[...state.files.values()].filter(isReport);
@@ -119,10 +121,10 @@ function applyIdList(){
   if(p.ids.length&&!c.asset_ids.length){c.filter_before_ids=c.filter;c.sort_before_ids=c.sort;}
   c.asset_ids=p.ids;c.asset_ids_source=c.asset_ids_text;c.asset_ids_active_column=c.asset_ids_column;c.asset_ids_duplicates=p.duplicates;
   if(p.ids.length){c.filter='all';c.search='';c.sort='list';}else restoreListFilters(c);
-  selected=null;renderIdPreview();renderResults();
+  selected=null;resultPage=0;renderIdPreview();renderResults();
 }
 function restoreListFilters(c){c.filter=c.filter_before_ids||'detriment';c.sort=c.sort_before_ids||'severity';delete c.filter_before_ids;delete c.sort_before_ids;}
-function clearIdList(){const c=config();c.asset_ids_text='';c.asset_ids_source='';c.asset_ids_column='auto';c.asset_ids_active_column='auto';c.asset_ids_duplicates=0;c.asset_ids=[];c.search='';restoreListFilters(c);selected=null;$('dtAssetIds').value='';renderIdPreview();renderResults();}
+function clearIdList(){const c=config();c.asset_ids_text='';c.asset_ids_source='';c.asset_ids_column='auto';c.asset_ids_active_column='auto';c.asset_ids_duplicates=0;c.asset_ids=[];c.search='';restoreListFilters(c);selected=null;resultPage=0;$('dtAssetIds').value='';renderIdPreview();renderResults();}
 function bindIdSelector(){
   $('dtAssetIds').addEventListener('input',e=>{config().asset_ids_text=e.target.value;renderIdPreview();});
   $('dtApplyIds').onclick=applyIdList;$('dtClearIds').onclick=clearIdList;renderIdPreview();
@@ -162,16 +164,67 @@ function idSelectionEvidence(){const c=config();return {ids:c.asset_ids.slice(),
 function exportViewSignature(){return JSON.stringify({filter:config().filter,search:config().search,sort:config().sort,selection:idSelectionEvidence(),selected});}
 function renderResults(){
   if(!$('dtResults'))return;const r=results[kind],c=config();$('dtExportCsv').disabled=!r;$('dtExportHtml').disabled=!r;if($('dtExportViewCsv'))$('dtExportViewCsv').disabled=!r;if($('dtExportViewHtml'))$('dtExportViewHtml').disabled=!r;
-  if(!r){$('dtResults').innerHTML='<div class="dt-empty"><span class="dt-empty-mark">Δ</span><h3>Compare your ICM report evidence</h3><p>Select baseline A and proposed B, verify the mapped columns and assessment criteria, then calculate.</p><button type="button" id="dtGoData">Open data sources</button></div>';$('dtGoData').onclick=()=>window.__ICM_PRECISION_WORKBENCH__.navigate('data','time-series',true);$('dtDrawer').hidden=true;return;}
+  if(!r){resultPage=0;$('dtResults').innerHTML='<div class="dt-empty"><span class="dt-empty-mark">Δ</span><h3>Compare your ICM report evidence</h3><p>Select baseline A and proposed B, verify the mapped columns and assessment criteria, then calculate.</p><button type="button" id="dtGoData">Open data sources</button></div>';$('dtGoData').onclick=()=>window.__ICM_PRECISION_WORKBENCH__.navigate('data','time-series',true);$('dtDrawer').hidden=true;return;}
   const rows=visibleRows(),active=c.asset_ids.length>0,selection=idMatchSummary(r.rows,c.asset_ids),s=active?summariseRows(rows):r.summary;
   if(active&&selected&&!rows.some(row=>row.asset_id===selected))selected=null;
   const viewStatus=active?(rows.length?(s.unresolved?'partial':'complete'):'unavailable'):r.status;
   $('dtStatus').textContent='Assessment complete · '+s.detriment+' detriment · '+s.unresolved+' unresolved.'+(kind==='spill'?' '+(active?rows:r.rows).filter(row=>row.count_status==='detriment'||row.duration_status==='detriment').length+' assets breach at least one criterion. Incomplete evidence can overlap an adverse result.':'')+(active?' Applied list: '+selection.requested+' requested, '+rows.length+' shown.':'')+' Full exports ignore the current table filter; current-view exports reproduce it.';
   const selectionHtml=active?'<section class="dt-selection-status" aria-label="Applied asset selection"><strong>'+selection.requested+' requested · '+selection.found+' found · '+selection.absent.length+' absent from both reports</strong><p>Tables, charts and current-view exports use the applied list and current view filters. Full exports use the entire applied assessment scope. '+c.asset_ids_duplicates+(c.asset_ids_duplicates===1?' duplicate removed.':' duplicates removed.')+'</p>'+(selection.absent.length?'<details><summary>IDs absent from both reports</summary><p>'+escape(selection.absent.join(', '))+'</p></details>':'')+'</section>':'';
-  $('dtResults').innerHTML='<div class="dt-comparison"><strong>'+escape(r.scenario_a.name)+' <span>→</span> '+escape(r.scenario_b.name)+'</strong><span>'+escape(r.scenario_a.scope)+' · '+s.matched+'/'+s.assets+' matched · '+escape(viewStatus)+' evidence</span></div>'+selectionHtml+'<div class="dt-metrics">'+[['Matched assets',s.matched,''],['Detriment',s.detriment,'danger'],['Maximum increase',number(s.max_increase,true)+'<small class="dt-metric-unit">'+escape(kind==='spill'?r.count_unit||'spills':kind==='level'?'m':'m³')+'</small>',''],['Risk / unresolved',s.risk+' / '+s.unresolved,'warning']].map(([t,v,color])=>'<div class="dt-metric '+color+'"><span>'+t+'</span><strong>'+v+'</strong></div>').join('')+'</div><section class="dt-chart-panel"><h3>'+(kind==='spill'?(r.count_unit==='spills'?'Spill count change':'Exported row count change'):'Change by asset')+'</h3><p class="dt-muted">'+(kind==='spill'?'Actual duration change is shown separately below.':'Positive values show an increase from baseline A. Dashed line marks the tolerance.')+' Largest 20 comparable changes by absolute magnitude shown.'+(active?' From the applied list and current view filters.':' Across the assessed population before table filters.')+'</p><div id="dtChart"></div>'+((kind==='level'||kind==='spill')?'<h3>Scenario A / B · '+(kind==='level'?'maximum level':'spill count')+'</h3><div id="dtPairedChart"></div>':'')+(kind==='spill'?'<h3>Actual duration change (hours)</h3><div id="dtDurationChart"></div>':'')+'</section><section class="dt-table-panel"><div class="dt-table-tools">'+label('Show',selectInput('filter',[['detriment','Detriment only'],['all',active?'All selected assets':'All assets'],['risk','Risk / within tolerance'],...(kind==='flooding'?[['new_flooding','New flooding']]:kind==='level'?[['new_freeboard_breach','New freeboard breach'],['existing_breach_worsening','Existing breach worsening']]:[['spill_count_detriment','Increased spill count'],['duration_increase','Increased duration']]),['improvement','Improved'],['unresolved','Unresolved']],c.filter))+label('Find asset',input('search',c.search,'search','placeholder="Manhole or CSO ID"'))+label('Sort',selectInput('sort',[...(active?[['list','Pasted list order']]:[]),['severity','Severity'],['delta','Largest increase'],['asset','Asset ID']],c.sort))+'<span>'+rows.length+' shown</span></div><div class="dt-scroll"><table id="dtTable"><thead><tr><th>Asset</th><th>Status</th><th>A ('+escape(r.rows[0]?.unit||'')+')</th><th>B ('+escape(r.rows[0]?.unit||'')+')</th><th>Δ B − A</th>'+(kind==='level'?'<th>Freeboard A / B (m)</th>':kind==='spill'?'<th>Duration A / B (h)</th><th>Δ duration (h)</th>':'')+'<th>Assessment flags</th><th>Evidence</th></tr></thead><tbody>'+rows.map(row=>'<tr><td><strong>'+escape(row.asset_id)+'</strong></td><td>'+badge(row)+'</td><td>'+number(row.a)+'</td><td>'+number(row.b)+'</td><td class="dt-delta">'+number(row.delta,true)+' '+escape(row.unit)+'</td>'+(kind==='level'?'<td>'+number(row.freeboard_a)+' / '+number(row.freeboard_b)+'</td>':kind==='spill'?'<td>'+number(row.duration_a_hours)+' / '+number(row.duration_b_hours)+'</td><td>'+number(row.duration_delta_hours,true)+'</td>':'')+'<td>'+spillCriteriaText(row)+escape(row.flags.map(x=>x.replaceAll('_',' ')).join(' · '))+'</td><td><button type="button" data-asset="'+escape(row.asset_id)+'">Inspect</button></td></tr>').join('')+'</tbody></table>'+(rows.length?'':'<p class="dt-muted">No assets match this filter.</p>')+'</div></section>';
-  $('dtResults').querySelectorAll('[data-key]').forEach(el=>el.addEventListener(el.tagName==='SELECT'?'change':'input',()=>{const key=el.dataset.key,v=el.value;setKey(key,v);if(key==='search'){const focus=el.selectionStart;renderResults();const next=$('dtResults').querySelector('[data-key="search"]');next.focus();next.setSelectionRange(focus,focus);}else renderResults();}));
-  $('dtResults').querySelectorAll('[data-asset]').forEach(b=>b.onclick=()=>{drawerReturnFocus=b;selected=b.dataset.asset;renderDrawer();$('dtClose')?.focus({preventScroll:true});});
+  $('dtResults').innerHTML='<div class="dt-comparison"><strong>'+escape(r.scenario_a.name)+' <span>→</span> '+escape(r.scenario_b.name)+'</strong><span>'+escape(r.scenario_a.scope)+' · '+s.matched+'/'+s.assets+' matched · '+escape(viewStatus)+' evidence</span></div>'+selectionHtml+'<div class="dt-metrics">'+[['Matched assets',s.matched,''],['Detriment',s.detriment,'danger'],['Maximum increase',number(s.max_increase,true)+'<small class="dt-metric-unit">'+escape(kind==='spill'?r.count_unit||'spills':kind==='level'?'m':'m³')+'</small>',''],['Risk / unresolved',s.risk+' / '+s.unresolved,'warning']].map(([t,v,color])=>'<div class="dt-metric '+color+'"><span>'+t+'</span><strong>'+v+'</strong></div>').join('')+'</div><section class="dt-chart-panel"><h3>'+(kind==='spill'?(r.count_unit==='spills'?'Spill count change':'Exported row count change'):'Change by asset')+'</h3><p class="dt-muted">'+(kind==='spill'?'Actual duration change is shown separately below.':'Positive values show an increase from baseline A. Dashed line marks the tolerance.')+' Largest 20 comparable changes by absolute magnitude shown.'+(active?' From the applied list and current view filters.':' Across the assessed population before table filters.')+'</p><div id="dtChart"></div>'+((kind==='level'||kind==='spill')?'<h3>Scenario A / B · '+(kind==='level'?'maximum level':'spill count')+'</h3><div id="dtPairedChart"></div>':'')+(kind==='spill'?'<h3>Actual duration change (hours)</h3><div id="dtDurationChart"></div>':'')+'</section><section class="dt-table-panel"><div class="dt-table-tools">'+label('Show',selectInput('filter',[['detriment','Detriment only'],['all',active?'All selected assets':'All assets'],['risk','Risk / within tolerance'],...(kind==='flooding'?[['new_flooding','New flooding']]:kind==='level'?[['new_freeboard_breach','New freeboard breach'],['existing_breach_worsening','Existing breach worsening']]:[['spill_count_detriment','Increased spill count'],['duration_increase','Increased duration']]),['improvement','Improved'],['unresolved','Unresolved']],c.filter))+label('Find asset',input('search',c.search,'search','placeholder="Manhole or CSO ID"'))+label('Sort',selectInput('sort',[...(active?[['list','Pasted list order']]:[]),['severity','Severity'],['delta','Largest increase'],['asset','Asset ID']],c.sort))+'</div><div class="dt-actions"><button type="button" id="dtResultsPrev" aria-controls="dtTable">Previous assets</button> <button type="button" id="dtResultsNext" aria-controls="dtTable">Next assets</button></div><p id="dtResultsRange" class="dt-muted" role="status"></p><div class="dt-scroll"><table id="dtTable"><thead><tr><th>Asset</th><th>Status</th><th>A ('+escape(r.rows[0]?.unit||'')+')</th><th>B ('+escape(r.rows[0]?.unit||'')+')</th><th>Δ B − A</th>'+(kind==='level'?'<th>Freeboard A / B (m)</th>':kind==='spill'?'<th>Duration A / B (h)</th><th>Δ duration (h)</th>':'')+'<th>Assessment flags</th><th>Evidence</th></tr></thead><tbody></tbody></table></div></section>';
+  $('dtResults').querySelectorAll('[data-key]').forEach(el=>el.addEventListener(el.tagName==='SELECT'?'change':'input',()=>{
+    const key=el.dataset.key,caret=el.selectionStart;
+    setKey(key,el.value);
+    resultPage=0;
+    renderResults();
+    const control=$('dtResults').querySelector('[data-key="'+key+'"]');
+    control.focus({preventScroll:true});
+    if(key==='search')control.setSelectionRange(caret,caret);
+  }));
+  const previous=$('dtResultsPrev'),next=$('dtResultsNext');
+  previous.onclick=()=>{
+    resultPage--;
+    renderResultPage(rows);
+    if(previous.disabled)next.focus();
+  };
+  next.onclick=()=>{
+    resultPage++;
+    renderResultPage(rows);
+    if(next.disabled)previous.focus();
+  };
+  $('dtTable').tBodies[0].onclick=event=>{
+    const button=event.target.closest('button[data-asset]');
+    if(!button)return;
+    drawerReturnFocus=button;
+    selected=button.dataset.asset;
+    renderDrawer();
+    $('dtClose')?.focus({preventScroll:true});
+  };
+  renderResultPage(rows);
   drawCharts(active?{...r,rows}:r);renderDrawer();
+}
+function resultRowHtml(row){
+  const criteriaCells=kind==='level'
+    ? '<td>'+number(row.freeboard_a)+' / '+number(row.freeboard_b)+'</td>'
+    : kind==='spill'
+      ? '<td>'+number(row.duration_a_hours)+' / '+number(row.duration_b_hours)+'</td><td>'+number(row.duration_delta_hours,true)+'</td>'
+      : '';
+  return '<tr><td><strong>'+escape(row.asset_id)+'</strong></td><td>'+badge(row)+'</td><td>'+number(row.a)+
+    '</td><td>'+number(row.b)+'</td><td class="dt-delta">'+number(row.delta,true)+' '+escape(row.unit)+'</td>'+criteriaCells+
+    '<td>'+spillCriteriaText(row)+escape(row.flags.map(flag=>flag.replaceAll('_',' ')).join(' · '))+
+    '</td><td><button type="button" data-asset="'+escape(row.asset_id)+'">Inspect</button></td></tr>';
+}
+function renderResultPage(rows){
+  const pageCount=Math.ceil(rows.length/RESULT_PAGE_SIZE);
+  resultPage=Math.max(0,Math.min(resultPage,pageCount-1));
+  const start=resultPage*RESULT_PAGE_SIZE,end=Math.min(rows.length,start+RESULT_PAGE_SIZE);
+  $('dtTable').tBodies[0].innerHTML=rows.slice(start,end).map(resultRowHtml).join('');
+  const previous=$('dtResultsPrev'),next=$('dtResultsNext');
+  previous.parentElement.hidden=pageCount<2;
+  previous.disabled=resultPage===0;
+  next.disabled=resultPage+1>=pageCount;
+  $('dtResultsRange').textContent=rows.length
+    ? 'Showing '+(start+1)+'–'+end+' of '+rows.length+' assets'
+    : 'No assets match this filter.';
 }
 function chartFigures(r){
   const kind=r.kind,figures=[];
@@ -202,7 +255,7 @@ function renderDrawer(){
   const row=results[kind]?.rows.find(x=>x.asset_id===selected),drawer=$('dtDrawer');drawer.hidden=!row;if(!row){resizeAssessmentCharts();return;}
   drawer.innerHTML='<button class="dt-close" id="dtClose" type="button" aria-label="Close asset evidence">×</button><small>ASSET EVIDENCE</small><h2>'+escape(row.asset_id)+'</h2>'+badge(row)+'<p>'+spillCriteriaText(row)+escape(row.flags.map(x=>x.replaceAll('_',' ')).join(' · '))+'</p><p><strong>Δ '+number(row.delta,true)+' '+escape(row.unit)+'</strong></p>'+(kind==='level'?'<p>Ground A / B: '+number(row.ground_a)+' / '+number(row.ground_b)+' m<br>Freeboard A / B: '+number(row.freeboard_a)+' / '+number(row.freeboard_b)+' m</p>':'')+(kind==='level'?'<h3>A / B elevation section</h3><div id="dtSectionChart"></div>':kind==='spill'?'<h3>Exceedance timeline · model clock</h3><div id="dtTimelineChart"></div><p class="dt-muted">Bars show exported start/end spans. Actual exceedance duration is retained independently; a spill-block span can include non-spilling intervals.</p>':'')+'<h3>Scenario A · raw report</h3>'+rawEvidence(row.evidence_a)+'<h3>Scenario B · raw report</h3>'+rawEvidence(row.evidence_b)+(kind==='spill'?['a','b'].map(s=>'<h3>Scenario '+s.toUpperCase()+' · exceedance details</h3>'+((row['details_'+s]||[]).length?'<div class="dt-scroll"><table><thead><tr><th>Start</th><th>End</th><th>Actual duration (h)</th></tr></thead><tbody>'+row['details_'+s].map(e=>'<tr><td>'+escape(e.start)+'</td><td>'+escape(e.end)+'</td><td>'+number(e.duration_hours)+'</td></tr>').join('')+'</tbody></table></div>':'<p class="dt-muted">No detail report linked.</p>')).join(''):'')+'<p class="dt-muted">Display values use up to six decimal places. CSV retains calculated numeric precision and raw source evidence.</p>';
   drawEvidenceCharts(row);resizeAssessmentCharts();
-  $('dtClose').onclick=()=>{const id=selected;selected=null;drawer.hidden=true;resizeAssessmentCharts();const target=drawerReturnFocus?.isConnected?drawerReturnFocus:$('dtResults')?.querySelector('[data-asset="'+CSS.escape(id||'')+'"]');target?.focus({preventScroll:true});drawerReturnFocus=null;};
+  $('dtClose').onclick=()=>{const id=selected;selected=null;drawer.hidden=true;resizeAssessmentCharts();const target=drawerReturnFocus?.isConnected?drawerReturnFocus:$('dtResults')?.querySelector('[data-asset="'+CSS.escape(id||'')+'"]');(target||$('dtResults')?.querySelector('[data-key="filter"]'))?.focus({preventScroll:true});drawerReturnFocus=null;};
   drawer.onkeydown=event=>{if(event.key==='Escape'){event.preventDefault();$('dtClose')?.click();}};
 }
 function resizeAssessmentCharts(){if(!window.Plotly)return;requestAnimationFrame(()=>{for(const id of ['dtChart','dtPairedChart','dtDurationChart']){const el=$(id);if(el?.data)Promise.resolve(Plotly.Plots.resize(el)).catch(()=>{});}});}
@@ -272,7 +325,7 @@ async function calculate(){
     let chartError=null;
     try{await loadVendorScript('Plotly');}catch(error){chartError=error;}
     if(runGeneration!==generation||runKind!==kind)return;
-    results[kind]=result;selected=null;renderIdPreview();renderResults();
+    results[kind]=result;selected=null;resultPage=0;renderIdPreview();renderResults();
     if(chartError)$('dtStatus').textContent+=' '+assessmentErrorMessage(chartError);
   }catch(err){if(runGeneration===generation&&runKind===kind){results[kind]=null;renderResults();$('dtStatus').textContent=assessmentErrorMessage(err);}}finally{busy=false;$('runDetrimentBtn').disabled=false;}
 }
@@ -361,6 +414,11 @@ function schematicEvidence(page){
 function openSchematicEvidence(page,id){
   if(!schematicEvidence(page)?.rows.has(id))return;
   window.__ICM_PRECISION_WORKBENCH__.navigate('detriment',page,true);
+  const rows=visibleRows(),index=rows.findIndex(row=>row.asset_id===id);
+  if(index>=0){
+    resultPage=Math.floor(index/RESULT_PAGE_SIZE);
+    renderResultPage(rows);
+  }
   selected=id;
   drawerReturnFocus=null;
   renderDrawer();
@@ -372,6 +430,6 @@ function assessmentPairs(){
 }
 window.ICMDetriment={schematicEvidence,openSchematicEvidence,assessmentPairs,escape,csvCell,csv,sectionData,timelineData,pairedData,relinkSource,reportOnlyWorkspace,filterRows,parseIdList,selectIdRows,idMatchSummary,summariseRows,idSelectionEvidence,visibleRows,scopedRows,isReport,detectReport,reportKind,assessmentErrorMessage,refresh,batchContext,batchArguments,calculateBatch,currentCategory:()=>kind,result:()=>results[kind],config:()=>config(),routes:{label:'Detriment Assessment',icon:'verify',pages:Object.fromEntries(Object.entries(titles).map(([k,t])=>[k,{label:t,title:t,description:'Compare baseline A with proposed B using ICM report evidence, explicit criteria and auditable asset-level results.',tab:'detriment',root:()=>$('tab-detriment')}]))}};
 window.addEventListener('icm:source-pool-changed',refresh);
-window.addEventListener('icm:route-changed',e=>{if(e.detail.workspace==='detriment'&&Object.hasOwn(titles,e.detail.page)){if(kind!==e.detail.page){kind=e.detail.page;generation++;selected=null;}renderForm();renderResults();$('dtTitle').textContent=titles[kind];}});
+window.addEventListener('icm:route-changed',e=>{if(e.detail.workspace==='detriment'&&Object.hasOwn(titles,e.detail.page)){if(kind!==e.detail.page){kind=e.detail.page;generation++;selected=null;resultPage=0;}renderForm();renderResults();$('dtTitle').textContent=titles[kind];}});
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount);else mount();
 })();
