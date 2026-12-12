@@ -21,6 +21,7 @@ try{
 for(const [name,csv,nodes,links,steps] of [
   ['dynamic-control','native-samples',['J1'],['C1'],721],
   ['reversal','reversal',['J1','J2','OUT'],['C1','C2'],3600],
+  ['rain','rain',['J1','OUT'],['C1'],3600],
   ['branched','branched',['J1','J2','OUT','EAST'],['C1','C2','C3'],3600]
 ]){
 const input=await readFile(new URL(name+'.inp',fixture),'utf8');
@@ -69,9 +70,10 @@ for(const engine of [chromium,firefox]){
              second.sample(asset.kind,asset.id,stamp+1)!==null)throw Error('Incorrect time or stale run');
         }
         rows.push([stamp,...nodes.map(id=>second.sample('node',id,stamp)),
-          ...links.map(id=>second.sample('link',id,stamp))]);
+          ...links.map(id=>second.sample('link',id,stamp)),
+          ...(model.rain?['rainfall','runoff'].map(kind=>second.sample(kind,'S',stamp)):[])]);
       }
-      return {rows,steps:second.steps,failedSteps:second.failedSteps,converged:second.converged,engine:second.engine,warnings:second.warnings,continuity:second.continuity};
+      return {rows,runoffError:second.runoffError,steps:second.steps,failedSteps:second.failedSteps,converged:second.converged,engine:second.engine,warnings:second.warnings,continuity:second.continuity};
     },{input,nodes,links});
     if(name==='reversal'){
       const negative=await readFile(new URL('nonconvergent.inp',fixture),'utf8');
@@ -88,7 +90,13 @@ for(const engine of [chromium,firefox]){
     // Verify the full set of requests received by the isolated origin as well.
     assert.deepEqual(new Set(served),new Set(['/',...paths]));
     assert.equal(results.rows.length,reference.length);
-    const maxError=[0,0];
+    const rain=name==='rain';
+    const maxError=rain?[0,0,0]:[0,0];
+    if(rain){
+      assert(Math.abs(results.continuity)<1&&Math.abs(results.runoffError)<0.5);
+      assert.equal(results.rows[119][4],0);
+      assert(results.rows[119][5]>0.024);
+    }
     assert.equal(results.warnings,0);
     assert.equal(results.steps,steps);
     assert.equal(results.failedSteps,0);
@@ -99,7 +107,7 @@ for(const engine of [chromium,firefox]){
       assert.equal(actual.length,expected.length);
       actual.forEach((value,j)=>{
         assert(Number.isFinite(value));
-        const group=j<nodes.length?0:1;
+        const group=j<nodes.length?0:rain&&j===3?2:1;
         maxError[group]=Math.max(maxError[group],Math.abs(value-expected[j]));
       });
     });
@@ -109,7 +117,8 @@ for(const engine of [chromium,firefox]){
       assert(results.rows[119][4]>0&&results.rows[119][5]<0);
     }
     assert(maxError[0]<=1e-5&&maxError[1]<=1e-6);
-    console.log('Maximum errors [m, m³/s]',maxError,'served',served.length);
+    if(rain)assert(maxError[2]<=1e-5);
+    console.log(rain?'Maximum errors [m, m³/s, mm/h]':'Maximum errors [m, m³/s]',maxError,'served',served.length);
     console.log(engine.name(),results.engine,results.rows.length,results.rows[239],results.warnings,results.continuity,requests.length);
   }finally{await browser.close();}
 }

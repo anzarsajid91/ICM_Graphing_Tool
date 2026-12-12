@@ -15,7 +15,7 @@ export function install({drawProfile,longSection,settings}){
   Object.assign(dialog.style,{border:'1px solid #8b9aa8',borderRadius:'8px',padding:'20px',width:'min(934px,94vw)',maxHeight:'94vh',overflow:'auto'});
   dialog.innerHTML=`<h2>Simulation setup</h2>
     <p>Validation only · The current network stays unchanged.</p>
-    <p id="pilotFixtureHelp">SWMM 5.2.4 · <strong>dynamic-control.inp</strong>, <strong>reversal.inp</strong> or <strong>branched.inp</strong> from
+    <p id="pilotFixtureHelp">SWMM 5.2.4 · <strong>dynamic-control.inp</strong>, <strong>reversal.inp</strong>, <strong>branched.inp</strong> or <strong>rain.inp</strong> from
     <code style="overflow-wrap:anywhere">docs/reviews/consolidated-enhancement/evidence/swmm-dynamic-control/</code>.<br>EPANET 2.2 · <strong>control.inp</strong>, <strong>reverse.inp</strong> or <strong>tank.inp</strong> in the adjacent epanet-eps folder.</p>
     <label>Local model <input type="file" accept=".inp" aria-describedby="pilotFixtureHelp"></label>
     <p role="status">Select an unchanged reference file to validate it.</p>
@@ -72,6 +72,7 @@ export function install({drawProfile,longSection,settings}){
       const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
       if(token!==revision)return;
       const isSwmm=(digest==="26de0e6a77e4a8b03bd6ce3c32e407260bd604f8e299b61165403e4ced9495a2"||digest==='a8bffe38ac15f83201b24d60740be38c9481f95da5d28682823292ee25a4fac3'||
+          digest==='239096bf2b099c14b7dbc6e495f86e8ad9cdc207919b1d9a97c0fb8908fa23ec'||
           digest==='8ed4bec6853558c5c23fc57d409178cf390a7d728bfeee89e29597b5f3276dee');
       const candidate=isSwmm?inspect(bytes,swmmDatum):await inspectEps(bytes);
       if(token!==revision)return;
@@ -86,7 +87,7 @@ export function install({drawProfile,longSection,settings}){
         destination.add(new Option([pipes[0].from,...pipes.map(p=>p.to)].join(' → '),id));
       }
       const count=model.assets.filter(asset=>asset.kind==='link').length;
-      note.textContent='Validated · '+(model.assets.length-count)+' nodes · '+count+(model.eps?' pipes · EPANET 2.2 · L/s · ':' conduit(s) · DYNWAVE · m³/s · ')+model.datum;
+      note.textContent='Validated · '+model.assets.filter(asset=>asset.kind==='node').length+' nodes · '+count+(model.eps?' pipes · EPANET 2.2 · L/s · ':' conduit(s) · DYNWAVE · m³/s · ')+model.datum;
     }catch{if(token===revision)note.textContent='Unsupported input. Choose an unchanged file from the reference folder shown above.';}
   };
   run.onclick=async()=>{
@@ -126,6 +127,11 @@ export function install({drawProfile,longSection,settings}){
     const summary=panel.querySelector('p');
     summary.style.whiteSpace='pre-line';
     const lines=[heads,flows,route];
+    if(model.rain){
+      const rate=result.sample('rainfall','S',stamp);
+      const runoff=result.sample('runoff','S',stamp);
+      lines.splice(2,0,'Surface S · rain '+rate.toFixed(1)+' mm/h · runoff '+runoff.toFixed(8)+' m³/s · run continuity error '+result.runoffError.toFixed(3)+'% (runoff)');
+    }
     if(model.tank){
       const volume=result.sample('node','B',stamp,'volume');
       const status=result.sample('link','RA',stamp,'status');

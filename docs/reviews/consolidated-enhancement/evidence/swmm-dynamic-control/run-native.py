@@ -38,8 +38,9 @@ def ok(code):
 negative = sys.argv[1:] == ['--nonconvergent']
 reverse = negative or sys.argv[1:] == ['--reversal']
 branched = sys.argv[1:] == ['--branched']
-if sys.argv[1:] and not (reverse or branched):
-    raise ValueError('Use --reversal, --branched or --nonconvergent')
+rain = sys.argv[1:] == ['--rain']
+if sys.argv[1:] and not (reverse or branched or rain):
+    raise ValueError('Use --rain, --reversal, --branched or --nonconvergent')
 inp = str(ROOT / ('reversal.inp' if reverse else 'dynamic-control.inp')).encode()
 if negative:
     inp = str(ROOT / 'nonconvergent.inp').encode()
@@ -51,6 +52,10 @@ if branched:
     nodes = ['J1', 'J2', 'OUT', 'EAST']
     links = ['C1', 'C2', 'C3']
     target = ROOT / 'branched.csv'
+if rain:
+    inp = bytes(ROOT / 'rain.inp')
+    nodes = ['J1', 'OUT']
+    target = ROOT / 'rain.csv'
 rpt = str(RUN_DIR / 'native.rpt').encode()
 out = str(RUN_DIR / 'native.out').encode()
 ok(lib.swmm_open(inp, rpt, out))
@@ -58,6 +63,8 @@ try:
     assert lib.swmm_getVersion() == 52004
     columns = [(304, lib.swmm_getIndex(2, name.encode())) for name in nodes]
     columns.extend((410, lib.swmm_getIndex(3, name.encode())) for name in links)
+    if rain:
+        columns.extend((code, lib.swmm_getIndex(1, b'S')) for code in (202, 205))
     assert all(idx >= 0 for _, idx in columns)
     ok(lib.swmm_start(1))
     elapsed = c.c_double()
@@ -93,12 +100,20 @@ finally:
 if negative:
     print('Known failure reproduced, no reference samples published')
     sys.exit(0)
+if rain:
+    report = (RUN_DIR / 'native.rpt').read_text().splitlines()
+    rainfall, = [float(row.split()[-1]) for row in report if 'Total Precipitation' in row]
+    runoff, routing = [float(row.split()[-1]) for row in report if 'Continuity Error (%)' in row]
+    assert abs(rainfall - 3) < 0.001 and abs(runoff) < 0.5 and abs(routing) < 1
+    assert all(row[-2] == (12 if 300 <= (row[0]-START).total_seconds() < 1200 else 0) for row in rows)
+    assert max(row[-1] for row in rows) > 0
 if reverse:
     assert 'Convergence obtained at all time steps.' in (RUN_DIR / 'native.rpt').read_text()
     assert min(row[-1] for row in rows) < 0 < max(row[-1] for row in rows)
 with target.open('w', newline='') as f:
     w = csv.writer(f, lineterminator='\n')
-    w.writerow(['elapsed_s', 'model_clock'] + [n+'_head_m' for n in nodes] + [l+'_signed_flow_m3_s' for l in links])
+    extra = ['S_mm_h', 'S_runoff_m3_s'] if rain else []
+    w.writerow(['elapsed_s', 'model_clock'] + [n+'_head_m' for n in nodes] + [l+'_signed_flow_m3_s' for l in links] + extra)
     for i, (timestamp, *values) in enumerate(rows):
         w.writerow([(i + 1) * REPORT_STEP_S, timestamp.isoformat(sep=' '), *(f'{v:.12g}' for v in values)])
 print(f'SWMM 5.2.4 commit {SWMM_COMMIT}; saved_periods={periods}; warnings={warnings}')

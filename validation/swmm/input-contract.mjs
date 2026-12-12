@@ -30,7 +30,7 @@ function unique(rows){
   }
 }
 export function settings(sections){
-  directives(sections.get('REPORT'),reporting);
+  directives(sections.get('REPORT'),sections.has('RAINGAGES')?{...reporting,SUBCATCHMENTS:'ALL'}:reporting);
   return directives(sections.get('OPTIONS'),options);
 }
 export function validateInputs(sections,get,start,span,duration){
@@ -78,7 +78,24 @@ export function validateInputs(sections,get,start,span,duration){
     scalar(x);scalar(y);
   }
   const inflows=sections.get('INFLOWS')||[];
-  if(!inflows.length)throw Error('Missing inflow');
+  const rain=sections.has('RAINGAGES');
+  // One reviewed synthetic surface only. No distributed or external sources.
+  const surface={
+    RAINGAGES:'G INTENSITY 0:05 1.0 TIMESERIES RAIN',
+    SUBCATCHMENTS:'S G J1 1 100 100 1 0',
+    SUBAREAS:'S 0.012 0.10 0 0 100 OUTLET',
+    INFILTRATION:'S 75 5 4 7 0'
+  };
+  for(const [section,expected] of Object.entries(surface)){
+    const rows=sections.get(section);
+    if(rain?(rows?.length!==1||rows[0].join(' ')!==expected):rows!==undefined)
+      throw Error('Unsupported rainfall or surface configuration');
+  }
+  if(rain){
+    if(!ids.has('J1')||span!==3600000||wet!==5000||dry!==5000||sections.has('INFLOWS'))
+      throw Error('Unsupported rainfall timing or outlet');
+    requireSeries('RAIN');
+  }else if(!inflows.length)throw Error('Missing inflow');
   unique(inflows);
   for(const [id,quantity,name,kind,conversion,factor,base,...extra] of inflows){
     if(extra.length||!ids.has(id)||quantity!=='FLOW'||kind!=='FLOW'||
@@ -93,7 +110,10 @@ export function validateInputs(sections,get,start,span,duration){
       throw Error('Expected inline model-clock samples');
     const time=duration(clock+':00');
     if(entry.last===null?time!==0:time<=entry.last)throw Error('Missing start or unordered sample');
-    scalar(value);entry.last=time;
+    const amount=scalar(value);
+    if(rain&&(amount<0||amount>12||time>span||(entry.last!==null&&time-entry.last!==300000)))
+      throw Error('Require explicit five-minute rainfall including dry intervals');
+    entry.last=time;
   }
   for(const entry of series.values())if(entry.last===null||entry.last<span)
     throw Error('Incomplete time-series support');

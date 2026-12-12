@@ -111,3 +111,18 @@ for(const [before,after] of [
 }
 assert.equal(launches,0);
 console.log('PASS branched paths and six invalid branch controls');
+
+const rain=await readFile(new URL('../../docs/reviews/consolidated-enhancement/evidence/swmm-dynamic-control/rain.inp',import.meta.url),'utf8');
+assert.equal(inspect(Buffer.from(rain),datum).rain,true);
+for(const [before,after] of [
+  ['RAIN 00:10 12',''],['RAIN 00:25 0',''],['RAIN 00:10 12','RAIN 00:10 -1'],
+  ['TIMESERIES RAIN','FILE private.dat'],['INTENSITY','VOLUME'],['G J1','G J2'],
+  ['0:05 1.0','0:15 1.0'],['S G J1 1 100','S G J1 1 99'],
+  ['[INFILTRATION]','[INFLOWS]'],['[SUBAREAS]','[SUBAREAS]\nS 0.012 0.10 0 0 100 OUTLET']
+]){
+  const changed=rain.replace(before,after);
+  assert.notEqual(changed,rain);
+  await assert.rejects(guarded.start(Buffer.from(changed),datum));
+}
+assert.equal(launches,0);
+console.log('PASS ten malformed or unsupported rainfall controls rejected before launch');

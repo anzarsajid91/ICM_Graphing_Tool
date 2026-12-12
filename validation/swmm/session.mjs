@@ -3,7 +3,7 @@ import {settings,validateInputs} from './input-contract.mjs';
 // Development harness. One worker and one owned byte copy per run.
 export function indexReply(reply,run,model){
   const {time,columns}=reply;
-  if(reply.run!==run||reply.engine!==52004||reply.datum!==model.datum||
+  if((model.rain&&!Number.isFinite(reply.runoffError))||reply.run!==run||reply.engine!==52004||reply.datum!==model.datum||
      !(time instanceof Float64Array)||!time.length||time.length>86400||
      !Array.isArray(columns)||columns.length!==model.assets.length||
      !Number.isSafeInteger(reply.steps)||reply.steps<=0||reply.steps>model.maxSteps||
@@ -23,7 +23,7 @@ export function indexReply(reply,run,model){
       throw Error('Invalid simulation series');
     series.set(JSON.stringify([kind,id]),values);
   });
-  return Object.freeze({run,engine:reply.engine,datum:model.datum,steps:reply.steps,failedSteps:reply.failedSteps,converged:reply.failedSteps===0,continuity:reply.continuity,warnings:reply.warnings,count:time.length,
+  return Object.freeze({run,engine:reply.engine,datum:model.datum,runoffError:reply.runoffError,steps:reply.steps,failedSteps:reply.failedSteps,converged:reply.failedSteps===0,continuity:reply.continuity,warnings:reply.warnings,count:time.length,
     sample(kind,id,stamp){
       const i=index.get(stamp);
       return i===undefined?null:series.get(JSON.stringify([kind,id]))?.[i]??null;
@@ -74,7 +74,7 @@ export function inspect(bytes,datum){
     if(!line)continue;
     if(line.startsWith('[')){
       const name=line.slice(1,-1).toUpperCase();
-      if(!line.endsWith(']')||sections.has(name)||!['TITLE','OPTIONS','REPORT','JUNCTIONS','OUTFALLS','CONDUITS','XSECTIONS','INFLOWS','TIMESERIES','COORDINATES'].includes(name))
+      if(!line.endsWith(']')||sections.has(name)||!['TITLE','OPTIONS','REPORT','JUNCTIONS','OUTFALLS','CONDUITS','XSECTIONS','INFLOWS','TIMESERIES','COORDINATES','RAINGAGES','SUBCATCHMENTS','SUBAREAS','INFILTRATION'].includes(name))
         throw Error('Unsupported or duplicate model section');
       rows=[];sections.set(name,rows);
     }else{
@@ -105,6 +105,9 @@ export function inspect(bytes,datum){
   const links=sections.get('CONDUITS')||[];
   const assets=[...nodes.map(([id])=>({kind:'node',id,units:'m',quantity:'head'})),
     ...links.map(([id,from,to])=>({kind:'link',id,from,to,units:'m³/s',quantity:'flow'}))];
+  const rain=sections.has('RAINGAGES');
+  if(rain)assets.push({kind:'rainfall',id:'S',units:'mm/h',quantity:'intensity'},
+    {kind:'runoff',id:'S',units:'m³/s',quantity:'runoff'});
   if(!links.length||!nodes.length||!Number.isSafeInteger(count)||count<1||count>86400||
      assets.length*count>500000||assets.length>2000||assets.some(a=>!/^[-A-Za-z0-9_.]{1,31}$/.test(a.id))||
      new Set(assets.map(a=>a.kind+':'+a.id.toUpperCase())).size!==assets.length)
@@ -143,5 +146,5 @@ export function inspect(bytes,datum){
     return {destination,pipes:pipes.reverse()};
   });
   if(covered.size!==links.length)throw Error('Unreachable or unterminated branch');
-  return {first:start+step,step,count,assets,datum,routes,maxSteps};
+  return {first:start+step,step,count,assets,datum,routes,maxSteps,rain};
 }
