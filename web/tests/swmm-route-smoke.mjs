@@ -60,6 +60,23 @@ for(const engine of [chromium,firefox]){
         if(text===prepared[3].text)assert.match(await dialog.locator('tbody').textContent(),/00127/);
       }
     }
+    const longId='W'.repeat(30);
+    await datum.fill('W'.repeat(80));
+    await load(control.replaceAll('J1',longId+'1').replaceAll('C1',longId+'2').replace(/\bOUT\b/g,longId+'3'));
+    await wait(/Validated/);await run.click();await wait(/saved frames/);await open.click();
+    const [wide]=await Promise.all([page.waitForEvent('download'),button('Download SVG').click()]);
+    const wideSvg=await readFile(await wide.path(),'utf8');
+    assert(wideSvg.includes('W'.repeat(80))&&wideSvg.includes(longId+'3'));
+    const bounds=await page.evaluate(xml=>{
+      const svg=new DOMParser().parseFromString(xml,'image/svg+xml').documentElement;
+      document.body.append(svg);
+      const width=svg.viewBox.baseVal.width;
+      const ok=Array.from(svg.querySelectorAll(':scope > text')).every(el=>{
+        const box=el.getBBox();return box.width>0&&box.x+box.width<width;
+      });
+      svg.remove();return ok;
+    },wideSvg);
+    assert(bounds);
     await page.keyboard.press('Escape');await dialog.waitFor({state:'detached'});
     assert.deepEqual(errors,[]);guard.assertClean();console.log(engine.name(),'SWMM route PASS');
   }finally{await browser.close();}
