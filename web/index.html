@@ -25,18 +25,18 @@
   <main class="shell">
     <section class="panel source-panel">
       <div class="panel-head">
-        <div><h2>1. Source pool</h2><p>Choose a local folder, add files, or drag and drop. Source data stays on this device.</p></div>
+        <div><h2>1. Source pool</h2><p>Files stay on this device.</p></div>
         <div class="actions"><button class="btn primary" id="chooseFolderBtn">Choose folder</button><button class="btn" id="addFilesBtn">Add files</button><button class="btn quiet" id="clearPoolBtn">Clear pool</button></div>
       </div>
       <input id="fileInput" type="file" multiple accept=".hyd,.csv,.fdv,.txt,.r,.xlsx" hidden />
       <input id="folderInput" type="file" webkitdirectory multiple hidden />
-      <div class="dropzone" id="dropzone"><strong>Drop survey files or a folder here</strong><span>Recognised data: .CSV, .FDV, .R · survey association: fm_rg_assoc.xlsx</span></div>
-      <div class="pool-summary" id="poolSummary">No files loaded.</div>
+      <div class="dropzone" id="dropzone"><strong>Drop files or a folder here</strong><span>CSV, FDV, R and HYD · Survey associations in fm_rg_assoc.xlsx</span></div>
+      <div class="pool-summary" id="poolSummary" role="status">No files loaded.</div>
       <div class="table-wrap" tabindex="0" role="region" aria-label="Source files table"><table class="data-table"><thead><tr><th>File</th><th>Format</th><th>Rows</th><th>Period</th><th>Audit</th><th>Status</th><th class="source-remove-head" aria-label="Remove source"></th></tr></thead><tbody id="poolBody"></tbody></table></div>
     </section>
 
     <section class="panel mapping-panel">
-      <div class="panel-head"><div><h2>2. Assign &amp; interpret series</h2><p>Choose observed, modelled and rainfall series. Review their quantities and units, then apply the assignments.</p><small id="pendingAssignmentNotice" role="status" hidden>Selections changed. Apply assignments to update the graph and results.</small></div><button class="btn primary" id="applyMappingBtn">Apply assignments</button></div>
+      <div class="panel-head"><div><h2>2. Assign &amp; interpret series</h2><p>Check each channel’s unit before applying your selections.</p><small id="pendingAssignmentNotice" role="status" hidden>Selections changed. Apply assignments to update the graph and results.</small></div><button class="btn primary" id="applyMappingBtn">Apply assignments</button></div>
       <div class="mapping-grid">
         <label>Observed series<select id="observedSelect"><option value="">Select…</option></select></label>
         <label>Modelled / comparison series<select id="modelSelect" multiple size="4"></select><small>Ctrl/Cmd-click for multiple scenarios.</small></label>
@@ -45,10 +45,10 @@
       </div>
       <div class="mapping-status" id="comparisonBasisNotice"></div>
       <div class="series-semantics-panel" id="seriesSemanticsPanel" hidden>
-        <div class="series-semantics-copy"><strong>Selected series interpretation</strong><span>Review units for the selected roles. Known hydraulic units can be converted for display. For unitless values, assign the source unit. Rainfall unit selection is assignment only.</span></div>
+        <div class="series-semantics-copy"><strong>Selected channels</strong><span>Choose display units for hydraulic channels. If a unit is missing, assign the source unit. Rainfall values are never converted here.</span></div>
         <div class="series-semantics-rows" id="seriesSemanticsRows"></div>
       </div>
-      <div class="mapping-status" id="mappingStatus">Map at least one observed and one modelled series.</div>
+      <div class="mapping-status" id="mappingStatus" role="status">Select a series to plot. Comparison requires observed and modelled series.</div>
     </section>
 
     <nav class="tabs" aria-label="Workbench sections">

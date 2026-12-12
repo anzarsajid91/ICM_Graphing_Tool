@@ -52,13 +52,16 @@ function startOptionalPanel(route,root){
   });
 }
 function installDiagnosticLauncher(){
-  let previous=$('clearPoolBtn');
+  const tools=document.createElement('div');
+  tools.id='sourceTools';tools.className='actions';
+  tools.setAttribute('role','group');tools.setAttribute('aria-label','Source and monitor tools');
+  $('dropzone').after(tools);
   const actions=[['Source diagnostics','diagnostics',()=>window.HydraSeriesQuality.open()],
     ['Transform time series','diagnostics',()=>window.HydraSeriesQuality.transform()],
     ['Compare monitoring locations','monitorCompare',()=>window.HydraMonitorComparison.open()]];
   for(const [caption,component,open] of actions){
     const launcher=document.createElement('button');launcher.type='button';launcher.className='btn';
-    launcher.textContent=caption;launcher.setAttribute('aria-haspopup','dialog');previous.after(launcher);previous=launcher;
+    launcher.textContent=caption;launcher.setAttribute('aria-haspopup','dialog');tools.append(launcher);
     launcher.onclick=async()=>{
       if(launcher.getAttribute('aria-busy')==='true')return;
       launcher.setAttribute('aria-busy','true');
@@ -288,7 +291,7 @@ function ensureDataTimeSeriesSurface(){
     if(source){source.classList.add('pw-embedded-panel','pw-data-source-panel');setup.appendChild(source);}
     const locations=document.createElement('button');
     locations.id='pwImportMonitorLocations';locations.type='button';locations.className='btn';locations.textContent='Import monitor locations';
-    qs('.panel-head .actions',source)?.append(locations);
+    qs('#sourceTools',source).append(locations);
     locations.addEventListener('click',async()=>{
       locations.disabled=true;
       try{

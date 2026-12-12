@@ -75,14 +75,35 @@ try{
  const selected=await page.locator('#seriesSemanticsRows [data-series-unit-key]').evaluateAll(els=>els.map(el=>({column:JSON.parse(el.dataset.seriesUnitKey)[1],unit:el.value})));
  assert.deepEqual(Object.fromEntries(selected.map(x=>[x.column,x.unit])),{depth:'m',flow:'m³/s',velocity:'m/s'});
  assert.deepEqual(await page.locator('#sourceSeriesUnitFile option').allTextContents(),['Channels-multiple.csv']);
+ assert.equal(await page.locator('#sourceTools button:visible').count(),4);
+ assert.equal(await page.locator('#sourceUnitsPrevious,#sourceUnitsNext').evaluateAll(nodes=>nodes.every(node=>!node.getClientRects().length)),true);
+ const selectedPanel=page.locator('#seriesSemanticsRows');
+ assert.equal(await selectedPanel.locator('[data-series-quantity-key]:disabled').count(),3,'Native quantities are read-only');
+ assert.equal(await selectedPanel.locator('[data-series-unit-key]:enabled').count(),3,'All channel units remain editable');
+ await selectedPanel.locator('[data-series-unit-key]').first().focus();
+ await page.keyboard.press('Tab');
+ assert.equal(await selectedPanel.locator('[data-series-unit-key]').nth(1).evaluate(el=>el===document.activeElement),true);
+ const applied=await page.evaluate(()=>JSON.stringify(state.mapping));
  const csvFlow=await page.locator('#modelSelect option').evaluateAll(options=>options.find(option=>option.textContent.includes('Channels-multiple.csv')&&option.textContent.includes('Flow'))?.value);
  assert.ok(csvFlow);
  await page.selectOption('#modelSelect',csvFlow);
+ assert.equal(await page.locator('#pendingAssignmentNotice').isVisible(),true);
+ assert.equal(await page.evaluate(()=>JSON.stringify(state.mapping)),applied);
+ const channels=await page.locator('[data-series-unit-key],[data-source-unit-key]').evaluateAll(nodes=>nodes.map(node=>node.dataset.seriesUnitKey||node.dataset.sourceUnitKey));
+ assert.equal(new Set(channels).size,6);
+ assert.equal(channels.length,6,'One chooser per channel across selected and unassigned lists');
+ for(const width of [1440,1024,768,640]){
+  await page.setViewportSize({width,height:900});
+  assert.equal(await page.locator('.mapping-panel,#sourceTools,.series-semantics-row').evaluateAll(nodes=>nodes.every(node=>node.scrollWidth<=node.clientWidth+1)),true,'Controls fit at '+width+'px');
+ }
+ await page.setViewportSize({width:1440,height:1000});
  assert.equal(await page.locator('#seriesSemanticsRows [data-series-unit-key]').count(),4);
  assert.equal(await page.locator('#sourceSeriesUnitRows [data-source-unit-key]').count(),2);
  await page.selectOption('#modelSelect',[]);
  assert.equal(await page.locator('#sourceSeriesUnitRows [data-source-unit-key]').count(),3);
 
+ assert.equal(await page.locator('#pendingAssignmentNotice').isVisible(),false);
+ assert.equal(await page.evaluate(()=>JSON.stringify(state.mapping)),applied);
  const plotted=await page.locator('#timeChart').evaluate(el=>el.data.filter(t=>t.type!=='table').map(t=>({name:t.name,first:t.y.find(v=>v!==null)})));
  assert.equal(plotted.find(t=>/flow/i.test(t.name)).first,.1);assert.equal(plotted.find(t=>/depth/i.test(t.name)).first,.2);assert.equal(plotted.find(t=>/velocity/i.test(t.name)).first,.5);
  evidence.plotted=plotted;

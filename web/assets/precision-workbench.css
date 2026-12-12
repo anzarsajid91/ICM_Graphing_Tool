@@ -778,3 +778,43 @@ body.pw-route-about-security .panel:has(#reviewNotes){display:none!important}
 .comparison-readiness-body label{display:grid;gap:4px;max-width:40rem}
 .comparison-readiness-body button{margin-block:4px}
 @media(max-width:640px){.comparison-readiness-body dl{display:block}.comparison-readiness-body dd{margin-block-end:8px}}
+
+/* Data setup shares one card width across desktop zoom and inspector states. */
+.pw-data-source-panel,.pw-data-mapping-panel{container-type:inline-size}
+.precision-workbench .pw-data-source-panel .panel-head .actions,
+.precision-workbench #sourceTools{justify-content:flex-start;flex-wrap:wrap}
+.precision-workbench #sourceTools{margin-block:8px}
+.precision-workbench #sourceTools .btn{font-size:13px;padding-inline:10px}
+.precision-workbench .pw-data-source-panel:has(#poolBody tr) .dropzone{
+  min-height:48px;padding-block:6px;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:4px 12px
+}
+.precision-workbench #pwDataSetupSurface :is(#poolSummary,#mappingStatus){
+  padding:6px 10px;font-size:13px;line-height:1.45;overflow-wrap:anywhere
+}
+.precision-workbench #pendingAssignmentNotice:not([hidden]){
+  display:block;margin-top:4px;font-weight:600;color:var(--pw-text)
+}
+.precision-workbench .pw-data-mapping-panel .series-semantics-source{
+  display:block;overflow:visible;align-self:center
+}
+.precision-workbench .pw-data-mapping-panel .series-semantics-unit-label{
+  white-space:normal;overflow-wrap:anywhere
+}
+.precision-workbench .pw-data-mapping-panel select:disabled:has(option:only-child){
+  appearance:none;opacity:1;color:var(--pw-text);background:none;border-color:transparent;
+  padding-inline:0;font-weight:600;cursor:default
+}
+#sourceSeriesUnits .actions:has(#sourceUnitsPrevious:disabled):has(#sourceUnitsNext:disabled) button{display:none}
+@container (min-width:680px){
+  .series-semantics-row:has([data-rainfall-semantics-key],[data-source-rainfall-semantics-key]){
+    grid-template-columns:minmax(0,1fr) 130px minmax(180px,1fr) minmax(140px,.8fr)
+  }
+}
+@container (max-width:679px){
+  .series-semantics-row{grid-template-columns:repeat(2,minmax(0,1fr));padding-block:6px}
+  .series-semantics-row .series-semantics-source,
+  .series-semantics-row label:has([data-rainfall-semantics-key],[data-source-rainfall-semantics-key]){grid-column:1/-1}
+}
+@container (max-width:400px){
+  .series-semantics-row{grid-template-columns:minmax(0,1fr)}
+}
