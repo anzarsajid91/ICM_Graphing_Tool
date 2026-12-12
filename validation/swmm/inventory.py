@@ -13,7 +13,8 @@ dest.mkdir(exist_ok=True)
 (dest / 'linked-members.txt').write_text('\n'.join(members) + '\n')
 musl = sdk / 'system/lib/libc/musl'
 files = {
-    'SWMM README': source / 'README.md',
+    **({'EPANET licence': source / 'LICENSE', 'EPANET authors': source / 'AUTHORS'}
+       if (source / 'include/epanet2_2.h').is_file() else {'SWMM README': source / 'README.md'}),
     'Emscripten including Node.js notices': sdk / 'LICENSE',
     'musl': musl / 'COPYRIGHT',
     'compiler-rt': sdk / 'system/lib/compiler-rt/LICENSE.TXT',
