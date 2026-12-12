@@ -32,9 +32,9 @@
     if (offset !== stop) throw new Error('Invalid XLSX directory size.');
     return data;
   }
-  function read(bytes) {
+  function read(bytes, { cellDates = false } = {}) {
     const data = validate(bytes);
-    const book = XLSX.read(data, { type: 'array', cellDates: false, sheetRows: 10002 });
+    const book = XLSX.read(data, { type: 'array', cellDates, sheetRows: 10002 });
     if (!book.SheetNames.length || book.SheetNames.length > 100) throw new Error('Workbook must contain between 1 and 100 sheets.');
     for (const name of book.SheetNames) {
       const sheet = book.Sheets[name];

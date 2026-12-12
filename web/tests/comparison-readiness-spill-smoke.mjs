@@ -66,8 +66,24 @@ try{
   await page.locator('#applyMappingBtn').click();
   await page.waitForFunction(()=>__ICM_WORKBENCH__.stateSummary().modelCount===3);
   if(!baseline){
+    const calibration=page.locator('#v2CalibrationMetricsBody');
+    const verifiedRow=calibration.getByRole('row').filter({hasText:'-model-baseline'});
+    await verifiedRow.getByRole('cell').nth(3).waitFor({timeout:120000});
+    const verifiedMetrics=await verifiedRow.getByRole('cell').allTextContents();
+    assert.equal(Number(verifiedMetrics[0]),1,'Identical supported series have R² = 1');
+    assert.equal(Number.parseFloat(verifiedMetrics[3]),0,'Identical mm/m series have RMSE = 0');
+    assert.equal(Number(verifiedMetrics[6]),1,'Identical series have NSE = 1');
+    const reviewRow=calibration.getByRole('row').filter({hasText:'-model-review'});
+    await reviewRow.getByText(/Matching timestamps alone/).waitFor();
+    assert.equal(await reviewRow.getByRole('cell').count(),1,'Unverified pairs show a reason in place of numerical statistics');
+    const setupToggle=page.locator('#pwDataSetupSurface .tool-collapse-toggle').first();
+    await setupToggle.click();
+    assert.equal(await page.locator('#comparisonBasisNotice').isVisible(),false);
+    await reviewRow.getByRole('button',{name:'Review comparison basis'}).click();
+    assert.equal(await page.locator('#comparisonBasisNotice summary').evaluate(el=>el===document.activeElement),true);
     const view=await readiness('#comparisonBasisNotice');
     const scenario=view.getByLabel('Comparison scenario');
+    assert.equal(await scenario.inputValue(),modelKeys[1],'Calibration opens the shared readiness panel for the affected comparison');
     await scenario.selectOption(modelKeys[0]);
     assert.equal(await view.locator('[data-readiness-confirm]').count(),0,'Explicit fixed project clocks need no attestation');
     assert.match(await view.innerText(),/Time basis · Verified/);
@@ -77,6 +93,8 @@ try{
     await scenario.selectOption(modelKeys[1]);
     await view.locator('[data-readiness-confirm="clock"]').click();
     assert.match(await view.innerText(),/Time basis · Engineer confirmed/);
+    await reviewRow.getByRole('cell').nth(3).waitFor({timeout:120000});
+    assert.ok(Number.parseFloat(await reviewRow.getByRole('cell').nth(3).textContent())>0,'Statistics refresh after confirmation for the exact pair');
     await page.setInputFiles('#fileInput',input('unrelated',[0,0,0,0,0],'m','synth-unrelated'));
     await waitReady(5);
     assert.match(await view.innerText(),/Time basis · Engineer confirmed/,'An unrelated source preserves the exact-pair record');

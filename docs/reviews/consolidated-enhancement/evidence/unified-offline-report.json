@@ -1,0 +1,12 @@
+{
+  "fixture": "Loopback-only integration of approved PR #126 browser assets, offline candidate, tested Home styles and exact Event Review patch",
+  "productionBase": "7866c921b5b9256ae3e6cbdc0be4b89bd5767057",
+  "eventPatchSHA256": "e96e8816df1f784296b9c0c3e7bb30d3e113a9a32f1111a905a269daa153d1f7",
+  "conditions": "Explicit offline installation followed by browser network disabled and reopening under the same deployment subpath",
+  "fixtureAudit": ["selected event window and metrics", "whole-window separation", "exact mapped scenario", "freshness and invalid exclusions"],
+  "browsers": [
+    {"engine":"chromium","guardedRequests":139,"violations":0,"result":"pass"},
+    {"engine":"firefox","guardedRequests":129,"violations":0,"result":"pass"}
+  ],
+  "limitations": "Development fixture assembled from the existing protected artifact and isolated changes. A normally built, approved and protected unified candidate has not yet been reviewed."
+}

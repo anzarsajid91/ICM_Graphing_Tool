@@ -1,0 +1,64 @@
+{
+  "sha": "local",
+  "applicationAssetBytes": 36274790,
+  "files": 162,
+  "displayedMB": 37,
+  "scope": "synthetic loopback overlay",
+  "browsers": [
+    {
+      "engine": "chromium",
+      "browser": "140.0.7339.186",
+      "sha": "local",
+      "files": 162,
+      "installRequestsObserved": 162,
+      "networkNodes": 101,
+      "offlineCoordinate": {
+        "reference": "OSTN15 TP01",
+        "source": "EPSG:27700",
+        "target": "EPSG:4258",
+        "sourcePreserved": true
+      },
+      "spill": [
+        [
+          1,
+          0.25
+        ],
+        [
+          1,
+          0.25
+        ]
+      ],
+      "result": "pass"
+    },
+    {
+      "engine": "firefox",
+      "browser": "141.0",
+      "sha": "local",
+      "files": 162,
+      "installRequestsObserved": 162,
+      "networkNodes": 101,
+      "offlineCoordinate": {
+        "reference": "OSTN15 TP01",
+        "source": "EPSG:27700",
+        "target": "EPSG:4258",
+        "sourcePreserved": true
+      },
+      "spill": [
+        [
+          1,
+          0.25
+        ],
+        [
+          1,
+          0.25
+        ]
+      ],
+      "result": "pass"
+    }
+  ],
+  "requestGuard": {
+    "chromium": 148,
+    "firefox": 144,
+    "violations": 0
+  }
+}

@@ -30,6 +30,8 @@ def main():
     manifest = json.loads((ROOT/'web/vendor/manifest.json').read_text())
     packages = [('npm', 'plotly.js', manifest['dependencies']['Plotly']['version']),
                 ('npm', 'xlsx', manifest['dependencies']['SheetJS']['version'])]
+    packages.extend(('npm', item['npm_name'], item['version'])
+                    for item in manifest['dependencies'].values() if 'npm_name' in item)
     for item in manifest['files']:
         if item['path'].endswith('.whl'):
             name, version = item['path'].rsplit('/', 1)[-1].split('-')[:2]

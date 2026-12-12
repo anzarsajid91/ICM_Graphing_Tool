@@ -13,13 +13,19 @@ const privacy=installPrivacyGuard(context,base),page=await context.newPage(),err
 page.on('pageerror',error=>errors.push(error.message));
 const nav=route=>page.evaluate(route=>window.__ICM_PRECISION_WORKBENCH__.navigate(...route.split('/'),false),route);
 const sourcePanel=page.locator('#sourceSeriesUnits');
-async function file(name){await page.locator('#sourceSeriesUnitFile').selectOption({label:name});}
-async function unit(column,value){
- const index=await page.locator('#sourceSeriesUnitRows [data-source-unit-key]').evaluateAll((els,column)=>els.findIndex(el=>JSON.parse(el.dataset.sourceUnitKey)[1]===column),column);assert.ok(index>=0,'Chooser exists for '+column);
- const select=page.locator('#sourceSeriesUnitRows [data-source-unit-key]').nth(index),key=await select.getAttribute('data-source-unit-key');
+async function file(name){
+ if(!await sourcePanel.evaluate(el=>el.open))await sourcePanel.locator('summary').press('Enter');
+ await page.locator('#sourceSeriesUnitFile').selectOption({label:name});
+}
+async function unit(column,value,selected=false){
+ const attribute=selected?'data-series-unit-key':'data-source-unit-key';
+ const controls=page.locator((selected?'#seriesSemanticsRows':'#sourceSeriesUnitRows')+' ['+attribute+']');
+ const index=await controls.evaluateAll((els,{column,attribute})=>els.findIndex(el=>JSON.parse(el.getAttribute(attribute))[1]===column),{column,attribute});
+ assert.ok(index>=0,'Chooser exists for '+column);
+ const select=controls.nth(index),key=await select.getAttribute(attribute);
  await select.selectOption(value);
  await page.waitForFunction(({key,value})=>!state.seriesSemanticsPending.has(key)&&state.seriesUnitOverrides.get(key)===value,{key,value});
- assert.equal(await page.locator('#sourceSeriesUnitRows [data-source-unit-key]').nth(index).inputValue(),value);
+ assert.equal(await controls.nth(index).inputValue(),value);
  return key;
 }
 const values=()=>page.evaluate(async()=>{
@@ -41,6 +47,9 @@ try{
  const csv='timestamp,Flow (L/s),Depth (mm),Velocity (m/s)\n'+Array.from({length:5},(_,i)=>'2026-01-05T00:0'+i+':00,100,200,0.5').join('\n')+'\n';
  await page.setInputFiles('#fileInput',[{name:'Channels-FM01.fdv',mimeType:'text/plain',buffer:Buffer.from(fdv)},{name:'Channels-multiple.csv',mimeType:'text/csv',buffer:Buffer.from(csv)}]);
  await page.waitForFunction(()=>[...state.files.values()].filter(item=>item.status==='ready').length===2,null,{timeout:120000});
+ assert.equal(await page.locator('.mapping-panel #sourceSeriesUnits').count(),1);
+ assert.equal(await page.locator('.source-panel #sourceSeriesUnits').count(),0);
+ assert.equal(await sourcePanel.evaluate(el=>el.open),false);
  // No staged role is required to reach and edit any channel unit.
  await page.selectOption('#observedSelect','');await page.selectOption('#modelSelect',[]);await page.selectOption('#rainSelect','');
  const before=await values();
@@ -65,18 +74,27 @@ try{
  assert.equal(await page.locator('#seriesSemanticsRows [data-series-unit-key]').count(),3,'Every selected FDV hydraulic channel has its own chooser');
  const selected=await page.locator('#seriesSemanticsRows [data-series-unit-key]').evaluateAll(els=>els.map(el=>({column:JSON.parse(el.dataset.seriesUnitKey)[1],unit:el.value})));
  assert.deepEqual(Object.fromEntries(selected.map(x=>[x.column,x.unit])),{depth:'m',flow:'m³/s',velocity:'m/s'});
+ assert.deepEqual(await page.locator('#sourceSeriesUnitFile option').allTextContents(),['Channels-multiple.csv']);
+ const csvFlow=await page.locator('#modelSelect option').evaluateAll(options=>options.find(option=>option.textContent.includes('Channels-multiple.csv')&&option.textContent.includes('Flow'))?.value);
+ assert.ok(csvFlow);
+ await page.selectOption('#modelSelect',csvFlow);
+ assert.equal(await page.locator('#seriesSemanticsRows [data-series-unit-key]').count(),4);
+ assert.equal(await page.locator('#sourceSeriesUnitRows [data-source-unit-key]').count(),2);
+ await page.selectOption('#modelSelect',[]);
+ assert.equal(await page.locator('#sourceSeriesUnitRows [data-source-unit-key]').count(),3);
+
  const plotted=await page.locator('#timeChart').evaluate(el=>el.data.filter(t=>t.type!=='table').map(t=>({name:t.name,first:t.y.find(v=>v!==null)})));
  assert.equal(plotted.find(t=>/flow/i.test(t.name)).first,.1);assert.equal(plotted.find(t=>/depth/i.test(t.name)).first,.2);assert.equal(plotted.find(t=>/velocity/i.test(t.name)).first,.5);
  evidence.plotted=plotted;
  // Restore the exact source/channel choices via the user's local JSON export/intake.
  await nav('reports/workspace');const pending=page.waitForEvent('download');await page.locator('#downloadWorkspaceBtn').click();const download=await pending;
  const bytes=await fs.readFile(await download.path()),snapshot=JSON.parse(bytes.toString());assert.equal(snapshot.series_unit_overrides.length,6);
- await nav('data/time-series');await file('Channels-FM01.fdv');await unit('flow','L/s');await unit('depth','mm');
+ await nav('data/time-series');await unit('flow','L/s',true);await unit('depth','mm',true);
  await nav('reports/workspace');await page.setInputFiles('#workspaceInput',{name:'channel-units-workspace.json',mimeType:'application/json',buffer:bytes});
  await page.waitForFunction(()=>state.seriesUnitOverrides.size===6&&[...state.seriesUnitOverrides.values()].filter(v=>v==='m³/s').length===2&&[...state.seriesUnitOverrides.values()].filter(v=>v==='m').length===2,null,{timeout:120000});
  await page.waitForFunction(()=>window.__ICM_WORKBENCH__.workspaceRestore?.matched===2&&Boolean(window.__ICM_WORKBENCH__.workspaceRestore?.completedAt),null,{timeout:120000});
  await nav('data/time-series');const restored=await values();assert.deepEqual(restored,changed);
- await file('Channels-FM01.fdv');assert.deepEqual(await page.locator('#sourceSeriesUnitRows [data-source-unit-key]').evaluateAll(els=>els.map(el=>el.value)),['m³/s','m','m/s']);
+ assert.deepEqual(await page.locator('#seriesSemanticsRows [data-series-unit-key]').evaluateAll(els=>els.map(el=>({column:JSON.parse(el.dataset.seriesUnitKey)[1],unit:el.value}))),selected);
  evidence.before=before;evidence.changed=changed;evidence.restored=restored;evidence.workspaceEntries=snapshot.series_unit_overrides;
  evidence.screenshot=await writeEvidence((process.env.ICM_EVIDENCE_DIR||'/tmp/hydra-channel-units')+'/'+name+'.png',await page.screenshot({fullPage:false}));
  privacy.assertClean();assert.deepEqual(errors,[]);evidence.status='PASS';console.log(name+' CHANNEL_UNITS_PASS');

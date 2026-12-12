@@ -10,7 +10,7 @@ const watchedControls=new Set(['analysisStart','analysisEnd','offsetInput','gapI
   'spillObservedSelect','graphObsThreshold','graphModelThreshold','verificationEventModel','verificationEventSelect',
   'ratingObsDepth','ratingModelDepth','ratingObsDepthUnit','ratingModelDepthUnit','ratingObsFlow','ratingModelFlow',
   'ratingObsFlowUnit','ratingModelFlowUnit']);
-function mountComparisonReadiness(host,getPairs){
+function mountComparisonReadiness(host,getPairs,{hideWithoutPair=false}={}){
   const details=element('details'),summary=element('summary'),body=element('div');
   host.classList.add('comparison-readiness');
   body.className='comparison-readiness-body';
@@ -20,6 +20,7 @@ function mountComparisonReadiness(host,getPairs){
   function refresh(){
     const pairs=getPairs().filter(pair=>pair.observed&&pair.model);
     const pair=pairs.find(item=>item.key===selected)||pairs[0];
+    host.hidden=hideWithoutPair&&!pair;
     if(!pair){
       summary.textContent='Comparison readiness · Not applicable';
       body.replaceChildren(element('p','Select both observed and modelled sources to assess a pair. Independent assessments remain available.'));
@@ -78,21 +79,30 @@ function mountComparisonReadiness(host,getPairs){
     if(watchedControls.has(target.id)||target.closest?.('#exclusionRows'))refresh();
   });
   refresh();
-  return {refresh,open(key){if(key)selected=key;details.open=true;refresh();summary.focus();}};
+  return {refresh,open(key){
+    if(key)selected=key;
+    for(let parent=host.parentElement;parent;parent=parent.parentElement){
+      if(parent.tagName==='DETAILS')parent.open=true;
+      if(parent.classList.contains('tool-collapsed'))parent.querySelector('.tool-collapse-toggle')?.click();
+    }
+    details.open=true;
+    refresh();
+    summary.focus();
+  }};
 }
 diagnostic.mountComparisonReadiness=mountComparisonReadiness;
 diagnostic.mountDataComparisonReadiness=()=>{
   const host=$('comparisonBasisNotice');
   if(!host||host.dataset.readinessMounted)return;
   host.dataset.readinessMounted='true';
-  mountComparisonReadiness(host,()=>{
+  diagnostic.dataComparisonReadiness=mountComparisonReadiness(host,()=>{
     const observed=mappingObject(state.mapping.observed);
     const fresh=state.comparisonSnapshot&&state.comparisonSnapshot.signature===comparisonInputSignature();
     return currentModels().map(model=>({
       key:sourceKey(model.id,model.col),observed,model,
       options:{coverage:fresh?state.comparisons.find(row=>row.model.id===model.id&&row.model.col===model.col)?.result?.coverage:null},
     }));
-  });
+  },{hideWithoutPair:true});
 };
 document.addEventListener('DOMContentLoaded',()=>{
   const result=$('ratingSummary');

@@ -26,27 +26,27 @@ try{
   }
   await page.setInputFiles('#fileInput',[file('Observed-synthetic.csv',0),file('Model-synthetic.csv',.01)]);
   await page.waitForFunction(()=>[...state.files.values()].filter(item=>item.status==='ready').length===2,null,{timeout:60000});
-  await page.locator('#guidedImportReview summary').click();
-  const review=page.locator('#guidedImportReview');
-  await review.getByRole('combobox',{name:/Role for Observed-synthetic/}).waitFor();
-  assert.match(await review.locator('tbody').textContent(),/Observed-synthetic.*flow/i);
-  for(const width of [1440,1024,768]){
+  const assignment=page.locator('.mapping-panel');
+  assert.match(await page.locator('#poolBody').innerText(),/Observed-synthetic/);
+  assert.equal(await page.getByRole('button',{name:'Apply suggested setup'}).count(),0);
+  assert.equal(await page.locator('#comparisonBasisNotice').isVisible(),false);
+  assert.equal(await page.locator('#pwTimeSeriesEventSurface').evaluate(el=>el.open),false);
+  const before=await page.evaluate(()=>JSON.stringify(state.mapping));
+  const observed=page.locator('#observedSelect'),model=page.locator('#modelSelect');
+  await observed.selectOption(await observed.locator('option').filter({hasText:'Observed-synthetic'}).first().getAttribute('value'));
+  await model.selectOption(await model.locator('option').filter({hasText:'Model-synthetic'}).first().getAttribute('value'));
+  assert.equal(await page.evaluate(()=>JSON.stringify(state.mapping)),before);
+  assert.equal(await page.locator('#pendingAssignmentNotice').isVisible(),true);
+  for(const width of [1440,1024,768,390]){
     await page.setViewportSize({width,height:1050});
-    const clipped=await review.locator('th').evaluateAll(headers=>headers
-      .filter(header=>header.scrollWidth>header.clientWidth+1)
-      .map(header=>header.textContent));
-    assert.deepEqual(clipped,[],`Import Review column headings fit at ${width}px`);
+    assert.equal(await assignment.evaluate(el=>el.scrollWidth>el.clientWidth+1),false,'Assignments fit at '+width+'px');
+    assert.equal(await page.locator('#applyMappingBtn').isVisible(),true);
   }
   await page.setViewportSize({width:1440,height:1050});
-  await review.getByRole('combobox',{name:/Role for Observed-synthetic/}).selectOption('observed');
-  await review.getByRole('combobox',{name:/Role for Model-synthetic/}).selectOption('model');
-  if(evidence){await review.scrollIntoViewIfNeeded();await page.screenshot({path:evidence+'/import-review.png'});}
-  const before=await page.evaluate(()=>JSON.stringify(state.mapping));
-  await review.getByRole('button',{name:'Apply suggested setup'}).click();
-  assert.match(await page.locator('#guidedImportStatus').textContent(),/Selections staged/);
-  assert.equal(await page.evaluate(()=>JSON.stringify(state.mapping)),before);
+  if(evidence){await assignment.scrollIntoViewIfNeeded();await page.screenshot({path:evidence+'/time-series-assignments.png'});}
   await page.locator('#applyMappingBtn').click();
   await page.waitForFunction(()=>state.mapping.observed&&state.mapping.models.length===1);
+  assert.equal(await page.locator('#pendingAssignmentNotice').isVisible(),false);
   await confirmReviewedClock(page);
   await page.evaluate(()=>window.__ICM_WORKBENCH__.ensureTimeSeriesComparisonMetrics());
   await page.evaluate(()=>window.__ICM_PRECISION_WORKBENCH__.navigate('graphs','overview'));
@@ -168,10 +168,8 @@ try{
   const fixtures=new URL('../../docs/reviews/v3.0.1/technical/',import.meta.url);
   await page.setInputFiles('#fileInput',['A-TECH-observed.csv','A-TECH-model.csv'].map(name=>new URL(name,fixtures).pathname));
   await page.waitForFunction(()=>[...state.files.values()].filter(item=>item.status==='ready').length===2);
-  if(!await review.evaluate(element=>element.open))await review.locator('summary').click();
-  await review.getByRole('combobox',{name:/Role for A-TECH-observed/}).selectOption('observed');
-  await review.getByRole('combobox',{name:/Role for A-TECH-model/}).selectOption('model');
-  await review.getByRole('button',{name:'Apply suggested setup'}).click();
+  await observed.selectOption(await observed.locator('option').filter({hasText:'A-TECH-observed'}).first().getAttribute('value'));
+  await model.selectOption(await model.locator('option').filter({hasText:'A-TECH-model'}).first().getAttribute('value'));
   await page.locator('#applyMappingBtn').click();
   await page.waitForFunction(()=>state.mapping.observed&&state.mapping.models.length===1);
   await confirmReviewedClock(page);

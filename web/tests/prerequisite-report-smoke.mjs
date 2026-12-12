@@ -48,11 +48,9 @@ try{
   await workspace('graphs');
   await page.locator('#comparisonInputAction').click();
   assert.equal(await page.evaluate(()=>document.activeElement.id),'observedSelect');
-  await page.locator('#guidedImportReview summary').click();
-  const review=page.locator('#guidedImportReview');
-  await review.getByRole('combobox',{name:/Role for Observed-synthetic/}).selectOption('observed');
-  await review.getByRole('combobox',{name:/Role for Model-synthetic/}).selectOption('model');
-  await review.getByRole('button',{name:'Apply suggested setup'}).click();
+  const observed=page.locator('#observedSelect'),model=page.locator('#modelSelect');
+  await observed.selectOption(await observed.locator('option').filter({hasText:'Observed-synthetic'}).first().getAttribute('value'));
+  await model.selectOption(await model.locator('option').filter({hasText:'Model-synthetic'}).first().getAttribute('value'));
   await page.locator('#applyMappingBtn').click();
   await page.waitForFunction(()=>state.mapping.observed&&state.mapping.models.length===1);
   await workspace('graphs');

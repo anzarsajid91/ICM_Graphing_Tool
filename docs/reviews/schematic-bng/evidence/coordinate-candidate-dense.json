@@ -1,0 +1,28 @@
+[
+  {
+    "engine": "chromium",
+    "version": "140.0.7339.186",
+    "nodes": 1600,
+    "links": 1599,
+    "positions": 100000,
+    "csvBytes": 2059165,
+    "outputBytes": 10473051,
+    "importMs": 1000.3988770000001,
+    "exportMs": 1121.8978270000002,
+    "aboveLimitRejectedBeforeWorker": true,
+    "disallowedRequests": 0
+  },
+  {
+    "engine": "firefox",
+    "version": "141.0",
+    "nodes": 1600,
+    "links": 1599,
+    "positions": 100000,
+    "csvBytes": 2059165,
+    "outputBytes": 10473041,
+    "importMs": 632.6252179999992,
+    "exportMs": 1185.675827000001,
+    "aboveLimitRejectedBeforeWorker": true,
+    "disallowedRequests": 0
+  }
+]

@@ -177,7 +177,7 @@ try{
     await page.getByRole('button',{name:'Preview assessment report',exact:true}).click();
     const report=page.getByRole('dialog',{name:'Assessment report preview',exact:true});
     await report.waitFor({timeout:90000});
-    const diagram=report.frameLocator('iframe').getByRole('img',{name:'Network schematic',exact:true});
+    const diagram=report.frameLocator('iframe').getByRole('img',{name:'Detailed network',exact:true});
     await diagram.waitFor();
     assert.equal(await diagram.locator('[data-ns-node]').count(),combined.nodes.length);
     await report.frameLocator('iframe').getByText(combined.nodes.length+' nodes · '+combined.edges.length+' links',{exact:false}).waitFor();

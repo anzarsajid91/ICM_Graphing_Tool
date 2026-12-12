@@ -1,0 +1,71 @@
+{
+  "scope": "synthetic loopback overlay with actual staging helpers",
+  "manifestSha256": "dd83917792407ed69d0c624a0c665e45caba3e4bb80a2444e907979b139a68a3",
+  "results": {
+    "chromium": {
+      "engine": "chromium",
+      "browser": "140.0.7339.186",
+      "sha": "local",
+      "files": 165,
+      "installRequestsObserved": 165,
+      "networkNodes": 101,
+      "offlineCoordinate": {
+        "reference": "OSTN15 TP01",
+        "source": "EPSG:27700",
+        "target": "EPSG:4258",
+        "sourcePreserved": true
+      },
+      "spill": [
+        [
+          1,
+          0.25
+        ],
+        [
+          1,
+          0.25
+        ]
+      ],
+      "offlineBulk": {
+        "versionMatched": true,
+        "sourceReference": "001",
+        "workbookPassed": true
+      },
+      "result": "pass"
+    },
+    "firefox": {
+      "engine": "firefox",
+      "browser": "141.0",
+      "sha": "local",
+      "files": 165,
+      "installRequestsObserved": 165,
+      "networkNodes": 101,
+      "offlineCoordinate": {
+        "reference": "OSTN15 TP01",
+        "source": "EPSG:27700",
+        "target": "EPSG:4258",
+        "sourcePreserved": true
+      },
+      "spill": [
+        [
+          1,
+          0.25
+        ],
+        [
+          1,
+          0.25
+        ]
+      ],
+      "offlineBulk": {
+        "versionMatched": true,
+        "sourceReference": "001",
+        "workbookPassed": true
+      },
+      "result": "pass"
+    }
+  },
+  "browserRequests": {
+    "chromium": 186,
+    "firefox": 182
+  },
+  "requestViolations": 0
+}

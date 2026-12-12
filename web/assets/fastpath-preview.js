@@ -1,6 +1,7 @@
 (function(root){
   'use strict';
   const previewState={item:null,mode:'combined'};
+  let previewGeneration=0;
   const nextPaint=function(){return new Promise(function(resolve){requestAnimationFrame(function(){requestAnimationFrame(resolve);});});};
   const numberText=function(v){return v==null||!Number.isFinite(Number(v))?'—':Number(v).toLocaleString(undefined,{maximumFractionDigits:4});};
   const unitText=function(s){return s.canonical_unit||s.original_unit||'unresolved';};
@@ -88,12 +89,89 @@
     if(q==='rainfall')return '#4A90E2';
     return index===0?'#ff0000':['#c73333','#a63e3e','#d45a5a','#8e3030','#e06b6b'][index%5];
   }
+  function disconnectPreviewHover(){
+    ++previewGeneration;
+    const chart=document.getElementById('timeChart'),owned=chart?.__icmFastPathGapHover;
+    if(!owned)return;
+    chart.removeEventListener('mousemove',owned.hover);
+    if(typeof chart.removeListener==='function'){
+      chart.removeListener('plotly_hover',owned.hover);
+      chart.removeListener('plotly_unhover',owned.clearStatus);
+      chart.removeListener('plotly_relayout',owned.refresh);
+    }
+    delete chart.__icmFastPathGapHover;
+    owned.clearStatus();
+  }
+
+  function installGapHover(chart,series){
+    const missingSeries=series.filter(item=>item.values?.some(value=>value==null));
+    if(!chart||!missingSeries.length)return;
+    const status=document.getElementById('fastpathPreviewStatus');
+    let support=[];
+    let previousStatus;
+    const clearStatus=()=>{
+      if(previousStatus&&status?.textContent.startsWith('Missing source value')){
+        status.textContent=previousStatus.text;
+        status.classList.toggle('warning',previousStatus.warning);
+      }
+      previousStatus=null;
+    };
+    const refresh=()=>{
+      const axis=chart._fullLayout?.xaxis;
+      if(!axis)return;
+      support=missingSeries.map(item=>({
+        name:item.column,
+        points:(item.timestamps||[]).map((time,index)=>({
+          pixel:axis.d2p(time),time,missing:item.values[index]==null,
+        })).filter(point=>Number.isFinite(point.pixel)).sort((a,b)=>a.pixel-b.pixel),
+      })).filter(item=>item.points.length);
+    };
+    const hover=event=>{
+      const axis=chart._fullLayout?.xaxis,pointer=event.clientX??event.event?.clientX;
+      if(!axis||!Number.isFinite(pointer))return;
+      const local=pointer-chart.getBoundingClientRect().left-axis._offset;
+      if(local<0||local>axis._length){clearStatus();return;}
+      const missing=[];
+      for(const {name,points} of support){
+        if(local<points[0].pixel||local>points.at(-1).pixel)continue;
+        let low=0,high=points.length;
+        while(low<high){
+          const middle=(low+high)>>1;
+          if(points[middle].pixel<local)low=middle+1;
+          else high=middle;
+        }
+        const before=points[low-1],after=points[low];
+        const beforeDistance=before?local-before.pixel:Infinity;
+        const afterDistance=after?after.pixel-local:Infinity;
+        const nearest=beforeDistance<afterDistance||(beforeDistance===afterDistance&&before?.missing)?before:after;
+        if(nearest?.missing)missing.push(name+' at '+nearest.time);
+      }
+      if(!missing.length){clearStatus();return;}
+      // Plotly skips null picks and can carry a valid tooltip across the gap.
+      // Withhold the unified tooltip instead of showing that earlier reading.
+      Plotly.Fx.unhover(chart);
+      if(!status)return;
+      if(!previousStatus)previousStatus={text:status.textContent,warning:status.classList.contains('warning')};
+      const message='Missing source value in '+missing.join(' · ')+(series.length>1?' · other series values hidden':'');
+      if(status.textContent!==message)status.textContent=message;
+      status.classList.add('warning');
+    };
+    refresh();
+    chart.__icmFastPathGapHover={hover,clearStatus,refresh};
+    chart.addEventListener('mousemove',hover);
+    chart.on('plotly_relayout',refresh);
+    chart.on('plotly_hover',hover);
+    chart.on('plotly_unhover',clearStatus);
+  }
+
   async function renderPreview(item,requestedMode,navigate){
     if(!item||!item.preview||!item.preview.eligible||!item.preview.series||!item.preview.series.length)return null;
+    disconnectPreviewHover();
+    const generation=previewGeneration;
     previewState.item=item;
     if(requestedMode)previewState.mode=requestedMode;
     await loadVendorScript('Plotly');
-    if(previewState.item!==item)return null;
+    if(generation!==previewGeneration||previewState.item!==item)return null;
     renderBar(item);
     if(navigate!==false&&root.__ICM_PRECISION_WORKBENCH__&&root.__ICM_PRECISION_WORKBENCH__.navigate)root.__ICM_PRECISION_WORKBENCH__.navigate('data','time-series',false);
     const series=selectedSeries(item,previewState.mode);
@@ -123,6 +201,8 @@
     const chart=document.getElementById('timeChart');
     if(chart){chart.style.height=layout.height+'px';chart.style.minHeight=layout.height+'px';}
     await Plotly.react('timeChart',traces,layout,{responsive:true,displaylogo:false,scrollZoom:true});
+    if(generation!==previewGeneration||previewState.item!==item)return null;
+    installGapHover(chart,series);
     const graphPaintAt=performance.now();
     await nextPaint();
     const statsPaintAt=performance.now();
@@ -139,9 +219,10 @@
     }
   }
   function clear(){
+    disconnectPreviewHover();
     previewState.item=null;previewState.mode='combined';
     const bar=document.getElementById('fastpathPreviewBar');if(bar)bar.hidden=true;
   }
   function active(){return previewState.item?{sourceId:previewState.item.id,mode:previewState.mode}:null;}
-  root.ICMFastPath=Object.freeze({renderPreview:renderPreview,markValidated:markValidated,clear:clear,active:active});
+  root.ICMFastPath=Object.freeze({renderPreview:renderPreview,markValidated:markValidated,clear:clear,disconnectPreviewHover:disconnectPreviewHover,active:active});
 })(window);

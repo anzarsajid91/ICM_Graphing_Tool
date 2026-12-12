@@ -516,6 +516,15 @@ and 569.339451 mm. Those values use the exact circular equation before
 selecting a stock pipe. Keep local trials to compare assumptions and save
 the calculations with their source method and build.
 
+A pinned EPA SWMM 5.2.4 steady-flow benchmark for one synthetic gravity
+conduit at 220 L/s found a 0.034 mm difference in normal depth and a
+0.0173% difference in theoretical full-bore capacity. The case uses a
+free outfall and no local losses, tailwater or network interaction.
+The executable benchmark records the routing steps, assumptions and
+customary-unit constant differences. It covers this steady circular
+Manning case only.
+[Independent validation and inputs](reviews/consolidated-enhancement/evidence/swmm-steady-manning/README.md).
+
 ## Rectangular and trapezoidal gravity sizing
 
 The same SI Manning resistance screen supports one rectangular open channel,

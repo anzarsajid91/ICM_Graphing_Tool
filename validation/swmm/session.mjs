@@ -1,0 +1,140 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Development harness. One worker and one owned byte copy per run.
+export function indexReply(reply,run,model){
+  const {time,columns}=reply;
+  if(reply.run!==run||reply.engine!==52004||reply.datum!==model.datum||
+     !(time instanceof Float64Array)||!time.length||time.length>86400||
+     !Array.isArray(columns)||columns.length!==model.assets.length||
+     typeof reply.converged!=="boolean"||!Number.isFinite(reply.continuity)||!Number.isInteger(reply.warnings)||reply.warnings<0)throw Error('Unexpected simulation response');
+  const index=new Map();
+  time.forEach((stamp,i)=>{
+    if(!Number.isSafeInteger(stamp)||stamp!==model.first+i*model.step)throw Error('Invalid model clock');
+    index.set(stamp,i);
+  });
+  if(time.length!==model.count&&time.length!==model.count-1)throw Error('Incomplete results');
+  const series=new Map();
+  columns.forEach(({kind,id,units,quantity,values},i)=>{
+    const expected=model.assets[i];
+    if(id!==expected.id||expected.from!==columns[i].from||expected.to!==columns[i].to||kind!==expected.kind||units!==expected.units||quantity!==expected.quantity||
+       !(values instanceof Float64Array)||values.length!==time.length||!values.every(Number.isFinite))
+      throw Error('Invalid simulation series');
+    series.set(JSON.stringify([kind,id]),values);
+  });
+  return Object.freeze({run,engine:reply.engine,datum:model.datum,converged:reply.converged,continuity:reply.continuity,warnings:reply.warnings,count:time.length,
+    sample(kind,id,stamp){
+      const i=index.get(stamp);
+      return i===undefined?null:series.get(JSON.stringify([kind,id]))?.[i]??null;
+    }});
+}
+
+export function session(createWorker){
+  let active=null,serial=0;
+  function cancel(){active?.fail(new DOMException('Cancelled','AbortError'));}
+  function start(input,datum){
+    cancel();
+    return new Promise((resolve,reject)=>{
+      if(!(input instanceof Uint8Array)||input.byteLength>1024*1024)throw Error('Select an INP up to 1 MiB');
+      const bytes=new Uint8Array(input);
+      const model=inspect(bytes,datum);
+      const worker=createWorker(),run=++serial;
+      function finish(callback,value){
+        if(active?.run!==run)return;
+        active=null;clearTimeout(timer);worker.terminate();callback(value);
+      }
+      const fail=error=>finish(reject,error);
+      const timer=setTimeout(()=>fail(Error('Simulation time limit reached')),30000);
+      active={run,fail};
+      worker.onerror=worker.onmessageerror=()=>fail(Error('Solver worker failed'));
+      worker.onmessage=({data})=>{
+        if(active?.run!==run)return;
+        try{
+          if(data?.run!==run||data.error)throw Error('Solver rejected this model or returned a stale result');
+          finish(resolve,indexReply(data,run,model));
+        }catch(error){fail(error);}
+      };
+      try{worker.postMessage({run,bytes,datum},[bytes.buffer]);}catch(error){fail(error);}
+    });
+  }
+  return {start,cancel};
+}
+
+// Bounded qualification subset. Reject other sections rather than passing file
+// directives through to the native parser or guessing a missing boundary.
+export function inspect(bytes,datum){
+  if(!(bytes instanceof Uint8Array)||bytes.length>1048576||typeof datum!=='string'||!datum.trim()||datum.length>80)
+    throw Error('Provide local INP bytes and a named vertical datum');
+  const sections=new Map();
+  let rows;
+  for(const raw of new TextDecoder('utf-8',{fatal:true}).decode(bytes).split(/\r?\n/)){
+    if(raw.length>512||/[^\x20-\x7e\t]/.test(raw))throw Error('Unsupported input encoding or record length');
+    const line=raw.split(';')[0].trim();
+    if(!line)continue;
+    if(line.startsWith('[')){
+      const name=line.slice(1,-1).toUpperCase();
+      if(!line.endsWith(']')||sections.has(name)||!['TITLE','OPTIONS','REPORT','JUNCTIONS','OUTFALLS','CONDUITS','XSECTIONS','INFLOWS','TIMESERIES','COORDINATES'].includes(name))
+        throw Error('Unsupported or duplicate model section');
+      rows=[];sections.set(name,rows);
+    }else{
+      if(!rows||/\bFILE\b/i.test(line))throw Error('External references are unsupported');
+      rows.push(line.split(/\s+/));
+    }
+  }
+  const options=new Map();
+  for(const [key,value,...extra] of sections.get('OPTIONS')||[]){
+    if(options.has(key)||!value||extra.length)throw Error('Invalid option');
+    options.set(key,value);
+  }
+  const get=key=>options.get(key);
+  if(get('FLOW_UNITS')!=='CMS'||get('FLOW_ROUTING')!=='DYNWAVE'||get('LINK_OFFSETS')!=='DEPTH'||
+     get('START_DATE')!==get('REPORT_START_DATE')||get('START_TIME')!==get('REPORT_START_TIME'))
+    throw Error('Requires CMS, DYNWAVE, depth offsets and matching report start');
+  function duration(text){
+    if(!/^\d\d:[0-5]\d:[0-5]\d$/.test(text))throw Error('Expected hh:mm:ss');
+    return text.split(':').reduce((sum,v)=>sum*60+Number(v),0)*1000;
+  }
+  function date(prefix){
+    const match=/^(\d\d)\/(\d\d)\/(\d{4})$/.exec(get(prefix+'_DATE'));
+    const ms=duration(get(prefix+'_TIME'));
+    if(!match||ms>=86400000)throw Error('Invalid model clock');
+    const [,m,d,y]=match;
+    const stamp=Date.UTC(+y,+m-1,+d);
+    if(new Date(stamp).toISOString().slice(0,10)!==y+'-'+m+'-'+d)throw Error('Invalid date');
+    return stamp+ms;
+  }
+  const start=date('START'),step=duration(get('REPORT_STEP')),count=(date('END')-start)/step;
+  const nodes=[...sections.get('JUNCTIONS')||[],...sections.get('OUTFALLS')||[]];
+  const links=sections.get('CONDUITS')||[];
+  const assets=[...nodes.map(([id])=>({kind:'node',id,units:'m',quantity:'head'})),
+    ...links.map(([id,from,to])=>({kind:'link',id,from,to,units:'m³/s',quantity:'flow'}))];
+  if(!links.length||!nodes.length||!Number.isSafeInteger(count)||count<1||count>86400||
+     assets.length*count>500000||assets.length>2000||assets.some(a=>!/^[-A-Za-z0-9_.]{1,31}$/.test(a.id))||
+     new Set(assets.map(a=>a.kind+':'+a.id.toUpperCase())).size!==assets.length)
+    throw Error('Unsupported asset identities or result size');
+  // Follow a single unbranched route by endpoint identity, never by input order.
+  const inverts=new Map(nodes.map(([id,z])=>[id,Number(z)]));
+  const shapes=new Map((sections.get('XSECTIONS')||[]).map(row=>[row[0],row]));
+  const outgoing=new Map(),incoming=new Set();
+  if(shapes.size!==links.length||shapes.size!==sections.get('XSECTIONS')?.length||
+     sections.get('OUTFALLS')?.length!==1)throw Error('Expected unique sections and a single outfall');
+  for(const [id,from,to,length,,inlet,outlet] of links){
+    const section=shapes.get(id);
+    const diameter=Number(section?.[2])*1000;
+    const us=inverts.get(from)+Number(inlet),ds=inverts.get(to)+Number(outlet);
+    if(section?.[1]!=='CIRCULAR'||!(diameter>0)||!(Number(length)>0)||
+       ![diameter,Number(length),us,ds].every(Number.isFinite))throw Error('Unsupported pipe geometry');
+    if(outgoing.has(from)||incoming.has(to))throw Error('Select a linear route without branches');
+    incoming.add(to);
+    outgoing.set(from,{id,name:id,from,to,icm:{shape:'CIRC',conduit_length:Number(length),
+      conduit_width:diameter,conduit_height:diameter,us_invert:us,ds_invert:ds}});
+  }
+  const roots=nodes.filter(([id])=>!incoming.has(id));
+  if(roots.length!==1)throw Error('Disconnected or cyclic route');
+  const pipes=[];
+  let current=roots[0][0];
+  while(outgoing.has(current)){
+    const pipe=outgoing.get(current);
+    outgoing.delete(current);pipes.push(pipe);current=pipe.to;
+  }
+  if(outgoing.size||current!==sections.get('OUTFALLS')[0][0])throw Error('Incomplete route');
+  return {first:start+step,step,count,assets,datum,pipes};
+}

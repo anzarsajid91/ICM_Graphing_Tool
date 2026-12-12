@@ -1,0 +1,1317 @@
+diff --git a/.github/workflows/pages.yml b/.github/workflows/pages.yml
+index 982f765..6522f82 100644
+--- a/.github/workflows/pages.yml
++++ b/.github/workflows/pages.yml
+@@ -503,6 +503,7 @@ jobs:
+             ICM_BROWSER="$engine" node web/tests/accessibility-v301-smoke.mjs
+             ICM_BROWSER="$engine" node web/tests/verification-event-review-smoke.mjs
+             ICM_BROWSER="$engine" node web/tests/comparison-readiness-spill-smoke.mjs
++            ICM_OFFLINE_SITE_ROOT="$PWD/_site" ICM_BROWSER="$engine" node web/tests/offline-workspace-smoke.mjs
+             ICM_BROWSER="$engine" node web/tests/network-publication-review.mjs
+             ICM_BROWSER="$engine" node web/tests/network-detail-levels-smoke.mjs
+             ICM_BROWSER="$engine" node web/tests/per-series-units-smoke.mjs
+diff --git a/SECURITY.md b/SECURITY.md
+index dce7ad5..becbef6 100644
+--- a/SECURITY.md
++++ b/SECURITY.md
+@@ -20,6 +20,9 @@ anonymisation does not create an upload exception.
+ - Download fixed, reviewed application code and dependencies. Production resources
+   must be served from the application's own origin. Requests must contain no
+   protected information; a fixed release-version token is permitted.
++- On explicit preparation, retain the release’s fixed application files in a
++  browser cache for offline use. Verify each response against the build inventory.
++  Keep project data, request-derived cache keys and third-party URLs out of this cache.
+ - Transfer data between the UI and browser workers; calculate in local memory and
+   Pyodide's browser-local virtual filesystem; save in browser-local storage.
+ - On explicit user action, export files to the user's device, open local print
+@@ -52,6 +55,21 @@ security sandbox or a substitute for review. Browser assertions apply to the
+ executed flows. Record test limitations honestly. Never state that a passing gate
+ proves every possible browser/environment behaviour.
+
++## Offline application copy
++
++The Home control prepares the fixed application bundle from the current
++release. Setup requires connectivity and a secure browser context. An
++installed copy uses one release-specific cache. A controlled application
++tab serves known resources from that cache and fails closed if a resource
++is missing. An update becomes active after the browser retires tabs
++controlled by the previous copy. No uploaded file, result, report or
++project-derived identifier is stored in the release cache.
++
++Browser storage controls may limit or remove the copy. The Home setup
++also provides scoped removal of the application cache. Save any local
++workspace before closing application tabs to switch copies or return to
++online operation. See [Offline use](docs/offline-use.md) for the supported workflow.
++
+ ## Repository administration
+
+ Configure `Data confidentiality / confidentiality` as a required status check for
+diff --git a/docs/offline-use.md b/docs/offline-use.md
+new file mode 100644
+index 0000000..b11d269
+--- /dev/null
++++ b/docs/offline-use.md
+@@ -0,0 +1,47 @@
++# Use Hydra Bench offline
++
++From Home, expand **Offline access** and choose **Prepare offline copy**
++while connected. The setup panel estimates the size of the fixed application files.
++The browser downloads and verifies those files. Wait for **Offline copy prepared**, save your
++workspace as needed, then reopen the same address in the same browser.
++New imports, analysis and exports run in the browser.
++
++The copy contains application files and the engineering engine. Use the
++existing workspace download and local-file workflows to retain project
++data between sessions. If an offline update is ready, save work and close
++all Hydra Bench tabs before reopening. An existing tab continues to use
++the previous complete application release.
++
++To prepare a fresh copy, choose **Remove offline copy**, save any work,
++close all Hydra Bench tabs, and reopen online. This removes only the
++fixed application cache for this deployment path. The browser can also
++evict data under its own storage limits and private browsing policy. If a
++missing offline file prevents even the Home screen from opening, use the
++browser’s site storage tools to remove this site’s service worker and app
++cache. Consult the browser before clearing all site storage, which can
++also clear saved workspaces.
++
++The supported verification scope is desktop Chromium and Firefox. The
++first setup requires connectivity and a secure browser context. Explicit
++links to external reference documents still require connectivity.
++
++## Maintaining an installed offline release
++
++A rollback to a Pages artifact predating offline support can leave installed
++browsers running their cached release even while fresh browsers receive the
++rollback. When online rollback must reach current installations, preserve
++the worker’s existing URL on the same deployment path through a protected
++revert PR. A compatible retained worker can transition to the corrected
++release inventory. If offline support itself must be withdrawn, review
++the repository’s retirement worker template as part of that rollback
++candidate and publish it at the existing worker URL through the normal
++protected process. Run the registered-browser and fresh-browser rollback
++checks before release.
++
++An open controlled tab keeps its coherent incumbent release until it closes.
++Ask users to save work, close all Hydra Bench tabs, then reopen online.
++The retirement worker removes this deployment’s application cache and
++unregisters. It leaves other cache namespaces and project storage intact.
++Validate build identity in a previously installed browser after closing
++the last old tab and in a fresh browser. A missing worker script at the
++deployment URL does not retire an installed worker.
+diff --git a/scripts/build_pages.py b/scripts/build_pages.py
+index fe161e4..182e44a 100644
+--- a/scripts/build_pages.py
++++ b/scripts/build_pages.py
+@@ -33,7 +33,7 @@ def _inject_v2_assets(build_token: str) -> None:
+         "workbench-v2.js", "fastpath-preview.js", "workbench-v2-domfix.js",
+         "workbench-v3.js", "workbook-reader.js", "workbench-survey.js",
+         "workflow-26.js", "detriment-workspace.js", "network-schematic-loader.js",
+-        "project-home.js", "method-library.js", "precision-workbench.js",
++        "project-home.js", "method-library.js", "precision-workbench.js", "offline-controls.js",
+     )
+     html = html.replace('<body>', '<body class="hb-starting">', 1)
+     html = html.replace('id="hbStartup" hidden', 'id="hbStartup"', 1)
+@@ -90,6 +90,7 @@ def _inject_v2_assets(build_token: str) -> None:
+         "assets/method-library.js",
+         "assets/precision-workbench.js",
+         "assets/network-schematic-loader.js",
++        "assets/offline-controls.js",
+     ]
+     for asset in local_assets:
+         html = html.replace(f'"{asset}"', f'"{asset}?v={build_token}"')
+@@ -99,6 +100,39 @@ def _inject_v2_assets(build_token: str) -> None:
+     index.write_text(html, encoding="utf-8")
+
+
++def stage_bulk_coordinates(site: Path, build_token: str) -> None:
++    """Bind the standalone converter entry and its fixed assets to this build."""
++    if not re.fullmatch(r"[a-f0-9]{40}|local", build_token):
++        raise ValueError("Invalid coordinate converter release token")
++    home = site / "index.html"
++    bulk = site / "bulk" / "index.html"
++    home_markup = home.read_text(encoding="utf-8")
++    bulk_markup = bulk.read_text(encoding="utf-8")
++    entry = 'href="bulk/index.html"'
++    if home_markup.count(entry) != 1:
++        raise ValueError("Coordinate converter entry is missing or ambiguous")
++    assets = (
++        "bulk.css",
++        "bulk.js",
++        "../assets/workbook-reader.js",
++        "../vendor/sheetjs-0.20.3/xlsx.full.min.js",
++    )
++    for asset in (*assets, "../assets/network-coordinate-worker.js"):
++        if not (bulk.parent / asset).is_file():
++            raise ValueError(f"Missing staged coordinate converter resource: {asset}")
++    pairs = [
++        ('<meta name="icm-build-sha" content="local">',
++         f'<meta name="icm-build-sha" content="{build_token}">'),
++    ]
++    pairs.extend((f'"{asset}?v=local"', f'"{asset}?v={build_token}"') for asset in assets)
++    for marker, staged in pairs:
++        if bulk_markup.count(marker) != 1:
++            raise ValueError(f"Coordinate converter resource marker is missing or ambiguous: {marker}")
++        bulk_markup = bulk_markup.replace(marker, staged, 1)
++    bulk.write_text(bulk_markup, encoding="utf-8")
++    home.write_text(home_markup.replace(entry, f'href="bulk/index.html?v={build_token}"', 1), encoding="utf-8")
++
++
+ def copy_browser_sources(source, destination):
+     """Stage browser sources without test runners or host-generated bytecode."""
+     shutil.copytree(source, destination,
+@@ -145,8 +179,12 @@ def build() -> None:
+     shutil.copytree(PACKAGE, python_root / "icm_workbench", ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+
+     shutil.copy2(WEB / "assets" / "runtime.release.js", SITE / "assets" / "runtime.js")
++    # These source-tree bootstraps are not part of the published runtime.
++    (SITE / "assets" / "app.js").unlink()
++    (SITE / "assets" / "runtime.release.js").unlink()
+     build_token = os.environ.get("GITHUB_SHA", "local")
+     _inject_v2_assets(build_token)
++    stage_bulk_coordinates(SITE, build_token)
+     index = SITE / "index.html"
+     html = index.read_text(encoding="utf-8").replace('id="appVersion">v1.000', f'id="appVersion">{version["app_version"]}')
+     html = html.replace('  <meta name="icm-build-sha"', f'  <meta name="icm-export-toolkit-version" content="{toolkit_version}" />\n  <meta name="icm-build-sha"')
+@@ -193,6 +231,8 @@ def build() -> None:
+
+     if not manifest:
+         raise RuntimeError("No Python modules were discovered for the Pages artifact")
++    from stage_offline import stage_offline
++    stage_offline(SITE, build_token)
+     from release_integrity import write_manifest
+     write_manifest(SITE)
+     print(f"Built {SITE} with {len(manifest)} Python modules")
+diff --git a/scripts/stage_offline.py b/scripts/stage_offline.py
+new file mode 100644
+index 0000000..a59a9c2
+--- /dev/null
++++ b/scripts/stage_offline.py
+@@ -0,0 +1,40 @@
++"""Bind the offline application cache inventory to the staged release."""
++from __future__ import annotations
++
++import hashlib
++import json
++import re
++from pathlib import Path
++
++from release_integrity import entries
++
++
++def stage_offline(site: Path, build_token: str) -> None:
++    if not re.fullmatch(r"[a-f0-9]{40}|local", build_token):
++        raise ValueError("Invalid offline release token")
++    worker = site / "offline-worker.js"
++    index = site / "index.html"
++    original = index.read_text(encoding="utf-8")
++    size_markup = '<span id="hbOfflineSize">37 MB</span>'
++    if original.count(size_markup) != 1:
++        raise ValueError("Offline download size marker is missing or ambiguous")
++    size_bytes = sum(p.stat().st_size for p in site.rglob("*")
++                     if p.is_file() and p not in {worker, site / ".nojekyll", site / "release-integrity.json"})
++    size_mb = max(1, (size_bytes + 999999) // 1000000)
++    index.write_text(original.replace(size_markup, f'<span id="hbOfflineSize">{size_mb} MB</span>', 1),
++                     encoding="utf-8")
++    files = entries(site)
++    files.pop(".nojekyll", None)
++    files.pop(worker.name)
++    if any(not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_./-]*", path) or
++           any(part in {"", ".", ".."} for part in path.split("/")) for path in files):
++        raise ValueError("Invalid offline release asset path")
++    source = worker.read_text(encoding="utf-8")
++    cache_key = hashlib.sha256(json.dumps(
++        {"sha": build_token, "files": files, "worker": source}, separators=(",", ":")
++    ).encode()).hexdigest()
++    inventory = json.dumps({"sha": build_token, "key": cache_key, "files": files}, separators=(",", ":"))
++    marker = "/* HYDRA_RELEASE */ null"
++    if source.count(marker) != 1:
++        raise ValueError("Offline worker inventory marker is missing or ambiguous")
++    worker.write_text(source.replace(marker, inventory, 1), encoding="utf-8")
+diff --git a/scripts/templates/offline-retirement.js b/scripts/templates/offline-retirement.js
+new file mode 100644
+index 0000000..f8a2c99
+--- /dev/null
++++ b/scripts/templates/offline-retirement.js
+@@ -0,0 +1,13 @@
++/* SPDX-FileCopyrightText: 2026 Anzar Sajid and other applicable rights holders
++ * SPDX-License-Identifier: AGPL-3.0-only */
++'use strict';
++
++// This template only replaces the worker in a separately reviewed rollback
++// release. Wait for the incumbent release's controlled tabs to close.
++self.addEventListener('activate', event => event.waitUntil((async () => {
++  const scope = new URL(self.registration.scope);
++  const namespace = 'hydra-bench-assets-v1:' + scope.pathname + ':';
++  const keys = await caches.keys();
++  await Promise.all(keys.filter(key => key.startsWith(namespace)).map(key => caches.delete(key)));
++  await self.registration.unregister();
++})()));
+diff --git a/scripts/verify_data_confidentiality.py b/scripts/verify_data_confidentiality.py
+index d3831bc..233a150 100644
+--- a/scripts/verify_data_confidentiality.py
++++ b/scripts/verify_data_confidentiality.py
+@@ -10,7 +10,8 @@ from pathlib import Path
+ ROOT = Path(__file__).resolve().parents[1]
+ NETWORK_JS = re.compile(
+     r"\b(?:fetch|XMLHttpRequest|WebSocket|EventSource|RTCPeerConnection|"
+-    r"RTCDataChannel|WebTransport|importScripts|sendBeacon|sendDataToCloud)\b"
++    r"RTCDataChannel|WebTransport|importScripts|serviceWorker|navigationPreload|sendBeacon|sendDataToCloud)\b"
++    r"|\.addAll\s*\(|\b(?:cache|[A-Za-z0-9_$]*Cache)\s*\.add\s*\("
+     r"|\bnew\s+(?:Worker|SharedWorker|Image)\b"
+     r"|\.(?:src|href|action)\s*=(?!=)|\.(?:submit|share)\s*\("
+     r"|\bwindow\.open\s*\(|\bimport\s*\(|\bnew\s+Function\b"
+diff --git a/tests/privacy/test_browser_source_staging.py b/tests/privacy/test_browser_source_staging.py
+index d1ff88a..d812f99 100644
+--- a/tests/privacy/test_browser_source_staging.py
++++ b/tests/privacy/test_browser_source_staging.py
+@@ -5,7 +5,7 @@ import unittest
+ from pathlib import Path
+
+ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'scripts'))
+-from build_pages import copy_browser_sources
++from build_pages import copy_browser_sources, stage_bulk_coordinates
+
+
+ class BrowserStagingTests(unittest.TestCase):
+@@ -26,3 +26,41 @@ class BrowserStagingTests(unittest.TestCase):
+                       for p in (root / 'site').rglob('*') if p.is_file()}
+             self.assertEqual(actual, {'index.html', '.nojekyll', 'python_bridge.py',
+                                       'assets/runtime.js'})
++
++    def test_versions_fixed_coordinate_converter_resources(self):
++        with tempfile.TemporaryDirectory() as tmp:
++            site = Path(tmp)
++            home = site / 'index.html'
++            entry = 'href="bulk/index.html"'
++            home.write_text(f'<a {entry}>Convert coordinate workbook</a>')
++            bulk = site / 'bulk' / 'index.html'
++            bulk.parent.mkdir()
++            assets = (
++                'bulk.css', 'bulk.js', '../assets/workbook-reader.js',
++                '../vendor/sheetjs-0.20.3/xlsx.full.min.js',
++            )
++            for asset in (*assets, '../assets/network-coordinate-worker.js'):
++                path = bulk.parent / asset
++                path.parent.mkdir(parents=True, exist_ok=True)
++                path.touch()
++            marker = '<meta name="icm-build-sha" content="local">'
++            pristine = marker + '\n'.join(f'"{asset}?v=local"' for asset in assets)
++            bulk.write_text(pristine)
++
++            with self.assertRaisesRegex(ValueError, 'release token'):
++                stage_bulk_coordinates(site, 'untrusted-token')
++            self.assertIn(entry, home.read_text())
++
++            bulk.write_text(pristine.replace('"bulk.js?v=local"', ''))
++            with self.assertRaisesRegex(ValueError, 'missing or ambiguous'):
++                stage_bulk_coordinates(site, 'a' * 40)
++            self.assertIn(entry, home.read_text())
++
++            bulk.write_text(pristine)
++            revision = 'a' * 40
++            stage_bulk_coordinates(site, revision)
++            self.assertIn(f'href="bulk/index.html?v={revision}"', home.read_text())
++            staged = bulk.read_text()
++            self.assertIn(f'name="icm-build-sha" content="{revision}"', staged)
++            for asset in assets:
++                self.assertIn(f'"{asset}?v={revision}"', staged)
+diff --git a/tests/privacy/test_offline_inventory.py b/tests/privacy/test_offline_inventory.py
+new file mode 100644
+index 0000000..9bdc5c2
+--- /dev/null
++++ b/tests/privacy/test_offline_inventory.py
+@@ -0,0 +1,36 @@
++import hashlib
++import json
++import sys
++from pathlib import Path
++import tempfile
++import unittest
++
++sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
++from stage_offline import stage_offline
++
++
++class OfflineInventoryTests(unittest.TestCase):
++    def test_size_disclosure_matches_cached_resource_set(self):
++        with tempfile.TemporaryDirectory() as directory:
++            site = Path(directory)
++            index = site / "index.html"
++            index.write_text('<span id="hbOfflineSize">37 MB</span>', encoding="utf-8")
++            worker = site / "offline-worker.js"
++            worker.write_text("const release = /* HYDRA_RELEASE */ null;", encoding="utf-8")
++            (site / "fixed-resource.bin").write_bytes(b"x" * 1_000_001)
++            (site / ".nojekyll").touch()
++
++            stage_offline(site, "local")
++
++            self.assertIn('id="hbOfflineSize">2 MB', index.read_text(encoding="utf-8"))
++            manifest = json.loads(worker.read_text(encoding="utf-8").split(" = ", 1)[1].rstrip(";"))
++            self.assertEqual(set(manifest["files"]), {"index.html", "fixed-resource.bin"})
++            self.assertEqual(manifest["files"]["index.html"], hashlib.sha256(index.read_bytes()).hexdigest())
++
++    def test_staging_fails_if_size_disclosure_missing(self):
++        with tempfile.TemporaryDirectory() as directory:
++            site = Path(directory)
++            (site / "index.html").write_text("<p>Missing size disclosure</p>", encoding="utf-8")
++            (site / "offline-worker.js").write_text("const release = /* HYDRA_RELEASE */ null;", encoding="utf-8")
++            with self.assertRaisesRegex(ValueError, "size marker"):
++                stage_offline(site, "local")
+diff --git a/tests/privacy/test_source_gate.py b/tests/privacy/test_source_gate.py
+index 247d6ba..c4fed76 100644
+--- a/tests/privacy/test_source_gate.py
++++ b/tests/privacy/test_source_gate.py
+@@ -19,6 +19,10 @@ class SourceGateTests(unittest.TestCase):
+                      "form.submit()", "navigator.share({files})", "importScripts(url)",
+                      "document.createElement('script')", "window.location.href=url",
+                      "window.open(url)", "element.setAttribute('src',url)",
++                     "navigator.serviceWorker.register('offline-worker.js')",
++                     "offlineCache.add('/fixed-resource')",
++                     "targetStore.addAll(['/fixed-resource'])",
++                     "registration.navigationPreload.enable()",
+                      "import(url)", "new Function('payload')"]:
+             with self.subTest(code=code):self.assertTrue(network_capable(code,'.js'))
+
+diff --git a/web/assets/offline-controls.js b/web/assets/offline-controls.js
+new file mode 100644
+index 0000000..7ee7834
+--- /dev/null
++++ b/web/assets/offline-controls.js
+@@ -0,0 +1,116 @@
++/* SPDX-FileCopyrightText: 2026 Anzar Sajid and other applicable rights holders
++ * SPDX-License-Identifier: AGPL-3.0-only */
++(() => {
++  'use strict';
++  const action = document.getElementById('hbOfflinePrepare');
++  const remove = document.getElementById('hbOfflineRemove');
++  const status = document.getElementById('hbOfflineStatus');
++  const build = document.querySelector('meta[name="icm-build-sha"]')?.content;
++  if (!action || !remove || !status || !build) return;
++  const scope = new URL('./', document.baseURI);
++  const script = new URL('offline-worker.js', scope);
++  const cachePrefix = 'hydra-bench-assets-v1:' + scope.pathname + ':';
++  const preparing = 'Preparing the offline application. Keep this page open.';
++  const failed = 'Offline preparation did not finish. Check your connection and available storage, then try again.';
++  if (!('serviceWorker' in navigator)) {
++    action.disabled = true;
++    status.textContent = 'Offline setup requires a supported browser and a secure connection.';
++    return;
++  }
++  const observed = new WeakSet();
++  let observation = 0;
++  let removing = false;
++  function update(message, disabled) {
++    action.disabled = disabled;
++    status.textContent = message;
++  }
++  function releaseOf(worker) {
++    return new Promise(resolve => {
++      const channel = new MessageChannel();
++      const end = value => {
++        clearTimeout(timeout);
++        channel.port1.close();
++        resolve(value);
++      };
++      const timeout = setTimeout(() => end(null), 3000);
++      channel.port1.onmessage = event => end(event.data);
++      try {
++        worker.postMessage('hydra-offline-release', [channel.port2]);
++      } catch {
++        end(null);
++      }
++    });
++  }
++  async function inspect(registration, attempted = false) {
++    if (removing) return;
++    const sequence = ++observation;
++    const active = registration?.active;
++    const transition = registration?.installing || registration?.waiting ||
++      (active?.state === 'activating' ? active : null);
++    remove.hidden = active?.scriptURL !== script.href;
++    remove.disabled = Boolean(transition);
++    if (transition) {
++      const updating = Boolean(active && registration.waiting);
++      update(updating ? 'An offline update is ready. Save your work and close all Hydra Bench tabs before reopening.' : preparing, true);
++      transition.addEventListener('statechange', () => void inspect(registration, true), {once: true});
++      return;
++    }
++    if (active?.scriptURL === script.href) {
++      const revision = await releaseOf(active);
++      if (sequence !== observation) return;
++      if (revision?.sha === build && revision.complete) {
++        update('Offline copy prepared for this browser. Save your work, then reopen this same address to use it offline.', true);
++        return;
++      }
++      if (revision?.sha && revision.sha !== build) {
++        update('A different release is prepared. Close other Hydra Bench tabs and reload while online to finish updating.', false);
++        return;
++      }
++      if (revision?.sha === build) {
++        update('This browser no longer has the full offline copy. Remove it and prepare it again while online.', true);
++        return;
++      }
++    }
++    if (attempted) update(failed, false);
++  }
++  function observe(registration) {
++    if (registration && !observed.has(registration)) {
++      observed.add(registration);
++      registration.addEventListener('updatefound', () => void inspect(registration, true));
++    }
++  }
++  navigator.serviceWorker.getRegistration(scope.href).then(registration => {
++    observe(registration);
++    void inspect(registration);
++  }, () => {});
++  remove.addEventListener('click', async () => {
++    removing = true;
++    ++observation;
++    update('Removing the offline application copy.', true);
++    remove.disabled = true;
++    try {
++      const registration = await navigator.serviceWorker.getRegistration(scope.href);
++      if (registration?.scope === scope.href && registration.active?.scriptURL === script.href) {
++        await registration.unregister();
++      }
++      const cacheNames = await caches.keys();
++      await Promise.all(cacheNames.filter(name => name.startsWith(cachePrefix)).map(name => caches.delete(name)));
++      remove.hidden = true;
++      update('Offline copy removed. Save your work and close all Hydra Bench tabs before reopening while online.', true);
++    } catch {
++      remove.disabled = false;
++      removing = false;
++      update('The offline copy could not be removed. Try again.', true);
++    }
++  });
++  action.addEventListener('click', async () => {
++    update(preparing, true);
++    try {
++      const registration = await navigator.serviceWorker.register(script, {scope: scope.href, updateViaCache: 'none'});
++      observe(registration);
++      void inspect(registration, true);
++    } catch {
++      update(failed, false);
++    }
++  });
++})();
+diff --git a/web/assets/precision-workbench.css b/web/assets/precision-workbench.css
+index 2bb31a2..23354e3 100644
+--- a/web/assets/precision-workbench.css
++++ b/web/assets/precision-workbench.css
+@@ -690,6 +690,11 @@ body.pw-route-about-security .panel:has(#reviewNotes){display:none!important}
+
+ .hb-project-home{display:grid;gap:16px;margin-top:16px}
+ .hb-project-home .panel>h2{margin-top:0}
++.hb-offline{margin-block-start:12px}
++.hb-offline > summary{width:fit-content;color:var(--hb-action);cursor:pointer;font-weight:650}
++.hb-offline > summary:focus-visible{outline:2px solid var(--hb-focus);outline-offset:3px}
++.hb-offline > p{margin-block:8px;color:var(--hb-muted)}
++.hb-offline > p:empty{display:none}
+ .hb-project-status{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:12px}
+ .hb-project-status article{padding:12px;border:1px solid var(--hb-border);border-radius:var(--hb-radius-card);min-width:0}
+ .hb-project-status article > button{
+diff --git a/web/bulk/bulk.css b/web/bulk/bulk.css
+new file mode 100644
+index 0000000..d4e9b01
+--- /dev/null
++++ b/web/bulk/bulk.css
+@@ -0,0 +1,49 @@
++:root {
++  font: 16px/1.5 system-ui, sans-serif;
++  color: #172b38;
++  background: #f2f5f6;
++}
++body { margin: 0; }
++main { max-width: 1150px; margin: auto; padding: 2rem; }
++h1 { margin-bottom: .2rem; }
++h2 { margin-top: 0; font-size: 1.2rem; }
++section {
++  background: white;
++  border: 1px solid #cbd7dc;
++  border-radius: .4rem;
++  padding: 1.25rem;
++  margin: 1rem 0;
++}
++.notice { background: #fff5d8; padding: .8rem; border-left: 4px solid #b16a00; }
++label { display: block; font-weight: 650; margin-top: .6rem; }
++select, input, button { font: inherit; padding: .45rem; }
++select { max-width: 100%; min-width: 12rem; }
++button {
++  margin-top: 1rem;
++  background: #006284;
++  color: white;
++  border: 0;
++  border-radius: .2rem;
++  cursor: pointer;
++}
++button:disabled { background: #88979e; cursor: not-allowed; }
++button:focus-visible, select:focus-visible, input:focus-visible, .table-wrap:focus-visible {
++  outline: 3px solid #ffb900;
++  outline-offset: 2px;
++}
++.fields { display: flex; flex-wrap: wrap; gap: 1rem; }
++.confirmation { margin: 1rem 0; font-weight: 500; }
++.confirmation input { margin-right: .4rem; }
++.table-wrap { overflow: auto; max-height: 32rem; }
++table { border-collapse: collapse; width: 100%; font-size: .9rem; }
++th, td { padding: .5rem; text-align: left; border-bottom: 1px solid #d3dde0; white-space: nowrap; }
++th { position: sticky; top: 0; background: #e9f0f2; }
++td:last-child { white-space: normal; min-width: 12rem; }
++@media (max-width: 700px) {
++  main { padding: .75rem; }
++  section { padding: .8rem; }
++  .fields { display: block; }
++  .fields select { width: 100%; }
++  th, td { padding: .6rem; }
++  .table-wrap { max-height: 24rem; }
++}
+diff --git a/web/bulk/bulk.js b/web/bulk/bulk.js
+new file mode 100644
+index 0000000..71e7c23
+--- /dev/null
++++ b/web/bulk/bulk.js
+@@ -0,0 +1,302 @@
++'use strict';
++(() => {
++  const $ = id => document.getElementById(id);
++  const file = $('file');
++  const sheet = $('sheet');
++  const reference = $('reference');
++  const east = $('east');
++  const north = $('north');
++  const confirm = $('confirm');
++  const convert = $('convert');
++  const cancel = $('cancel');
++  const output = $('export');
++  const status = $('status');
++  const body = $('rows');
++  const selectAll = $('select-all');
++  const clearAll = $('clear-all');
++  const previous = $('previous');
++  const next = $('next');
++  const pageInfo = $('page-info');
++  const pageSize = 100;
++  let book, worker, pendingReject;
++  let results = [];
++  let generation = 0;
++  let page = 0;
++
++  function clearResults() {
++    results = [];
++    page = 0;
++    body.replaceChildren();
++    output.disabled = selectAll.disabled = clearAll.disabled = true;
++    previous.disabled = next.disabled = true;
++    pageInfo.textContent = '';
++  }
++
++  function stop() {
++    generation++;
++    if (worker) worker.terminate();
++    worker = null;
++    if (pendingReject) {
++      const reject = pendingReject;
++      pendingReject = null;
++      reject(Error('Cancelled'));
++    }
++    cancel.disabled = true;
++    convert.disabled = !book || !confirm.checked;
++  }
++
++  function option(select, value, label) {
++    const node = document.createElement('option');
++    node.value = value;
++    node.textContent = label;
++    select.append(node);
++  }
++
++  function columns() {
++    confirm.checked = false;
++    convert.disabled = true;
++    clearResults();
++    const ws = book.Sheets[sheet.value];
++    for (const select of [reference, east, north]) {
++      select.replaceChildren();
++      option(select, '', select === reference ? 'None' : 'Choose a column');
++      if (ws['!ref']) {
++        const range = XLSX.utils.decode_range(ws['!ref']);
++        for (let c = 0; c <= range.e.c; c++) {
++          const letter = XLSX.utils.encode_col(c);
++          const cell = ws[XLSX.utils.encode_cell({r: 0, c})];
++          option(select, String(c), letter + ' — ' + (cell?.w ?? cell?.v ?? '(blank heading)'));
++        }
++      }
++      select.disabled = !ws['!ref'];
++    }
++    status.textContent = ws['!ref']
++      ? 'Assign columns and confirm the input CRS before converting.'
++      : 'This worksheet is empty. Choose another worksheet.';
++  }
++
++  file.addEventListener('change', async () => {
++    stop();
++    const token = generation;
++    book = null;
++    clearResults();
++    sheet.replaceChildren();
++    sheet.disabled = true;
++    for (const select of [reference, east, north]) select.disabled = true;
++    convert.disabled = true;
++    if (!file.files.length) {
++      status.textContent = 'Choose a workbook to begin.';
++      return;
++    }
++    try {
++      if (file.files[0].size > 20 * 1024 * 1024) throw Error('Workbook exceeds 20 MB.');
++      const bytes = await file.files[0].arrayBuffer();
++      if (token !== generation) return;
++      book = ICMWorkbookReader.read(bytes);
++      book.SheetNames.forEach((name, index) => {
++        const hidden = book.Workbook?.Sheets?.[index]?.Hidden;
++        option(sheet, name, name + (hidden ? ' (hidden)' : ''));
++      });
++      sheet.disabled = false;
++      columns();
++    } catch (error) {
++      if (token === generation) status.textContent = 'Could not open workbook: ' + error.message;
++    }
++  });
++
++  sheet.addEventListener('change', () => { stop(); columns(); });
++  for (const select of [reference, east, north]) {
++    select.addEventListener('change', () => {
++      stop();
++      confirm.checked = false;
++      convert.disabled = true;
++      clearResults();
++      status.textContent = 'Assignments changed. Convert again to preview.';
++    });
++  }
++  confirm.addEventListener('change', () => {
++    stop();
++    clearResults();
++    convert.disabled = !book || !confirm.checked || !book.Sheets[sheet.value]['!ref'];
++    status.textContent = confirm.checked ? 'CRS confirmed. Convert to preview.' : 'Confirm the input CRS to convert.';
++  });
++  cancel.addEventListener('click', () => {
++    stop();
++    clearResults();
++    status.textContent = 'Conversion cancelled.';
++  });
++
++  function updateSelection() {
++    const included = results.filter(item => item.included).length;
++    const pages = Math.ceil(results.length / pageSize);
++    pageInfo.textContent = results.length
++      ? 'Page ' + (page + 1) + ' of ' + pages + ' · ' + included + ' rows included in download.' : '';
++    selectAll.disabled = !results.some(item => !item.error);
++    clearAll.disabled = output.disabled = included === 0;
++  }
++
++  function draw() {
++    body.replaceChildren();
++    const pages = Math.ceil(results.length / pageSize);
++    page = Math.max(0, Math.min(page, pages - 1));
++    previous.disabled = page <= 0;
++    next.disabled = page >= pages - 1;
++    updateSelection();
++    for (const item of results.slice(page * pageSize, (page + 1) * pageSize)) {
++      const tr = document.createElement('tr');
++      const check = document.createElement('input');
++      check.type = 'checkbox';
++      check.checked = !!item.included;
++      check.disabled = !!item.error;
++      check.setAttribute('aria-label', 'Include source row ' + item.row + ' in download');
++      check.addEventListener('change', () => { item.included = check.checked; updateSelection(); });
++      const td = document.createElement('td');
++      td.append(check);
++      tr.append(td);
++      for (const value of [item.row, item.ref, item.x, item.y, item.lon, item.lat, item.error || 'Converted']) {
++        const cell = document.createElement('td');
++        cell.textContent = value ?? '';
++        tr.append(cell);
++      }
++      body.append(tr);
++    }
++  }
++
++  function batch(points) {
++    return new Promise((resolve, reject) => {
++      pendingReject = reject;
++      worker.onmessage = event => {
++        pendingReject = null;
++        if (event.data.error) reject(Error(event.data.error));
++        else resolve(event.data.points);
++      };
++      worker.onerror = () => {
++        pendingReject = null;
++        reject(Error('Coordinate worker unavailable.'));
++      };
++      worker.postMessage({points}, [points.buffer]);
++    });
++  }
++
++  async function transform(items, token) {
++    if (token !== generation) return;
++    try {
++      const points = new Float64Array(items.flatMap(item => [item.x, item.y]));
++      const converted = await batch(points);
++      if (token !== generation) return;
++      items.forEach((item, index) => {
++        item.lon = converted[index * 2];
++        item.lat = converted[index * 2 + 1];
++      });
++    } catch (error) {
++      if (token !== generation) return;
++      if (!error.message.includes('outside the supported grid')) throw error;
++      if (items.length === 1) {
++        items[0].error = 'Outside grid or conversion unavailable; check source and grid.';
++        return;
++      }
++      const middle = Math.floor(items.length / 2);
++      await transform(items.slice(0, middle), token);
++      await transform(items.slice(middle), token);
++    }
++  }
++
++  convert.addEventListener('click', async () => {
++    stop();
++    clearResults();
++    if (!book || !confirm.checked) {
++      status.textContent = 'Confirm the input CRS before conversion.';
++      return;
++    }
++    if (east.value === '' || north.value === '' || east.value === north.value) {
++      status.textContent = 'Choose different easting and northing columns.';
++      return;
++    }
++    const ws = book.Sheets[sheet.value];
++    if (!ws['!ref']) {
++      status.textContent = 'This worksheet is empty. Choose another worksheet.';
++      return;
++    }
++    const range = XLSX.utils.decode_range(ws['!ref']);
++    const ec = Number(east.value), nc = Number(north.value);
++    const rc = reference.value === '' ? null : Number(reference.value);
++    for (let r = 1; r <= range.e.r; r++) {
++      const a = ws[XLSX.utils.encode_cell({r, c: ec})];
++      const b = ws[XLSX.utils.encode_cell({r, c: nc})];
++      const ref = rc === null ? null : ws[XLSX.utils.encode_cell({r, c: rc})];
++      if (!a && !b && !ref) continue;
++      // Preserve text identifiers and the displayed format of numeric identifiers.
++      const item = {row: r + 1, ref: ref?.w ?? ref?.v ?? '', x: a?.v ?? '', y: b?.v ?? ''};
++      if (a?.f || b?.f) item.error = 'Formula in coordinate cell.';
++      else if (ref?.f) item.error = 'Formula in reference cell.';
++      else if (typeof item.x !== 'number' || !Number.isFinite(item.x) ||
++               typeof item.y !== 'number' || !Number.isFinite(item.y)) item.error = 'Both coordinates must be numeric.';
++      results.push(item);
++    }
++    if (!results.length) {
++      status.textContent = 'No data rows found.';
++      return;
++    }
++    const good = results.filter(item => !item.error);
++    if (!good.length) {
++      draw();
++      status.textContent = 'No valid coordinate rows. Check the errors below.';
++      return;
++    }
++    const token = ++generation;
++    const build = document.querySelector('meta[name="icm-build-sha"]')?.content;
++    if (!/^(?:local|[a-f0-9]{40})$/.test(build || '')) {
++      clearResults();
++      status.textContent = 'Application version unavailable. Reload and try again.';
++      return;
++    }
++    convert.disabled = true;
++    cancel.disabled = false;
++    status.textContent = 'Converting locally…';
++    try {
++      worker = new Worker('../assets/network-coordinate-worker.js?v=' + build);
++      for (let i = 0; i < good.length; i += 6000) {
++        await transform(good.slice(i, i + 6000), token);
++        if (token !== generation) return;
++      }
++    } catch (error) {
++      if (token !== generation) return;
++      stop();
++      clearResults();
++      status.textContent = 'Conversion unavailable. Check the fixed application resources and try again.';
++      return;
++    }
++    if (token !== generation) return;
++    worker.terminate();
++    worker = null;
++    cancel.disabled = true;
++    convert.disabled = !confirm.checked;
++    draw();
++    status.textContent = results.length + ' rows: ' + good.filter(item => !item.error).length +
++      ' converted, ' + results.filter(item => item.error).length + ' with errors.';
++  });
++
++  selectAll.addEventListener('click', () => {
++    for (const item of results) if (!item.error) item.included = true;
++    draw();
++  });
++  clearAll.addEventListener('click', () => {
++    for (const item of results) item.included = false;
++    draw();
++  });
++  previous.addEventListener('click', () => { page--; draw(); });
++  next.addEventListener('click', () => { page++; draw(); });
++  output.addEventListener('click', () => {
++    const selected = results.filter(item => item.included && !item.error);
++    if (!selected.length) return;
++    const rows = [
++      ['Source sheet', 'Source row', 'Reference', 'Easting (m), BNG', 'Northing (m), BNG',
++        'Longitude (degrees), ETRS89', 'Latitude (degrees), ETRS89', 'Status', 'Operation'],
++      ...selected.map(item => [sheet.value, item.row, String(item.ref), item.x, item.y,
++        item.lon, item.lat, 'Converted', 'OSTN15 BNG to ETRS89'])
++    ];
++    const workbook = XLSX.utils.book_new();
++    XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(rows), 'Converted');
++    XLSX.writeFile(workbook, 'converted-coordinates.xlsx');
++  });
++})();
+diff --git a/web/bulk/index.html b/web/bulk/index.html
+new file mode 100644
+index 0000000..91aa734
+--- /dev/null
++++ b/web/bulk/index.html
+@@ -0,0 +1,88 @@
++<!doctype html>
++<html lang="en">
++<head>
++<meta charset="utf-8">
++<meta name="referrer" content="no-referrer">
++<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; worker-src 'self'; connect-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'">
++<meta name="icm-build-sha" content="local">
++<meta name="viewport" content="width=device-width, initial-scale=1">
++<title>Bulk coordinate conversion — Hydra Bench</title>
++<link rel="stylesheet" href="bulk.css?v=local">
++</head>
++<body>
++<main>
++<h1>Bulk coordinate conversion</h1>
++<p class="notice">Check results before use. The workbook and results remain in this tab’s memory until you replace the workbook or reload the page.</p>
++<p>Convert British National Grid (OSGB36 / EPSG:27700) eastings and northings in metres to ETRS89 (EPSG:4258) longitude and latitude in decimal degrees using OSTN15. Heights are not converted. This tool exports an XLSX file; it does not import or edit an ICM model. To use offline, prepare an offline copy from Home while online, then reopen the same address in this browser. Save your workspace separately.</p>
++<section>
++<h2>1. Choose a workbook</h2>
++<label for="file">Excel workbook (.xlsx, up to 20 MB)</label>
++<input id="file" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
++<p>Maximum 100 sheets, 10,000 rows and 256 columns per sheet. The first row contains headings. Formulas in coordinate cells cannot be converted.</p>
++<label for="sheet">Worksheet</label>
++<select id="sheet" disabled>
++</select>
++</section>
++<section>
++<h2>2. Assign columns</h2>
++<p>Confirm the source CRS and select the columns yourself; headings do not determine the coordinate system. Values must be numeric metres.</p>
++<div class="fields">
++<div>
++<label for="reference">Reference (optional)</label>
++<select id="reference" disabled>
++</select>
++</div>
++<div>
++<label for="east">Easting (m)</label>
++<select id="east" disabled>
++</select>
++</div>
++<div>
++<label for="north">Northing (m)</label>
++<select id="north" disabled>
++</select>
++</div>
++</div>
++<label class="confirmation">
++<input id="confirm" type="checkbox"> I confirm these columns contain British National Grid (OSGB36 / EPSG:27700) eastings and northings in metres.</label>
++<button id="convert" disabled>Convert and preview</button> <button id="cancel" disabled>Cancel</button>
++</section>
++<section>
++<h2>3. Review results</h2>
++<p>Check source coordinates, results and status before including rows in the download. Rows with errors remain visible and cannot be included.</p>
++<p>Reference cells containing formulas are rejected, including cached results. References use the displayed cell value; store identifiers as text to preserve any leading zeros not present in the display.</p>
++<p id="status" role="status" aria-live="polite">Choose a workbook to begin.</p>
++<button id="select-all" disabled>Include all valid rows</button> <button id="clear-all" disabled>Clear included rows</button>
++<p id="page-info" aria-live="polite">
++</p>
++<button id="previous" disabled>Previous page</button> <button id="next" disabled>Next page</button>
++<p id="scroll-help">The table scrolls horizontally. Focus the table region and use the arrow keys to see all columns.</p>
++<div class="table-wrap" role="region" aria-label="Coordinate results table" aria-describedby="scroll-help" tabindex="0">
++<table>
++<thead>
++<tr>
++<th scope="col">Export</th>
++<th scope="col">Source row</th>
++<th scope="col">Reference</th>
++<th scope="col">Easting (m)</th>
++<th scope="col">Northing (m)</th>
++<th scope="col">Longitude (°)</th>
++<th scope="col">Latitude (°)</th>
++<th scope="col">Status</th>
++</tr>
++</thead>
++<tbody id="rows">
++</tbody>
++</table>
++</div>
++<button id="export" disabled>Download included rows (.xlsx)</button>
++</section>
++</main>
++<script src="../vendor/sheetjs-0.20.3/xlsx.full.min.js?v=local">
++</script>
++<script src="../assets/workbook-reader.js?v=local">
++</script>
++<script src="bulk.js?v=local">
++</script>
++</body>
++</html>
+diff --git a/web/index.html b/web/index.html
+index 79132ad..e41705e 100644
+--- a/web/index.html
++++ b/web/index.html
+@@ -85,6 +85,15 @@
+             <h2 id="hbWelcomeHeading">Verify model response.<br />Assess network performance.</h2>
+             <p>Review flow surveys, compare observed and modelled data, and assess spills and detriment.</p>
+             <a class="btn primary" id="welcomeAddSources" href="#/data/time-series">Open Data / time series</a>
++            <details class="hb-offline" id="hbOfflineAccess">
++              <summary>Offline access</summary>
++              <p>Save about <span id="hbOfflineSize">37 MB</span> of application files in this browser. Save your workspace separately.</p>
++              <div class="actions left">
++                <button type="button" class="btn" id="hbOfflinePrepare">Prepare offline copy</button>
++                <button type="button" class="btn quiet" id="hbOfflineRemove" hidden>Remove offline copy</button>
++              </div>
++              <p id="hbOfflineStatus" role="status"></p>
++            </details>
+             <p class="hb-creator-credit"><small>Originally created by Anzar Sajid</small></p>
+           </div>
+           <figure class="hb-welcome-network">
+@@ -120,6 +129,7 @@
+           <a href="#/survey/fdv-check">Review flow survey</a>
+           <a href="#/spills/assessment">Assess spills</a>
+           <a href="#/network/schematic">Open network schematic</a>
++          <a href="bulk/index.html">Convert coordinate workbook</a>
+           <a href="#/hydraulics/capacity">Run hydraulic calculations</a>
+           <a href="#/detriment/flooding">Compare detriment scenarios</a>
+           <a href="#/reports/workspace">Restore workspace</a>
+diff --git a/web/offline-worker.js b/web/offline-worker.js
+new file mode 100644
+index 0000000..ec2f6d6
+--- /dev/null
++++ b/web/offline-worker.js
+@@ -0,0 +1,83 @@
++/* SPDX-FileCopyrightText: 2026 Anzar Sajid and other applicable rights holders
++ * SPDX-License-Identifier: AGPL-3.0-only */
++'use strict';
++
++const release = /* HYDRA_RELEASE */ null;
++const scope = new URL(self.registration.scope);
++const prefix = 'hydra-bench-assets-v1:' + scope.pathname + ':';
++const cacheName = prefix + release.key;
++const entries = new Map(Object.entries(release.files));
++const localUrl = path => new URL(path, scope).href;
++const digestHex = bytes => Array.from(new Uint8Array(bytes), value => value.toString(16).padStart(2, '0')).join('');
++
++async function prepare() {
++  // Verify every fetched response before placing it in this release cache.
++  const cache = await caches.open(cacheName);
++  const pending = Array.from(entries);
++  async function next() {
++    for (let entry = pending.shift(); entry; entry = pending.shift()) {
++      const [path, hash] = entry;
++      const url = localUrl(path);
++      const response = await fetch(url, {
++        cache: 'no-store', credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer',
++      });
++      if (!response.ok || response.url !== url) throw new Error('Offline resource was unavailable.');
++      const actual = digestHex(await crypto.subtle.digest('SHA-256', await response.clone().arrayBuffer()));
++      if (actual !== hash) throw new Error('Offline resource did not match the release.');
++      await cache.put(url, response);
++    }
++  }
++  // Settle all writes before removing an incomplete candidate cache. The
++  // incumbent release uses its own cache key and remains available.
++  const results = await Promise.allSettled(Array.from({length: 4}, next));
++  if (results.some(result => result.status === 'rejected')) {
++    await caches.delete(cacheName);
++    throw new Error('Offline preparation did not finish.');
++  }
++}
++
++self.addEventListener('install', event => event.waitUntil(prepare()));
++self.addEventListener('activate', event => {
++  // Browser activation waits for clients of the preceding release to close.
++  // This worker deliberately does not replace a worker already controlling them.
++  event.waitUntil((async () => {
++    const names = await caches.keys();
++    await Promise.all(names.filter(name => name.startsWith(prefix) && name !== cacheName).map(name => caches.delete(name)));
++  })());
++});
++
++self.addEventListener('message', event => {
++  if (event.data === 'hydra-offline-release' && event.ports.length === 1) {
++    event.waitUntil((async () => {
++      const cache = await caches.open(cacheName);
++      const paths = new Set((await cache.keys()).map(request => request.url));
++      const complete = paths.size === entries.size && [...entries.keys()].every(path => paths.has(localUrl(path)));
++      event.ports[0].postMessage({sha: release.sha, complete});
++    })());
++  }
++});
++
++self.addEventListener('fetch', event => {
++  const url = new URL(event.request.url);
++  if (url.origin !== scope.origin || !url.pathname.startsWith(scope.pathname)) return;
++  const relative = url.pathname.slice(scope.pathname.length);
++  const path = relative || 'index.html';
++  if (!entries.has(path)) return;
++  // The controlling release is an immutable set. The browser updates the
++  // worker script outside this handler and activates only after old tabs close.
++  if (event.request.method !== 'GET' || event.request.headers.has('range') ||
++      (url.search && url.search !== '?v=' + release.sha)) {
++    event.respondWith(Response.error());
++    return;
++  }
++  event.respondWith((async () => {
++    const cached = await caches.match(localUrl(path), {cacheName});
++    if (!cached || !url.search) return cached || Response.error();
++    // A cached response has its original URL. Construct a response without
++    // that URL so versioned worker scripts keep their requested query string.
++    const headers = new Headers(cached.headers);
++    headers.delete('Content-Encoding');
++    headers.delete('Content-Length');
++    return new Response(cached.body, {status: cached.status, headers});
++  })());
++});
+diff --git a/web/tests/offline-install-server.mjs b/web/tests/offline-install-server.mjs
+new file mode 100644
+index 0000000..326c522
+--- /dev/null
++++ b/web/tests/offline-install-server.mjs
+@@ -0,0 +1,68 @@
++// Acceptance fixture only. Observe browser-managed service worker reads at
++// the HTTP boundary because page-level request events omit install fetches.
++import assert from 'node:assert/strict';
++import {createServer} from 'node:http';
++import {createReadStream} from 'node:fs';
++import {readFile} from 'node:fs/promises';
++import {extname,resolve} from 'node:path';
++
++const MIME = new Map([
++  ['.html','text/html'], ['.js','application/javascript'], ['.css','text/css'],
++  ['.json','application/json'], ['.svg','image/svg+xml'], ['.png','image/png'],
++  ['.wasm','application/wasm'], ['.woff2','font/woff2'],
++]);
++
++export async function offlineInstallServer(site, buildToken) {
++  const manifest = JSON.parse(await readFile(resolve(site,'release-integrity.json'),'utf8'));
++  assert.equal(manifest.commit,buildToken);
++  const expected = Object.keys(manifest.files).filter(path =>
++    path!=='offline-worker.js' && !Object.hasOwn(manifest.deployment_controls,path));
++  const regular = new Set([...expected,'offline-worker.js','release-integrity.json']);
++  const readPaths = new Set(expected);
++  for(const path of regular)assert.match(path,/^(?:[A-Za-z0-9_][A-Za-z0-9_.-]*\/)*[A-Za-z0-9_][A-Za-z0-9_.-]*$/);
++  const scope = '/ICM_Graphing_Tool/';
++  const installed = new Set(), violations = [];
++  let watching = false;
++  const server = createServer((request,response)=>{
++    const url = new URL(request.url,'http://127.0.0.1');
++    if(url.pathname==='/favicon.ico'&&!url.search&&request.method==='GET'){response.writeHead(404).end();return;}
++    const path = url.pathname.slice(scope.length)||'index.html';
++    if(!url.pathname.startsWith(scope)||!regular.has(path)||url.hash||request.method!=='GET'||
++       request.headers['content-length']||request.headers['transfer-encoding']||
++       (url.search&&url.search!=='?v='+buildToken)){
++      violations.push('Unexpected request method, body, path or query');
++      response.writeHead(400).end();
++      return;
++    }
++    if(watching&&readPaths.has(path)&&!url.search&&!request.headers.referer&&!request.headers.cookie)
++      installed.add(path);
++    const stream=createReadStream(resolve(site,path));
++    stream.once('open',()=>{
++      response.writeHead(200,{'Content-Type':MIME.get(extname(path))||'application/octet-stream','Cache-Control':'no-store'});
++      stream.pipe(response);
++    });
++    stream.once('error',()=>{
++      violations.push('Fixed release resource unavailable');
++      if(!response.headersSent)response.writeHead(404);
++      response.end();
++    });
++  });
++  await new Promise((success,fail)=>{
++    server.once('error',fail);
++    server.listen(0,'127.0.0.1',success);
++  });
++  return {
++    base:'http://127.0.0.1:'+server.address().port+scope,
++    observePreparation(){watching=true;},
++    assertPrepared(){
++      watching=false;
++      assert.deepEqual([...installed].sort(),expected.sort(),'Every installed resource is observed as a fixed queryless, cookie- and referrer-free request');
++      return installed.size;
++    },
++    assertClean(){assert.deepEqual(violations,[],'Unexpected requests reached the offline HTTP fixture');},
++    async close(){
++      server.closeAllConnections();
++      await new Promise(success=>server.close(success));
++    }
++  };
++}
+diff --git a/web/tests/offline-workspace-smoke.mjs b/web/tests/offline-workspace-smoke.mjs
+new file mode 100644
+index 0000000..9c14b9f
+--- /dev/null
++++ b/web/tests/offline-workspace-smoke.mjs
+@@ -0,0 +1,150 @@
++import assert from 'node:assert/strict';
++import {mkdir,readFile,writeFile} from 'node:fs/promises';
++import {chromium,firefox} from 'playwright';
++import {browserLaunchOptions,browserContextOptions} from './browser-environment.mjs';
++import {installPrivacyGuard,resourcePaths} from './privacy-network.mjs';
++import {offlineInstallServer} from './offline-install-server.mjs';
++
++const engine=process.env.ICM_BROWSER||'chromium';
++const evidence=process.env.ICM_EVIDENCE_DIR;
++const sha=process.env.TARGET_SHA||process.env.GITHUB_SHA||'local';
++const observer=process.env.ICM_OFFLINE_SITE_ROOT?await offlineInstallServer(process.env.ICM_OFFLINE_SITE_ROOT,sha):null;
++const base=observer?.base||process.env.ICM_BASE_URL||'http://127.0.0.1:8000/';
++const fixture=new URL('../../docs/reviews/v3.0.1/evidence/branched-network.csv',import.meta.url);
++const browser=await (engine==='firefox'?firefox:chromium).launch(browserLaunchOptions());
++const proof={engine,browser:browser.version(),sha};
++if(evidence)await mkdir(evidence,{recursive:true});
++try{
++  const context=await browser.newContext({...browserContextOptions(),viewport:{width:1280,height:900},acceptDownloads:true});
++  const paths=resourcePaths();
++  const page=await context.newPage();
++  const privacy=installPrivacyGuard(context,base,{buildToken:sha,paths,canaries:['SYNTH-OFFLINE-LOCAL']});
++  await privacy.navigate(page,base);
++  assert.equal(await page.locator('meta[name="icm-build-sha"]').getAttribute('content'),sha);
++  const manifest=await page.evaluate(async()=>await (await fetch('release-integrity.json')).json());
++  const expected=Object.keys(manifest.files).filter(path=>path!=='offline-worker.js'&&!manifest.deployment_controls[path]).sort();
++  for(const path of expected)paths.add(path);
++  const access=page.locator('#hbOfflineAccess > summary');
++  await access.focus();
++  await page.keyboard.press('Space');
++  observer?.observePreparation();
++  await page.locator('#hbOfflinePrepare').click();
++  await page.locator('#hbOfflineStatus').getByText(/Offline copy prepared/).waitFor({timeout:120000});
++  const cacheInventory=browserPage=>browserPage.evaluate(async root=>{
++    const names=await caches.keys();
++    const prefix='hydra-bench-assets-v1:'+root+':';
++    const name=names.find(key=>key.startsWith(prefix));
++    const cache=name&&await caches.open(name);
++    return cache?(await cache.keys()).map(request=>new URL(request.url).pathname.slice(root.length)).sort():[];
++  },new URL(base).pathname);
++  assert.deepEqual(await cacheInventory(page),expected,'Offline copy contains only fixed files in the built release');
++  proof.files=expected.length;
++  if(observer)proof.installRequestsObserved=observer.assertPrepared();
++  if(evidence)await page.screenshot({path:evidence+'/'+engine+'-offline-ready.png'});
++  await context.setOffline(true);
++  const offline=await context.newPage();
++  await privacy.navigate(offline,base);
++  assert.equal(await offline.locator('meta[name="icm-build-sha"]').getAttribute('content'),sha);
++  await offline.getByRole('link',{name:'Open network schematic'}).click();
++  await offline.locator('#nsDetailed').waitFor();
++  await offline.setInputFiles('#nsLoadInput',{name:'SYNTH-OFFLINE-LOCAL-network.csv',mimeType:'text/csv',buffer:await readFile(fixture)});
++  await offline.locator('#nsContextUnits').check();
++  await offline.locator('#nsContextApply').click();
++  await offline.waitForFunction(()=>ICMNetworkSchematic.snapshot().nodes.length===101);
++  proof.networkNodes=101;
++  await offline.locator('#nsOverview').click();
++  await offline.locator('#nsOverview[aria-pressed=true]').waitFor();
++  const download=offline.waitForEvent('download');
++  await offline.getByRole('button',{name:'Save as PNG',exact:true}).click();
++  const png=await download;
++  assert.match(png.suggestedFilename(),/\.png$/);
++  assert.equal((await readFile(await png.path())).subarray(1,4).toString(),'PNG');
++  // The new first-party coordinate grid and worker must work from the installed set.
++  await offline.evaluate(()=>ICMNetworkSchematic.restore(null));
++  const coordinate=Buffer.from('**** hw_node\nnode_id,node_type,x,y\nA,Manhole,91492.146,11318.804\nB,Outfall,91528.146,11318.804\n'+
++    '**** hw_conduit\nus_node_id,ds_node_id,link_suffix\nA,B,1\n');
++  await offline.setInputFiles('#nsLoadInput',{name:'SYNTH-OFFLINE-LOCAL-bng.csv',mimeType:'text/csv',buffer:coordinate});
++  await offline.locator('#nsContextUnits').check();
++  await offline.locator('#nsContextApply').click();
++  const original=await offline.evaluate(()=>ICMNetworkSchematic.snapshot());
++  await offline.locator('.ns-export-menu > summary').click();
++  await offline.locator('#nsCoordinateExport').click();
++  await offline.locator('#nsCoordinateConfirm').check();
++  const coordinatePending=offline.waitForEvent('download');
++  await offline.locator('#nsCoordinateDownload').click();
++  const coordinateJson=JSON.parse(await readFile(await (await coordinatePending).path(),'utf8'));
++  const checkPoint=coordinateJson.nodes.find(node=>node.id==='A');
++  assert.equal(coordinateJson.operation,'OSTN15');
++  assert.ok(Math.abs(checkPoint.longitude+6.29977752)<3e-7&&Math.abs(checkPoint.latitude-49.92226394)<3e-7);
++  assert.deepEqual(await offline.evaluate(()=>ICMNetworkSchematic.snapshot()),original);
++  proof.offlineCoordinate={reference:'OSTN15 TP01',source:coordinateJson.source,target:coordinateJson.target,sourcePreserved:true};
++
++  const route=(workspace,subpage)=>offline.evaluate(([w,p])=>__ICM_PRECISION_WORKBENCH__.navigate(w,p,true),[workspace,subpage]);
++  await route('data','time-series');
++  const sample=Buffer.from('Timestamp,Depth (m),Hydra Bench fixed model clock\n2026-01-01T00:00:00,0,fixture-01\n2026-01-01T00:15:00,1,fixture-01\n2026-01-01T00:30:00,0,fixture-01\n');
++  await offline.setInputFiles('#fileInput',['observed','modelled'].map(role=>({name:'SYNTH-OFFLINE-LOCAL-'+role+'.csv',mimeType:'text/csv',buffer:sample})));
++  await offline.waitForFunction(()=>__ICM_WORKBENCH__.stateSummary().readyFiles===2,null,{timeout:180000});
++  const option=(id,name)=>offline.locator(id+' option').filter({hasText:name}).first().getAttribute('value');
++  await offline.selectOption('#observedSelect',await option('#observedSelect','-observed'));
++  await offline.selectOption('#modelSelect',await option('#modelSelect','-modelled'));
++  await offline.locator('#applyMappingBtn').click();
++  await offline.waitForFunction(()=>__ICM_WORKBENCH__.stateSummary().modelCount===1);
++  await route('spills','assessment');
++  await offline.locator('#obsThreshold').fill('0.5');
++  await offline.locator('#modelThreshold').fill('0.5');
++  await offline.locator('#runSpillsBtn').click();
++  await offline.waitForFunction(()=>state.spills?.observed?.total_spill_count===1&&state.spills?.model?.total_spill_count===1,null,{timeout:60000});
++  proof.spill=await offline.evaluate(()=>[state.spills.observed,state.spills.model].map(row=>[row.total_spill_count,row.total_spill_duration_hours]));
++  assert.deepEqual(proof.spill,[[1,.25],[1,.25]]);
++  if(evidence)await offline.screenshot({path:evidence+'/'+engine+'-offline-spill.png'});
++  const bulk=await context.newPage();
++  await privacy.navigate(bulk,base);
++  await bulk.getByRole('link',{name:'Convert coordinate workbook'}).click();
++  await bulk.waitForFunction(()=>globalThis.XLSX&&globalThis.ICMWorkbookReader);
++  const expectedBulk=new URL('bulk/index.html?v='+sha,base).href;
++  assert.equal(bulk.url(),expectedBulk);
++  assert.equal(await bulk.locator('meta[name="icm-build-sha"]').getAttribute('content'),sha);
++  const workbook=await bulk.evaluate(()=>{
++    const book=XLSX.utils.book_new();
++    const sheet=XLSX.utils.aoa_to_sheet([['Reference','Easting','Northing'],['001',91492.146,11318.804]]);
++    XLSX.utils.book_append_sheet(book,sheet,'Synthetic');
++    return [...new Uint8Array(XLSX.write(book,{type:'array',bookType:'xlsx'}))];
++  });
++  await bulk.setInputFiles('#file',{name:'SYNTH-OFFLINE-LOCAL-coordinates.xlsx',
++    mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:Buffer.from(workbook)});
++  await bulk.selectOption('#reference','0');
++  await bulk.selectOption('#east','1');
++  await bulk.selectOption('#north','2');
++  await bulk.locator('#confirm').check();
++  await bulk.locator('#convert').click();
++  await bulk.locator('#status').getByText(/1 converted/).waitFor({timeout:60000});
++  await bulk.locator('#select-all').click();
++  const bulkPending=bulk.waitForEvent('download');
++  await bulk.locator('#export').click();
++  const bytes=await readFile(await (await bulkPending).path());
++  const rows=await bulk.evaluate(data=>{
++    const converted=XLSX.read(new Uint8Array(data),{type:'array'});
++    return XLSX.utils.sheet_to_json(converted.Sheets.Converted,{header:1});
++  },[...bytes]);
++  assert.equal(rows[1][2],'001');
++  assert.ok(Math.abs(rows[1][5]+6.29977752)<3e-7&&Math.abs(rows[1][6]-49.92226394)<3e-7);
++  proof.offlineBulk={versionMatched:true,sourceReference:rows[1][2],workbookPassed:true};
++  await bulk.close();
++  assert.deepEqual(await cacheInventory(offline),expected,'Project imports and exports do not expand the release cache');
++  await route('home','overview');
++  await offline.locator('#hbOfflineAccess > summary').click();
++  await offline.locator('#hbOfflineStatus').getByText(/Offline copy prepared/).waitFor();
++  await offline.evaluate(()=>localStorage.setItem('SYNTH-OFFLINE-LOCAL-preserve','test'));
++  await offline.locator('#hbOfflineRemove').click();
++  await offline.locator('#hbOfflineStatus').getByText(/Offline copy removed/).waitFor();
++  assert.deepEqual(await cacheInventory(offline),[]);
++  assert.equal(await offline.evaluate(()=>localStorage.getItem('SYNTH-OFFLINE-LOCAL-preserve')),'test');
++  privacy.assertClean();
++  observer?.assertClean();
++  proof.result='pass';
++  console.log('OFFLINE_WORKSPACE_PASS',JSON.stringify(proof));
++}finally{
++  if(evidence)await writeFile(evidence+'/'+engine+'-offline-results.json',JSON.stringify(proof,null,2)+'\n');
++  await browser.close();
++  await observer?.close();
++}
