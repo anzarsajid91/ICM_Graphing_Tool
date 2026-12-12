@@ -23,6 +23,13 @@ export function indexReply(reply,run,model){
       throw Error('Invalid simulation series');
     series.set(JSON.stringify([kind,id]),values);
   });
+  if(model.mixed){
+    const rates=series.get(JSON.stringify(['rainfall','S']));
+    const losses=series.get(JSON.stringify(['infiltration','S']));
+    // Supply limited on half the surface with no initial ponding or run-on.
+    if(!losses.every((loss,i)=>loss>=0&&Math.abs(loss-rates[i]/2)<=1e-5))
+      throw Error('Unexpected infiltration balance for reference surface');
+  }
   return Object.freeze({run,engine:reply.engine,datum:model.datum,runoffError:reply.runoffError,steps:reply.steps,failedSteps:reply.failedSteps,converged:reply.failedSteps===0,continuity:reply.continuity,warnings:reply.warnings,count:time.length,
     sample(kind,id,stamp){
       const i=index.get(stamp);
@@ -74,7 +81,7 @@ export function inspect(bytes,datum){
     if(!line)continue;
     if(line.startsWith('[')){
       const name=line.slice(1,-1).toUpperCase();
-      if(!line.endsWith(']')||sections.has(name)||!['TITLE','OPTIONS','REPORT','JUNCTIONS','OUTFALLS','CONDUITS','XSECTIONS','INFLOWS','TIMESERIES','COORDINATES','RAINGAGES','SUBCATCHMENTS','SUBAREAS','INFILTRATION'].includes(name))
+      if(!line.endsWith(']')||sections.has(name)||!['TITLE','OPTIONS','REPORT','JUNCTIONS','OUTFALLS','CONDUITS','XSECTIONS','INFLOWS','TIMESERIES','COORDINATES','RAINGAGES','SUBCATCHMENTS','SUBAREAS','INFILTRATION','EVAPORATION'].includes(name))
         throw Error('Unsupported or duplicate model section');
       rows=[];sections.set(name,rows);
     }else{
@@ -108,6 +115,8 @@ export function inspect(bytes,datum){
   const rain=sections.has('RAINGAGES');
   if(rain)assets.push({kind:'rainfall',id:'S',units:'mm/h',quantity:'intensity'},
     {kind:'runoff',id:'S',units:'m³/s',quantity:'runoff'});
+  const mixed=sections.has('EVAPORATION');
+  if(mixed)assets.push({kind:'infiltration',id:'S',units:'mm/h',quantity:'catchment-average infiltration'});
   if(!links.length||!nodes.length||!Number.isSafeInteger(count)||count<1||count>86400||
      assets.length*count>500000||assets.length>2000||assets.some(a=>!/^[-A-Za-z0-9_.]{1,31}$/.test(a.id))||
      new Set(assets.map(a=>a.kind+':'+a.id.toUpperCase())).size!==assets.length)
@@ -146,5 +155,5 @@ export function inspect(bytes,datum){
     return {destination,pipes:pipes.reverse()};
   });
   if(covered.size!==links.length)throw Error('Unreachable or unterminated branch');
-  return {first:start+step,step,count,assets,datum,routes,maxSteps,rain};
+  return {first:start+step,step,count,assets,datum,routes,maxSteps,rain,mixed};
 }

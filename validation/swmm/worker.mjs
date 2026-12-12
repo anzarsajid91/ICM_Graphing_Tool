@@ -13,7 +13,7 @@ function solve(api,bytes,model){
     const value=api._swmm_getValue;
     if(value(8,0)!==3||value(5,0)*1000!==model.step||value(7,0))throw Error('Invalid output configuration');
     // SWMM 5.2.4 object type, report flag and saved property numbers.
-    const types={node:[2,309,304],link:[3,414,410],rainfall:[1,206,202],runoff:[1,206,205]};
+    const types={node:[2,309,304],link:[3,414,410],rainfall:[1,206,202],runoff:[1,206,205],infiltration:[1,206,204]};
     const columns=model.assets.map(asset=>{
       const [type,flag]=types[asset.kind];
       const index=api.ccall('swmm_getIndex','number',['number','string'],[type,asset.id]);

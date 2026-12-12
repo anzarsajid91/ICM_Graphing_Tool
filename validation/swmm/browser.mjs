@@ -21,6 +21,7 @@ try{
 for(const [name,csv,nodes,links,steps] of [
   ['dynamic-control','native-samples',['J1'],['C1'],721],
   ['reversal','reversal',['J1','J2','OUT'],['C1','C2'],3600],
+  ['pervious','pervious',['J1','OUT'],['C1'],3600],
   ['rain','rain',['J1','OUT'],['C1'],3600],
   ['branched','branched',['J1','J2','OUT','EAST'],['C1','C2','C3'],3600]
 ]){
@@ -71,7 +72,8 @@ for(const engine of [chromium,firefox]){
         }
         rows.push([stamp,...nodes.map(id=>second.sample('node',id,stamp)),
           ...links.map(id=>second.sample('link',id,stamp)),
-          ...(model.rain?['rainfall','runoff'].map(kind=>second.sample(kind,'S',stamp)):[])]);
+          ...(model.rain?['rainfall','runoff'].map(kind=>second.sample(kind,'S',stamp)):[]),
+          ...(model.mixed?[second.sample('infiltration','S',stamp)]:[])]);
       }
       return {rows,runoffError:second.runoffError,steps:second.steps,failedSteps:second.failedSteps,converged:second.converged,engine:second.engine,warnings:second.warnings,continuity:second.continuity};
     },{input,nodes,links});
@@ -90,12 +92,16 @@ for(const engine of [chromium,firefox]){
     // Verify the full set of requests received by the isolated origin as well.
     assert.deepEqual(new Set(served),new Set(['/',...paths]));
     assert.equal(results.rows.length,reference.length);
-    const rain=name==='rain';
+    const mixed=name==='pervious',rain=mixed||name==='rain';
     const maxError=rain?[0,0,0]:[0,0];
     if(rain){
       assert(Math.abs(results.continuity)<1&&Math.abs(results.runoffError)<0.5);
       assert.equal(results.rows[119][4],0);
-      assert(results.rows[119][5]>0.024);
+      if(mixed){
+        assert.equal(results.rows[59][6],6);
+        assert.equal(results.rows[119][6],0);
+        assert(results.rows[119][5]>0.015);
+      }else assert(results.rows[119][5]>0.024);
     }
     assert.equal(results.warnings,0);
     assert.equal(results.steps,steps);
@@ -107,7 +113,7 @@ for(const engine of [chromium,firefox]){
       assert.equal(actual.length,expected.length);
       actual.forEach((value,j)=>{
         assert(Number.isFinite(value));
-        const group=j<nodes.length?0:rain&&j===3?2:1;
+        const group=j<nodes.length?0:rain&&(j===3||j===5)?2:1;
         maxError[group]=Math.max(maxError[group],Math.abs(value-expected[j]));
       });
     });

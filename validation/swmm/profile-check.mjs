@@ -14,7 +14,7 @@ for(const engine of [chromium,firefox]){
   const browser=await engine.launch();
   try{
     const context=await browser.newContext({viewport:{width:1280,height:960}});
-    const guard=installPrivacyGuard(context,base,{paths,canaries:['rain.inp','tank.inp','reverse.inp','control.inp','branched.inp','reversal.inp','dynamic-control.inp','Synthetic local datum']});
+    const guard=installPrivacyGuard(context,base,{paths,canaries:['pervious.inp','rain.inp','tank.inp','reverse.inp','control.inp','branched.inp','reversal.inp','dynamic-control.inp','Synthetic local datum']});
     const page=await context.newPage();
     const errors=[];
     page.on('pageerror',e=>{errors.push(e.message);console.error(e.message);});
@@ -105,29 +105,35 @@ for(const engine of [chromium,firefox]){
       await rendered.locator('body > svg').screenshot({path:name+'-export.png'});
       await rendered.close();
     }
-    await file.setInputFiles(fixture+'rain.inp');
-    await dialog.getByText(/Validated · 2 nodes · 1 conduit/).waitFor({timeout:4000});
-    assert(await open.isDisabled()&&await destination.isHidden());
-    await click('Run simulation');
-    await dialog.getByText(/359 frames/).waitFor({timeout:8000});
-    await open.click();
-    for(const [frame,clock,rate,runoff] of [[59,'00:10:00','12.0','0.00719776'],[119,'00:20:00','0.0','0.02454982']]){
-      await slider.fill(String(frame));
-      const screen=await dialog.locator('section').textContent();
-      const pending=page.waitForEvent('download',{timeout:5000});
-      await click('Download SVG');
-      const svg=await readFile(await (await pending).path(),'utf8');
-      for(const part of [clock,'Surface S · rain '+rate+' mm/h · runoff '+runoff+' m³/s','(runoff)','Synthetic local datum']){
-        assert(screen.includes(part)&&svg.includes(part),part);
-      }
-      if(frame===119){
-        const name=fixture+engine.name()+'-rain';
-        await writeFile(name+'.svg',svg);
-        await dialog.screenshot({path:name+'.png'});
-        const rendered=await context.newPage();
-        await rendered.setContent(svg);
-        await rendered.locator('body > svg').screenshot({path:name+'-export.png'});
-        await rendered.close();
+    for(const surface of ['pervious','rain']){
+      const mixed=surface==='pervious';
+      await file.setInputFiles(fixture+surface+'.inp');
+      await dialog.getByText(/Validated · 2 nodes · 1 conduit/).waitFor({timeout:4000});
+      assert(await open.isDisabled()&&await destination.isHidden());
+      await click('Run simulation');
+      await dialog.getByText(/359 frames/).waitFor({timeout:8000});
+      await open.click();
+      for(const [frame,clock,rate,runoff] of mixed?[[59,'00:10:00','12.0','0.00628156'],[119,'00:20:00','0.0','0.01512448']]:[[59,'00:10:00','12.0','0.00719776'],[119,'00:20:00','0.0','0.02454982']]){
+        await slider.fill(String(frame));
+        const screen=await dialog.locator('section').textContent();
+        const pending=page.waitForEvent('download',{timeout:5000});
+        await click('Download SVG');
+        const svg=await readFile(await (await pending).path(),'utf8');
+        for(const part of [clock,'Surface S · rain '+rate+' mm/h · runoff '+runoff+' m³/s','(runoff)','Synthetic local datum']){
+          assert(screen.includes(part)&&svg.includes(part),part);
+        }
+        const loss='Catchment-average infiltration '+(frame===59?'6.0':'0.0')+' mm/h';
+        assert.equal(screen.includes(loss),mixed);
+        assert.equal(svg.includes(loss),mixed);
+        if(frame===(mixed?59:119)){
+          const name=fixture+engine.name()+'-'+surface;
+          await writeFile(name+'.svg',svg);
+          await dialog.screenshot({path:name+'.png'});
+          const rendered=await context.newPage();
+          await rendered.setContent(svg);
+          await rendered.locator('body > svg').screenshot({path:name+'-export.png'});
+          await rendered.close();
+        }
       }
     }
     for(const id of ['control','reverse','tank']){

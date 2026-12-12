@@ -126,3 +126,23 @@ for(const [before,after] of [
 }
 assert.equal(launches,0);
 console.log('PASS ten malformed or unsupported rainfall controls rejected before launch');
+
+const pervious=await readFile(new URL('../../docs/reviews/consolidated-enhancement/evidence/swmm-dynamic-control/pervious.inp',import.meta.url),'utf8');
+const surfaceModel=inspect(Buffer.from(pervious),datum);
+assert.equal(surfaceModel.mixed,true);
+const surfaceReply=frame();
+surfaceReply.runoffError=0;
+surfaceReply.columns=surfaceModel.assets.map(asset=>({...asset,values:new Float64Array(359)}));
+surfaceReply.columns.find(asset=>asset.kind==='infiltration').values[0]=6;
+assert.throws(()=>indexReply(surfaceReply,1,surfaceModel),/infiltration balance/);
+for(const [before,after] of [
+  ['INFILTRATION         HORTON',''],['HORTON','GREEN_AMPT'],['CONSTANT 0','CONSTANT 1'],
+  ['[EVAPORATION]\nCONSTANT 0',''],['S 15 15','S 15 5'],['S G J1 1 50','S G J1 1 100'],
+  ['100 OUTLET','100 PERVIOUS'],['RAIN 00:05 12','RAIN 00:05 16']
+]){
+  const changed=pervious.replace(before,after);
+  assert.notEqual(changed,pervious);
+  await assert.rejects(guarded.start(Buffer.from(changed),datum));
+}
+assert.equal(launches,0);
+console.log('PASS invalid surface controls and inconsistent infiltration reply rejected');
