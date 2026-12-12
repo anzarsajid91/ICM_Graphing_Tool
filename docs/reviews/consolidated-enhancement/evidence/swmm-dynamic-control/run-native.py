@@ -37,14 +37,20 @@ def ok(code):
 
 negative = sys.argv[1:] == ['--nonconvergent']
 reverse = negative or sys.argv[1:] == ['--reversal']
-if sys.argv[1:] and not reverse:
-    raise ValueError('Use --reversal or --nonconvergent')
+branched = sys.argv[1:] == ['--branched']
+if sys.argv[1:] and not (reverse or branched):
+    raise ValueError('Use --reversal, --branched or --nonconvergent')
 inp = str(ROOT / ('reversal.inp' if reverse else 'dynamic-control.inp')).encode()
 if negative:
     inp = str(ROOT / 'nonconvergent.inp').encode()
 target = ROOT / ('reversal.csv' if reverse else 'native-samples.csv')
 nodes = ['J1', 'J2', 'OUT'] if reverse else ['J1']
 links = ['C1', 'C2'] if reverse else ['C1']
+if branched:
+    inp = str(ROOT / 'branched.inp').encode()
+    nodes = ['J1', 'J2', 'OUT', 'EAST']
+    links = ['C1', 'C2', 'C3']
+    target = ROOT / 'branched.csv'
 rpt = str(RUN_DIR / 'native.rpt').encode()
 out = str(RUN_DIR / 'native.out').encode()
 ok(lib.swmm_open(inp, rpt, out))

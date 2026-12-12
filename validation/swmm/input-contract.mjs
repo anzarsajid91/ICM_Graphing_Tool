@@ -43,25 +43,27 @@ export function validateInputs(sections,get,start,span,duration){
      span<=0||maxSteps*links.length>1000000||span/wet>1000000)
     throw Error('Unsupported timing or routing work limit');
   const junctions=sections.get('JUNCTIONS')||[],outfalls=sections.get('OUTFALLS')||[];
-  if(!junctions.length||outfalls.length!==1||!links.length)throw Error('Incomplete drainage route');
+  if(!junctions.length||!outfalls.length||outfalls.length>2||!links.length)throw Error('Incomplete drainage route');
   const ids=new Set(junctions.map(row=>row[0]));
   for(const [,z,depth,initial,surcharge,ponding,...extra] of junctions){
     scalar(z);
     if(extra.length||scalar(depth)<=0||![initial,surcharge,ponding].every(empty))
       throw Error('Expected a positive junction depth and zero initial, surcharge and ponding inputs');
   }
-  const [out,z,type,...args]=outfalls[0];
-  scalar(z);
+  const outlets=new Set(outfalls.map(row=>row[0]));
   const series=new Map();
   function requireSeries(id){
     if(!/^[-A-Za-z0-9_.]{1,31}$/.test(id)||series.has(id.toUpperCase()))
       throw Error('Expected distinct inline series IDs');
     series.set(id.toUpperCase(),{id,last:null});
   }
-  if(type==='TIMESERIES'&&args.length===2&&args[1]==='NO')requireSeries(args[0]);
-  else if(type!=='FREE'||args.length!==1||args[0]!=='NO')throw Error('Unsupported outfall boundary');
+  for(const [,z,type,...args] of outfalls){
+    scalar(z);
+    if(type==='TIMESERIES'&&args.length===2&&args[1]==='NO')requireSeries(args[0]);
+    else if(type!=='FREE'||args.length!==1||args[0]!=='NO')throw Error('Unsupported outfall boundary');
+  }
   for(const [,from,to,length,n,us,ds,initial,limit,...extra] of links){
-    if(extra.length||!ids.has(from)||(!ids.has(to)&&to!==out)||from===to||
+    if(extra.length||!ids.has(from)||(!ids.has(to)&&!outlets.has(to))||from===to||
        scalar(length)<=0||scalar(n)<=0||scalar(us)<0||scalar(ds)<0||!empty(initial)||!empty(limit))
       throw Error('Incomplete or unsupported conduit');
   }
@@ -72,7 +74,7 @@ export function validateInputs(sections,get,start,span,duration){
   const points=sections.get('COORDINATES')||[];
   unique(points);
   for(const [id,x,y,...extra] of points){
-    if(extra.length||(!ids.has(id)&&id!==out))throw Error('Unknown coordinate owner');
+    if(extra.length||(!ids.has(id)&&!outlets.has(id)))throw Error('Unknown coordinate owner');
     scalar(x);scalar(y);
   }
   const inflows=sections.get('INFLOWS')||[];

@@ -79,3 +79,9 @@ The test-only wrapper reads TotalStepCount and NonConvergeCount from the pinned 
 | nonconvergent.inp | 721 | 13 | Match, reject profile |
 
 Run `python run-native.py --nonconvergent` to reproduce the negative control. The title intentionally quotes the optimistic report sentence. Reading the report with a substring search would produce a false positive. The negative control is for automated diagnostic verification only. The UI accepts neither it nor arbitrary models.
+
+## SIM-05 two discharge destinations
+
+Predeclared acceptance uses the same whole-second time index and absolute tolerances (1e-5 m head, 1e-6 m³/s signed flow) on every saved sample for all four nodes and three conduits. Require zero engine warnings and failed steps. The two paths must be explicitly chosen from the same source J1 through J2 to OUT (C1,C2, 180 m) or EAST (C1,C3, 235 m). Neither profile may include its sibling pipe or substitute its downstream boundary. Changing source must invalidate both the route and the pending export.
+
+Run `python run-native.py --branched` against the pinned native library, then run the three checks in validation/swmm. The native run had 3,600 converged steps and zero warnings. In each browser 359 frames gave 2,513 scalar comparisons, with maximum absolute errors below 5e-13 m and 5e-13 m³/s against the CSV. At 00:20 C1 carried +0.01249144 m³/s while C2 carried −0.04533194 m³/s and C3 +0.00495623 m³/s. These are signed saved link results, not an instantaneous junction balance. Boundary heads differ (OUT 0.375 m, EAST 0.096216 m). The branch screenshots and exported SVGs show this same instant. Routing continuity error was +0.083% over the run. Only the named synthetic model is qualified here. Confluences, multiple upstream roots, cyclic networks and unsupported boundary types remain outside this validation adapter.

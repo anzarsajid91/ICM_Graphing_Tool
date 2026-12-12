@@ -18,9 +18,13 @@ const fixture=new URL('../../docs/reviews/consolidated-enhancement/evidence/swmm
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const base='http://127.0.0.1:'+server.address().port;
 try{
-for(const reversal of [false,true]){
-const input=await readFile(new URL(reversal?"reversal.inp":"dynamic-control.inp",fixture),'utf8');
-const reference=(await readFile(new URL(reversal?'reversal.csv':'native-samples.csv',fixture),'utf8')).trim().split(/\r?\n/).slice(1).map(row=>{
+for(const [name,csv,nodes,links,steps] of [
+  ['dynamic-control','native-samples',['J1'],['C1'],721],
+  ['reversal','reversal',['J1','J2','OUT'],['C1','C2'],3600],
+  ['branched','branched',['J1','J2','OUT','EAST'],['C1','C2','C3'],3600]
+]){
+const input=await readFile(new URL(name+'.inp',fixture),'utf8');
+const reference=(await readFile(new URL(csv+'.csv',fixture),'utf8')).trim().split(/\r?\n/).slice(1).map(row=>{
   const [seconds,clock,...values]=row.split(',');
   const time=Date.parse(clock.replace(' ','T')+'Z'); // neutral encoding of model-clock components
   assert.equal(time,Date.UTC(2000,0,1)+Number(seconds)*1000);
@@ -42,7 +46,7 @@ for(const engine of [chromium,firefox]){
     });
     const page=await context.newPage();
     await page.goto(base);
-    const results=await page.evaluate(async ({input,reversal})=>{
+    const results=await page.evaluate(async ({input,nodes,links})=>{
       const {session,inspect}=await import('/session.mjs');
       const runner=session(()=>new Worker('/worker.mjs',{type:'module'}));
       const bytes=new TextEncoder().encode(input),datum='Synthetic local datum';
@@ -64,14 +68,12 @@ for(const engine of [chromium,firefox]){
           if(first.sample(asset.kind,asset.id,stamp)!==second.sample(asset.kind,asset.id,stamp)||
              second.sample(asset.kind,asset.id,stamp+1)!==null)throw Error('Incorrect time or stale run');
         }
-        const nodes=reversal?['J1','J2','OUT']:['J1'];
-        const links=reversal?['C1','C2']:['C1'];
         rows.push([stamp,...nodes.map(id=>second.sample('node',id,stamp)),
           ...links.map(id=>second.sample('link',id,stamp))]);
       }
       return {rows,steps:second.steps,failedSteps:second.failedSteps,converged:second.converged,engine:second.engine,warnings:second.warnings,continuity:second.continuity};
-    },{input,reversal});
-    if(reversal){
+    },{input,nodes,links});
+    if(name==='reversal'){
       const negative=await readFile(new URL('nonconvergent.inp',fixture),'utf8');
       const counters=await page.evaluate(async text=>{
         const {session}=await import('/session.mjs');
@@ -88,7 +90,7 @@ for(const engine of [chromium,firefox]){
     assert.equal(results.rows.length,reference.length);
     const maxError=[0,0];
     assert.equal(results.warnings,0);
-    assert.equal(results.steps,reversal?3600:721);
+    assert.equal(results.steps,steps);
     assert.equal(results.failedSteps,0);
     assert.equal(results.converged,true);
     reference.forEach(([stamp,...expected],i)=>{
@@ -97,11 +99,11 @@ for(const engine of [chromium,firefox]){
       assert.equal(actual.length,expected.length);
       actual.forEach((value,j)=>{
         assert(Number.isFinite(value));
-        const group=j<(reversal?3:1)?0:1;
+        const group=j<nodes.length?0:1;
         maxError[group]=Math.max(maxError[group],Math.abs(value-expected[j]));
       });
     });
-    if(reversal){
+    if(name==='reversal'){
       assert.equal(results.rows.filter(row=>row[4]<0).length,38);
       assert.equal(results.rows.filter(row=>row[5]<0).length,65);
       assert(results.rows[119][4]>0&&results.rows[119][5]<0);

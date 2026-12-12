@@ -12,7 +12,7 @@ for(const engine of [chromium,firefox]){
   const browser=await engine.launch();
   try{
     const context=await browser.newContext({viewport:{width:1280,height:960}});
-    const guard=installPrivacyGuard(context,base,{paths,canaries:['reversal.inp','dynamic-control.inp','Synthetic local datum']});
+    const guard=installPrivacyGuard(context,base,{paths,canaries:['branched.inp','reversal.inp','dynamic-control.inp','Synthetic local datum']});
     const page=await context.newPage();
     const errors=[];
     page.on('pageerror',e=>{errors.push(e.message);console.error(e.message);});
@@ -66,6 +66,48 @@ for(const engine of [chromium,firefox]){
         assert.doesNotMatch(await dialog.innerText(),/\(reverse\)/);
       }
     }
+    await page.setViewportSize({width:1280,height:960});
+    await file.setInputFiles(fixture+'branched.inp');
+    await dialog.getByText(/Validated · 4 nodes · 3 conduit/).waitFor();
+    const destination=dialog.getByRole('combobox',{name:'Profile destination'});
+    const open=dialog.getByRole('button',{name:'Open long section'});
+    assert.equal(await destination.inputValue(),'');
+    assert.equal(await dialog.locator('svg').count(),0);
+    await click('Run simulation');
+    await dialog.getByText(/359 frames/).waitFor({timeout:8000});
+    assert(await open.isDisabled());
+    await destination.selectOption('OUT');
+    await open.click();
+    const slider=dialog.getByRole('slider');
+    await slider.fill('118');await slider.press('ArrowRight');
+    for(const [id,length,flow,excluded] of [
+      ['OUT',180,'C2 flow -0.04533194 m³/s (reverse)','C3'],
+      ['EAST',235,'C3 flow +0.00495623 m³/s','C2']
+    ]){
+      if(id==='EAST')await destination.selectOption(id);
+      assert.equal(await slider.inputValue(),'119');
+      const download=page.waitForEvent('download',{timeout:5000});
+      await click('Download SVG');
+      const svg=await readFile(await (await download).path(),'utf8');
+      for(const part of ['J1 → J2 → '+id,'00:20:00','Chainage 0 to '+length+' m',
+        'J2 head 0.314834 m','C1 flow +0.01249144 m³/s',flow,'SWMM 5.2.4','Synthetic local datum']){
+        assert(svg.includes(part),part);
+      }
+      assert(!svg.includes(excluded+' flow'));
+      assert((await dialog.innerText()).includes(flow));
+      const name=fixture+engine.name()+'-branch-'+id;
+      await writeFile(name+'.svg',svg);
+      await dialog.screenshot({path:name+'.png'});
+      const rendered=await context.newPage();
+      await rendered.setContent(svg);
+      await rendered.locator('body > svg').screenshot({path:name+'-export.png'});
+      await rendered.close();
+    }
+    await file.setInputFiles({name:'bad.inp',mimeType:'text/plain',buffer:Buffer.from('[FILES]')});
+    await dialog.getByText(/Unsupported input/).waitFor();
+    assert(await open.isDisabled()&&await destination.isHidden());
+    assert.equal(await dialog.locator('svg').count(),0);
+    assert(await dialog.getByRole('button',{name:'Download SVG'}).isHidden());
     await dialog.getByRole('button',{name:'Close',exact:true}).click();
     assert.deepEqual(errors,[]);guard.assertClean();console.log(engine.name(),'profile PASS');
   }finally{await browser.close();}

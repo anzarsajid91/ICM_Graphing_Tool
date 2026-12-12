@@ -170,3 +170,10 @@ Independent first passes assigned to gpt-6.2-sol high for engineering and gpt-6.
 - No broader input acceptance or production activation. The [maintainer review scope](online-source-review.md) remains pending. Source gate still rejects index and shell. Privacy suite 29/30 with the evidence-binding check failing. Network observer unit passed. Code scanning alert 48 still inaccessible (403).
 
 Next executable step is SIM-05, independently qualify a branched network with two destinations and explicit route choice, testing all asset samples and selection invalidation. Do not extend the two-hash pilot into unrestricted use. Reconcile the separate production source decisions when available. No deployment.
+
+### SIM-05 · Network Schematic · dual-outfall profile validation
+
+- Base c672b50af27ea83eb3a0a8e522aac66055de925f on draft #127. See this entry's introducing commit for validation code and evidence. No Pages/runtime changes. The third fixture requires an explicit outlet, resolves paths using source endpoints and rejects ambiguous or uncovered links. A destination switch redraws the current frame. New input clears selection, graph and export.
+- [Native and browser evidence](evidence/swmm-dynamic-control/README.md#sim-05-two-discharge-destinations). Passed contract.mjs (39 malformed records plus six branch mutations and work bounds), browser.mjs (all three controls in both engines including exact time rejection), profile-check.mjs (disposable c086b9f shell, Chromium 53 and Firefox 43 requests, zero observed violations). Lead inspected Chromium OUT and rendered Firefox EAST export. No independent SIM-05 or release approval yet.
+- Network observer unit passed. Source review still blocks index and shell, privacy tests 29/30 with test_claim_evidence_matches failing. Unchanged security requirements, no production solver, no release.
+- Next executable step is SIM-06, reproduce the stale EPANET profile export control on the current development shell against a local extended-period source before changing it. Retain separate SWMM production qualification, licensing, broader input support and exact-source review gates.

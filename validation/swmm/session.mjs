@@ -109,12 +109,11 @@ export function inspect(bytes,datum){
      assets.length*count>500000||assets.length>2000||assets.some(a=>!/^[-A-Za-z0-9_.]{1,31}$/.test(a.id))||
      new Set(assets.map(a=>a.kind+':'+a.id.toUpperCase())).size!==assets.length)
     throw Error('Unsupported asset identities or result size');
-  // Follow a single unbranched route by endpoint identity, never by input order.
+  // Resolve each terminal route by endpoint identity, never by input order.
   const inverts=new Map(nodes.map(([id,z])=>[id,Number(z)]));
   const shapes=new Map((sections.get('XSECTIONS')||[]).map(row=>[row[0],row]));
-  const outgoing=new Map(),incoming=new Set();
-  if(shapes.size!==links.length||shapes.size!==sections.get('XSECTIONS')?.length||
-     sections.get('OUTFALLS')?.length!==1)throw Error('Expected unique sections and a single outfall');
+  const incoming=new Map();
+  if(shapes.size!==links.length||shapes.size!==sections.get('XSECTIONS')?.length)throw Error('Expected unique sections');
   for(const [id,from,to,length,,inlet,outlet] of links){
     const section=shapes.get(id);
     const diameter=Number(section?.[2])*1000;
@@ -124,19 +123,25 @@ export function inspect(bytes,datum){
     // SWMM link.c uses a 0.001 ft minimum fall and may internally reverse
     // adverse conduits. Do not qualify those cases under this orientation contract.
     if(us-ds<0.001*0.3048||us-ds>=Number(length))throw Error('Unsupported conduit fall');
-    if(outgoing.has(from)||incoming.has(to))throw Error('Select a linear route without branches');
-    incoming.add(to);
-    outgoing.set(from,{id,name:id,from,to,icm:{shape:'CIRC',conduit_length:Number(length),
+    if(incoming.has(to))throw Error('Ambiguous upstream route');
+    incoming.set(to,{id,name:id,from,to,icm:{shape:'CIRC',conduit_length:Number(length),
       conduit_width:diameter,conduit_height:diameter,us_invert:us,ds_invert:ds}});
   }
   const roots=nodes.filter(([id])=>!incoming.has(id));
   if(roots.length!==1)throw Error('Disconnected or cyclic route');
-  const pipes=[];
-  let current=roots[0][0];
-  while(outgoing.has(current)){
-    const pipe=outgoing.get(current);
-    outgoing.delete(current);pipes.push(pipe);current=pipe.to;
-  }
-  if(outgoing.size||current!==sections.get('OUTFALLS')[0][0])throw Error('Incomplete route');
-  return {first:start+step,step,count,assets,datum,pipes,maxSteps};
+  const covered=new Set();
+  const routes=sections.get('OUTFALLS').map(([destination])=>{
+    const pipes=[],seen=new Set();
+    let current=destination;
+    while(incoming.has(current)){
+      if(seen.has(current))throw Error('Cyclic route');
+      seen.add(current);
+      const pipe=incoming.get(current);
+      pipes.push(pipe);covered.add(pipe.id);current=pipe.from;
+    }
+    if(!pipes.length||current!==roots[0][0])throw Error('Incomplete route');
+    return {destination,pipes:pipes.reverse()};
+  });
+  if(covered.size!==links.length)throw Error('Unreachable or unterminated branch');
+  return {first:start+step,step,count,assets,datum,routes,maxSteps};
 }

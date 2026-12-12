@@ -47,7 +47,7 @@ assert.equal((await third).run,3);
 assert(workers.every(w=>w.closed));
 console.log('PASS signed typed samples, time boundaries, malformed replies, supersession, stale run and recovery');
 const reverse=await readFile(new URL('../../docs/reviews/consolidated-enhancement/evidence/swmm-dynamic-control/reversal.inp',import.meta.url));
-const route=inspect(reverse,datum).pipes;
+const route=inspect(reverse,datum).routes[0].pipes;
 assert.deepEqual(route.map(pipe=>pipe.id),['C1','C2']);
 assert.deepEqual(route.map(pipe=>pipe.icm.conduit_length),[100,80]);
 assert.deepEqual(route.map(pipe=>[pipe.icm.us_invert,pipe.icm.ds_invert]),[[0.4,0.25],[0.2,0]]);
@@ -96,3 +96,18 @@ const longCase=reverse.toString().replace('END_DATE             01/01/2000','END
   .replaceAll('01:00  ','72:00  ').replace('STAGE 01:00 ','STAGE 72:00 ');
 await assert.rejects(guarded.start(Buffer.from(longCase),datum),/routing work limit/);
 assert.equal(launches,0);
+
+const branch=await readFile(new URL('../../docs/reviews/consolidated-enhancement/evidence/swmm-dynamic-control/branched.inp',import.meta.url),'utf8');
+const {routes}=inspect(Buffer.from(branch),datum);
+assert.deepEqual(routes.map(r=>[r.destination,...r.pipes.map(p=>p.id)]),[['EAST','C1','C3'],['OUT','C1','C2']]);
+for(const [before,after] of [
+  ['J2 EAST','J2 OUT'],['J2 EAST','J2 J1'],['J2 EAST','EAST J2'],
+  ['EAST  0.05','OUT 0.05'],['EAST  0.05 FREE','EAST  0.05 FIXED'],
+  ['[JUNCTIONS]','[JUNCTIONS]\nJ3 0.05 3 0 0 0']
+]){
+  const changed=branch.replace(before,after);
+  assert.notEqual(changed,branch);
+  await assert.rejects(guarded.start(Buffer.from(changed),datum));
+}
+assert.equal(launches,0);
+console.log('PASS branched paths and six invalid branch controls');

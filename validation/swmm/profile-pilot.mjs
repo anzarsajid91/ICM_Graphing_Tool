@@ -11,10 +11,11 @@ export function install({drawProfile,longSection,settings}){
   Object.assign(dialog.style,{border:'1px solid #8b9aa8',borderRadius:'8px',padding:'20px',width:'min(934px,94vw)',maxHeight:'94vh',overflow:'auto'});
   dialog.innerHTML=`<h2>Simulation setup · SWMM 5.2.4</h2>
     <p>Validation only · The current network stays unchanged.</p>
-    <p id="pilotFixtureHelp">Use <strong>dynamic-control.inp</strong> or <strong>reversal.inp</strong> from
+    <p id="pilotFixtureHelp">Use <strong>dynamic-control.inp</strong>, <strong>reversal.inp</strong> or <strong>branched.inp</strong> from
     <code style="overflow-wrap:anywhere">docs/reviews/consolidated-enhancement/evidence/swmm-dynamic-control/</code>.</p>
     <label>Local model <input type="file" accept=".inp" aria-describedby="pilotFixtureHelp"></label>
     <p role="status">Select an unchanged reference file to validate it.</p>
+    <label hidden>Profile destination <select></select></label>
     <div class="actions"><button class="primary" disabled>Run simulation</button><button disabled>Cancel run</button>
     <button disabled>Open long section</button><button>Close</button></div>
     <section hidden><h3></h3><label>Saved frame <input type="range" min="0" step="1"></label>
@@ -35,17 +36,30 @@ export function install({drawProfile,longSection,settings}){
     else plot.removeAttribute('aria-describedby');
   }
   new ResizeObserver(updatePanHelp).observe(plot);
+  const destination=dialog.querySelector('select');
+  function selectedRoute(){
+    return model?.routes.find(route=>route.destination===destination.value);
+  }
+  destination.onchange=()=>{
+    open.disabled=!result||!selectedRoute();
+    if(!panel.hidden&&!open.disabled)draw();
+    else clearProfile();
+  };
+  function clearProfile(){
+    plot.replaceChildren();panel.hidden=true;save.onclick=null;
+  }
   let revision=0,source,result,model;
   const datum='Synthetic local datum';
   entry.onclick=()=>dialog.showModal();
   close.onclick=()=>dialog.close();
   function invalidate(){
-    revision++;runner.cancel();result=null;plot.replaceChildren();panel.hidden=true;
+    revision++;runner.cancel();result=null;clearProfile();
     cancel.disabled=open.disabled=true;run.disabled=!source;
   }
   dialog.onclose=()=>{if(!cancel.disabled)cancel.click();};
   file.onchange=async()=>{
-    source=null;invalidate();
+    source=null;model=null;invalidate();
+    destination.replaceChildren();destination.parentElement.hidden=true;
     const token=revision,input=file.files[0];
     note.textContent='Validating local model…';
     try{
@@ -53,9 +67,19 @@ export function install({drawProfile,longSection,settings}){
       const bytes=new Uint8Array(await input.arrayBuffer());
       const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
       if(token!==revision)return;
-      if(digest!=="26de0e6a77e4a8b03bd6ce3c32e407260bd604f8e299b61165403e4ced9495a2"&&digest!=='a8bffe38ac15f83201b24d60740be38c9481f95da5d28682823292ee25a4fac3')throw Error();
+      if(digest!=="26de0e6a77e4a8b03bd6ce3c32e407260bd604f8e299b61165403e4ced9495a2"&&digest!=='a8bffe38ac15f83201b24d60740be38c9481f95da5d28682823292ee25a4fac3'&&
+          digest!=='8ed4bec6853558c5c23fc57d409178cf390a7d728bfeee89e29597b5f3276dee')throw Error();
       model=inspect(bytes,datum);source=bytes;run.disabled=false;
-      note.textContent='Validated · '+(model.pipes.length+1)+' nodes · '+model.pipes.length+' conduit(s) · DYNWAVE · m³/s · '+datum;
+      if(model.routes.length>1){
+        destination.add(new Option('Select an outfall…','',true,true));
+        destination.options[0].disabled=true;
+        destination.parentElement.hidden=false;
+      }
+      for(const {destination:id,pipes} of model.routes){
+        destination.add(new Option([pipes[0].from,...pipes.map(p=>p.to)].join(' → '),id));
+      }
+      const count=model.assets.filter(asset=>asset.kind==='link').length;
+      note.textContent='Validated · '+(model.assets.length-count)+' nodes · '+count+' conduit(s) · DYNWAVE · m³/s · '+datum;
     }catch{if(token===revision)note.textContent='Unsupported input. Choose an unchanged file from the reference folder shown above.';}
   };
   run.onclick=async()=>{
@@ -68,7 +92,7 @@ export function install({drawProfile,longSection,settings}){
         note.textContent=next.failedSteps+' of '+next.steps+' routing steps did not converge. Profile withheld.';
         return;
       }
-      result=next;open.disabled=false;
+      result=next;open.disabled=!selectedRoute();
       note.textContent=next.count+' frames · '+next.steps+' steps converged · '+next.warnings+' warnings · routing continuity error '+next.continuity.toFixed(3)+'%';
     }catch{if(token===revision)note.textContent='Run failed. Review the local model before retrying.';}
     finally{if(token===revision){run.disabled=false;cancel.disabled=true;}}
@@ -76,7 +100,7 @@ export function install({drawProfile,longSection,settings}){
   cancel.onclick=()=>{invalidate();note.textContent='Run cancelled. Ready to retry.';};
   function draw(){
     const stamp=model.first+Number(time.value)*model.step;
-    const pipes=model.pipes;
+    const pipes=selectedRoute().pipes;
     const ids=[pipes[0].from,...pipes.map(p=>p.to)];
     const values=ids.map(node=>({node,level:result.sample('node',node,stamp)}));
     const flows=pipes.map(pipe=>{
