@@ -122,3 +122,13 @@ Review these exact proposed sources before authorising any new binding. The home
     f5b1b635bb35727a760b579a18052ffd705b9deaa4e32da7e02e4bdec4f93643  web/assets/precision-workbench.js
 
 No release approval. Both independent first passes, cross-review and final exact-head dispositions are outstanding.
+
+### SIM-01 · isolated SWMM control and worker · partial
+
+Applied-assignment change 439ea5718988baa3afced9e77a117458c36fac91 awaits source review. Native validation support ran gpt-6-luna medium and worker build support ran gpt-6.2-sol medium. The managed lead's actual model, speed and usage counters were not exposed. No independent reviewer has approved this checkpoint. Reserve gpt-6.2-sol high and gpt-6.1-terra medium for separate engineering and UX assessments.
+
+[Native control](evidence/swmm-dynamic-control/README.md) and [browser harness](../../../validation/swmm/README.md) replace only missing validation material. Dex's exact fixture was unavailable. Both desktop engines passed 359 exact timestamps, cancellation, rerun, input ownership, external file rejection and +1 ms absence. Node contract tests rejected stale and malformed replies. The engine files are build outputs outside Pages and Git. No dependency approved for production. Development-only impact includes verified SDK and source downloads, local build tooling and a loopback test origin. Recheck licence obligations and resource limits before bundling.
+
+**Next executable action** — connect the qualified single-conduit INP to the existing route/profile in an isolated populated Simulation Setup prototype. Preserve native IDs, invert offsets, datum and clock, reject unavailable frames and inspect the exported SVG. Validate EPS and ICM SWMM5 separately and reproduce the stale EPANET export before editing it. Do not transfer Dex's prior numerical claims to the new fixture.
+
+Keep the remaining master scope open across Home and bulk coordinates, shared source mapping, comparison and FastPath, spills and asset assignments, all five network modes, survey, verification, hydraulic calculations, detriment, reports, IT security and all 16 repository dispositions. Each needs populated interaction, numerical checks where applicable, before/after publication and accessibility evidence, privacy and full regression on the integrated build. Preserve the native layout, validated OSTN15 route and 12/24 method. Require both exact-candidate independent reviews, authenticated security review, protected CI, release authorisation and live identity verification before completion.
