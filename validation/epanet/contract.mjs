@@ -31,7 +31,7 @@ export function indexReply(data,run,model){
     values.set(asset.kind+':'+asset.id,column.values.slice());
   }
   const index=new Map(Array.from(data.time,(t,i)=>[t,i]));
-  return Object.freeze({run,engine:data.engine,hash:model.hash,datum:model.datum,
+  return Object.freeze({run,count:data.time.length,engine:data.engine,hash:model.hash,datum:model.datum,
     assets:Object.freeze(model.assets.map(Object.freeze)),
     sample(kind,id,stamp){return values.get(kind+':'+id)?.[index.get(stamp)]??null;}});
 }

@@ -11,3 +11,11 @@ Before the repair at 82883d6, Chromium displayed node B at 99.811 m while Downlo
 ## SIM-07 · qualification contract
 
 Before worker comparison, require all three solver clocks, all three node heads (absolute error at most 1e-6 m) and both link flows (absolute error at most 1e-6 L/s) against native EPANET 2.2. Reverse the source endpoints of the AB pipe for an additional native control. Require equal heads and negative AB flow against this nominal orientation. No interpolation at off-grid timestamps, inference of elevations, or pressure transient interpretation.
+
+## SIM-08 · INP through worker to the existing long section
+
+Use the [isolated profile recipe](../../../../../validation/swmm/README.md#profile-experiment-on-a-disposable-loopback-site). Select Simulation setup, control.inp or reverse.inp, Run simulation and Open long section. The application network stays unchanged. The validation view uses the same longSection and drawProfile as the application, with the worker's exact-time samples and a source-hash prefix. Only these two synthetic files are accepted by the EPANET adapter. The adapter uses their known R→A→B station order and checks link identities before it takes length and diameter from the input. No second geometry file. No inverts, ground, continuous water surface, pressure or computed internal profile are asserted.
+
+At 01:00, the traversal runs R→A→B in both controls. The reverse control has AB defined B→A with flow −20 L/s. Its actual flow direction therefore agrees with the +20 L/s forward control. Hydraulic heads at R, A and B are 100.000000, 99.727367 and 99.318419 m. See [rendered reverse export](chromium-worker-reverse-export.png), [control dialog](firefox-worker-control.png) and [control SVG](firefox-worker-control.svg). Both orientations have 250 m chainage.
+
+The combined test checks all three timestamps on screen and in each downloaded SVG against native CSV values, retaining the middle-frame examples. It checks file replacement, cancellation, re-run, invalid input, slider keyboard changes and arrow-key panning at narrow width. These are controlled development results, not evidence of Pages deployment.

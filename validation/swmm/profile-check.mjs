@@ -7,12 +7,14 @@ const base=process.env.ICM_BASE_URL;
 assert.equal(new URL(base).hostname,'127.0.0.1');
 const paths=resourcePaths();
 for(const file of ['input-contract.mjs','session.mjs','worker.mjs','profile-pilot.mjs','artifacts/swmm-5.2.4.mjs','artifacts/swmm-5.2.4.wasm'])paths.add('pilot/'+file);
+for(const file of ['contract.mjs','worker.mjs','profile.mjs','artifacts/epanet.mjs','artifacts/epanet.wasm'])paths.add('epanet/'+file);
+const eps='docs/reviews/consolidated-enhancement/evidence/epanet-eps/';
 const fixture='docs/reviews/consolidated-enhancement/evidence/swmm-dynamic-control/';
 for(const engine of [chromium,firefox]){
   const browser=await engine.launch();
   try{
     const context=await browser.newContext({viewport:{width:1280,height:960}});
-    const guard=installPrivacyGuard(context,base,{paths,canaries:['branched.inp','reversal.inp','dynamic-control.inp','Synthetic local datum']});
+    const guard=installPrivacyGuard(context,base,{paths,canaries:['reverse.inp','control.inp','branched.inp','reversal.inp','dynamic-control.inp','Synthetic local datum']});
     const page=await context.newPage();
     const errors=[];
     page.on('pageerror',e=>{errors.push(e.message);console.error(e.message);});
@@ -102,6 +104,63 @@ for(const engine of [chromium,firefox]){
       await rendered.setContent(svg);
       await rendered.locator('body > svg').screenshot({path:name+'-export.png'});
       await rendered.close();
+    }
+    for(const id of ['control','reverse']){
+      await file.setInputFiles(eps+id+'.inp');
+      await dialog.getByText(/Validated · 3 nodes · 2 pipes/).waitFor({timeout:4000});
+      assert(await destination.isHidden()&&await open.isDisabled());
+      assert.equal(await dialog.locator('svg').count(),0);
+      await dialog.evaluate(d=>{
+        const [start,stop]=d.querySelectorAll('button');start.click();stop.click();
+      });
+      await dialog.getByText(/Run cancelled/).waitFor();
+      await click('Run simulation');
+      await dialog.getByText(/3 frames · EPANET/).waitFor({timeout:8000});
+      await open.click();
+      const reference=(await readFile(eps+id+'.csv','utf8')).trim().split(/\r?\n/).slice(1);
+      assert.equal(reference.length,3);
+      for(const [hour,row] of reference.entries()){
+        if(hour)await slider.press('ArrowRight');
+        const [seconds,r,a,b,ra,ab]=row.split(',').map(Number);
+        assert.equal(seconds,hour*3600);
+        const signed=q=>(q>0?'+':'')+q.toFixed(3)+' L/s'+(q<0?' (reverse)':'');
+        const expected=['EPANET 2.2','Datum: Synthetic','0'+hour+':00:00','Station order R → A → B',
+          'pipe elevations unavailable',id==='control'?'8619b7187640':'3450f7127165',
+          'RA (R → A) '+signed(ra),(id==='control'?'AB (A → B) ':'AB (B → A) ')+signed(ab)];
+        for(const [node,value] of [['R',r],['A',a],['B',b]]){
+          expected.push(node+' head '+value.toFixed(6)+' m',node+' · '+value.toFixed(3)+' m');
+        }
+        const screen=await dialog.locator('section').textContent();
+        const download=page.waitForEvent('download',{timeout:5000});
+        await click('Download SVG');
+        const svg=await readFile(await (await download).path(),'utf8');
+        for(const part of expected){
+          assert(screen.includes(part),'Screen: '+part);
+          assert(svg.includes(part),'Export: '+part);
+        }
+        assert(svg.includes('Chainage 0 to 250 m'));
+        assert(!svg.includes('SWMM')&&!svg.includes('data-ns-profile-water'));
+        if(hour!==1)continue;
+        const name=eps+engine.name()+'-worker-'+id;
+        await writeFile(name+'.svg',svg);
+        await dialog.screenshot({path:name+'.png'});
+        const rendered=await context.newPage();
+        await rendered.setContent(svg);
+        await rendered.locator('body > svg').screenshot({path:name+'-export.png'});
+        await rendered.close();
+      }
+      if(id==='reverse'){
+        for(const width of [1024,390]){
+          await page.setViewportSize({width,height:780});
+          assert(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Unexpected dialog overflow at '+width);
+        }
+        const region=dialog.getByRole('region',{name:'Long section profile'});
+        await dialog.getByText(/Scroll the profile horizontally/).waitFor({timeout:3000});
+        await region.focus();await region.press('ArrowRight');
+        await page.waitForFunction(()=>document.querySelector('[aria-label="Long section profile"]').scrollLeft>0,null,{timeout:4000});
+        await slider.press('Home');
+        assert.match(await slider.getAttribute('aria-valuetext'),/00:00:00 model clock, frame 1/);
+      }
     }
     await file.setInputFiles({name:'bad.inp',mimeType:'text/plain',buffer:Buffer.from('[FILES]')});
     await dialog.getByText(/Unsupported input/).waitFor();
