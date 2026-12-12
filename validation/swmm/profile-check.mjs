@@ -14,7 +14,7 @@ for(const engine of [chromium,firefox]){
   const browser=await engine.launch();
   try{
     const context=await browser.newContext({viewport:{width:1280,height:960}});
-    const guard=installPrivacyGuard(context,base,{paths,canaries:['reverse.inp','control.inp','branched.inp','reversal.inp','dynamic-control.inp','Synthetic local datum']});
+    const guard=installPrivacyGuard(context,base,{paths,canaries:['tank.inp','reverse.inp','control.inp','branched.inp','reversal.inp','dynamic-control.inp','Synthetic local datum']});
     const page=await context.newPage();
     const errors=[];
     page.on('pageerror',e=>{errors.push(e.message);console.error(e.message);});
@@ -105,7 +105,9 @@ for(const engine of [chromium,firefox]){
       await rendered.locator('body > svg').screenshot({path:name+'-export.png'});
       await rendered.close();
     }
-    for(const id of ['control','reverse']){
+    for(const id of ['control','reverse','tank']){
+      await page.setViewportSize({width:1280,height:960});
+      const tank=id==='tank';
       await file.setInputFiles(eps+id+'.inp');
       await dialog.getByText(/Validated · 3 nodes · 2 pipes/).waitFor({timeout:4000});
       assert(await destination.isHidden()&&await open.isDisabled());
@@ -115,18 +117,21 @@ for(const engine of [chromium,firefox]){
       });
       await dialog.getByText(/Run cancelled/).waitFor();
       await click('Run simulation');
-      await dialog.getByText(/3 frames · EPANET/).waitFor({timeout:8000});
+      await dialog.getByText(tank?/5 frames · EPANET/:/3 frames · EPANET/).waitFor({timeout:8000});
       await open.click();
       const reference=(await readFile(eps+id+'.csv','utf8')).trim().split(/\r?\n/).slice(1);
-      assert.equal(reference.length,3);
-      for(const [hour,row] of reference.entries()){
-        if(hour)await slider.press('ArrowRight');
-        const [seconds,r,a,b,ra,ab]=row.split(',').map(Number);
-        assert.equal(seconds,hour*3600);
+      assert.equal(reference.length,tank?5:3);
+      for(const [frame,row] of reference.entries()){
+        if(frame)await slider.press('ArrowRight');
+        const [seconds,r,a,b,ra,ab,volume,status]=row.split(',').map(Number);
+        assert.equal(seconds,tank?[0,1500,3600,5700,7200][frame]:frame*3600);
+        const clock=new Date(seconds*1000).toISOString().slice(11,19);
+        assert((await slider.getAttribute('aria-valuetext')).includes(clock));
         const signed=q=>(q>0?'+':'')+q.toFixed(3)+' L/s'+(q<0?' (reverse)':'');
-        const expected=['EPANET 2.2','Datum: Synthetic','0'+hour+':00:00','Station order R → A → B',
-          'pipe elevations unavailable',id==='control'?'8619b7187640':'3450f7127165',
-          'RA (R → A) '+signed(ra),(id==='control'?'AB (A → B) ':'AB (B → A) ')+signed(ab)];
+        const expected=['EPANET 2.2','Datum: Synthetic',clock,'Station order R → A → B',
+          'pipe elevations unavailable',tank?'7437848f5e71':id==='control'?'8619b7187640':'3450f7127165',
+          'RA (R → A) '+signed(ra),(id==='reverse'?'AB (B → A) ':'AB (A → B) ')+signed(ab)];
+        if(tank)expected.push('Tank B · '+volume.toFixed(3)+' m³ stored · RA '+(status?'open':'closed'));
         for(const [node,value] of [['R',r],['A',a],['B',b]]){
           expected.push(node+' head '+value.toFixed(6)+' m',node+' · '+value.toFixed(3)+' m');
         }
@@ -140,8 +145,8 @@ for(const engine of [chromium,firefox]){
         }
         assert(svg.includes('Chainage 0 to 250 m'));
         assert(!svg.includes('SWMM')&&!svg.includes('data-ns-profile-water'));
-        if(hour!==1)continue;
-        const name=eps+engine.name()+'-worker-'+id;
+        if(frame!==1&&!(tank&&frame===3))continue;
+        const name=eps+engine.name()+'-worker-'+id+(frame===3?'-reopen':'');
         await writeFile(name+'.svg',svg);
         await dialog.screenshot({path:name+'.png'});
         const rendered=await context.newPage();

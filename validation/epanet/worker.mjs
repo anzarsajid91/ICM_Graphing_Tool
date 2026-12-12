@@ -22,27 +22,27 @@ function solve(api,bytes,model){
       check(api.ccall('EN_get'+kind+'index','number',['number','string','number'],[project,id,p]));
       return integer();
     }
-    const columns=model.assets.map(asset=>{
+    const columns=model.series.map(asset=>{
       const id=index(asset.kind,asset.id);
-      if(asset.kind==='link'){
+      if(asset.quantity==='flow'){
         const from=index('node',asset.from),to=index('node',asset.to);
         check(api._EN_getlinknodes(project,id,p,p+4));expect(from);
         if(api.HEAP32[p/4+1]!==to)throw Error('Direction mismatch');
       }
-      return {...asset,index:id,values:new Float64Array(3)};
+      return {...asset,index:id,values:new Float64Array(model.seconds.length)};
     });
-    const time=new Float64Array(3);
+    const time=new Float64Array(model.seconds.length);
     check(api._EN_openH(project));
     check(api._EN_initH(project,0));
-    for(let i=0;i<3;i++){
-      check(api._EN_runH(project,p));expect(i*3600);
+    for(const [i,seconds] of model.seconds.entries()){
+      check(api._EN_runH(project,p));expect(seconds);
       time[i]=origin+integer()*1000;
       for(const column of columns){
-        if(column.kind==='node')check(api._EN_getnodevalue(project,column.index,10,p)); // EN_HEAD
-        else check(api._EN_getlinkvalue(project,column.index,8,p)); // EN_FLOW
+        if(column.kind==='node')check(api._EN_getnodevalue(project,column.index,column.quantity==='volume'?24:10,p)); // EN_TANKVOLUME / EN_HEAD
+        else check(api._EN_getlinkvalue(project,column.index,column.quantity==='status'?11:8,p)); // EN_STATUS / EN_FLOW
         column.values[i]=api.HEAPF64[p/8];
       }
-      check(api._EN_nextH(project,p));expect(i===2?0:3600);
+      check(api._EN_nextH(project,p));expect((model.seconds[i+1]??seconds)-seconds);
     }
     check(api._EN_closeH(project));check(api._EN_close(project));
     return {time,columns,engine,datum:model.datum,hash:model.hash};

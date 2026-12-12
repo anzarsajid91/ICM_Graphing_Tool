@@ -16,7 +16,7 @@ export function install({drawProfile,longSection,settings}){
   dialog.innerHTML=`<h2>Simulation setup</h2>
     <p>Validation only · The current network stays unchanged.</p>
     <p id="pilotFixtureHelp">SWMM 5.2.4 · <strong>dynamic-control.inp</strong>, <strong>reversal.inp</strong> or <strong>branched.inp</strong> from
-    <code style="overflow-wrap:anywhere">docs/reviews/consolidated-enhancement/evidence/swmm-dynamic-control/</code>.<br>EPANET 2.2 · <strong>control.inp</strong> or <strong>reverse.inp</strong> in the adjacent epanet-eps folder.</p>
+    <code style="overflow-wrap:anywhere">docs/reviews/consolidated-enhancement/evidence/swmm-dynamic-control/</code>.<br>EPANET 2.2 · <strong>control.inp</strong>, <strong>reverse.inp</strong> or <strong>tank.inp</strong> in the adjacent epanet-eps folder.</p>
     <label>Local model <input type="file" accept=".inp" aria-describedby="pilotFixtureHelp"></label>
     <p role="status">Select an unchanged reference file to validate it.</p>
     <label hidden>Profile destination <select></select></label>
@@ -106,7 +106,7 @@ export function install({drawProfile,longSection,settings}){
   };
   cancel.onclick=()=>{invalidate();note.textContent='Run cancelled. Ready to retry.';};
   function draw(){
-    const stamp=model.first+Number(time.value)*model.step;
+    const stamp=model.eps?result.timeAt(Number(time.value)):model.first+Number(time.value)*model.step;
     const pipes=selectedRoute().pipes;
     const ids=[pipes[0].from,...pipes.map(p=>p.to)];
     const values=ids.map(node=>({node,level:result.sample('node',node,stamp)}));
@@ -125,7 +125,13 @@ export function install({drawProfile,longSection,settings}){
     panel.querySelector('h3').textContent=title;
     const summary=panel.querySelector('p');
     summary.style.whiteSpace='pre-line';
-    summary.textContent=[heads,flows,route].join('\n');
+    const lines=[heads,flows,route];
+    if(model.tank){
+      const volume=result.sample('node','B',stamp,'volume');
+      const status=result.sample('link','RA',stamp,'status');
+      lines.splice(2,0,'Tank B · '+volume.toFixed(3)+' m³ stored · RA '+(status?'open':'closed')+' · hydraulic event times, unequal steps');
+    }
+    summary.textContent=lines.join('\n');
     const steps=longSection({nodes:[]},pipes);
     plot.replaceChildren();
     drawProfile(plot,steps,settings,{values},model.eps?'epanet':'swmm');
@@ -170,15 +176,16 @@ export function install({drawProfile,longSection,settings}){
     save.onclick=()=>{
       if(panel.hidden||!result)return;
       const svg=document.createElementNS(graph.namespaceURI,'svg');
-      svg.setAttribute('viewBox','0 0 930 407');svg.setAttribute('font-family','sans-serif');
+      const plotTop=36+23*lines.length;
+      svg.setAttribute('viewBox','0 0 930 '+(plotTop+302));svg.setAttribute('font-family','sans-serif');
       const background=document.createElementNS(svg.namespaceURI,'rect');
       background.setAttribute('width','100%');background.setAttribute('height','100%');background.setAttribute('fill','white');svg.append(background);
-      for(const [i,text] of [title,heads,flows,route].entries()){
+      for(const [i,text] of [title,...lines].entries()){
         const label=document.createElementNS(svg.namespaceURI,'text');
         label.setAttribute('x','20');label.setAttribute('y',25+i*23);label.setAttribute('font-size',i?14:17);
         label.textContent=text;svg.append(label);
       }
-      const copy=graph.cloneNode(true);copy.removeAttribute('style');copy.setAttribute('width','890');copy.setAttribute('height','285');copy.setAttribute('x','20');copy.setAttribute('y','105');svg.append(copy);
+      const copy=graph.cloneNode(true);copy.removeAttribute('style');copy.setAttribute('width','890');copy.setAttribute('height','285');copy.setAttribute('x','20');copy.setAttribute('y',plotTop);svg.append(copy);
       const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)],{type:'image/svg+xml'}));
       a.download=model.eps?'epanet-profile.svg':'swmm-profile.svg';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
     };

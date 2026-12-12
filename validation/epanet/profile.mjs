@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import {identify,origin} from './contract.mjs';
+import {identify} from './contract.mjs';
 
-// Two exact controls only. Walking against a source link changes the drawing
+// Exact controls only. Walking against a source link changes the drawing
 // order, never the direction convention of the engine or its signed results.
 export async function inspectEps(bytes){
   const model=await identify(bytes);
@@ -16,5 +16,5 @@ export async function inspectEps(bytes){
     return {id:asset.id,from:start,to:current,sourceFrom:from,sourceTo:to,
       icm:{shape:'CIRC',conduit_length:Number(length),conduit_width:Number(diameter),conduit_height:Number(diameter)}};
   });
-  return {...model,eps:true,first:origin,step:3600000,routes:[{destination:current,pipes}]};
+  return {...model,eps:true,routes:[{destination:current,pipes}]};
 }

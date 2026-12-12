@@ -24,15 +24,26 @@ const server=createServer((req,res)=>{
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const base='http://127.0.0.1:'+server.address().port;
 try{
-for(const name of ['control','reverse']){
+for(const name of ['control','reverse','tank']){
   const bytes=await readFile(new URL(name+'.inp',fixture));
   const model=await identify(bytes);
   const expected=(await readFile(new URL(name+'.csv',fixture),'utf8')).trim().split('\n').slice(1).map(row=>row.split(',').map(Number));
-  assert.equal(expected.length,3);
+  assert.equal(expected.length,model.seconds.length);
   const reply={run:1,engine:20200,datum:model.datum,hash:model.hash,
     time:Float64Array.from(expected,r=>origin+r[0]*1000),
-    columns:model.assets.map((a,i)=>({...a,values:Float64Array.from(expected,r=>r[i+1])}))};
+    columns:model.series.map((a,i)=>({...a,values:Float64Array.from(expected,r=>r[i+1])}))};
   indexReply(reply,1,model);
+  if(model.tank){
+    for(const [i,value] of [[5,-1],[6,2],[6,0],[5,941],[3,0]]){
+      const bad=structuredClone(reply);bad.columns[i].values[0]=value;
+      assert.throws(()=>indexReply(bad,1,model));
+    }
+  }
+  if(model.tank){
+    const drift=structuredClone(reply);
+    drift.columns[5].values[1]+=0.01;
+    assert.throws(()=>indexReply(drift,1,model),/storage balance/);
+  }
   for(const corrupt of [r=>r.run++,r=>r.engine++,r=>r.hash='',r=>r.datum='other',r=>r.time[1]++,
       r=>r.columns[4].to='R',r=>r.columns[0].unit='ft',r=>r.columns.pop(),r=>r.columns[1].values[0]=NaN]){
     const bad=structuredClone(reply);corrupt(bad);assert.throws(()=>indexReply(bad,1,model));
@@ -64,7 +75,7 @@ for(const name of ['control','reverse']){
       const paused=await waiting;
       assert(await page.evaluate(()=>{runner.cancel();return pending;}));
       paused.end();
-      const actual=await page.evaluate(async()=>{
+      const actual=await page.evaluate(async ({series,secondsList})=>{
         const {origin}=await import('/contract.mjs');
         const bad=new TextEncoder().encode('[OPTIONS]\nHYDRAULICS USE private.hyd');
         if(await runner.start(bad).then(()=>true,()=>false))throw Error('Unexpected input accepted');
@@ -73,27 +84,29 @@ for(const name of ['control','reverse']){
         bytes.fill(0);
         const result=await rerun;
         if(first.run===result.run)throw Error('Stale run');
-        return [0,3600,7200].map(seconds=>result.assets.map(({kind,id})=>{
+        if(result.count!==secondsList.length||result.timeAt(-1)!==null||result.timeAt(result.count)!==null)throw Error('Bad extent');
+        return secondsList.map((seconds,i)=>series.map(({kind,id,quantity})=>{
           const stamp=origin+seconds*1000;
-          const value=result.sample(kind,id,stamp);
-          if(first.sample(kind,id,stamp)!==value||result.sample(kind,id,stamp+1)!==null)throw Error('Bad frame');
+          if(result.timeAt(i)!==stamp)throw Error('Bad clock');
+          const value=result.sample(kind,id,stamp,quantity);
+          if(first.sample(kind,id,stamp,quantity)!==value||result.sample(kind,id,stamp+1,quantity)!==null)throw Error('Bad frame');
           return value;
         }));
-      });
-      const errors=[0,0];
+      },{series:model.series,secondsList:expected.map(row=>row[0])});
+      const errors=model.tank?[0,0,0,0]:[0,0];
       expected.forEach(([seconds,...row],i)=>{
-        assert.equal(seconds,i*3600);
+        assert.equal(seconds,model.seconds[i]);
         assert.equal(actual[i].length,row.length);
         row.forEach((value,j)=>{
           const diff=Math.abs(actual[i][j]-value);
-          assert(Number.isFinite(actual[i][j])&&diff<=1e-6);
-          const group=j<3?0:1;
+          assert(Number.isFinite(actual[i][j])&&diff<=(j===6?0:1e-6));
+          const group=j<3?0:j<5?1:j-3;
           errors[group]=Math.max(errors[group],diff);
         });
       });
       assert.deepEqual(violations,[]);
       assert.deepEqual(new Set(served),new Set(['/',...paths]));
-      console.log(engine.name(),browser.version(),name,'max errors [m,L/s]',errors,'requests',served.length);
+      console.log(engine.name(),browser.version(),name,model.tank?'max errors [m,L/s,m³,status]':'max errors [m,L/s]',errors,'requests',served.length);
     }finally{await browser.close();}
   }
 }

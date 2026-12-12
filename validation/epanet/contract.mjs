@@ -2,7 +2,8 @@
 // These exact synthetic inputs share one declared project clock and datum.
 const hashes=[
   '8619b7187640068445c9f7f185ade9aa027803b6d3e5bbd936f8b20be4f1b45b',
-  '3450f71271655685cf3b6ffdae63985d2eac04cf89357c9ceb2ebaae561ff847'
+  '3450f71271655685cf3b6ffdae63985d2eac04cf89357c9ceb2ebaae561ff847',
+  '7437848f5e71e94ee39027e40343cf0979a7cf22c9c3e70a3afb608cfdc4d1b1'
 ];
 export const origin=Date.UTC(2000,0,1); // neutral encoding, no timezone inference
 export async function identify(bytes){
@@ -14,26 +15,53 @@ export async function identify(bytes){
   const nodes=['R','A','B'].map(id=>({kind:'node',id,quantity:'head',unit:'m'}));
   const links=[['RA','R','A'],reverse?['AB','B','A']:['AB','A','B']]
     .map(([id,from,to])=>({kind:'link',id,from,to,quantity:'flow',unit:'L/s'}));
-  return {hash,assets:[...nodes,...links],datum:'Synthetic'};
+  const tank=hash===hashes[2];
+  const assets=[...nodes,...links];
+  const series=tank?[...assets,
+    {kind:'node',id:'B',quantity:'volume',unit:'m³'},
+    {kind:'link',id:'RA',quantity:'status',unit:'open flag'}
+  ]:assets;
+  return {hash,assets,series,tank,seconds:tank?[0,1500,3600,5700,7200]:[0,3600,7200],datum:'Synthetic'};
 }
 
 export function indexReply(data,run,model){
   if(data?.run!==run||data.error||data.engine!==20200||data.hash!==model.hash||
-     data.datum!==model.datum||!Array.isArray(data.columns)||data.columns.length!==model.assets.length||
-     !(data.time instanceof Float64Array)||data.time.length!==3||
-     !data.time.every((stamp,i)=>stamp===origin+i*3600000))throw Error('Rejected EPS result');
+     data.datum!==model.datum||!Array.isArray(data.columns)||data.columns.length!==model.series.length||
+     !(data.time instanceof Float64Array)||data.time.length!==model.seconds.length||
+     !data.time.every((stamp,i)=>stamp===origin+model.seconds[i]*1000))throw Error('Rejected EPS result');
   const values=new Map();
-  for(const [i,asset] of model.assets.entries()){
+  for(const [i,asset] of model.series.entries()){
     const column=data.columns[i];
     if(!column||!Object.keys(asset).every(key=>column[key]===asset[key])||
-       !(column.values instanceof Float64Array)||column.values.length!==3||
+       !(column.values instanceof Float64Array)||column.values.length!==model.seconds.length||
        !column.values.every(Number.isFinite))throw Error('Rejected EPS series');
-    values.set(asset.kind+':'+asset.id,column.values.slice());
+    if(asset.quantity==='status'&&!column.values.every(x=>x===0||x===1))throw Error('Invalid link status');
+    if(asset.quantity==='volume'&&!column.values.every(x=>x>=0))throw Error('Invalid tank volume');
+    values.set(asset.kind+':'+asset.id+':'+asset.quantity,column.values.slice());
   }
-  const index=new Map(Array.from(data.time,(t,i)=>[t,i]));
+  // Fixture-specific physical checks. The tank has no other connections,
+  // overflow, or leakage. Integrate the flow before each hydraulic event.
+  if(model.tank){
+    const storage=values.get('node:B:volume'),head=values.get('node:B:head');
+    const status=values.get('link:RA:status'),supply=values.get('link:RA:flow'),inflow=values.get('link:AB:flow');
+    model.seconds.forEach((seconds,i)=>{
+      const open=seconds<1500||seconds>=5700;
+      if(status[i]!==Number(open)||(!open&&Math.abs(supply[i])>0.001)||
+         Math.abs(supply[i]-inflow[i]-5)>0.001)throw Error('Invalid EPS isolation or demand balance');
+      if((!i&&Math.abs(head[i]-83)>1e-6)||Math.abs(storage[i]-Math.PI*100*(head[i]-80))>0.02)
+        throw Error('Invalid EPS tank geometry');
+      if(i&&Math.abs(storage[i]-storage[i-1]-inflow[i-1]*(seconds-model.seconds[i-1])/1000)>0.002)
+        throw Error('Invalid EPS storage balance');
+    });
+  }
+  const times=data.time.slice();
+  const index=new Map(Array.from(times,(t,i)=>[t,i]));
   return Object.freeze({run,count:data.time.length,engine:data.engine,hash:model.hash,datum:model.datum,
     assets:Object.freeze(model.assets.map(Object.freeze)),
-    sample(kind,id,stamp){return values.get(kind+':'+id)?.[index.get(stamp)]??null;}});
+    timeAt(i){return Number.isInteger(i)?times[i]??null:null;},
+    sample(kind,id,stamp,quantity=kind==='node'?'head':'flow'){
+      return values.get(kind+':'+id+':'+quantity)?.[index.get(stamp)]??null;
+    }});
 }
 
 export function session(){

@@ -26,7 +26,7 @@ import('../pilot/profile-pilot.mjs').then(pilot=>pilot.install({drawProfile,long
 
 Serve on 127.0.0.1. From the repository root set ICM_BASE_URL to that local site and TARGET_SHA to the original site's asset token. Run `node validation/swmm/profile-check.mjs`. This checks both engines in Chromium and Firefox and refreshes the representative screenshots, SVG downloads and rendered SVGs in each native reference folder.
 
-The profile pilot accepts three SWMM and two EPANET synthetic controls by exact SHA-256. Geometry comes from each INP. SWMM depth offsets apply to node inverts. EPANET station order is distinct from declared link endpoints, and no pipe elevations are assumed. The shared longSection and drawProfile code supplies the plot. Intermediate screens do not change the engineer's network. No implicit inference of ground level from maximum depth. Only node heads are marked. The fixture view has no pan or zoom and removes the clipping boundary on its full-extent copy to keep both endpoint dots visible. Reassess clipping separately in zoomable views.
+The profile pilot accepts three SWMM and three EPANET synthetic controls by exact SHA-256. Geometry comes from each INP. SWMM depth offsets apply to node inverts. EPANET station order is distinct from declared link endpoints, and no pipe elevations are assumed. The shared longSection and drawProfile code supplies the plot. Intermediate screens do not change the engineer's network. No implicit inference of ground level from maximum depth. Only node heads are marked. The fixture view has no pan or zoom and removes the clipping boundary on its full-extent copy to keep both endpoint dots visible. Reassess clipping separately in zoomable views.
 
 ## SIM-03 distribution review inputs
 
