@@ -5,7 +5,7 @@ export function indexReply(reply,run,model){
   if(reply.run!==run||reply.engine!==52004||reply.datum!==model.datum||
      !(time instanceof Float64Array)||!time.length||time.length>86400||
      !Array.isArray(columns)||columns.length!==model.assets.length||
-     !Number.isFinite(reply.continuity)||!Number.isInteger(reply.warnings)||reply.warnings<0)throw Error('Unexpected simulation response');
+     typeof reply.converged!=="boolean"||!Number.isFinite(reply.continuity)||!Number.isInteger(reply.warnings)||reply.warnings<0)throw Error('Unexpected simulation response');
   const index=new Map();
   time.forEach((stamp,i)=>{
     if(!Number.isSafeInteger(stamp)||stamp!==model.first+i*model.step)throw Error('Invalid model clock');
@@ -20,7 +20,7 @@ export function indexReply(reply,run,model){
       throw Error('Invalid simulation series');
     series.set(JSON.stringify([kind,id]),values);
   });
-  return Object.freeze({run,engine:reply.engine,datum:model.datum,continuity:reply.continuity,warnings:reply.warnings,count:time.length,
+  return Object.freeze({run,engine:reply.engine,datum:model.datum,converged:reply.converged,continuity:reply.continuity,warnings:reply.warnings,count:time.length,
     sample(kind,id,stamp){
       const i=index.get(stamp);
       return i===undefined?null:series.get(JSON.stringify([kind,id]))?.[i]??null;
@@ -110,15 +110,31 @@ export function inspect(bytes,datum){
      assets.length*count>500000||assets.length>2000||assets.some(a=>!/^[-A-Za-z0-9_.]{1,31}$/.test(a.id))||
      new Set(assets.map(a=>a.kind+':'+a.id.toUpperCase())).size!==assets.length)
     throw Error('Unsupported asset identities or result size');
-  if(links.length!==1||nodes.length!==2)throw Error('Expected one conduit');
-  const [[id,from,to,length,,inlet,outlet]]=links;
-  const section=sections.get('XSECTIONS')?.find(row=>row[0]===id);
-  const invert=node=>Number(nodes.find(row=>row[0]===node)?.[1]);
-  const diameter=Number(section?.[2])*1000;
-  const us=invert(from)+Number(inlet),ds=invert(to)+Number(outlet);
-  if(section?.[1]!=='CIRCULAR'||!(diameter>0)||!(Number(length)>0)||
-     ![diameter,Number(length),us,ds].every(Number.isFinite))throw Error('Unsupported pipe geometry');
-  const pipe={id,name:id,from,to,icm:{shape:'CIRC',conduit_length:Number(length),
-    conduit_width:diameter,conduit_height:diameter,us_invert:us,ds_invert:ds}};
-  return {first:start+step,step,count,assets,datum,pipe};
+  // Follow a single unbranched route by endpoint identity, never by input order.
+  const inverts=new Map(nodes.map(([id,z])=>[id,Number(z)]));
+  const shapes=new Map((sections.get('XSECTIONS')||[]).map(row=>[row[0],row]));
+  const outgoing=new Map(),incoming=new Set();
+  if(shapes.size!==links.length||shapes.size!==sections.get('XSECTIONS')?.length||
+     sections.get('OUTFALLS')?.length!==1)throw Error('Expected unique sections and a single outfall');
+  for(const [id,from,to,length,,inlet,outlet] of links){
+    const section=shapes.get(id);
+    const diameter=Number(section?.[2])*1000;
+    const us=inverts.get(from)+Number(inlet),ds=inverts.get(to)+Number(outlet);
+    if(section?.[1]!=='CIRCULAR'||!(diameter>0)||!(Number(length)>0)||
+       ![diameter,Number(length),us,ds].every(Number.isFinite))throw Error('Unsupported pipe geometry');
+    if(outgoing.has(from)||incoming.has(to))throw Error('Select a linear route without branches');
+    incoming.add(to);
+    outgoing.set(from,{id,name:id,from,to,icm:{shape:'CIRC',conduit_length:Number(length),
+      conduit_width:diameter,conduit_height:diameter,us_invert:us,ds_invert:ds}});
+  }
+  const roots=nodes.filter(([id])=>!incoming.has(id));
+  if(roots.length!==1)throw Error('Disconnected or cyclic route');
+  const pipes=[];
+  let current=roots[0][0];
+  while(outgoing.has(current)){
+    const pipe=outgoing.get(current);
+    outgoing.delete(current);pipes.push(pipe);current=pipe.to;
+  }
+  if(outgoing.size||current!==sections.get('OUTFALLS')[0][0])throw Error('Incomplete route');
+  return {first:start+step,step,count,assets,datum,pipes};
 }

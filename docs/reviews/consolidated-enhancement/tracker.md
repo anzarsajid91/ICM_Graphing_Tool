@@ -141,3 +141,11 @@ The loopback shell described above now has a disposable Simulation setup hook. T
 - [Firefox setup](evidence/swmm-dynamic-control/firefox.png) · [SVG](evidence/swmm-dynamic-control/firefox.svg) · [render](evidence/swmm-dynamic-control/firefox-export.png)
 
 Next action for SIM-02 is to qualify a second native control with a reversing link and multiple conduits before removing any fixture restriction. Bind direction and profile geometry to the same source identities. Keep solver packaging blocked on licence, security and source review. Preflight on 8bb4612 passed npm audit and Gitleaks (925 commits) then rejected the two changed runtime sources as expected. All release gates above remain open.
+
+### SIM-02 · reversal control after cb15bdecc46f13dbfd0d1b9a790e5f21f7f2b83d
+
+Recovered #127, local files and unchanged v3.1.1 main/live at 115fcf0. The [two-pipe control](evidence/swmm-dynamic-control/README.md#sim-02-reversing-control) passed native extraction, worker contracts and desktop Chromium/Firefox parity (359 saved instants × five series). Both flows reverse, while 180 m source chainage and the 0.05 m junction drop stay intact. A warning-free but nonconverged exploratory case was excluded. The worker now checks the actual convergence report and link endpoints. Branched, cyclic and disconnected profiles remain unsupported by this linear adapter.
+
+Same disposable loopback shell as SIM-01b. Both controls passed import, cancel, retry, keyboard frame stepping and SVG download. Both browser pairs produced identical files. Privacy observer recorded 45/40 requests and no violations. The implementation lead corrected an invert/ID overlap and visually inspected the [updated export](evidence/swmm-dynamic-control/firefox-reverse-export.png). No independent verdict yet. No Pages assets, security approvals or claims changed. Confidentiality and claim evidence gates remain blocked as above.
+
+Next executable step (SIM-03) is to verify the exact SWMM and Emscripten generated runtime distribution obligations, including compiled-in source notices, dependency provenance and the reviewed resource path. Keep the two-file restriction until parser limits and unsupported directives are independently checked. Preserve EPANET EPS and separate ICM work as subsequent milestones.

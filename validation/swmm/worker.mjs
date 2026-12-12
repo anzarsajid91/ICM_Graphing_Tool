@@ -16,6 +16,12 @@ function solve(api,bytes,model){
       const node=asset.kind==='node';
       const index=api.ccall('swmm_getIndex','number',['number','string'],[node?2:3,asset.id]);
       if(index<0||!value(node?309:414,index))throw Error('Missing asset output');
+      if(!node){
+        for(const [property,id] of [[401,asset.from],[402,asset.to]]){
+          const endpoint=api.ccall('swmm_getIndex','number',['number','string'],[2,id]);
+          if(endpoint<0||value(property,index)!==endpoint)throw Error('Link orientation mismatch');
+        }
+      }
       return {...asset,index,values:new Float64Array(model.count)};
     });
     do{check(api._swmm_step(ptr));}while(api.HEAPF64[ptr/8]>0);
@@ -33,7 +39,10 @@ function solve(api,bytes,model){
       time[i]=Math.round((days-25569)*86400)*1000;
       for(const col of columns)col.values[i]=api._swmm_getSavedValue(col.kind==='node'?304:410,col.index,i+1);
     }
-    return {time,columns,continuity,warnings:api._swmm_getWarnings(),engine:api._swmm_getVersion(),datum:model.datum};
+    check(api._swmm_report());
+    const report=api.FS.readFile('/model.rpt',{encoding:'utf8'});
+    const converged=report.includes('Convergence obtained at all time steps.');
+    return {time,columns,converged,continuity,warnings:api._swmm_getWarnings(),engine:api._swmm_getVersion(),datum:model.datum};
   }finally{api._swmm_close();api._free(ptr);}
 }
 self.onmessage=async event=>{

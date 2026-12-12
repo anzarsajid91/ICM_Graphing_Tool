@@ -57,3 +57,13 @@ the saved output series, checks warnings and report timestamps, and regenerates
 `native-samples.csv`. Temporary source, library, report and binary output files
 are kept outside the checked-in evidence directory. No imported engineering
 data is used.
+
+## SIM-02 reversing control
+
+Before executing the second case, require exact scheduled seconds, absolute head error ≤1e-5 m for each node and signed flow error ≤1e-6 m³/s for both conduits. Require forward and reverse samples on the outlet pipe during the rise and fall of the imposed boundary stage. Keep the same input endpoints throughout. Require zero solver warnings. The downstream conduit deliberately precedes the upstream one in the input. The nominal profile must cover 180 m and preserve the 0.05 m invert drop at the junction.
+
+Run `python run-native.py --reversal` from this directory. The earlier exploratory case (5 s routing, 1.5 m peak stage) gave zero warnings but 1.80% nonconverging steps and was excluded. The stored control has a different pipe size, inflow and boundary condition. It tests flow reversal without that instability. It is not a claim that reducing the step alone corrects the previous case.
+
+With 1 s routing, 0.9 m pipes and peak stage 0.65 m, the native report explicitly confirms convergence at all steps. Both browser runs matched 359 saved instants for J1, J2 and OUT head and both signed flows. The largest absolute differences were 5.0e-13 m and 4.6e-13 m³/s against the printed CSV. Routing continuity error was +0.373%. C1 had 38 negative samples, C2 had 65. At 00:20:00 the upstream flow was +0.01440401 m³/s while the outlet flow was −0.03756211 m³/s. The arrows in the route description always indicate input order. No intermediate water level is inferred.
+
+[Rendered profile](chromium-reverse-export.png) · [Firefox view](firefox-reverse.png) · [Source CSV](reversal.csv)

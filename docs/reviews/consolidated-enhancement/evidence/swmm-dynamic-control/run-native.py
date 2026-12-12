@@ -2,6 +2,7 @@
 """Run the synthetic DYNWAVE case and emit SWMM's saved output samples."""
 import ctypes as c
 import csv
+import sys
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -34,15 +35,21 @@ def ok(code):
         lib.swmm_getError(b, 1023)
         raise RuntimeError(f'SWMM error {code}: {b.value.decode()}')
 
-inp = str(ROOT / 'dynamic-control.inp').encode()
+reverse = sys.argv[1:] == ['--reversal']
+if sys.argv[1:] and not reverse:
+    raise ValueError('Expected only --reversal')
+inp = str(ROOT / ('reversal.inp' if reverse else 'dynamic-control.inp')).encode()
+target = ROOT / ('reversal.csv' if reverse else 'native-samples.csv')
+nodes = ['J1', 'J2', 'OUT'] if reverse else ['J1']
+links = ['C1', 'C2'] if reverse else ['C1']
 rpt = str(RUN_DIR / 'native.rpt').encode()
 out = str(RUN_DIR / 'native.out').encode()
 ok(lib.swmm_open(inp, rpt, out))
 try:
     assert lib.swmm_getVersion() == 52004
-    node = lib.swmm_getIndex(2, b'J1')
-    link = lib.swmm_getIndex(3, b'C1')
-    assert node >= 0 and link >= 0
+    columns = [(304, lib.swmm_getIndex(2, name.encode())) for name in nodes]
+    columns.extend((410, lib.swmm_getIndex(3, name.encode())) for name in links)
+    assert all(idx >= 0 for _, idx in columns)
     ok(lib.swmm_start(1))
     elapsed = c.c_double()
     while True:
@@ -64,19 +71,18 @@ try:
         scheduled = START + timedelta(seconds=period * REPORT_STEP_S)
         assert rounded == scheduled, (period, timestamp, scheduled)
         timestamp = rounded
-        head = lib.swmm_getSavedValue(304, node, period)
-        flow = lib.swmm_getSavedValue(410, link, period)
-        rows.append((timestamp, head, flow))
+        rows.append((timestamp, *(lib.swmm_getSavedValue(prop, idx, period) for prop, idx in columns)))
     ok(lib.swmm_report())
 finally:
     ok(lib.swmm_close())
 
-with (ROOT / 'native-samples.csv').open('w', newline='') as f:
+if reverse:
+    assert 'Convergence obtained at all time steps.' in (RUN_DIR / 'native.rpt').read_text()
+    assert min(row[-1] for row in rows) < 0 < max(row[-1] for row in rows)
+with target.open('w', newline='') as f:
     w = csv.writer(f, lineterminator='\n')
-    w.writerow(['elapsed_s', 'model_clock', 'J1_head_m', 'C1_signed_flow_m3_s'])
-    for i, (timestamp, head, flow) in enumerate(rows):
-        w.writerow([(i + 1) * REPORT_STEP_S, timestamp.isoformat(sep=' '), f'{head:.12g}', f'{flow:.12g}'])
+    w.writerow(['elapsed_s', 'model_clock'] + [n+'_head_m' for n in nodes] + [l+'_signed_flow_m3_s' for l in links])
+    for i, (timestamp, *values) in enumerate(rows):
+        w.writerow([(i + 1) * REPORT_STEP_S, timestamp.isoformat(sep=' '), *(f'{v:.12g}' for v in values)])
 print(f'SWMM 5.2.4 commit {SWMM_COMMIT}; saved_periods={periods}; warnings={warnings}')
-print(f'CSV: {ROOT / "native-samples.csv"}; periods=1..{periods}; model clock=10..{periods * REPORT_STEP_S}s')
-print(f'first={rows[0][0].isoformat()} model clock head={rows[0][1]:.12g} m flow={rows[0][2]:.12g} m3/s')
-print(f'last={rows[-1][0].isoformat()} model clock head={rows[-1][1]:.12g} m flow={rows[-1][2]:.12g} m3/s')
+print(target.name, min(row[-1] for row in rows), max(row[-1] for row in rows))

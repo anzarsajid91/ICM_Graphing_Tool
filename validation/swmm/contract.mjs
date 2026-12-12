@@ -7,7 +7,7 @@ const input=await readFile(new URL('../../docs/reviews/consolidated-enhancement/
 const datum='Synthetic local datum';
 const model=inspect(input,datum);
 const frame=()=>({
-  run:1,datum,engine:52004,warnings:0,continuity:-0.35,
+  run:1,datum,engine:52004,converged:true,warnings:0,continuity:-0.35,
   time:Float64Array.from({length:359},(_,i)=>model.first+i*model.step),
   columns:model.assets.map(asset=>({...asset,values:new Float64Array(359).fill(asset.kind==='link'?-0.05:1.1)}))
 });
@@ -45,3 +45,10 @@ workers[2].onmessage({data:{...frame(),run:3}});
 assert.equal((await third).run,3);
 assert(workers.every(w=>w.closed));
 console.log('PASS signed typed samples, time boundaries, malformed replies, supersession, stale run and recovery');
+const reverse=await readFile(new URL('../../docs/reviews/consolidated-enhancement/evidence/swmm-dynamic-control/reversal.inp',import.meta.url));
+const route=inspect(reverse,datum).pipes;
+assert.deepEqual(route.map(pipe=>pipe.id),['C1','C2']);
+assert.deepEqual(route.map(pipe=>pipe.icm.conduit_length),[100,80]);
+assert.deepEqual(route.map(pipe=>[pipe.icm.us_invert,pipe.icm.ds_invert]),[[0.4,0.25],[0.2,0]]);
+for(const boundary of ['J1     OUT','J2     J1','J2     Missing'])
+  assert.throws(()=>inspect(Buffer.from(reverse.toString().replace('J2     OUT',boundary)),datum));

@@ -15,17 +15,18 @@ const server=createServer((req,res)=>{
   res.setHeader('Content-Type',req.url.endsWith('.wasm')?'application/wasm':'text/javascript').end(resources.get(req.url));
 });
 const fixture=new URL('../../docs/reviews/consolidated-enhancement/evidence/swmm-dynamic-control/dynamic-control.inp',import.meta.url);
-const input=await readFile(fixture,'utf8');
-const reference=(await readFile(new URL('native-samples.csv',fixture),'utf8')).trim().split(/\r?\n/).slice(1).map(row=>{
-  const [seconds,clock,head,flow]=row.split(',');
-  const time=Date.parse(clock.replace(' ','T')+'Z'); // neutral encoding of model-clock components
-  assert.equal(time,Date.UTC(2000,0,1)+Number(seconds)*1000);
-  return [time,Number(head),Number(flow)];
-});
-assert.equal(reference.length,359);
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const base='http://127.0.0.1:'+server.address().port;
 try{
+for(const reversal of [false,true]){
+const input=await readFile(new URL(reversal?"reversal.inp":"dynamic-control.inp",fixture),'utf8');
+const reference=(await readFile(new URL(reversal?'reversal.csv':'native-samples.csv',fixture),'utf8')).trim().split(/\r?\n/).slice(1).map(row=>{
+  const [seconds,clock,...values]=row.split(',');
+  const time=Date.parse(clock.replace(' ','T')+'Z'); // neutral encoding of model-clock components
+  assert.equal(time,Date.UTC(2000,0,1)+Number(seconds)*1000);
+  return [time,...values.map(Number)];
+});
+assert.equal(reference.length,359);
 for(const engine of [chromium,firefox]){
   served.length=0;
   const browser=await engine.launch();
@@ -41,7 +42,7 @@ for(const engine of [chromium,firefox]){
     });
     const page=await context.newPage();
     await page.goto(base);
-    const results=await page.evaluate(async input=>{
+    const results=await page.evaluate(async ({input,reversal})=>{
       const {session,inspect}=await import('/session.mjs');
       const runner=session(()=>new Worker('/worker.mjs',{type:'module'}));
       const bytes=new TextEncoder().encode(input),datum='Synthetic local datum';
@@ -63,26 +64,40 @@ for(const engine of [chromium,firefox]){
           if(first.sample(asset.kind,asset.id,stamp)!==second.sample(asset.kind,asset.id,stamp)||
              second.sample(asset.kind,asset.id,stamp+1)!==null)throw Error('Incorrect time or stale run');
         }
-        rows.push([stamp,second.sample('node','J1',stamp),second.sample('link','C1',stamp)]);
+        const nodes=reversal?['J1','J2','OUT']:['J1'];
+        const links=reversal?['C1','C2']:['C1'];
+        rows.push([stamp,...nodes.map(id=>second.sample('node',id,stamp)),
+          ...links.map(id=>second.sample('link',id,stamp))]);
       }
-      return {rows,engine:second.engine,warnings:second.warnings,continuity:second.continuity};
-    },input);
+      return {rows,converged:second.converged,engine:second.engine,warnings:second.warnings,continuity:second.continuity};
+    },{input,reversal});
     assert.deepEqual(violations,[]);
     // Firefox may not expose worker module loads to Playwright routing.
     // Verify the full set of requests received by the isolated origin as well.
     assert.deepEqual(new Set(served),new Set(['/',...paths]));
     assert.equal(results.rows.length,reference.length);
     const maxError=[0,0];
-    reference.forEach(([stamp,head,flow],i)=>{
-      const [time,h,q]=results.rows[i];
+    assert.equal(results.warnings,0);
+    assert.equal(results.converged,true);
+    reference.forEach(([stamp,...expected],i)=>{
+      const [time,...actual]=results.rows[i];
       assert.equal(time,stamp);
-      assert(Number.isFinite(h)&&Number.isFinite(q));
-      maxError[0]=Math.max(maxError[0],Math.abs(h-head));
-      maxError[1]=Math.max(maxError[1],Math.abs(q-flow));
+      assert.equal(actual.length,expected.length);
+      actual.forEach((value,j)=>{
+        assert(Number.isFinite(value));
+        const group=j<(reversal?3:1)?0:1;
+        maxError[group]=Math.max(maxError[group],Math.abs(value-expected[j]));
+      });
     });
+    if(reversal){
+      assert.equal(results.rows.filter(row=>row[4]<0).length,38);
+      assert.equal(results.rows.filter(row=>row[5]<0).length,65);
+      assert(results.rows[119][4]>0&&results.rows[119][5]<0);
+    }
     assert(maxError[0]<=1e-5&&maxError[1]<=1e-6);
     console.log('Maximum errors [m, m³/s]',maxError,'served',served.length);
     console.log(engine.name(),results.engine,results.rows.length,results.rows[239],results.warnings,results.continuity,requests.length);
   }finally{await browser.close();}
+}
 }
 }finally{server.close();}
