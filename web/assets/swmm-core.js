@@ -375,7 +375,9 @@ export function solve(api,bytes,model){
     for(let i=0;i<periods;i++){
       // SWMM stores decimal days from 1899-12-30. Report steps have whole-second resolution.
       const days=api._swmm_getSavedValue(1,0,i+1);
-      time[i]=Math.round((days-25569)*86400)*1000;
+      const raw=(days-25569)*86400000;
+      time[i]=model.first+i*model.step;
+      if(!Number.isFinite(raw)||Math.abs(raw-time[i])>2)throw Error('Saved time off reporting grid');
       for(const col of columns)col.values[i]=api._swmm_getSavedValue(types[col.kind][2],col.index,i+1);
     }
     // Counters, not the rounded report, describe failed dynamic-wave steps.

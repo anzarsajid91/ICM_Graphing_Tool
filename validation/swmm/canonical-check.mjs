@@ -30,7 +30,8 @@ const extended=base.replaceAll('01/01/2000','02/29/2024')
   .replace('INFLOW  01:00','INFLOW  06:00');
 const cases=[base,base.replace('100    0.013','175    0.014').replace('0.5    0','0.6    0'),
   base.replaceAll('0.080','0.065'),two,two.replace('80     0.013','120    0.014'),chain(12),
-  extended.replace('0.15 0.18','0.00 0.18'),extended];
+  extended.replace('0.15 0.18','0.00 0.18'),extended,
+  await readFile(new URL('../swmm-route/free-reversal.inp',folder),'utf8')];
 const datum='Synthetic local datum';
 const digest=value=>createHash('sha256').update(value).digest('hex');
 const prepared=[];

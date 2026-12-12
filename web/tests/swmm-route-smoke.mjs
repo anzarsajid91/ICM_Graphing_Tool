@@ -60,6 +60,14 @@ for(const engine of [chromium,firefox]){
         if(text===prepared[3].text)assert.match(await dialog.locator('tbody').textContent(),/00127/);
       }
     }
+    await load(prepared[8].text);await wait(/Validated/);await run.click();await wait(/720 saved frames/);await open.click();
+    await slider.evaluate(el=>{el.value='294';el.dispatchEvent(new Event('input'));});
+    assert.match(await dialog.locator('h3').textContent(),/00:49:10/);
+    assert.match(await dialog.locator('tbody tr').first().textContent(),/C1J1 → J2.*-0\.00353862 reverse/);
+    const [reversal]=await Promise.all([page.waitForEvent('download'),button('Download SVG').click()]);
+    const signed=await readFile(await reversal.path(),'utf8');
+    assert(signed.includes('C1 · J1 → J2')&&signed.includes('-0.00353862 reverse m³/s')&&signed.includes(prepared[8].sourceHash));
+    if(process.env.SIM_EVIDENCE)await writeFile(process.env.SIM_EVIDENCE+'/'+engine.name()+'-reverse.svg',signed);
     const longId='W'.repeat(30);
     await datum.fill('W'.repeat(80));
     await load(control.replaceAll('J1',longId+'1').replaceAll('C1',longId+'2').replace(/\bOUT\b/g,longId+'3'));

@@ -116,6 +116,13 @@ for case in cases:
     if negative:
         print('EXPECTED REJECTION original and normalized: 1 failed step of', steps)
         continue
+    if case['sourceHash'] == '4128c22fc3f98c55e7781604b92027667836b134bce7d909e324c09b239f1f1b':
+        pos = next(i for i, asset in enumerate(case['mapping'])
+                   if asset['kind'] == 'link' and asset['id'] == 'C1')
+        assert contract[-1]['C1'] == ['J1', 'J2']
+        assert len(times) == 720 and steps == 7201
+        assert original[pos].index(min(original[pos])) == 294
+        assert abs(original[pos][294] + 0.003538619726896286) < 1e-8
     errors = {'node': 0, 'link': 0}
     for item, actual, ref in zip(case['mapping'], converted, original, strict=True):
         kind = item['kind']

@@ -42,3 +42,7 @@ The dashboard uses existing navigation and session evidence. No new network path
 f39b0583719053540cc88b4cef6e79f59299e3b301ab3c9c3dd321dfd9801c4c  web/assets/swmm-core.js
 94fda8861c5eeedd41eb504e720e4030810c9b4907e03d6aa0cd0356cdbd07f5  web/assets/swmm-simulation.js
 ```
+
+SIM-16 tightens the saved timestamp test in the pure core. Superseding SHA-256 pending review
+
+f64e8a2b2a1a0bb85bd68f4639d07950a77dd5231496df8f265b2b3d8b34ce6d  web/assets/swmm-core.js
