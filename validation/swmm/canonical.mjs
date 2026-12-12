@@ -1,0 +1,60 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Validation-only adapter. Never pass original file text to a solver.
+import {fingerprint,inspect,inspectInput} from './session.mjs';
+
+function bounded(text,min,max){
+  if(!/^[+-]?\d{1,6}(?:\.\d{1,8})?$/.test(text)||Number(text)<min||Number(text)>max)
+    throw Error('Value outside the qualified interval');
+  return text;
+}
+
+export async function prepareRoute(input,datum){
+  if(!(input instanceof Uint8Array)||input.length>65536)throw Error('Expected at most 64 KiB');
+  const bytes=new Uint8Array(input);
+  const {model:source,sections:rows}=inspectInput(bytes,datum);
+  const route=source.routes[0];
+  if(source.rain||source.routes.length!==1||route.pipes.length>12||
+      rows.get('INFLOWS').length!==1||rows.get('INFLOWS')[0][0]!==route.pipes[0].from||
+      rows.get('OUTFALLS')[0][2]!=='FREE')throw Error('Expected one free-outfall route and one upstream flow');
+  const opts=new Map(rows.get('OPTIONS'));
+  if(source.count*source.step>6*3600000||source.step<10000||
+     !/^\d\d\/\d\d\/20\d\d$/.test(opts.get('START_DATE'))||
+     !/^\d\d\/\d\d\/20\d\d$/.test(opts.get('END_DATE'))||
+     !['00:00:01','00:00:05'].includes(opts.get('ROUTING_STEP'))||
+     opts.get('WET_STEP')!=='00:00:05'||opts.get('DRY_STEP')!=='00:00:05')
+    throw Error('Unsupported study period or step');
+  const series=rows.get('TIMESERIES');
+  if(series.length>361||Number(series.at(-1)[1].slice(0,2))*3600000+
+     Number(series.at(-1)[1].slice(3))*60000!==source.step*source.count)
+    throw Error('Require complete, bounded inline inflow');
+  const nodes=new Map(),links=new Map();
+  const mapping=source.assets.map(({kind,id})=>{
+    const ids=kind==='node'?nodes:links;
+    const solverId=(kind==='node'?'N':'L')+(ids.size+1);
+    ids.set(id,solverId);
+    return {kind,id,solverId};
+  });
+  const output=[];
+  function section(name,convert){
+    output.push('['+name+']');
+    for(const row of rows.get(name))output.push(convert(...row).join(' '));
+  }
+  // Options and report fields have already passed the strict directive tables.
+  section('OPTIONS',(key,value)=>[key,value]);
+  section('JUNCTIONS',(id,z,depth)=>[nodes.get(id),bounded(z,-100,2000),bounded(depth,0.1,50),0,0,0]);
+  section('OUTFALLS',(id,z)=>[nodes.get(id),bounded(z,-100,2000),'FREE','NO']);
+  section('CONDUITS',(id,from,to,length,n,us,ds)=>[links.get(id),nodes.get(from),nodes.get(to),
+    bounded(length,10,5000),bounded(n,0.008,0.04),bounded(us,0,10),bounded(ds,0,10),0,0]);
+  section('XSECTIONS',(id,shape,d)=>[links.get(id),'CIRCULAR',bounded(d,0.1,5),0,0,0,1]);
+  section('INFLOWS',id=>[nodes.get(id),'FLOW','Q1','FLOW',1,1,0]);
+  section('TIMESERIES',(id,clock,q)=>['Q1',clock,bounded(q,0,10)]);
+  section('REPORT',(key,value)=>[key,value]);
+  const solverBytes=new TextEncoder().encode(output.join('\n')+'\n');
+  const solver=inspect(solverBytes,datum);
+  for(const [i,pipe] of route.pipes.entries()){
+    const converted=solver.routes[0].pipes[i];
+    if(converted.id!==links.get(pipe.id)||converted.from!==nodes.get(pipe.from)||converted.to!==nodes.get(pipe.to)||
+       Object.keys(pipe.icm).some(key=>pipe.icm[key]!==converted.icm[key]))throw Error('Route geometry changed');
+  }
+  return {source,solverBytes,mapping,sourceHash:await fingerprint(bytes),solverHash:await fingerprint(solverBytes)};
+}

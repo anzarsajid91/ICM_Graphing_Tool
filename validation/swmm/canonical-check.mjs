@@ -1,0 +1,74 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Generates public synthetic qualification cases only. No user input.
+import {pathToFileURL} from 'node:url';
+import {readFile} from 'node:fs/promises';
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {prepareRoute} from './canonical.mjs';
+import {isProfileControl} from './session.mjs';
+
+const folder=new URL('../../docs/reviews/consolidated-enhancement/evidence/swmm-dynamic-control/',import.meta.url);
+const base=await readFile(new URL('dynamic-control.inp',folder),'utf8');
+const two=(await readFile(new URL('reversal.inp',folder),'utf8'))
+  .replace('TIMESERIES STAGE NO','FREE NO').replace(/^STAGE .*\n/gm,'')
+  .replaceAll('J1','00127').replaceAll('C1','00127')
+  .replaceAll('J2','B.02').replaceAll('C2','east-2');
+function chain(count){
+  const pipes=Array.from({length:count},(_,i)=>i+1);
+  return base.slice(0,base.indexOf('[JUNCTIONS]')).replace('ROUTING_STEP          00:00:05','ROUTING_STEP          00:00:01')+
+    ['[JUNCTIONS]',...pipes.map(i=>'J'+i+' '+(count-i+1)/10+' 3 0 0 0'),
+      '[OUTFALLS]','OUT 0 FREE NO','[CONDUITS]',
+      ...pipes.map(i=>'C'+i+' J'+i+' '+(i===count?'OUT':'J'+(i+1))+' 100 0.013 0 0 0 0'),
+      '[XSECTIONS]',...pipes.map(i=>'C'+i+' CIRCULAR 0.5 0 0 0 1'),
+      base.slice(base.indexOf('[INFLOWS]'))].join('\n');
+}
+const extended=base.replaceAll('01/01/2000','02/29/2024')
+  .replace('END_TIME             01:00:00','END_TIME             06:00:00')
+  .replace('REPORT_STEP          00:00:10','REPORT_STEP          00:00:15')
+  .replace('ROUTING_STEP          00:00:05','ROUTING_STEP          00:00:01')
+  .replace('0.013   0    0    0    0','0.013   0.15 0.18 0    0')
+  .replace('INFLOW  01:00','INFLOW  06:00');
+const cases=[base,base.replace('100    0.013','175    0.014').replace('0.5    0','0.6    0'),
+  base.replaceAll('0.080','0.065'),two,two.replace('80     0.013','120    0.014'),chain(12),
+  extended.replace('0.15 0.18','0.00 0.18'),extended];
+const datum='Synthetic local datum';
+const digest=value=>createHash('sha256').update(value).digest('hex');
+const prepared=[];
+for(const text of cases){
+  const input=Buffer.from(text);
+  const pending=prepareRoute(input,datum);
+  input.fill(0);
+  const {source,mapping,solverBytes,solverHash,sourceHash}=await pending;
+  assert.equal(sourceHash,digest(text));
+  assert.equal(solverHash,digest(solverBytes));
+  assert(!isProfileControl(solverHash));
+  const normalized=new TextDecoder().decode(solverBytes);
+  assert(!/00127|B\.02|east-2|Synthetic|INFLOW  /.test(normalized));
+  const decorated=Buffer.from(text.replaceAll('\n','\r\n')+'; synthetic comment\r\n');
+  const variant=await prepareRoute(decorated,datum);
+  assert.notEqual(variant.sourceHash,sourceHash);
+  assert.equal(variant.solverHash,solverHash);
+  assert.equal((await prepareRoute(solverBytes,datum)).solverHash,solverHash);
+  if(text===two){
+    assert.deepEqual(mapping.filter(m=>m.id==='00127').map(m=>m.kind),['node','link']);
+    assert.deepEqual(source.routes[0].pipes.map(p=>p.id),['00127','east-2']);
+  }
+  prepared.push({text,normalized,mapping,solverHash,sourceHash});
+}
+assert.equal(new Set(prepared.map(p=>p.solverHash)).size,cases.length);
+for(const text of [
+  extended.replaceAll('06:00','07:00'),chain(13),base.replace('0.020','-0.01'),base.replace('0.080','11'),base.replace('0.013','0.001'),
+  base.replace('100    0.013','0.5    0.013'),base.replace('0.5    0','6    0'),
+  base.replace('01:00  ','01:02  '),base.replace('CMS','CFS'),base.replace('DEPTH','ELEVATION'),
+  base.replace('00:00:10','00:00:01'),base.replace('00:00:05','00:00:04'),
+  base.replace('FREE','FIXED'),base.replace('CIRCULAR','EGG'),base.replace('J1','../X'),
+  base.replace('00:00  0.020','FILE arbitrary.dat'),base+'\n[FILES]\nUSE HOTSTART external.dat',
+  base+'\n[CONTROLS]\nRULE ABC',base+'\n[OPTIONS]',base+';'.repeat(65536),
+  two.replace('00127    FLOW','B.02    FLOW'),two.replace('east-2','00127'),
+  await readFile(new URL('branched.inp',folder),'utf8'),await readFile(new URL('rain.inp',folder),'utf8')
+]){
+  assert(!cases.includes(text));
+  await assert.rejects(prepareRoute(Buffer.from(text),datum));
+}
+export {prepared};
+if(import.meta.url===pathToFileURL(process.argv[1]).href)console.log(JSON.stringify(prepared));

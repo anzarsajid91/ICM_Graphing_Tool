@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import {chromium,firefox} from 'playwright';
 
 const paths=['/input-contract.mjs','/session.mjs','/worker.mjs','/artifacts/swmm-5.2.4.mjs','/artifacts/swmm-5.2.4.wasm'];
-const resources=new Map(await Promise.all(paths.map(async path=>[path,await readFile(new URL('.'+path,import.meta.url))])));
+const resources=new Map(await Promise.all([...paths,'/canonical.mjs'].map(async path=>[path,await readFile(new URL('.'+path,import.meta.url))])));
 const served=[];
 const server=createServer((req,res)=>{
   served.push(req.url);
@@ -34,6 +34,7 @@ const reference=(await readFile(new URL(csv+'.csv',fixture),'utf8')).trim().spli
 });
 assert.equal(reference.length,359);
 for(const engine of [chromium,firefox]){
+  const expectedPaths=name==='dynamic-control'?[...paths,'/canonical.mjs']:paths;
   served.length=0;
   const browser=await engine.launch();
   try{
@@ -41,7 +42,7 @@ for(const engine of [chromium,firefox]){
     const requests=[],violations=[];
     await context.route('**/*',route=>{
       const req=route.request();
-      if(req.method()!=='GET'||![base+'/',...paths.map(p=>base+p)].includes(req.url())){
+      if(req.method()!=='GET'||![base+'/',...expectedPaths.map(p=>base+p)].includes(req.url())){
         violations.push('unexpected request');return route.abort();
       }
       requests.push(req.url());return route.continue();
@@ -49,6 +50,19 @@ for(const engine of [chromium,firefox]){
     const page=await context.newPage();
     await page.goto(base);
     if(name==='dynamic-control'){
+      const {prepared}=await import('./canonical-check.mjs');
+      const actual=await page.evaluate(async texts=>{
+        const {prepareRoute}=await import('/canonical.mjs');
+        const {qualify}=await import('/session.mjs');
+        return Promise.all(texts.map(async text=>{
+          const {solverBytes,sourceHash,solverHash,mapping}=await prepareRoute(new TextEncoder().encode(text),'Synthetic');
+          if(await qualify(solverBytes,'Synthetic').then(()=>true,()=>false))throw Error('Unexpected runtime approval');
+          return {sourceHash,solverHash,mapping,normalized:new TextDecoder().decode(solverBytes)};
+        }));
+      },prepared.map(row=>row.text));
+      assert.deepEqual(actual,prepared.map(({text,...expected})=>expected));
+      assert.deepEqual(new Set(served),new Set(['/','/canonical.mjs','/session.mjs','/input-contract.mjs']));
+      console.log(engine.name(),'canonical preparation only',actual.length,'pairs PASS');
       // Exercise the worker directly with a syntactically valid, unqualified
       // model. Rejection must happen before acquiring the WASM resource.
       const rejected=await page.evaluate(text=>new Promise((resolve,reject)=>{
@@ -116,7 +130,7 @@ for(const engine of [chromium,firefox]){
     assert.deepEqual(violations,[]);
     // Firefox may not expose worker module loads to Playwright routing.
     // Verify the full set of requests received by the isolated origin as well.
-    assert.deepEqual(new Set(served),new Set(['/',...paths]));
+    assert.deepEqual(new Set(served),new Set(['/',...expectedPaths]));
     assert.equal(results.rows.length,reference.length);
     const mixed=name==='pervious',rain=mixed||name==='rain';
     const maxError=rain?[0,0,0]:[0,0];

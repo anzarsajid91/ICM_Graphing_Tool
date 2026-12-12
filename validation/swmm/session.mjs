@@ -97,8 +97,17 @@ export function session(createWorker){
 // Bounded qualification subset. Reject other sections rather than passing file
 // directives through to the native parser or guessing a missing boundary.
 export function inspect(bytes,datum){
+  return inspectInput(bytes,datum).model;
+}
+
+export function inspectInput(bytes,datum){
   if(!(bytes instanceof Uint8Array)||bytes.length>1048576||typeof datum!=='string'||!datum.trim()||datum.length>80)
     throw Error('Provide local INP bytes and a named vertical datum');
+  const sections=readSections(bytes);
+  return {model:inspectSections(sections,datum),sections};
+}
+
+function readSections(bytes){
   const sections=new Map();
   let rows;
   for(const raw of new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes).split(/\r?\n/)){
@@ -115,6 +124,10 @@ export function inspect(bytes,datum){
       rows.push(line.split(/\s+/));
     }
   }
+  return sections;
+}
+
+function inspectSections(sections,datum){
   const options=settings(sections);
   const get=key=>options.get(key);
   if(get('START_DATE')!==get('REPORT_START_DATE')||get('START_TIME')!==get('REPORT_START_TIME'))
