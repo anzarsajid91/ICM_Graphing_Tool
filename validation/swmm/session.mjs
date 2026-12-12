@@ -1,9 +1,31 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import {settings,validateInputs} from './input-contract.mjs';
+// Reviewed synthetic files only. Hash the exact bytes, including line endings.
+const controls=new Set([
+  'a8bffe38ac15f83201b24d60740be38c9481f95da5d28682823292ee25a4fac3', // dynamic-control
+  '26de0e6a77e4a8b03bd6ce3c32e407260bd604f8e299b61165403e4ced9495a2', // reversal
+  '8ed4bec6853558c5c23fc57d409178cf390a7d728bfeee89e29597b5f3276dee', // branched
+  '239096bf2b099c14b7dbc6e495f86e8ad9cdc207919b1d9a97c0fb8908fa23ec', // rain
+  'ce91329282431f0469a666c1ae0951029799348f213d084728a780f4ab8dd02a', // pervious
+]);
+const diagnostic='2e58ad88677f79a9bbe4833cd86b9c51ac9c0326641486ff717b915a033ab0e1';
+export async function fingerprint(bytes){
+  return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),
+    b=>b.toString(16).padStart(2,'0')).join('');
+}
+export function isProfileControl(hash){return controls.has(hash);}
+export async function qualify(bytes,datum){
+  const model=inspect(bytes,datum);
+  const hash=await fingerprint(bytes);
+  if(!isProfileControl(hash)&&hash!==diagnostic)throw Error('Unqualified SWMM control');
+  return {...model,hash};
+}
+
 // Development harness. One worker and one owned byte copy per run.
 export function indexReply(reply,run,model){
   const {time,columns}=reply;
-  if((model.rain&&!Number.isFinite(reply.runoffError))||reply.run!==run||reply.engine!==52004||reply.datum!==model.datum||
+  if(!model.hash||reply.hash!==model.hash||(model.hash===diagnostic&&reply.failedSteps===0)||
+     (model.rain&&!Number.isFinite(reply.runoffError))||reply.run!==run||reply.engine!==52004||reply.datum!==model.datum||
      !(time instanceof Float64Array)||!time.length||time.length>86400||
      !Array.isArray(columns)||columns.length!==model.assets.length||
      !Number.isSafeInteger(reply.steps)||reply.steps<=0||reply.steps>model.maxSteps||
@@ -30,7 +52,7 @@ export function indexReply(reply,run,model){
     if(!losses.every((loss,i)=>loss>=0&&Math.abs(loss-rates[i]/2)<=1e-5))
       throw Error('Unexpected infiltration balance for reference surface');
   }
-  return Object.freeze({run,engine:reply.engine,datum:model.datum,runoffError:reply.runoffError,steps:reply.steps,failedSteps:reply.failedSteps,converged:reply.failedSteps===0,continuity:reply.continuity,warnings:reply.warnings,count:time.length,
+  return Object.freeze({run,hash:model.hash,engine:reply.engine,datum:model.datum,runoffError:reply.runoffError,steps:reply.steps,failedSteps:reply.failedSteps,converged:reply.failedSteps===0,continuity:reply.continuity,warnings:reply.warnings,count:time.length,
     sample(kind,id,stamp){
       const i=index.get(stamp);
       return i===undefined?null:series.get(JSON.stringify([kind,id]))?.[i]??null;
@@ -45,24 +67,28 @@ export function session(createWorker){
     return new Promise((resolve,reject)=>{
       if(!(input instanceof Uint8Array)||input.byteLength>1024*1024)throw Error('Select an INP up to 1 MiB');
       const bytes=new Uint8Array(input);
-      const model=inspect(bytes,datum);
-      const worker=createWorker(),run=++serial;
+      const run=++serial;
+      let worker;
       function finish(callback,value){
         if(active?.run!==run)return;
-        active=null;clearTimeout(timer);worker.terminate();callback(value);
+        active=null;clearTimeout(timer);worker?.terminate();callback(value);
       }
       const fail=error=>finish(reject,error);
       const timer=setTimeout(()=>fail(Error('Simulation time limit reached')),30000);
       active={run,fail};
-      worker.onerror=worker.onmessageerror=()=>fail(Error('Solver worker failed'));
-      worker.onmessage=({data})=>{
+      qualify(bytes,datum).then(model=>{
         if(active?.run!==run)return;
-        try{
-          if(data?.run!==run||data.error)throw Error('Solver rejected this model or returned a stale result');
-          finish(resolve,indexReply(data,run,model));
-        }catch(error){fail(error);}
-      };
-      try{worker.postMessage({run,bytes,datum},[bytes.buffer]);}catch(error){fail(error);}
+        worker=createWorker();
+        worker.onerror=worker.onmessageerror=()=>fail(Error('Solver worker failed'));
+        worker.onmessage=({data})=>{
+          if(active?.run!==run)return;
+          try{
+            if(data?.run!==run||data.error)throw Error('Solver rejected this model or returned a stale result');
+            finish(resolve,indexReply(data,run,model));
+          }catch(error){fail(error);}
+        };
+        try{worker.postMessage({run,bytes,datum},[bytes.buffer]);}catch(error){fail(error);}
+      }).catch(fail);
     });
   }
   return {start,cancel};

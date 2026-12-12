@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Fixture-only qualification view. Never installed by the Pages build.
-import {session,inspect} from './session.mjs';
+import {session,inspect,fingerprint,isProfileControl} from './session.mjs';
 import {session as epsSession} from '../epanet/contract.mjs';
 import {inspectEps} from '../epanet/profile.mjs';
 export function install({drawProfile,longSection,settings}){
@@ -69,13 +69,10 @@ export function install({drawProfile,longSection,settings}){
     try{
       if(!input||input.size>1048576)throw Error();
       const bytes=new Uint8Array(await input.arrayBuffer());
-      const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
+      const digest=await fingerprint(bytes);
       if(token!==revision)return;
-      const isSwmm=(digest==="26de0e6a77e4a8b03bd6ce3c32e407260bd604f8e299b61165403e4ced9495a2"||digest==='a8bffe38ac15f83201b24d60740be38c9481f95da5d28682823292ee25a4fac3'||
-          digest==='ce91329282431f0469a666c1ae0951029799348f213d084728a780f4ab8dd02a'||
-          digest==='239096bf2b099c14b7dbc6e495f86e8ad9cdc207919b1d9a97c0fb8908fa23ec'||
-          digest==='8ed4bec6853558c5c23fc57d409178cf390a7d728bfeee89e29597b5f3276dee');
-      const candidate=isSwmm?inspect(bytes,swmmDatum):await inspectEps(bytes);
+      const isSwmm=isProfileControl(digest);
+      const candidate=isSwmm?{...inspect(bytes,swmmDatum),hash:digest}:await inspectEps(bytes);
       if(token!==revision)return;
       runner=isSwmm?swmm:eps;
       model=candidate;source=bytes;run.disabled=false;
@@ -97,6 +94,7 @@ export function install({drawProfile,longSection,settings}){
     try{
       const next=await runner.start(source,model.datum);
       if(token!==revision)return;
+      if(next.hash!==model.hash)throw Error('Wrong source');
       if(!model.eps&&!next.converged){
         note.textContent=next.failedSteps+' of '+next.steps+' routing steps did not converge. Profile withheld.';
         return;
@@ -119,7 +117,7 @@ export function install({drawProfile,longSection,settings}){
     }).join(' · ');
     const clock=new Date(stamp).toISOString().slice(0,19).replace('T',' ');
     time.setAttribute('aria-valuetext',clock+' model clock, frame '+(Number(time.value)+1)+' of '+result.count);
-    const title=(model.eps?'EPANET 2.2 · '+result.hash.slice(0,12):'SWMM 5.2.4')+
+    const title=(model.eps?'EPANET 2.2':'SWMM 5.2.4')+' · '+result.hash.slice(0,12)+
       ' · Run '+result.run+' · '+clock+' model clock · Datum: '+model.datum;
     const heads=values.map(v=>v.node+' head '+v.level.toFixed(6)+' m').join(' · ');
     const route=model.eps?'Station order '+ids.join(' → ')+' · flows signed against source endpoints · pipe elevations unavailable':
@@ -189,6 +187,9 @@ export function install({drawProfile,longSection,settings}){
       const svg=document.createElementNS(graph.namespaceURI,'svg');
       const plotTop=36+23*lines.length;
       svg.setAttribute('viewBox','0 0 930 '+(plotTop+302));svg.setAttribute('font-family','sans-serif');
+      const sourceInfo=document.createElementNS(svg.namespaceURI,'desc');
+      sourceInfo.textContent='Local model SHA-256 '+result.hash;
+      svg.append(sourceInfo);
       const background=document.createElementNS(svg.namespaceURI,'rect');
       background.setAttribute('width','100%');background.setAttribute('height','100%');background.setAttribute('fill','white');svg.append(background);
       for(const [i,text] of [title,...lines].entries()){

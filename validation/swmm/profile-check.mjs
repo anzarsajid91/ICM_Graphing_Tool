@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import {createHash} from 'node:crypto';
 import {chromium,firefox} from 'playwright';
 import {readFile,writeFile} from 'node:fs/promises';
 import assert from 'node:assert/strict';
@@ -10,6 +11,11 @@ for(const file of ['input-contract.mjs','session.mjs','worker.mjs','profile-pilo
 for(const file of ['contract.mjs','worker.mjs','profile.mjs','artifacts/epanet.mjs','artifacts/epanet.wasm'])paths.add('epanet/'+file);
 const eps='docs/reviews/consolidated-enhancement/evidence/epanet-eps/';
 const fixture='docs/reviews/consolidated-enhancement/evidence/swmm-dynamic-control/';
+async function verifySource(svg,path){
+  const hash=createHash('sha256').update(await readFile(path)).digest('hex');
+  assert(svg.includes('Local model SHA-256 '+hash));
+  assert(svg.includes(' · '+hash.slice(0,12)+' · Run '));
+}
 for(const engine of [chromium,firefox]){
   const browser=await engine.launch();
   try{
@@ -46,6 +52,7 @@ for(const engine of [chromium,firefox]){
       const download=page.waitForEvent('download',{timeout:5000});
       await click('Download SVG');
       const svg=await readFile(await (await download).path(),'utf8');
+      await verifySource(svg,fixture+(reversal?'reversal.inp':'dynamic-control.inp'));
       const metrics=reversal?['C1 flow +0.01440401 m³/s','C2 flow -0.03756211 m³/s (reverse)','00:20:00','J1 → J2 → OUT','Chainage 0 to 180 m']:['J1 head 1.066672 m','C1 flow +0.01466432 m³/s','00:40:00'];
       for(const part of [...metrics,'Synthetic local datum','SWMM 5.2.4','Chainage (m)'])assert(svg.includes(part),part);
       await writeFile(fixture+name+'.svg',svg);
@@ -91,6 +98,7 @@ for(const engine of [chromium,firefox]){
       const download=page.waitForEvent('download',{timeout:5000});
       await click('Download SVG');
       const svg=await readFile(await (await download).path(),'utf8');
+      await verifySource(svg,fixture+'branched.inp');
       for(const part of ['J1 → J2 → '+id,'00:20:00','Chainage 0 to '+length+' m',
         'J2 head 0.314834 m','C1 flow +0.01249144 m³/s',flow,'SWMM 5.2.4','Synthetic local datum']){
         assert(svg.includes(part),part);
@@ -119,6 +127,7 @@ for(const engine of [chromium,firefox]){
         const pending=page.waitForEvent('download',{timeout:5000});
         await click('Download SVG');
         const svg=await readFile(await (await pending).path(),'utf8');
+        await verifySource(svg,fixture+surface+'.inp');
         for(const part of [clock,'Surface S · rain '+rate+' mm/h · runoff '+runoff+' m³/s','(runoff)','Synthetic local datum']){
           assert(screen.includes(part)&&svg.includes(part),part);
         }
@@ -170,6 +179,7 @@ for(const engine of [chromium,firefox]){
         const download=page.waitForEvent('download',{timeout:5000});
         await click('Download SVG');
         const svg=await readFile(await (await download).path(),'utf8');
+        await verifySource(svg,eps+id+'.inp');
         for(const part of expected){
           assert(screen.includes(part),'Screen: '+part);
           assert(svg.includes(part),'Export: '+part);

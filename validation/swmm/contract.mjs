@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {indexReply,inspect,session} from './session.mjs';
+import {indexReply,inspect,session,qualify} from './session.mjs';
 
 const input=await readFile(new URL('../../docs/reviews/consolidated-enhancement/evidence/swmm-dynamic-control/dynamic-control.inp',import.meta.url));
 const datum='Synthetic local datum';
-const model=inspect(input,datum);
+const model=await qualify(input,datum);
 const frame=()=>({
-  run:1,datum,engine:52004,steps:721,failedSteps:0,warnings:0,continuity:-0.35,
+  run:1,hash:model.hash,datum,engine:52004,steps:721,failedSteps:0,warnings:0,continuity:-0.35,
   time:Float64Array.from({length:359},(_,i)=>model.first+i*model.step),
   columns:model.assets.map(asset=>({...asset,values:new Float64Array(359).fill(asset.kind==='link'?-0.05:1.1)}))
 });
@@ -19,7 +19,7 @@ assert.equal(index.sample('node','J1',model.first-model.step),null);
 assert.equal(index.sample('node','J1',model.first+359*model.step),null);
 for(const change of [
   x=>x.steps=0,x=>x.failedSteps=-1,x=>x.failedSteps=722,x=>x.steps=model.maxSteps+1,
-  x=>x.run++,x=>x.engine--,x=>x.datum='other',x=>x.time[1]=x.time[0],x=>x.time[0]++,
+  x=>delete x.hash,x=>x.hash='0'.repeat(64),x=>x.run++,x=>x.engine--,x=>x.datum='other',x=>x.time[1]=x.time[0],x=>x.time[0]++,
   x=>x.columns.pop(),x=>x.columns[0].units='ft',x=>x.columns[2].from='OUT',
   x=>x.columns[0].values[0]=NaN,x=>x.columns[0].kind='link',x=>x.columns[1].id='J1',
   x=>x.columns[0].values=new Float64Array(1),x=>x.continuity=Infinity
@@ -31,20 +31,34 @@ for(const edit of [s=>s+'\n[FILES]',s=>s.replace('CMS','GPM'),s=>s.replace('00:0
   s=>s.replace('[TIMESERIES]','[TIMESERIES]\nINFLOW FILE "external.dat"')])
   assert.throws(()=>inspect(new TextEncoder().encode(edit(input.toString())),datum));
 const workers=[];
+async function started(count){
+  for(let i=0;i<100&&workers.length<count;i++)await new Promise(resolve=>setTimeout(resolve,2));
+  assert.equal(workers.length,count);
+}
 const runner=session(()=>{
   const w={terminate(){this.closed=true;},postMessage(){}};
   workers.push(w);return w;
 });
 const first=runner.start(input,datum);
+await started(1);
 const second=runner.start(input,datum);
 await assert.rejects(first,{name:'AbortError'});
+await started(2);
 workers[0].onmessage({data:frame()});
 workers[1].onmessage({data:frame()});
 await assert.rejects(second,/stale/);
 const third=runner.start(input,datum);
+await started(3);
 workers[2].onmessage({data:{...frame(),run:3}});
 assert.equal((await third).run,3);
 assert(workers.every(w=>w.closed));
+const interrupted=runner.start(input,datum);
+runner.cancel();
+await assert.rejects(interrupted,{name:'AbortError'});
+const modified=Buffer.from(input.toString().replace('0.020','0.021'));
+assert.doesNotThrow(()=>inspect(modified,datum));
+await assert.rejects(runner.start(modified,datum),/Unqualified/);
+assert.equal(workers.length,3);
 console.log('PASS signed typed samples, time boundaries, malformed replies, supersession, stale run and recovery');
 const reverse=await readFile(new URL('../../docs/reviews/consolidated-enhancement/evidence/swmm-dynamic-control/reversal.inp',import.meta.url));
 const route=inspect(reverse,datum).routes[0].pipes;
@@ -128,10 +142,10 @@ assert.equal(launches,0);
 console.log('PASS ten malformed or unsupported rainfall controls rejected before launch');
 
 const pervious=await readFile(new URL('../../docs/reviews/consolidated-enhancement/evidence/swmm-dynamic-control/pervious.inp',import.meta.url),'utf8');
-const surfaceModel=inspect(Buffer.from(pervious),datum);
+const surfaceModel=await qualify(Buffer.from(pervious),datum);
 assert.equal(surfaceModel.mixed,true);
 const surfaceReply=frame();
-surfaceReply.runoffError=0;
+surfaceReply.runoffError=0;surfaceReply.hash=surfaceModel.hash;
 surfaceReply.columns=surfaceModel.assets.map(asset=>({...asset,values:new Float64Array(359)}));
 surfaceReply.columns.find(asset=>asset.kind==='infiltration').values[0]=6;
 assert.throws(()=>indexReply(surfaceReply,1,surfaceModel),/infiltration balance/);

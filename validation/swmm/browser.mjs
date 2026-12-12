@@ -48,11 +48,37 @@ for(const engine of [chromium,firefox]){
     });
     const page=await context.newPage();
     await page.goto(base);
+    if(name==='dynamic-control'){
+      // Exercise the worker directly with a syntactically valid, unqualified
+      // model. Rejection must happen before acquiring the WASM resource.
+      const rejected=await page.evaluate(text=>new Promise((resolve,reject)=>{
+        const worker=new Worker('/worker.mjs',{type:'module'});
+        const timer=setTimeout(()=>{worker.terminate();reject(Error('Worker timeout'));},5000);
+        worker.onmessage=({data})=>{
+          clearTimeout(timer);worker.terminate();resolve(data);
+        };
+        worker.onerror=()=>{clearTimeout(timer);worker.terminate();reject(Error('Worker failure'));};
+        worker.postMessage({run:7,bytes:new TextEncoder().encode(text),datum:'Synthetic local datum'});
+      }),input.replace('0.020','0.021'));
+      assert.deepEqual(rejected,{run:7,error:true});
+      assert(!served.includes('/artifacts/swmm-5.2.4.wasm'));
+    }
     const results=await page.evaluate(async ({input,nodes,links})=>{
       const {session,inspect}=await import('/session.mjs');
       const runner=session(()=>new Worker('/worker.mjs',{type:'module'}));
       const bytes=new TextEncoder().encode(input),datum='Synthetic local datum';
       const model=inspect(bytes,datum);
+      let acknowledge;
+      const launched=new Promise(resolve=>{acknowledge=resolve;});
+      const active=session(()=>{
+        const worker=new Worker('/worker.mjs',{type:'module'});
+        acknowledge();
+        return worker;
+      });
+      const during=active.start(bytes,datum);
+      await launched;
+      active.cancel();
+      if(await during.then(()=>false,e=>e.name!=='AbortError'))throw Error('Active cancellation failed');
       const pending=runner.start(bytes,datum);
       runner.cancel();
       if(await pending.then(()=>false,e=>e.name!=='AbortError'))throw Error('Cancel failed');

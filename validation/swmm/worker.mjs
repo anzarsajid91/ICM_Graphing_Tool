@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import createSwmm from './artifacts/swmm-5.2.4.mjs';
-import {inspect} from './session.mjs';
+import {qualify} from './session.mjs';
 
 function solve(api,bytes,model){
   function check(code){if(code!==0)throw Error('Solver error');}
@@ -50,11 +50,11 @@ self.onmessage=async event=>{
   if(!(self instanceof DedicatedWorkerGlobalScope)||event.source!==null||event.origin!=='')return;
   const {run,bytes,datum}=event.data;
   try{
-    const model=inspect(bytes,datum);
+    const model=await qualify(bytes,datum);
     const response=await fetch('./artifacts/swmm-5.2.4.wasm',{mode:'same-origin',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer'});
     if(!response.ok)throw Error('Engine unavailable');
     const api=await createSwmm({wasmBinary:await response.arrayBuffer(),print(){},printErr(){}});
     const result=solve(api,bytes,model);
-    self.postMessage({run,...result},[result.time.buffer,...result.columns.map(c=>c.values.buffer)]);
+    self.postMessage({run,hash:model.hash,...result},[result.time.buffer,...result.columns.map(c=>c.values.buffer)]);
   }catch{self.postMessage({run,error:true});}
 };
