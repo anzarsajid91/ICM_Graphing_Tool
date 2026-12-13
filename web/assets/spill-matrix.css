@@ -42,6 +42,7 @@
 .spill-matrix-stale,.spill-matrix-comparison-note{background:#fff4d7;color:#6b4000;padding:8px;border-inline-start:3px solid #a15b00}
 #spillComparison.spill-matrix-expanded{position:fixed;inset:0;z-index:1000;padding:16px;background:#fff;overflow:auto}
 @media print{
+  body.spill-matrix-printing{min-height:0;height:auto;margin:0;background:white}
   body.spill-matrix-printing> :not(#spillMatrixPrintDocument){display:none!important}
   body.spill-matrix-printing #spillMatrixPrintDocument{display:block;color:#172a39;background:#fff}
   #spillMatrixPrintDocument .spill-matrix-publication{display:block;overflow-wrap:anywhere}

@@ -246,6 +246,9 @@ try{
       const pdf=await page.pdf({format:'A4',landscape:true,printBackground:true});
       assert.equal(pdf.subarray(0,5).toString(),'%PDF-');
       if(evidence)await writeFile(evidence+'/'+engine+'-matrix.pdf',pdf);
+      // The pinned Chromium writer emits one page dictionary per physical sheet.
+      assert.equal(pdf.toString('latin1').match(/\/Type\s*\/Page\b/g)?.length,1,
+        'The two-year A4 landscape fixture must fit one sheet without a trailing blank page');
     }
     await page.evaluate(()=>window.dispatchEvent(new Event('afterprint')));
     assert.equal(await printDocument.count(),0);
