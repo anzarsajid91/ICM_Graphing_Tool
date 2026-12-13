@@ -770,6 +770,7 @@ function createScenarioChecklist(){
     trigger.textContent=n===0?'No models':n===1?'1 model selected':n+' models selected';
   };
   const render=()=>{
+    const focused=list.contains(document.activeElement)?document.activeElement.value:null;
     const selected=new Set([...select.selectedOptions].map(o=>o.value)),term=(search.value||'').trim().toLowerCase();
     const options=[...select.options].filter(o=>o.value&&(!term||o.textContent.toLowerCase().includes(term)));
     list.innerHTML=options.map(o=>'<label class="pw-scenario-option"><input type="checkbox" value="'+esc(o.value)+'" '+(selected.has(o.value)?'checked':'')+'><span>'+esc(o.textContent)+'</span></label>').join('')||'<span class="pw-shell-note">No matching model series.</span>';
@@ -777,6 +778,7 @@ function createScenarioChecklist(){
       [...select.options].forEach(o=>{if(o.value===cb.value)o.selected=cb.checked;});
       select.dispatchEvent(new Event('change',{bubbles:true}));updateCount();refreshScope();
     }));
+    if(focused!==null)qsa('input[type="checkbox"]',list).find(cb=>cb.value===focused)?.focus({preventScroll:true});
     updateCount();
   };
   trigger.addEventListener('click',()=>{const next=popover.hidden;popover.hidden=!next;trigger.setAttribute('aria-expanded',next?'true':'false');if(next){render();search.focus();}});

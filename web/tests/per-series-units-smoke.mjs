@@ -96,8 +96,21 @@ try{
  const channels=await page.locator('[data-series-unit-key],[data-source-unit-key]').evaluateAll(nodes=>nodes.map(node=>node.dataset.seriesUnitKey||node.dataset.sourceUnitKey));
  assert.equal(new Set(channels).size,6);
  assert.equal(channels.length,6,'One chooser per channel across selected and unassigned lists');
- for(const width of [1440,1024,768,640]){
+ for(const width of [1440,1024,768,640,390]){
   await page.setViewportSize({width,height:900});
+  if(width===390){
+   const first=page.locator('#seriesSemanticsRows [data-series-unit-key]').first();
+   await first.focus();
+   await page.keyboard.press('Tab');
+   const next=page.locator('#seriesSemanticsRows [data-series-unit-key]').nth(1);
+   assert(await next.evaluate(node=>node===document.activeElement));
+   await next.evaluate(node=>node.scrollIntoView({block:'center'}));
+   if(process.env.ICM_EVIDENCE_DIR)await page.screenshot({path:process.env.ICM_EVIDENCE_DIR+'/'+name+'-mapping-mobile.png'});
+   assert(await next.evaluate(node=>{
+    const rect=node.getBoundingClientRect();
+    return rect.left>=0&&rect.right<=innerWidth&&document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2)===node;
+   }),'The focused second unit is fully on screen and unobstructed');
+  }
   assert.equal(await page.locator('.mapping-panel,#sourceTools,.series-semantics-row').evaluateAll(nodes=>nodes.every(node=>node.scrollWidth<=node.clientWidth+1)),true,'Controls fit at '+width+'px');
  }
  await page.setViewportSize({width:1440,height:1000});
