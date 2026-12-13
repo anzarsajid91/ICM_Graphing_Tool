@@ -22,13 +22,26 @@ const navigate=(workspace,route)=>page.evaluate(([workspace,route])=>window.__IC
 async function downloadReport(){
   const [download]=await Promise.all([page.waitForEvent('download',{timeout:120000}),page.locator('#downloadReportBtn').click()]);
   const html=await readFile(await download.path(),'utf8');
+  const {mapped,audit}=await page.evaluate(html=>{
+    const doc=new DOMParser().parseFromString(html,'text/html');
+    const heading=Array.from(doc.querySelectorAll('h3')).find(el=>el.textContent==='Mapped series');
+    const mapped=Array.from(heading.parentElement.querySelectorAll('tbody tr'),row=>[row.cells[0].textContent,row.cells[1].textContent]);
+    return {mapped,audit:JSON.parse(doc.querySelector('details pre').textContent).verification_event_review};
+  },html);
+  assert.deepEqual(mapped,[
+    ['Observed','SYNTHETIC-EVENT-REVIEW-observed.csv'],
+    ['Model 1','SYNTHETIC-EVENT-REVIEW-clean.csv'],
+    ['Model 2','SYNTHETIC-EVENT-REVIEW-tied.csv'],
+    ['Model 3','SYNTHETIC-EVENT-REVIEW-duplicate.csv'],
+    ['Model 4','SYNTHETIC-EVENT-REVIEW-nonoverlap.csv'],
+    ['Rainfall','synthetic-event-rain.R']
+  ]);
+  if(html.includes('id="verification-event-review"'))
+    assert(html.indexOf('id="verification-event-review"')<html.indexOf('<h2>Observed vs modelled comparison</h2>'));
   return {
     event:html.match(/<section id="verification-event-review">([\s\S]*?)<\/section>/)?.[1],
     paired:html.includes('300 / 300 s common / requested'),
-    audit:await page.evaluate(html=>{
-      const appendix=new DOMParser().parseFromString(html,'text/html').querySelector('details pre');
-      return JSON.parse(appendix.textContent).verification_event_review;
-    },html)
+    audit
   };
 }
 try {
@@ -79,6 +92,8 @@ try {
   const clean=await option('#reportScenarioSelect','SYNTHETIC-EVENT-REVIEW-clean');
   await scenarios.selectOption(clean);
   assert.match(await readiness.innerText(),/^Event Review included · 2026-01-01T00:01:00 to 2026-01-01T00:04:00 \(model clock\) · SYNTHETIC-EVENT-REVIEW-clean/);
+  assert.match(await readiness.innerText(),/The Comparison status refers to the full analysis window/);
+  assert.doesNotMatch(await readiness.innerText(),/Pending selections/);
   const eventOnly=await downloadReport();
   assert.match(eventOnly.event,/2026-01-01T00:01:00 to 2026-01-01T00:04:00/);
   assert.match(eventOnly.event,/Rainfall depth<\/th><td>3 mm/);
@@ -87,6 +102,8 @@ try {
   assert.match(eventOnly.event,/SYNTHETIC-EVENT-REVIEW-clean/);
   assert.match(eventOnly.event,/Common valid support<\/th><td>3 min · complete/);
   assert.match(eventOnly.event,/Excluded time<\/th><td>0 min/);
+  assert.match(eventOnly.event,/Observed peak<\/th><td>2 m³\/s/);
+  assert.match(eventOnly.event,/Modelled peak<\/th><td>2\.2 m³\/s/);
   assert.match(eventOnly.event,/Peak lag \(model − observed\)<\/th><td>1 min/);
   assert.match(eventOnly.event,/Observed volume<\/th><td>240 m³/);
   assert.match(eventOnly.event,/Modelled volume<\/th><td>252 m³/);
@@ -99,11 +116,20 @@ try {
   await page.selectOption('#modelSelect',await option('#modelSelect','SYNTHETIC-EVENT-REVIEW-tied'));
   await navigate('reports','report-generation');
   assert.deepEqual(await scenarios.evaluate(el=>Array.from(el.selectedOptions,o=>o.value)),[clean]);
+  assert.match(await readiness.innerText(),/This report uses applied series. Pending selections in Data \/ time series are excluded/);
   assert.deepEqual(await downloadReport(),eventOnly);
   await navigate('data','time-series');
   await page.selectOption('#modelSelect',applied);
   await navigate('reports','report-generation');
 
+  // The retained tied model is now first. Reordering alone still counts as a draft.
+  assert.match(await readiness.innerText(),/Pending selections/);
+  assert.deepEqual(await downloadReport(),eventOnly);
+  await navigate('data','time-series');
+  await page.selectOption('#modelSelect',[]);
+  await page.selectOption('#modelSelect',applied);
+  await navigate('reports','report-generation');
+  assert.doesNotMatch(await readiness.innerText(),/Pending selections/);
   await scenarios.selectOption(await option('#reportScenarioSelect','SYNTHETIC-EVENT-REVIEW-tied'));
   assert.match(await readiness.innerText(),/^Event Review · Select SYNTHETIC-EVENT-REVIEW-clean.* in Comparison scenarios/);
   assert.deepEqual(await downloadReport(),{event:undefined,paired:false,audit:undefined});

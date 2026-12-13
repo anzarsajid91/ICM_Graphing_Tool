@@ -433,7 +433,8 @@ function refreshReportEventStatus(){
   let text;
   if(status==='included'){
     const {start,end,modelled}=review.basis;
-    text='Event Review included · '+start+' to '+end+' (model clock) · '+scenario(modelled);
+    text='Event Review included · '+start+' to '+end+' (model clock) · '+scenario(modelled)+
+      '. The Comparison status refers to the full analysis window.';
   }else if(status==='scenario-excluded'){
     text='Event Review · Select '+scenario(modelled)+' in Comparison scenarios to include the reviewed event.';
   }else if(status==='comparison-disabled'){
@@ -443,6 +444,8 @@ function refreshReportEventStatus(){
   }else{
     text='Event Review · Run Compare selected event for the current rainfall event and scenario in Verification.';
   }
+  if($('pendingAssignmentNotice')?.hidden===false)
+    text+=' This report uses applied series. Pending selections in Data / time series are excluded.';
   if(note.textContent!==text)note.textContent=text;
 }
 function mountReportSheetSelection(options,enabled){
