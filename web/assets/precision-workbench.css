@@ -822,11 +822,18 @@ body.pw-route-about-security .panel:has(#reviewNotes){display:none!important}
     grid-template-columns:minmax(0,1fr) 130px minmax(180px,1fr) minmax(140px,.8fr)
   }
 }
+/* Only rainfall has an extra interpretation control at intermediate widths. */
 @container (max-width:679px){
-  .series-semantics-row{grid-template-columns:repeat(2,minmax(0,1fr));padding-block:6px}
-  .series-semantics-row .series-semantics-source,
+  .series-semantics-row:has([data-rainfall-semantics-key],[data-source-rainfall-semantics-key]){
+    grid-template-columns:repeat(2,minmax(0,1fr));padding-block:6px
+  }
+  .series-semantics-row:has([data-rainfall-semantics-key],[data-source-rainfall-semantics-key]) .series-semantics-source,
   .series-semantics-row label:has([data-rainfall-semantics-key],[data-source-rainfall-semantics-key]){grid-column:1/-1}
 }
+@container (max-width:539px){
+  .series-semantics-row{grid-template-columns:repeat(2,minmax(0,1fr));padding-block:6px}
+  .series-semantics-row .series-semantics-source{grid-column:1/-1}
+}
 @container (max-width:400px){
-  .series-semantics-row{grid-template-columns:minmax(0,1fr)}
+  .series-semantics-rows .series-semantics-row{grid-template-columns:minmax(0,1fr)}
 }
