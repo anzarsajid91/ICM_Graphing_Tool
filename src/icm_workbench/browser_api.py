@@ -470,6 +470,9 @@ def series_point(path, column=None, start=None, end=None, index=0, timestamp=Non
     if timestamp is not None:
         target = _model_clock_timestamp(timestamp)
         index = int(np.searchsorted(stamps, target.to_datetime64(), side="left")) - lo
+        # A clock seek promises at-or-after support. Only ordinal navigation clamps.
+        if index >= count:
+            return json.dumps({"count": count, "index": None, "timestamp": None, "value": None})
     selected = max(0, min(int(index), count - 1))
     row = source.iloc[lo + selected]
     clock = pd.Timestamp(row["timestamp"])

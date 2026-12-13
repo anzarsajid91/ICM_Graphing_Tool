@@ -29,3 +29,9 @@ In the browser workbench, **Comparison scenarios** determines which model result
 The source list and calculation basis still identify all applied sources. Other sections, such as time-series plots and rating diagnostics, have their own scope. Review the entire preview and audit before sharing an HTML report. Selecting fewer comparison scenarios does not anonymise a report. Keep the local workspace file for the complete set of decisions.
 
 The current spill report includes the exclusion audit and warns when unexcluded coverage is incomplete. Source data is not modified.
+
+## Inspecting recorded times in the browser workbench
+
+In **Data → Time Series**, use the point inspector to choose a plotted trace and enter a project-clock time. **At or after** finds the first recorded sample at or after the request within the visible window. A recorded missing value stays missing. If there is no later sample, copying is disabled. Use **Previous point** to return to the last available sample.
+
+In **Flow Survey → Rainfall check → Compare rain gauges**, move the pointer across the cumulative plot, or focus **Inspect cumulative depth** and use the arrow keys. Home and End select the first and last boundaries. Each visible gauge is read at the same project-clock boundary. **Missing support** means the interval lacks complete coverage. Accumulation resumes using supported rainfall only. Use the comparison CSV for interval depths and coverage. A missing interval does not establish dry weather.

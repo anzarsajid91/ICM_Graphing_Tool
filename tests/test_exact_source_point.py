@@ -32,6 +32,18 @@ class ExactSourcePointTests(unittest.TestCase):
         self.assertEqual(result['value'],2)
         self.assertEqual(result['next_sample_seconds'],60)
 
+    def test_clock_seek_never_returns_a_sample_before_the_request(self):
+        frame = pd.DataFrame({'timestamp': ['2026-01-01T00:00', '2026-01-01T00:07', '2026-01-01T00:15'],
+                              'depth': [0, None, -0.4]})
+        after = self.point(frame, timestamp='2026-01-01T00:16')
+        self.assertEqual(after, {'count': 3, 'index': None, 'timestamp': None, 'value': None})
+        bounded = self.point(frame, end='2026-01-01T00:07', timestamp='2026-01-01T00:07:00.001')
+        self.assertIsNone(bounded['index'])
+        self.assertEqual(bounded['count'], 2)
+        missing = self.point(frame, timestamp='2026-01-01T00:01')
+        self.assertEqual((missing['index'], missing['value']), (1, None))
+        self.assertEqual(self.point(frame, timestamp='2026-01-01T00:15')['value'], -0.4)
+
     def test_large_cohort_constant_response_and_clock_seek(self):
         frame=pd.DataFrame({'timestamp':pd.date_range('2026-01-01',periods=200001,freq='s'),'depth':range(200001)})
         result=self.point(frame,timestamp='2026-01-02T00:00:00')

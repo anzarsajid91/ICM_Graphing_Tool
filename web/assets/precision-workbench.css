@@ -837,3 +837,8 @@ body.pw-route-about-security .panel:has(#reviewNotes){display:none!important}
 @container (max-width:400px){
   .series-semantics-rows .series-semantics-row{grid-template-columns:minmax(0,1fr)}
 }
+
+#hbRainSpatial .hb-rain-chart{position:relative}
+#hbRainCursor{position:absolute;border-left:1px dashed var(--hb-text,currentColor);pointer-events:none}
+#hbRainTime{display:block;width:100%;min-height:28px;cursor:pointer}
+#hbRainValues{font-variant-numeric:tabular-nums;margin-block:0 8px}

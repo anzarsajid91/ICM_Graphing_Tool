@@ -31,7 +31,11 @@ function mount(){
     <thead><tr><th scope="col">Gauge pair</th><th scope="col">Common complete bins</th><th scope="col">Pearson r</th><th scope="col">Peak offset of second gauge (s)</th></tr></thead>
     <tbody id="hbRainSpatialPairs"></tbody></table></div>
     <p>Peak timing requires complete window coverage and a unique wettest interval at both gauges. Pearson r uses at least three complete, equal-duration intervals shared by each pair.</p>
-    <div id="hbRainSpatialPlot" role="group" aria-label="Accumulated supported rainfall of each gauge"></div>
+    <div class="hb-rain-chart"><div id="hbRainSpatialPlot" role="group" aria-label="Accumulated supported rainfall of each gauge"></div>
+      <span id="hbRainCursor" hidden aria-hidden="true"></span></div>
+    <label for="hbRainTime">Inspect cumulative depth · project clock</label>
+    <input id="hbRainTime" type="range" min="0" step="1">
+    <p id="hbRainValues"></p>
     <p>Gaps indicate incomplete support. Accumulated supported depth uses the resolved source units. The CSV records coverage and candidate flags for each interval.</p>
     <div class="actions"><button type="button" class="btn" id="hbRainSpatialExport">Download rainfall comparison CSV</button></div></section></article>`;
   document.body.append(dialog);
@@ -51,7 +55,45 @@ function mount(){
     if(!wb.surveyFresh?.('complete'))return [];
     return (wb.survey?.batch?.network?.candidate_wapug_events||[]).filter(row=>row.start&&row.end);
   }
+  // Plotly unified hover can snap each gauge to a different adjacent bin.
+  // Seek once on the shared axis, including boundaries with no finite value.
+  const seek=$('hbRainTime'),cursor=$('hbRainCursor'),values=$('hbRainValues');
+  function showBoundary(index){
+    if(!record)return;
+    const {result,data}=record;
+    const time=result.timestamps[index],axis=plot._fullLayout.xaxis,vertical=plot._fullLayout.yaxis;
+    const x=axis.d2p(time);
+    cursor.hidden=!(x>=0&&x<=axis._length);
+    cursor.style.left=(axis._offset+x)+'px';
+    cursor.style.top=vertical._offset+'px';
+    cursor.style.height=vertical._length+'px';
+    seek.value=String(index);
+    const lines=[time.replace('T',' ')];
+    plot.data.forEach((trace,i)=>{
+      if(trace.visible===false||trace.visible==='legendonly')return;
+      const depth=trace.y[index];
+      lines.push(data.descriptions[i].name+' · '+(Number.isFinite(depth)?format(depth)+' mm':'Missing support'));
+    });
+    values.textContent=lines.join(' | ');
+    seek.setAttribute('aria-valuetext',values.textContent);
+  }
+  seek.oninput=()=>showBoundary(Number(seek.value));
+  plot.onpointermove=event=>{
+    if(!record||event.buttons)return;
+    const rect=plot.getBoundingClientRect(),{xaxis:a,yaxis:b}=plot._fullLayout;
+    const x=event.clientX-rect.left-a._offset,y=event.clientY-rect.top-b._offset;
+    if(x<0||x>a._length||y<0||y>b._length)return;
+    const times=record.result.timestamps;
+    let lo=0,hi=times.length-1;
+    while(lo<hi){
+      const mid=(lo+hi)>>1;
+      if(a.d2p(times[mid])<x)lo=mid+1;else hi=mid;
+    }
+    if(lo&&x-a.d2p(times[lo-1])<=a.d2p(times[lo])-x)lo--;
+    if(Number(seek.value)!==lo)showBoundary(lo);
+  };
   function clear(message){
+    cursor.hidden=true;values.textContent='';seek.removeAttribute('aria-valuetext');
     ++sequence;record=null;requestIdentity=null;view.hidden=true;
     if(plot.data)globalThis.Plotly?.purge(plot);
     if(message)status.textContent=message;
@@ -150,12 +192,15 @@ function mount(){
       view.hidden=false;
       const traces=result.gauges.map((gauge,index)=>({type:'scatter',mode:'lines+markers',name:esc(data.descriptions[index].name),
         x:result.timestamps,y:[gauge.intervals[0][2]===null?null:0,...gauge.intervals.map(row=>row[2])],connectgaps:false,
-        line:{color:palette[index],width:1.8},marker:{size:3},hovertemplate:'%{x}<br>%{y:.5g} mm<extra></extra>'}));
-      await plotly.react(plot,traces,{...(window.HydraDesign?.chartLayout()||{}),height:330,hovermode:'x unified',
+        line:{color:palette[index],width:1.8},marker:{size:3},hoverinfo:'skip'}));
+      await plotly.react(plot,traces,{...(window.HydraDesign?.chartLayout()||{}),height:330,hovermode:false,
         margin:{l:72,r:24,t:24,b:64},xaxis:{type:'date',title:{text:'Project clock'}},yaxis:{title:{text:'Accumulated supported depth (mm)'}}},
         plotConfig('hydra-rain-gauge-comparison',{modeBarButtonsToRemove:['select2d','lasso2d']}));
       if(run!==sequence||identity!==JSON.stringify(collect()))return;
       record={data,result,identity};
+      seek.max=String(result.timestamps.length-1);
+      showBoundary(0);
+      plot.on('plotly_afterplot',()=>showBoundary(Number(seek.value)));
       status.textContent='Rainfall comparison ready.'+(data.qualification?' WAPUG selection and qualification are unchanged.':'');
     }catch(error){if(run===sequence){clear(conciseErrorMessage(error));renderOptions();}}
     finally{if(run===sequence){requestIdentity=null;renderOptions();}}

@@ -160,6 +160,14 @@
       $('v2PointPrevious').disabled=!point.count||point.index===0;$('v2PointNext').disabled=!point.count||point.index>=point.count-1;
       $('v2PointClock').disabled=!point.count;
       if(!point.count){readout.textContent='No recorded sample selected.';note.textContent='No recorded samples lie within the visible graph window.';return;}
+      if(point.index===null){
+        position.value='';
+        $('v2PointNext').disabled=true;
+        $('v2PointPrevious').disabled=false;
+        readout.textContent='No recorded sample at or after this time in the visible window.';
+        note.textContent='Choose Previous point to inspect the last recorded sample, or enter an earlier time.';
+        return;
+      }
       const trace=($('timeChart')?.data||[]).find(trace=>trace.uid===entry.uid);
       const shown=(trace?.x||[]).some(clock=>clock&&modelClock(clock)===point.timestamp);
       const y=point.value===null?null:Number(point.value)*entry.factor;
@@ -352,7 +360,7 @@
       $('v2PointInspectorCopy')?.addEventListener('click',()=>void copyInspectedPoint());
       $('v2PointTrace').addEventListener('change',()=>void loadPointSample({index:0}));
       $('v2PointPosition').addEventListener('change',()=>void loadPointSample());
-      $('v2PointPrevious').addEventListener('click',()=>void loadPointSample({index:Number($('v2PointPosition').value)-2}));
+      $('v2PointPrevious').addEventListener('click',()=>void loadPointSample({index:$('v2PointPosition').value===''?Number($('v2PointPosition').max)-1:Number($('v2PointPosition').value)-2}));
       $('v2PointNext').addEventListener('click',()=>void loadPointSample({index:Number($('v2PointPosition').value)}));
       $('v2PointClock').addEventListener('change',()=>void loadPointSample({timestamp:$('v2PointClock').value}));
     }
