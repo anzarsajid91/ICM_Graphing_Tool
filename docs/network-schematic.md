@@ -415,6 +415,11 @@ whose recorded source members changed identity or endpoints.
 Use **Save / Export / Load → Diagram publication** for SVG, high-resolution PNG
 or a print document you can save to PDF locally. Choose the full visible view,
 viewport or traced branch, and set the title, legend and evidence badges. Choose landscape or portrait and the page size in the PDF controls.
+With **Flow monitors**, **Show labels**, **Legend** and **Monitor badges and key**
+enabled, each numbered publication marker refers to a list of monitor names
+and its node or host link. Numbers apply to the current sheet only. A link
+marker does not establish a surveyed installation point. Clear **Monitor
+badges and key** to omit the monitor annotations from the publication.
 For a large drawing, export one component, viewport or traced route at a time
 to keep the report readable. Keep an overlap between adjacent detail sheets so a reader can follow the route across page boundaries.
 

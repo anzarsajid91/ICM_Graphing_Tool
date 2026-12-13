@@ -2033,6 +2033,10 @@ function publicationSvg(options){
         const bounds=item.getBoundingClientRect();
         return bounds.right>=origin.left&&bounds.bottom>=origin.top&&bounds.left<=origin.right&&bounds.top<=origin.bottom;
       };
+      // A long host link can cross the viewport while its monitor is off-sheet.
+      for(const marker of drawing.querySelectorAll('[data-ns-monitor]')){
+        if(!within(marker))marker.remove();
+      }
       // A clipped classification cannot replace its visible legend entry.
       for(const label of drawing.querySelectorAll('[data-ns-route-classifications]')){
         const bounds=label.getBoundingClientRect();
@@ -2080,8 +2084,25 @@ function publicationSvg(options){
     const reference=edge.sourceEdges.length===1?edge.name:edge.from+' → '+edge.to;
     return wrapDiagramWords(reference+' · '+sourceRouteLabels(edge.routeKinds.filter(kind=>kind!=='ordinary')),width-48,'11px Inter, system-ui');
   }):[];
+  // Key the visible markers after scope filtering. The link is a host, not a surveyed point.
+  const monitorRows=[];
+  if(options.legend&&options.monitors&&prefs().showLabels){
+    const groups=monitorGroups(),hosts=R.monitorIndex(network).byAsset;
+    let number=0;
+    for(const marker of drawing.querySelectorAll('[data-ns-monitor]')){
+      const {nsEdge,nsNode}=marker.parentElement.dataset;
+      const key=R.refKey(nsEdge!==undefined?{kind:'edge',id:nsEdge}:{kind:'node',id:nsNode});
+      const host=hosts.get(key),names=groups.get(key);
+      if(!host||!names?.length)continue;
+      const tag=String(++number),badge=marker.querySelector('text');
+      badge.textContent=tag;
+      if(tag.length>2)badge.setAttribute('font-size',16/tag.length);
+      const line=tag+' · '+names.join(', ')+' · '+(host.kind==='edge'?'Host link ':'Node ')+host.label;
+      monitorRows.push(...wrapDiagramWords(line,width-48,'11px Inter, system-ui'));
+    }
+  }
   const header=38+titleLines.length*24,legendHeight=options.legend?90+14*(Math.ceil(routeKinds.size/2)+Math.ceil(types.size/4)):20;
-  const footer=legendHeight+(fallbackRows.length?16+14*fallbackRows.length:0);
+  const footer=legendHeight+14*monitorRows.length+(fallbackRows.length?16+14*fallbackRows.length:0);
   const height=Math.max(180,box.height)+header+footer;
   const [printWidth,printHeight]=publicationPageDimensions(options);
   const pageFit=Math.min(printWidth/width,printHeight/height)*96/25.4;
@@ -2121,7 +2142,14 @@ function publicationSvg(options){
         paper.append(svgElement('text',{x,y:py+4,'font-size':11,fill:'#513885'},structureCodes[kind]+' · '+structureLabel(kind)));
       });
     }
-    if(options.monitors)paper.append(svgElement('text',{x:24,y:height-9,'font-size':11,fill:'#142c38'},'M · Installed monitor'));
+    if(monitorRows.length){
+      const heading=height-9-14*monitorRows.length;
+      paper.append(svgElement('text',{x:24,y:heading,'font-size':11,'font-weight':700,fill:'#142c38'},'Monitor key · Link markers identify the host only'));
+      monitorRows.forEach((row,index)=>paper.append(svgElement('text',{'data-ns-monitor-key':'',
+        x:24,y:heading+14*(index+1),'font-size':11,fill:'#142c38'},row)));
+    }else if(drawing.querySelector('[data-ns-monitor]')){
+      paper.append(svgElement('text',{x:24,y:height-9,'font-size':11,fill:'#142c38'},'M · Installed monitor'));
+    }
   }
   fallbackRows.forEach((row,index)=>paper.append(svgElement('text',{'data-ns-publication-classifications':'',
     x:24,y:height-footer+legendHeight+6+index*14,'font-size':11,fill:'#142c38'},row)));
@@ -2316,7 +2344,7 @@ function mountReview(){
     '<label>Orientation<select id="nsPublicationOrientation"><option value="landscape">Landscape</option><option value="portrait">Portrait</option></select></label>'+
     '<small>For readable detail, zoom and pan to export overlapping visible areas, or trace a branch. Scope captions retain source lineage.</small>'+
     '<label><input type="checkbox" id="nsPublicationLegend" checked> Legend</label>'+
-    '<label><input type="checkbox" id="nsPublicationMonitors" checked> Monitor badges</label>'+
+    '<label><input type="checkbox" id="nsPublicationMonitors" checked> Monitor badges and key</label>'+
     '<label><input type="checkbox" id="nsPublicationResults" checked> Assessment badges</label>'+
     '<div class="ns-diagram-action-row"><button type="button" id="nsSvgExport">Export SVG</button><button type="button" id="nsPngExport">Export PNG</button>'+
     '<button type="button" id="nsPdfExport">Diagram PDF</button></div></fieldset><button id="nsReportExport">Annual report / PDF</button>');

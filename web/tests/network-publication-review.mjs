@@ -73,6 +73,13 @@ try{
       return {name:root.getAttribute('aria-label'),metadata,titleLines:[...root.querySelectorAll('text')].find(text=>text.getAttribute('font-size')==='21')?.textContent,pointIds:[...root.querySelectorAll('[data-ns-node]')].map(node=>node.dataset.nsNode),edgeIds:[...root.querySelectorAll('[data-ns-edge]')].map(edge=>edge.dataset.nsEdge),width:root.getAttribute('width'),height:root.getAttribute('height')};
     });
     if(mode==='detailed')assert.ok(densityWarnings.some(message=>/crowded/i.test(message)&&/visible area/i.test(message)&&/branch/i.test(message)), 'Dense detailed export must warn with a practical workflow');
+    const key=await standalone.locator('[data-ns-monitor-key]').allTextContents();
+    assert.equal(key.length,2);
+    assert.match(key.join(' '),/FM-01 · Node W-06/);
+    assert.match(key.join(' '),/FM-02 · Host link R-04\.1/);
+    const markers=await standalone.locator('[data-ns-monitor]').evaluateAll(groups=>groups.map(group=>[group.querySelector('text').textContent,group.querySelector('title').textContent.split(' · ')[0]]));
+    assert.equal(markers.length,2);
+    for(const [number,name] of markers)assert.ok(key[Number(number)-1].startsWith(number+' · '+name+' · '));
     assert.equal(publication.metadata.mode,mode);assert.equal(publication.metadata.scope,'entire');
     assert.equal(publication.metadata.sourceEdges.length,101);assert.equal(new Set(publication.metadata.sourceEdges).size,101);
     assert.equal(publication.pointIds.length,metrics.visiblePoints);assert.equal(publication.edgeIds.length,metrics.visibleLinks);
@@ -138,7 +145,13 @@ try{
   const warningCount=densityWarnings.length;
   await download('#nsSvgExport','detailed-no-labels.svg');
   assert.equal(densityWarnings.length,warningCount);
+  assert.doesNotMatch(await readFile(directory+'/detailed-no-labels.svg','utf8'),/data-ns-monitor-key/);
   await page.locator('#nsShowLabels').check();
+  await openMenu();await page.locator('#nsPublicationMonitors').uncheck();
+  await download('#nsSvgExport','detailed-no-monitors.svg');
+  assert.doesNotMatch(await readFile(directory+'/detailed-no-monitors.svg','utf8'),/FM-0[12]|data-ns-monitor/);
+  await openMenu();await page.locator('#nsPublicationMonitors').check();
+  await page.keyboard.press('Escape');
   // Center a local sheet on the previously crowded CSO, retaining scope lineage.
   await page.evaluate(()=>{
     const current=ICMNetworkSchematic.snapshot(),node=current.nodes.find(item=>item.id==='CSO-01');
@@ -149,6 +162,7 @@ try{
   await openMenu();await page.locator('#nsPublicationScope').selectOption('viewport');
   await download('#nsSvgExport','detailed-cso-viewport.svg');
   const csoSvg=await readFile(directory+'/detailed-cso-viewport.svg','utf8');
+  assert.doesNotMatch(csoSvg,/FM-0[12]|data-ns-monitor-key/);
   const csoScope=await page.evaluate(xml=>JSON.parse(new DOMParser().parseFromString(xml,'image/svg+xml').querySelector('metadata').textContent),csoSvg);
   assert.ok(csoScope.sourceNodes.includes('CSO-01'));assert.ok(csoScope.sourceEdges.length>0&&csoScope.sourceEdges.length<101);
   assert.match(csoSvg,/>CSO-01</);evidence.csoViewport=csoScope;
