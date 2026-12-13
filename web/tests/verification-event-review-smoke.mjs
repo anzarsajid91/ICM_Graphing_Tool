@@ -19,15 +19,17 @@ const model=[row(0,1),row(1,1),row(2,2.2),row(3,1),row(4,1),row(5,1)];
 const rain={name:'synthetic-event-rain.R',mimeType:'text/plain',buffer:Buffer.from('**FIELD: 1,RAINFALL\n**UNITS: 1,mm/h\n*CSTART\n2601010000 2601010006 1\n*CEND\n0 60 60 60 0 0 0\n')};
 const option=async(id,label)=>page.locator(id+' option').filter({hasText:label}).first().getAttribute('value');
 const navigate=(workspace,route)=>page.evaluate(([workspace,route])=>window.__ICM_PRECISION_WORKBENCH__.navigate(workspace,route),[workspace,route]);
-async function downloadReport(){
+async function downloadReport(checkHtml){
   const [download]=await Promise.all([page.waitForEvent('download',{timeout:120000}),page.locator('#downloadReportBtn').click()]);
   const html=await readFile(await download.path(),'utf8');
-  const {mapped,audit}=await page.evaluate(html=>{
+  const {mapped,audit,comparison}=await page.evaluate(html=>{
     const doc=new DOMParser().parseFromString(html,'text/html');
     const heading=Array.from(doc.querySelectorAll('h3')).find(el=>el.textContent==='Mapped series');
     const mapped=Array.from(heading.parentElement.querySelectorAll('tbody tr'),row=>[row.cells[0].textContent,row.cells[1].textContent]);
-    return {mapped,audit:JSON.parse(doc.querySelector('details pre').textContent).verification_event_review};
+    const snapshot=JSON.parse(doc.querySelector('details pre').textContent);
+    return {mapped,audit:snapshot.verification_event_review,comparison:snapshot.comparison};
   },html);
+  checkHtml?.(html,comparison);
   assert.deepEqual(mapped,[
     ['Observed','SYNTHETIC-EVENT-REVIEW-observed.csv'],
     ['Model 1','SYNTHETIC-EVENT-REVIEW-clean.csv'],
@@ -168,6 +170,54 @@ try {
   assert.equal(combined.event,eventOnly.event);
   assert.equal(combined.audit.metrics.peak_lag_minutes,1);
   assert.equal(combined.paired,true);
+
+  // Dex shared-window regression. The four paired samples from minute 1
+  // to minute 4 span 180 seconds, not the original 300-second window.
+  async function setWindow(start,end){
+    await navigate('graphs','comparison');
+    if(!start&&!end)await page.locator('#clearPeriodBtn').click();
+    else for(const [id,value] of [['analysisStart',start],['analysisEnd',end]]){
+      const input=page.locator('#'+id);
+      await input.fill(value?'2026-01-01T00:0'+value:'');
+      await input.dispatchEvent('change');
+    }
+    await navigate('reports','report-generation');
+  }
+  async function rerun(seconds){
+    await navigate('graphs','comparison');
+    await page.locator('#runCompareBtn').click();
+    await page.waitForFunction(n=>state.comparisonSnapshot?.results.some(row=>row.result?.coverage?.common_support_seconds===n),
+      seconds,{timeout:120000});
+    await navigate('reports','report-generation');
+  }
+  async function assertStaleBlocked(){
+    const downloads=[];
+    const record=download=>downloads.push(download);
+    page.on('download',record);
+    await page.locator('#downloadReportBtn').click();
+    await page.locator('#pwReportStatusMirror').getByText(/Comparison results are stale/).waitFor();
+    page.off('download',record);
+    assert.equal(downloads.length,0);
+  }
+  await setWindow(1,4);
+  await assertStaleBlocked();
+  await rerun(180);
+  await downloadReport((html,comparison)=>{
+    assert(!html.includes('300 / 300 s common / requested'));
+    assert(html.includes('180 / 180 s common / requested'));
+    assert(html.includes('4 supported pairs · 2026-01-01T00:01:00 to 2026-01-01T00:04:00'));
+    // Clean applied model minus observed residuals are -1, +1.2, -0.5, 0.
+    assert(Math.abs(comparison.results[0].result.metrics.rmse-Math.sqrt(2.69/4))<1e-10);
+  });
+  await setWindow('','');
+  await assertStaleBlocked();
+  await rerun(300);
+  assert((await downloadReport()).paired);
+  // Editing the shared bounds invalidates rainfall qualification too.
+  await navigate('data','time-series');
+  await openTimeSeriesRainfallSettings(page);
+  await page.locator('#runRainEventsBtn').click();
+  await page.waitForFunction(()=>rainEventsFresh()&&state.rainEvents.length>0&&!document.body.classList.contains('operation-busy'),null,{timeout:120000});
 
   await navigate('graphs','events');
   await page.selectOption('#verificationEventModel',await option('#verificationEventModel','SYNTHETIC-EVENT-REVIEW-duplicate'));
