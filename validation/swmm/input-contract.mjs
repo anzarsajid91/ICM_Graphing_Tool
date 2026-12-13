@@ -101,7 +101,18 @@ export function validateInputs(sections,get,start,span,duration){
     if(!ids.has('J1')||span!==3600000||wet!==5000||dry!==5000||sections.has('INFLOWS'))
       throw Error('Unsupported rainfall timing or outlet');
     requireSeries('RAIN');
-  }else if(!inflows.length)throw Error('Missing inflow');
+  }else if(!inflows.length&&!sections.has('DWF'))throw Error('Missing inflow');
+  if(sections.has('DWF')){
+    const loads=sections.get('DWF');
+    if(!loads.length||rain||sections.has('INFLOWS')||sections.has('TIMESERIES'))
+      throw Error('Use constant DWF alone');
+    unique(loads);
+    for(const [node,quantity,rate,...other] of loads){
+      // Stay above the engine's negligible-flow cutoff. Never drop a pattern.
+      if(!ids.has(node)||quantity!=='FLOW'||other.length||scalar(rate)<0.000001||scalar(rate)>10)
+        throw Error('Require a positive constant DWF at each loaded junction');
+    }
+  }
   unique(inflows);
   for(const [id,quantity,name,kind,conversion,factor,base,...extra] of inflows){
     if(extra.length||!ids.has(id)||quantity!=='FLOW'||kind!=='FLOW'||

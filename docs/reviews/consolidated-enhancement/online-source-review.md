@@ -1,16 +1,16 @@
-# Current draft review request · through REPORT-28
+# Current draft review request · through SIM-29 and PRINT-30
 
 Pending maintainer review. All prior candidate digests below are historical. Verify each row against the exact release head before any decision. These hashes are evidence only. No live control or approval record is changed here.
 
 | Input | Affected claims | Proposed SHA-256 |
 | --- | --- | --- |
 | scripts/build_pages.py | SC-02, SC-06 | `039a2e692b5d2557d270cb3f3c4f1bcb295055a3bd4933acdac67ca03d189719` |
-| web/index.html | Source only | `89d4310895df281c1ed305ac1dcdf5ba60a8dd6a6573c67ab0b6655c8bbcebea` |
-| web/assets/runtime.release.js | SC-03 | `4d1ac6cc5e722f9050d66e8e37c5db0ba6c6e4ee6ce8435d9c5b4559e112c27e` |
+| web/index.html | Source only | `e74b9d330a23dd26c0a9dd692cebe3d460b33009c235dcda0aa293a99a958142` |
+| web/assets/runtime.release.js | SC-03 | `32b3c5ba0b63feeaa08a754adc12ed59b5e5cbf0ed3b4e7d0c9f05c171c36b96` |
 | web/assets/project-home.js | Source only | `0091eb99c165df8842f437c8a03075c8790e0e2caf363be4e7142e14fb4e99bb` |
 | web/assets/precision-workbench.js | SC-03 | `a6c26102f2715de487e45cedf2b305a76d5b972f89d3fa9e36799fa1c16e4ed8` |
 | web/assets/network-schematic.js | SC-03 | `f315f7f8aee93207d07ea4c4b5469086cf856972dbc8d763ff621dca1fcd0fb9` |
-| web/assets/swmm-simulation.js | Source only | `a848151cb30b75e78219a642875c73176ba3791ecf130f28e5ae76a172f84941` |
+| web/assets/swmm-simulation.js | Source only | `c2e65faf49ae83c22e4f33e3145b4ae7ab2d17f120f21bfc097bc9056ffc8f6d` |
 | web/assets/swmm-worker.js | Source only | `9a494a70d1ea4e6c437442aacd3070c4da62b43b726d3dff52bd3e38b031f042` |
 | web/vendor/manifest.json | SC-02, SC-05 | `8afec6959d30577aafafb2e6dc30adfee8446d10407a02f59b0c7e8d0681a123` |
 
@@ -18,7 +18,9 @@ Review Data and Home routing, current versus applied selection display, report p
 
 PUB-20 adds monitor names and node or link labels as visible text in local diagram exports. Previously these details appeared in hover titles. Review the additional visible identifiers before sharing a report. Uncheck the monitor option to omit them. This change uses the existing validated location index, SVG text nodes and local export paths. It introduces no URL construction, storage or dependency. SC-03 review remains pending.
 
-SIM-23 and SIM-24 add validated inline surface inputs and explicit series-to-junction names, local status messages and surface quantities in explicit profile exports. Review the generated pure web/assets/swmm-core.js (SHA-256 fbe6acf6afff6e7cb685690caee0dd2b080399ca3b63abce293cc8ce8772284e) alongside the SWMM setup source. The solver, worker, dependency manifest and URL paths are unchanged. Rejected files produce fixed guidance without reflecting filenames or INP records. No external file resolution, new storage or offline facility. No approval implied.
+SIM-29 adds constant native dry-weather inputs, profile text and local SVG evidence. PRINT-30 registers SVG view boxes on Plotly redraw for standalone print scaling and restores explicit raw-unit assignment guidance. No new resource request, persistence or dependency. Generated swmm-core.js SHA-256 `bc14f0532f64f6feee92b7d305b0db771d86d136cd810884676d786b0a44211b`.
+
+Historical notes follow. SIM-23 and SIM-24 add validated inline surface inputs and explicit series-to-junction names, local status messages and surface quantities in explicit profile exports. Review the generated pure web/assets/swmm-core.js (SHA-256 fbe6acf6afff6e7cb685690caee0dd2b080399ca3b63abce293cc8ce8772284e) alongside the SWMM setup source. The solver, worker, dependency manifest and URL paths are unchanged. Rejected files produce fixed guidance without reflecting filenames or INP records. No external file resolution, new storage or offline facility. No approval implied.
 
 DATA-26 changes local focus restoration in the model checklist. It matches a previously focused option by direct value equality within the local list. No dynamic selector, persistence, permission or network path was introduced. This is a proposed SC-03 review input only.
 

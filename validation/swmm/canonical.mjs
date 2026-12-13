@@ -14,8 +14,9 @@ export async function prepareRoute(input,datum){
   const {model:source,sections:rows}=inspectInput(bytes,datum);
   const route=source.routes[0];
   const direct=rows.get('INFLOWS');
+  const dry=rows.get('DWF');
   const validSource=source.rain?route.pipes[0].from==='J1':
-    direct.some(([id])=>id===route.pipes[0].from);
+    (dry||direct).some(([id])=>id===route.pipes[0].from);
   if(!validSource||source.routes.length!==1||route.pipes.length>12||
       rows.get('OUTFALLS')[0][2]!=='FREE')throw Error('Expected one free-outfall route and one upstream input');
   const opts=new Map(rows.get('OPTIONS'));
@@ -25,7 +26,7 @@ export async function prepareRoute(input,datum){
      !['00:00:01','00:00:05'].includes(opts.get('ROUTING_STEP'))||
      opts.get('WET_STEP')!=='00:00:05'||opts.get('DRY_STEP')!=='00:00:05')
     throw Error('Unsupported study period or step');
-  const series=rows.get('TIMESERIES');
+  const series=rows.get('TIMESERIES')||[];
   // Each validated series has a distinct owner. Do not rely on row order
   // or let a complete final table conceal another series with excess support.
   const ends=new Map(series.map(([name,clock])=>[name,clock]));
@@ -65,6 +66,8 @@ export async function prepareRoute(input,datum){
       section(name,(...fields)=>fields);
     if(source.mixed)section('EVAPORATION',()=>['CONSTANT',0]);
     section('TIMESERIES',(id,clock,q)=>['RAIN',clock,bounded(q,0,12)]);
+  }else if(dry){
+    section('DWF',(id,quantity,rate)=>[nodes.get(id),'FLOW',bounded(rate,0.000001,10)]);
   }else{
     const names=new Map(inflows.map(item=>[item.series,item.solverId]));
     section('INFLOWS',(id,quantity,name)=>[nodes.get(id),'FLOW',names.get(name),'FLOW',1,1,0]);
@@ -78,5 +81,5 @@ export async function prepareRoute(input,datum){
     if(converted.id!==links.get(pipe.id)||converted.from!==nodes.get(pipe.from)||converted.to!==nodes.get(pipe.to)||
        Object.keys(pipe.icm).some(key=>pipe.icm[key]!==converted.icm[key]))throw Error('Route geometry changed');
   }
-  return {source,solverBytes,mapping,inflows,sourceHash:await fingerprint(bytes),solverHash:await fingerprint(solverBytes)};
+  return {source,solverBytes,mapping,inflows,dryLoads:(dry||[]).map(([node,,rate])=>({node,rate})),sourceHash:await fingerprint(bytes),solverHash:await fingerprint(solverBytes)};
 }

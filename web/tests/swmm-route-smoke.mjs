@@ -119,6 +119,22 @@ for(const engine of [chromium,firefox]){
         if(text===prepared[3].text)assert.match(await dialog.locator('tbody').textContent(),/00127/);
       }
     }
+    const dry=prepared[12];
+    await load(dry.text);await wait(/Validated.*Constant DWF.*2 loaded/);
+    await run.click();await wait(/359 saved frames/);await open.click();
+    await slider.evaluate(el=>{el.value='149';el.dispatchEvent(new Event('input'));});
+    const [dryFile]=await Promise.all([page.waitForEvent('download'),button('Download SVG').click()]);
+    const drySvg=await readFile(await dryFile.path(),'utf8');
+    for(const part of ['00:25:00','Constant DWF (m³/s)','0.012 → 00127','0.003 → B.02',
+        '+0.01199841','+0.01499771','0.492112','0.284331','0.067736']){
+      assert((await dialog.textContent()).includes(part),part);
+      assert(drySvg.includes(part),part);
+    }
+    assert(drySvg.includes(dry.sourceHash)&&drySvg.includes(dry.solverHash));
+    if(process.env.SIM_EVIDENCE)await writeFile(process.env.SIM_EVIDENCE+'/'+engine.name()+'-dwf.svg',drySvg);
+    await load(dry.text.replace('0.003','0.003 WEEKDAY'));
+    await wait(/Dry-weather flow/);assert(await run.isDisabled()&&await open.isDisabled());
+    assert.equal(await dialog.locator('svg').count(),0);
     const lateral=prepared[11];
     await load(lateral.text);await wait(/Validated.*2 inline flow series/);
     await run.click();await wait(/359 saved frames/);await open.click();

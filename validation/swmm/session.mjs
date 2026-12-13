@@ -131,7 +131,7 @@ function readSections(bytes){
     if(!line)continue;
     if(line.startsWith('[')){
       const name=line.slice(1,-1).toUpperCase();
-      if(!line.endsWith(']')||sections.has(name)||!['TITLE','OPTIONS','REPORT','JUNCTIONS','OUTFALLS','CONDUITS','XSECTIONS','INFLOWS','TIMESERIES','COORDINATES','RAINGAGES','SUBCATCHMENTS','SUBAREAS','INFILTRATION','EVAPORATION'].includes(name))
+      if(!line.endsWith(']')||sections.has(name)||!['TITLE','OPTIONS','REPORT','JUNCTIONS','OUTFALLS','CONDUITS','XSECTIONS','DWF','INFLOWS','TIMESERIES','COORDINATES','RAINGAGES','SUBCATCHMENTS','SUBAREAS','INFILTRATION','EVAPORATION'].includes(name))
         throw Error('Unsupported or duplicate model section');
       rows=[];sections.set(name,rows);
     }else{

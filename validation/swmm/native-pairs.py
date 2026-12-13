@@ -110,8 +110,17 @@ def execute(folder, model, mapping, field, contract, negative, rain, lateral):
         assert all(math.isfinite(v) for row in samples for v in row)
         runoff, routing, quality = c.c_float(), c.c_float(), c.c_float()
         check(lib.swmm_getMassBalErr(c.byref(runoff), c.byref(routing), c.byref(quality)))
-        if rain or lateral:
+        if rain or lateral or '[DWF]' in model:
             check(lib.swmm_report())
+        if '[DWF]' in model:
+            report = (folder / 'model.rpt').read_text().split('Flow Routing Continuity', 1)[1]
+            assert '10^6 ltr' in report.splitlines()[0]
+            for label, volume in [('Dry Weather Inflow', (0.012 + 0.003) * 3600), ('External Inflow', 0)]:
+                value, = [float(row.split()[-1])*1000 for row in report.splitlines() if label in row]
+                assert abs(value - volume) <= 0.5
+            assert abs(routing.value) < 1 and steps == 3600
+            print('  constant DWF 00:25', field, routing.value, {item['id'] + ':' + item['kind']: col[149]
+                  for item, col in zip(mapping, samples, strict=True)})
         if lateral:
             assert abs(routing.value) < 1 and steps == 3600
             print('  00:25', field, {item['id'] + ':' + item['kind']: col[149]
