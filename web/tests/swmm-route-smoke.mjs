@@ -11,7 +11,7 @@ for(const engine of [chromium,firefox]){
   const browser=await engine.launch();
   try{
     const context=await browser.newContext({viewport:{width:1280,height:940}});
-    const guard=installPrivacyGuard(context,base,{canaries:['private-model.inp','Test local datum','east-2']});
+    const guard=installPrivacyGuard(context,base,{canaries:['private-model.inp','Test local datum','east-2','PRIVATE-HYDROLOGY']});
     const page=await context.newPage();
     page.setDefaultTimeout(9000);
     const errors=[];
@@ -54,6 +54,19 @@ for(const engine of [chromium,firefox]){
     await slider.press('ArrowRight');assert.match(await slider.getAttribute('aria-valuetext'),/00:40:10/);
     await datum.fill('Revised datum');assert.equal(await dialog.locator('svg').count(),0);
     await load('[FILES]\nUSE HOTSTART example.hsf');await wait(/External files are unsupported/);assert(await run.isDisabled());
+    for(const [model,reason] of [
+      [control+'\n[DWF]\nJ1 FLOW 0.010',/Dry-weather flow/],
+      [control+'\n[RDII]\nJ1 UH 1',/RDII/],
+      [prepared[9].text+'\n[STORAGE]\nTank 0 1',/Storage/],
+      [control+'\n[WEIRS]\nW J1 OUT',/weirs/],
+      [control+'\n[CONTROLS]\nRULE ABC',/controls/],
+      [prepared[9].text.replace('TIMESERIES RAIN','FILE PRIVATE-HYDROLOGY.dat'),/External files/],
+      [control+'\n[FILES]\nUSE HOTSTART PRIVATE-HYDROLOGY.hsf',/External files/]
+    ]){
+      await load(model);await wait(reason);
+      assert.doesNotMatch(await status.textContent(),/PRIVATE-HYDROLOGY/);
+      assert(await run.isDisabled()&&await open.isDisabled());
+    }
     await load(prepared[9].text.replace('RAIN 00:10 12',''));
     await wait(/Rainfall and catchments/);
     assert(await run.isDisabled()&&await open.isDisabled());

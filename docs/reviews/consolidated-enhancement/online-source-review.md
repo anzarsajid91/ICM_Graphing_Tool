@@ -10,7 +10,7 @@ Pending maintainer review. All prior candidate digests below are historical. Ver
 | web/assets/project-home.js | Source only | `0091eb99c165df8842f437c8a03075c8790e0e2caf363be4e7142e14fb4e99bb` |
 | web/assets/precision-workbench.js | SC-03 | `ae1f9ef1252a4b2ee8a2c2073cd16397348de87d750ee475b87c315108b7a286` |
 | web/assets/network-schematic.js | SC-03 | `f315f7f8aee93207d07ea4c4b5469086cf856972dbc8d763ff621dca1fcd0fb9` |
-| web/assets/swmm-simulation.js | Source only | `f34159ddbf21b2d0cc7d774d8f46a6b1c0927ef891cf475ce49e8b2659b7803d` |
+| web/assets/swmm-simulation.js | Source only | `a848151cb30b75e78219a642875c73176ba3791ecf130f28e5ae76a172f84941` |
 | web/assets/swmm-worker.js | Source only | `9a494a70d1ea4e6c437442aacd3070c4da62b43b726d3dff52bd3e38b031f042` |
 | web/vendor/manifest.json | SC-02, SC-05 | `8afec6959d30577aafafb2e6dc30adfee8446d10407a02f59b0c7e8d0681a123` |
 

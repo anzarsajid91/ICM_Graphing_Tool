@@ -41,16 +41,19 @@ function rejectionHint(bytes,eps){
   const headers=new Set(lines.filter(line=>line.startsWith('[')).map(line=>line.toUpperCase()));
   const rain=!eps&&['[RAINGAGES]','[SUBCATCHMENTS]','[SUBAREAS]','[INFILTRATION]'].some(key=>headers.has(key));
   const external=headers.has('[FILES]')||lines.some(line=>/^(?:\S+\s+FILE\s+|HYDRAULICS\s+(?:USE|SAVE)\s+|MAP\s+\S+|\S+\s+(?:INTENSITY|VOLUME|CUMULATIVE)\s+\S+\s+\S+\s+FILE\s+)/i.test(line));
-  if(rain||external){
-    const reason=rain?'Rainfall and catchments must match the supported one-hour surface and gauge settings. ':'';
-    return reason+(external?'External files are unsupported. ':'')+
-      'Use a solver that supports the complete model. Do not remove required inputs to run here.';
-  }
-  if(headers.has('[CONTROLS]')||headers.has('[RULES]')||headers.has('[PUMPS]')||headers.has('[TANKS]')||headers.has('[VALVES]')){
-    return 'This route cannot model controls, pumps, tanks or valves. Use a solver that preserves those features.';
-  }
   if(eps&&headers.has('[CONDUITS]'))return 'Check the hydraulic engine. Select SWMM for a drainage route with conduits.';
   if(!eps&&headers.has('[PIPES]'))return 'Check the hydraulic engine. Select EPANET for a reservoir and pipes in series.';
+  const hasAny=(...sections)=>sections.some(section=>headers.has('['+section+']'));
+  const blockers=[];
+  if(external)blockers.push('External files are unsupported.');
+  if(!eps&&hasAny('DWF'))blockers.push('Dry-weather flow (DWF) is unsupported.');
+  if(!eps&&hasAny('RDII','HYDROGRAPHS'))blockers.push('RDII hydrographs are unsupported.');
+  if(!eps&&hasAny('STORAGE','WEIRS','ORIFICES','OUTLETS'))
+    blockers.push('Storage, weirs, orifices and outlet structures are unsupported.');
+  if(hasAny('CONTROLS','RULES','PUMPS','TANKS','VALVES'))
+    blockers.push('This route cannot model controls, pumps, tanks or valves.');
+  if(blockers.length)return blockers.join(' ')+' Use a solver that preserves the complete model. Do not remove required inputs to run here.';
+  if(rain)return 'Rainfall and catchments must match the supported one-hour surface and gauge settings. Check for missing five-minute samples and additional inflows.';
   const required=eps?['[JUNCTIONS]','[RESERVOIRS]','[PIPES]','[PATTERNS]','[OPTIONS]','[TIMES]','[END]']:
     ['[JUNCTIONS]','[OUTFALLS]','[CONDUITS]','[XSECTIONS]','[OPTIONS]','[REPORT]','[INFLOWS]','[TIMESERIES]'];
   const missing=required.filter(key=>!headers.has(key));
