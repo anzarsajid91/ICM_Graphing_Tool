@@ -51,3 +51,7 @@ SIM-17 isolates the local route renderer and clarifies the saved-frame controls.
 
 e03f91899f7ad4d25f187a1850312f65ad1a3d8a4752a694443fba89cd626e49  web/assets/network-schematic.js
 f2e3078f1f8ba3b5b1ae11121a11933781d3577037306414230bbf970868e63e  web/assets/swmm-simulation.js
+
+DATA-15 adds fixed in-app routing and focus to the assignment control. Proposed digest pending review
+
+0091eb99c165df8842f437c8a03075c8790e0e2caf363be4e7142e14fb4e99bb  web/assets/project-home.js

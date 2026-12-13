@@ -619,7 +619,18 @@
     autoSuggestAdvanced(allSeries());
     ui.graphRange = null;
     await v2DrawGraph(null);
-    $('mappingStatus').textContent = mappingSummary;
+    const status=$('mappingStatus');
+    if(!$('appliedMappingHeading')){
+      const heading=document.createElement('h3');
+      heading.id='appliedMappingHeading';
+      heading.textContent='Currently applied';
+      status.before(heading);
+    }
+    // Other status writers replace this span with progress, errors or guidance.
+    const summary=document.createElement('span');
+    summary.className='applied-mapping-summary';
+    summary.textContent=mappingSummary;
+    status.replaceChildren(summary);
   }
 
   async function v2SeriesFor(key, range=null, role='observed') {

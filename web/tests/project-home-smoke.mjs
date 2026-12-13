@@ -57,9 +57,18 @@ try{
     assert(await dashboard.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   }
   await page.setViewportSize({width:1440,height:1000});
-  await recent.getByRole('button',{name:'Data / time series · Time series',exact:true}).press('Enter');
+  const review=dashboard.getByRole('button',{name:'Review assignments in Data / time series'});
+  assert(await dashboard.locator('.hb-project-status button,.hb-project-status a,.hb-project-actions button')
+    .evaluateAll(controls=>controls.length===9&&controls.every(el=>getComputedStyle(el).textDecorationLine.includes('underline'))));
+  await review.press('Enter');
+  await page.waitForFunction(()=>document.activeElement===document.getElementById('observedSelect'));
+  assert.deepEqual(await route(),{workspace:'data',page:'time-series'});
+  assert.equal(await observed.inputValue(),'');
+  assert.equal(await page.evaluate(()=>state.mapping.observed),sourceKey);
+  assert(await page.locator('#pendingAssignmentNotice').isVisible());
   await observed.selectOption(sourceKey);
   await page.locator('[data-workspace="home"]').click();
+  assert.equal(await review.count(),0);
   await guides.locator('summary').filter({hasText:'Network investigation'}).focus();
   await page.keyboard.press('Space');
   await guides.getByRole('button',{name:'Open Network investigation'}).click();

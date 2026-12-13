@@ -88,6 +88,10 @@ try{
  assert.ok(csvFlow);
  await page.selectOption('#modelSelect',csvFlow);
  assert.equal(await page.locator('#pendingAssignmentNotice').isVisible(),true);
+ const appliedHeading=page.getByRole('heading',{name:'Currently applied',exact:true});
+ assert(await appliedHeading.isVisible());
+ assert(await appliedHeading.evaluate(el=>el.nextElementSibling===document.getElementById('mappingStatus')));
+ assert.match(await page.locator('#mappingStatus').innerText(),/^Observed: .*0 comparison scenario/);
  assert.equal(await page.evaluate(()=>JSON.stringify(state.mapping)),applied);
  const channels=await page.locator('[data-series-unit-key],[data-source-unit-key]').evaluateAll(nodes=>nodes.map(node=>node.dataset.seriesUnitKey||node.dataset.sourceUnitKey));
  assert.equal(new Set(channels).size,6);

@@ -677,13 +677,14 @@ body.pw-route-about-security .panel:has(#reviewNotes){display:none!important}
 @container (max-width:760px){.hb-project-status{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @container (max-width:360px){.hb-project-status{grid-template-columns:minmax(0,1fr)}}
 .hb-project-status article{padding:12px;border:1px solid var(--hb-border);border-radius:var(--hb-radius-card);min-width:0}
-.hb-project-status article > :is(button,a){
+.hb-project-status article > :is(button,a),.hb-project-actions button{
   appearance:none;border:0;border-radius:4px;background:transparent;color:var(--hb-action);
   cursor:pointer;font:inherit;font-weight:650;line-height:1.4;text-align:start;
-  min-block-size:24px;max-inline-size:100%;padding:0;overflow-wrap:anywhere
+  min-block-size:24px;max-inline-size:100%;padding:0;overflow-wrap:anywhere;
+  text-decoration:underline;text-underline-offset:3px
 }
-.hb-project-status article > button:hover{text-decoration:underline;text-underline-offset:3px}
-.hb-project-status article > button:focus-visible{outline:2px solid var(--hb-focus);outline-offset:3px}
+.hb-project-status article > :is(button,a):hover,.hb-project-actions button:hover{text-decoration-thickness:2px}
+.hb-project-status article > :is(button,a):focus-visible,.hb-project-actions button:focus-visible{outline:2px solid var(--hb-focus);outline-offset:3px}
 .hb-project-status p{margin:8px 0 0;color:var(--hb-muted)}
 .hb-project-actions{line-height:1.5;background:var(--hb-soft);border-inline-start:3px solid var(--hb-accent);padding:8px 12px 8px 32px}
 #hbAppliedSeries{margin-top:12px}
@@ -800,6 +801,8 @@ body.pw-route-about-security .panel:has(#reviewNotes){display:none!important}
 .precision-workbench #pwDataSetupSurface :is(#poolSummary,#mappingStatus){
   padding:6px 10px;font-size:13px;line-height:1.45;overflow-wrap:anywhere
 }
+#appliedMappingHeading{margin:12px 0 4px;font-size:14px}
+#appliedMappingHeading:not(:has(+ #mappingStatus > .applied-mapping-summary)){display:none}
 .precision-workbench #pendingAssignmentNotice:not([hidden]){
   display:block;margin-top:4px;font-weight:600;color:var(--pw-text)
 }

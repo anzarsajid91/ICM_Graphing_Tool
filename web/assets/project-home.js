@@ -178,8 +178,19 @@ function mount(navigate,routes){
     assignments.querySelector("summary").textContent="Applied series · "+(summary.observedMapped?"1":"0")+" observed · "+
       summary.modelCount+" modelled · "+(summary.rainfallMapped?"1":"0")+" rainfall";
     actions.replaceChildren();
-    if(summary.readyFiles&&!document.getElementById("pendingAssignmentNotice").hidden)
-      actions.append(node("li","Series selections are pending. Apply assignments in Data / time series to update the graph and results."));
+    if(summary.readyFiles&&!document.getElementById("pendingAssignmentNotice").hidden){
+      const pending=node("li","Series selections are pending. ");
+      pending.append(button("Review assignments in Data / time series",()=>{
+        navigate("data","time-series",true);
+        // Follow the route's saved scroll position with the requested section.
+        requestAnimationFrame(()=>{
+          const target=document.getElementById("observedSelect");
+          target.focus({preventScroll:true});
+          target.scrollIntoView({block:"center"});
+        });
+      }));
+      actions.append(pending);
+    }
     if(!summary.readyFiles)actions.append(node("li","Import sources to start a data-based assessment."));
     if(summary.readyFiles<summary.files)actions.append(node("li","Review source readiness in Data / time series."));
     if(summary.modelCount&&!summary.observedMapped)actions.append(node("li","Assign an observed series to run model verification."));
