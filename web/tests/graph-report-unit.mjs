@@ -136,3 +136,26 @@ run(`{
 }`);
 assert.equal(sandbox.window.levelFdvPicker,'Level.fdv · FDV (Flow / Level / Velocity)');
 console.log('FDV source caption reflects actual Level channels.');
+
+// Same model file, two channels. Preserve the selected failure for audit,
+// even if a new automatic comparison replaces the active snapshot mid-export.
+sandbox.document.getElementById=id=>id==='reportScenarioSelect'?{selectedOptions:[{value:run("sourceKey('model','B')")}]}:null;
+const captured=run(`(()=>{
+  const config={analysis:{max_gap:300},verification_reviews:[{comments:'old'}],report_options:{scenarios:[]}};
+  const rows=[{model:{id:'model',col:'A'},result:{metrics:{pairs:4}}},
+    {model:{id:'model',col:'B'},error:'No common support'}];
+  state.comparisons=rows;
+  state.comparisonSnapshot={config,results:rows};
+  const scope=reportComparisonScope();
+  state.comparisons=[];
+  state.comparisonSnapshot=null;
+  return {scope,config};
+})()`);
+assert.equal(captured.scope.results.length,0);
+assert.equal(captured.scope.allSelected,false);
+assert.equal(captured.scope.unavailable[0].model.col,'B');
+assert.equal(captured.scope.audit.results.length,1);
+assert.equal(captured.scope.audit.results[0].error,'No common support');
+assert.deepEqual(Object.keys(captured.scope.audit.config),['analysis']);
+assert.equal(captured.config.verification_reviews[0].comments,'old');
+console.log('Comparison audit retained only the selected channel and preserved the saved workspace.');

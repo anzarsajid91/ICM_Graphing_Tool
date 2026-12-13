@@ -1318,9 +1318,10 @@ function wireVerificationOverview(){
       }
       if(active())render();
     },
-    report:(record=window.__ICM_WORKBENCH__.readVerificationEvidence())=>{
+    report:(record=window.__ICM_WORKBENCH__.readVerificationEvidence(),selected=null)=>{
       if(record?.freshness!=='current')return [];
       return record.scenarios.flatMap(row=>{
+        if(selected&&!selected.has(row.seriesKey))return [];
         const review=reviews.get(scenarioKey(record,row.seriesKey));
         if(!review||review.key!==evidenceKey(record)||!decisionAllowed(row,review.decision,review.comments,review.references))return [];
         const series=window.ICMProjectRegistry?.getSeries(row.seriesKey);

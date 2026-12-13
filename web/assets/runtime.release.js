@@ -1742,7 +1742,11 @@ function regressionLinePoints(metrics,pairs,log=false){
 }
 function comparisonUnit(result){return result?.comparison_unit||'';}
 function comparisonQuantity(result){return result?.generic_numeric_comparison?'value':(result?.observed_quantity||result?.modelled_quantity||'value');}
+// Only a fully rendered diagnostic set for the same result object can
+// accompany a report. Do not retain any old project data after replacement.
+let comparisonChartOwners=new WeakSet();
 async function renderComparisons(){
+  const owners=comparisonChartOwners=new WeakSet();
   const available=state.comparisons.filter(x=>x.result),ok=available.filter(x=>!x.result.support_only),first=ok[0]||available[0];
   if(!first){
     const issues=state.comparisons.map(x=>({name:`${x.model?.item?.displayName||'Model'} · ${x.model?.col||'series'}`,error:x.error||'Comparison returned no usable result.'}));
@@ -1811,13 +1815,20 @@ async function renderComparisons(){
     annotations:log&&firstPopulation.removed_count?[{xref:'paper',yref:'paper',x:1,y:-.17,xanchor:'right',showarrow:false,text:`${firstPopulation.removed_count} nonpositive pair(s) removed from log view`,font:{size:11,color:'#667085'}}]:[]
   },plotConfig('engineering-graph'));
 
+  const stillCurrent=()=>owners===comparisonChartOwners&&state.comparisons.includes(first);
+  if(!stillCurrent())return;
   const rawFirst=scatterPopulation(first.result,false).pairs;
   await Plotly.react('residualChart',[{x:rawFirst.map(x=>x.timestamp),y:rawFirst.map(x=>x.residual),mode:'lines',name:'Model − observed',line:{color:'#a62929',width:1.4}}],{template:'plotly_white',...(window.HydraDesign?.chartLayout()||{}),title:'Residual through time · all valid pairs',xaxis:{title:'Time'},yaxis:{title:`Residual${unitSuffix}`},margin:{l:60,r:20,t:50,b:50}},plotConfig('engineering-graph'));
+  if(!stillCurrent())return;
   const obs=mappingObject(state.mapping.observed),d=first.result.support_only?{}:await engine.call('diagnostic_result',{obs_path:obs.item.virtualPath,obs_col:obs.col,model_path:first.model.item.virtualPath,model_col:first.model.col,max_gap_seconds:Number($('gapInput').value||900),offset_minutes:Number($('offsetInput').value||0),...analysisBounds(),exclusions_json:JSON.stringify([...exclusionPayload(true,'observed',state.mapping.observed),...exclusionPayload(true,'model',sourceKey(first.model.id,first.model.col))])}),cum=d.cumulative||[];
+  if(!stillCurrent())return;
   await Plotly.react('cumulativeChart',[{x:cum.map(x=>x.timestamp),y:cum.map(x=>x.obs_cumulative_m3),name:'Observed cumulative',mode:'lines',line:{color:$('obsColor').value}},{x:cum.map(x=>x.timestamp),y:cum.map(x=>x.sim_cumulative_m3),name:'Model cumulative',mode:'lines',line:{color:state.modelColours[sourceKey(first.model.id,first.model.col)]||palette[0]}}],{template:'plotly_white',...(window.HydraDesign?.chartLayout()||{}),title:d.flow_diagnostics_available?'Cumulative volume':'Unavailable — flow inputs and unmasked support required',xaxis:{title:'Time'},yaxis:{title:/flow/i.test(obs.col)?'m³':'value × s'},margin:{l:55,r:20,t:45,b:50}},plotConfig('engineering-graph'));
   const oe=d.observed_exceedance||[],me=d.modelled_exceedance||[],okey=oe.length?Object.keys(oe[0]).find(k=>!['exceedance_fraction','weight'].includes(k)):null,mkey=me.length?Object.keys(me[0]).find(k=>!['exceedance_fraction','weight'].includes(k)):null;
+  if(!stillCurrent())return;
   await Plotly.react('exceedanceChart',[{x:oe.map(x=>100*x.exceedance_fraction),y:oe.map(x=>x[okey]),name:'Observed',mode:'lines',line:{color:$('obsColor').value}},{x:me.map(x=>100*x.exceedance_fraction),y:me.map(x=>x[mkey]),name:'Modelled',mode:'lines',line:{color:state.modelColours[sourceKey(first.model.id,first.model.col)]||palette[0]}}],{template:'plotly_white',...(window.HydraDesign?.chartLayout()||{}),title:d.flow_diagnostics_available?'Flow duration — left-support time weighting':'Unavailable — flow inputs and unmasked support required',xaxis:{title:'Exceedance %'},yaxis:{title:'Value'},margin:{l:55,r:20,t:45,b:50}},plotConfig('engineering-graph'));
 
+  if(!stillCurrent())return;
+  if(!first.result.support_only)owners.add(first);
   $('scenarioBody').innerHTML=state.comparisons.map(x=>{
     if(!x.result)return `<tr><td>${esc(x.model.item.displayName)} · ${esc(x.model.col)}</td><td colspan="15" class="audit-bad">${esc(x.error||'Unavailable')}</td></tr>`;
     const pop=scatterPopulation(x.result,false),q=x.result.metrics||pop.metrics||{},uq=comparisonUnit(x.result);
@@ -2636,11 +2647,28 @@ function reportPlotFigure(id,traces,layout,statistics,caption='',options={}){
   const captionHtml=!period&&caption?'<figcaption>'+esc(caption)+'</figcaption>':'';
   return '<figure class="figure'+(period?' period-figure':'')+'"><div class="report-plot" id="'+id+'" style="height:'+prepared.layout.height+'px"></div><script type="application/json" id="'+id+'-data">'+payload+'</script>'+stats+captionHtml+'</figure>';
 }
-function selectedReportComparisons(){
+function reportCalculationSnapshot(snapshot){
+  // Workspace saves include every review and the then-current report controls.
+  // Neither belongs to a calculation's input basis. Publish the current report's
+  // options and scoped reviews once, without rewriting the saved workspace.
+  if(!snapshot?.config)return snapshot;
+  const {verification_reviews,report_options,...config}=snapshot.config;
+  return {...snapshot,config};
+}
+function reportComparisonScope(){
+  // Capture the table, audit and reviews together. Plot exports yield to the
+  // event loop and a background calibration can complete during that time.
   const control=$('reportScenarioSelect');
-  if(!control)return state.comparisons.filter(entry=>entry.result);
-  const selected=new Set([...control.selectedOptions].map(o=>o.value));
-  return state.comparisons.filter(entry=>entry.result&&selected.has(sourceKey(entry.model.item.id,entry.model.col)));
+  const selected=control?new Set([...control.selectedOptions].map(o=>o.value)):null;
+  const snapshot=state.comparisonSnapshot,rows=state.comparisons;
+  const included=rows.map(({model})=>!selected||selected.has(sourceKey(model.id,model.col)));
+  // ensureComparisonResults publishes the two arrays in the same order.
+  // Keep unsuccessful selected rows in the audit without plotting them.
+  if(snapshot&&snapshot.results.length!==rows.length)throw Error('Recalculate comparison diagnostics before reporting.');
+  const results=rows.filter((entry,i)=>included[i]&&entry.result);
+  const unavailable=rows.filter((entry,i)=>included[i]&&!entry.result);
+  const audit=snapshot?{...reportCalculationSnapshot(snapshot),results:snapshot.results.filter((_,i)=>included[i])}:null;
+  return {results,unavailable,audit,selected,allSelected:!rows.some((entry,i)=>entry.result&&!included[i])};
 }
 function reportComparisonScatterFigure(entries,log=false){
   if(!entries?.length)return '<p class="muted">No selected comparison scenario has a current authoritative result.</p>';
@@ -2954,14 +2982,16 @@ async function compileAssessmentReport(){
   }
 
   const w=calculationOnly?null:workspaceObject();
-  const selectedComparisons=selectedReportComparisons();
+  const scope=options.include_comparison?reportComparisonScope():null;
+  const engineerReviews=scope?diagnostic.verificationReviews?.report(undefined,scope.selected)||[]:[];
+  const readiness=calculationOnly?'':diagnostic.reportReadinessSummary?.(options,scope)||'';
   const log=options.scatter_scale==='current'?$('scatterScale').value==='log':options.scatter_scale==='log';
   const comparisonPopulationNote=log
     ?'Positive observed/modelled pairs only (log₁₀ view; nonpositive values are filtered from this view, not altered).'
     :'All finite authoritative paired values (linear view).';
 
   let body=calculationOnly?'<div class="note">Each selected sheet records its reviewed inputs, calculation method, source evidence and build identity.</div>':
-    '<div class="note"><strong>Method note.</strong> Source files were processed locally in the browser. Results retain the current workspace time basis, exclusions, support/coverage status and source fingerprints. Report section/scenario choices are explicit and stored in the workspace.</div>'+
+    '<div class="note"><strong>Method note.</strong> Source files were processed locally in the browser. Results retain the current workspace time basis, exclusions, support/coverage status and source fingerprints. Mapped series document all applied sources. Comparison results and engineer reviews follow the report scenario selection. The audit retains the full calculation configuration for provenance.</div>'+
     '<h2>Assessment configuration</h2><div class="report-grid"><div class="card"><h3>Mapped series</h3>'+reportMappingTable(w)+'</div><div class="card"><h3>Analysis settings</h3>'+reportSettingsTable(w)+'</div></div>';
 
   if(timeFigure)sections['time-series']='<h2>Full time-period graph</h2>'+timeFigure;
@@ -2975,19 +3005,26 @@ async function compileAssessmentReport(){
   }
 
   if(options.include_comparison){
+    const {results:selectedComparisons,allSelected}=scope;
     let comparison='<h2>Observed vs modelled comparison</h2><p class="muted">'+esc(comparisonPopulationNote)+'</p>';
     for(const {model,result} of selectedComparisons){
       comparison+='<p><strong>'+esc(model.item.displayName+' · '+model.col)+'</strong> · '+
         esc(verificationSupportText(result.coverage))+'</p>';
     }
+    for(const {model,error} of scope.unavailable){
+      comparison+='<p><strong>'+esc(model.item.displayName+' · '+model.col)+'</strong> · Unavailable · '+
+        esc(error||'No supported comparison')+'</p>';
+    }
     comparison+=reportComparisonScatterFigure(selectedComparisons,log);
-    const allCurrent=state.comparisons.filter(x=>x.result);
-    const allSelected=selectedComparisons.length===allCurrent.length;
-    const images=allSelected?await Promise.all([reportChart('residualChart',680,440),reportChart('cumulativeChart',680,440),reportChart('exceedanceChart',680,440),reportChart('ratingChart',760,500)]):['','','',await reportChart('ratingChart',760,500)];
+    const owner=allSelected&&selectedComparisons.find(row=>comparisonChartOwners.has(row));
+    const chartCaption=owner?esc(owner.model.item.displayName+' · '+owner.model.col)+' — ':'';
+    const images=owner?await Promise.all([reportChart('residualChart',680,440),reportChart('cumulativeChart',680,440),reportChart('exceedanceChart',680,440),reportChart('ratingChart',760,500)]):['','','',await reportChart('ratingChart',760,500)];
+    if(owner&&(!comparisonChartOwners.has(owner)||!state.comparisons.includes(owner)))
+      throw Error('Comparison charts changed during export. Generate the report again.');
     const [residImg,cumulativeImg,exceedanceImg,ratingImg]=images,diag=[];
-    if(residImg)diag.push('<figure class="figure"><img src="'+residImg+'" alt="Residual plot"><figcaption>Model minus observed residual through time using all valid pairs.</figcaption></figure>');
-    if(cumulativeImg)diag.push('<figure class="figure"><img src="'+cumulativeImg+'" alt="Cumulative flow volume plot"><figcaption>Cumulative-volume diagnostic where dimensional flow support is available.</figcaption></figure>');
-    if(exceedanceImg)diag.push('<figure class="figure"><img src="'+exceedanceImg+'" alt="Flow duration plot"><figcaption>Time-weighted exceedance diagnostic where available.</figcaption></figure>');
+    if(residImg)diag.push('<figure class="figure"><img src="'+residImg+'" alt="Residual plot"><figcaption>'+chartCaption+'Model minus observed residual through time using all valid pairs.</figcaption></figure>');
+    if(cumulativeImg)diag.push('<figure class="figure"><img src="'+cumulativeImg+'" alt="Cumulative flow volume plot"><figcaption>'+chartCaption+'Cumulative-volume diagnostic where dimensional flow support is available.</figcaption></figure>');
+    if(exceedanceImg)diag.push('<figure class="figure"><img src="'+exceedanceImg+'" alt="Flow duration plot"><figcaption>'+chartCaption+'Time-weighted exceedance diagnostic where available.</figcaption></figure>');
     if(ratingImg&&state.rating){
       const rc=state.rating.context||{},rr=state.rating.result?.observed||state.rating.result?.metrics||{};
       const ratingCaption=state.rating.kind==='flow-depth'
@@ -2995,7 +3032,7 @@ async function compileAssessmentReport(){
         :'Observed versus modelled depth / level fitted relationship using authoritative Python regression coefficients.';
       diag.push('<figure class="figure"><img src="'+ratingImg+'" alt="Rating or fitted relationship plot"><figcaption>'+esc(ratingCaption)+'</figcaption></figure>');
     }
-    if(!allSelected)comparison+='<p class="muted">Residual, cumulative and exceedance plots use the full mapped scenario set. Select all mapped scenarios to include them.</p>';
+    if(!allSelected)comparison+='<p class="muted">Select all calculated scenarios to include the diagnostic plots for the first eligible scenario.</p>';
     if(diag.length)comparison+='<div class="report-grid">'+diag.join('')+'</div>';
     sections.comparison=(eventReview?reportEventReview(eventReview):'')+comparison;
   }
@@ -3005,13 +3042,12 @@ async function compileAssessmentReport(){
     esc(network.modeLabel)+' · '+network.nodes+(network.overview?' points · ':' nodes · ')+
     network.links+(network.overview?' reaches and links':' links')+' · Nominal connectivity</figcaption></figure>';
   if(sheets)sections.calculations='<h2>Engineering calculation sheets</h2>'+sheets.html;
-  if(!calculationOnly)body+=diagnostic.reportReadinessSummary?.(options)||'';
+  body+=readiness;
   body+=arrangeReportSections(sections,options.section_order);
   if(!calculationOnly)body+='<h2>Exclusions</h2>'+reportExclusions(w);
   const notes=$('reviewNotes')&&$('reviewNotes').value||'';
   body+='<h2>Reviewer notes</h2><div class="card">'+(notes?'<p>'+esc(notes).replaceAll('\n','<br>')+'</p>':'<p class="muted">No reviewer notes recorded.</p>')+'</div>';
   if(!calculationOnly)body+='<h2>Project data context</h2>'+reportProjectRegistry()+'<h2>Source provenance</h2>'+reportSources(w);
-  const engineerReviews=options.include_comparison?diagnostic.verificationReviews?.report()||[]:[];
   if(engineerReviews.length){
     body+='<h2>Verification engineer review</h2>'+engineerReviews.map(review=>
       '<section><h3>'+esc(review.asset+' · '+review.scenario)+'</h3><p>'+esc(review.decision)+'</p>'+
@@ -3020,8 +3056,8 @@ async function compileAssessmentReport(){
   }
   if(!calculationOnly)body+='<h2>Audit appendix</h2><details><summary>Calculation snapshot and workspace state</summary><pre>'+esc(JSON.stringify({
     report_options:options,
-    ...(options.include_spills_storage?{spills:state.spillSnapshot,storage:state.storage}:{}),
-    ...(options.include_comparison?{comparison:state.comparisonSnapshot,rating_diagnostic:state.rating||null}:{}),
+    ...(options.include_spills_storage?{spills:reportCalculationSnapshot(state.spillSnapshot),storage:state.storage}:{}),
+    ...(options.include_comparison?{comparison:scope.audit,verification_reviews:engineerReviews,rating_diagnostic:state.rating||null}:{}),
     ...(eventReview?{verification_event_review:{basis:eventReview.basis,metrics:eventReview.values}}:{}),
     ...(options.include_survey?{professional_flow_survey:diagnostic.lastProfessionalSurvey||null}:{}),
     project_registry:window.ICMProjectRegistry?.snapshot()||null,execution:diagnostic.execution||'unknown'

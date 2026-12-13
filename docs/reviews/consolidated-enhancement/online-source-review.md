@@ -1,4 +1,4 @@
-# Current draft review request · through DATA-26
+# Current draft review request · through REPORT-28
 
 Pending maintainer review. All prior candidate digests below are historical. Verify each row against the exact release head before any decision. These hashes are evidence only. No live control or approval record is changed here.
 
@@ -6,9 +6,9 @@ Pending maintainer review. All prior candidate digests below are historical. Ver
 | --- | --- | --- |
 | scripts/build_pages.py | SC-02, SC-06 | `039a2e692b5d2557d270cb3f3c4f1bcb295055a3bd4933acdac67ca03d189719` |
 | web/index.html | Source only | `89d4310895df281c1ed305ac1dcdf5ba60a8dd6a6573c67ab0b6655c8bbcebea` |
-| web/assets/runtime.release.js | SC-03 | `075a9597fcc35ea5972643475c880df0ee51305894c56b2b221f61c93ba17ef8` |
+| web/assets/runtime.release.js | SC-03 | `4d1ac6cc5e722f9050d66e8e37c5db0ba6c6e4ee6ce8435d9c5b4559e112c27e` |
 | web/assets/project-home.js | Source only | `0091eb99c165df8842f437c8a03075c8790e0e2caf363be4e7142e14fb4e99bb` |
-| web/assets/precision-workbench.js | SC-03 | `d1533549f6d4c016051968cd8825db6c89e22e00e3a386c6c2903302496aebbc` |
+| web/assets/precision-workbench.js | SC-03 | `a6c26102f2715de487e45cedf2b305a76d5b972f89d3fa9e36799fa1c16e4ed8` |
 | web/assets/network-schematic.js | SC-03 | `f315f7f8aee93207d07ea4c4b5469086cf856972dbc8d763ff621dca1fcd0fb9` |
 | web/assets/swmm-simulation.js | Source only | `a848151cb30b75e78219a642875c73176ba3791ecf130f28e5ae76a172f84941` |
 | web/assets/swmm-worker.js | Source only | `9a494a70d1ea4e6c437442aacd3070c4da62b43b726d3dff52bd3e38b031f042` |
@@ -21,6 +21,8 @@ PUB-20 adds monitor names and node or link labels as visible text in local diagr
 SIM-23 and SIM-24 add validated inline surface inputs and explicit series-to-junction names, local status messages and surface quantities in explicit profile exports. Review the generated pure web/assets/swmm-core.js (SHA-256 fbe6acf6afff6e7cb685690caee0dd2b080399ca3b63abce293cc8ce8772284e) alongside the SWMM setup source. The solver, worker, dependency manifest and URL paths are unchanged. Rejected files produce fixed guidance without reflecting filenames or INP records. No external file resolution, new storage or offline facility. No approval implied.
 
 DATA-26 changes local focus restoration in the model checklist. It matches a previously focused option by direct value equality within the local list. No dynamic selector, persistence, permission or network path was introduced. This is a proposed SC-03 review input only.
+
+REPORT-28 changes the HTML report and preview only. The scenario filter now scopes result rows in the embedded comparison audit and current review records alongside the visible table. Local project saves keep the complete reviews. The report continues to identify applied sources, including unselected series, and other report sections have their own settings. The new error text is escaped. No additional input channels, requests, persistence or third-party components. Review both SC-03 sources together with web/assets/workbench-survey.js (SHA-256 56c7fda23acae9e3a6d747e1d6f4a3c7fcc4288403a36b79c1acb8bbaec06838), which uses the captured local result scope for readiness. Chart export requires a matching completed render and current result identity. This assessment grants no approval.
 
 ## Historical checkpoints
 

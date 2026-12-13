@@ -1007,14 +1007,13 @@
     return resultReadiness(result,kind+' dependencies match the current workspace.');
   }
 
-  function reportReadinessRows(options) {
-    const comparisonInputs=state.comparisonSnapshot;
-    const selected=options.scenarios||[];
-    const sameSource=(a,b)=>a?.sha256===b?.sha256&&a?.column===b?.column&&a?.display_name===b?.display_name;
-    const comparisonResults=comparisonInputs?.results?.filter(row=>selected.some(source=>sameSource(source,row.model)));
-    const comparison=comparisonInputs&&!comparisonResults?.length?
+  function reportReadinessRows(options,scope) {
+    // Use the same canonical source keys for live preflight and the export.
+    // An explicitly captured null audit must remain null while plots render.
+    const comparisonInputs=(scope||reportComparisonScope()).audit;
+    const comparison=comparisonInputs&&!comparisonInputs.results.length?
       {state:'not-run',label:'No scenario',reason:'Select a mapped model scenario in Report options to include its diagnostics.'}:
-      readinessState(comparisonInputs&&{...comparisonInputs,results:comparisonResults});
+      readinessState(comparisonInputs);
     const spill = readinessState(state.spillSnapshot,spillInputSignature);
     const professional = freshSurveyReadiness(
       window.__ICM_WORKBENCH__.lastProfessionalSurvey,
@@ -1074,8 +1073,8 @@
     document.addEventListener('change',event=>{
       if(event.target.closest('#pwReportOptions'))renderReportPreflight();
     });
-    window.__ICM_WORKBENCH__.reportReadinessSummary=options=>{
-      const items=reportReadinessRows(options).filter(row=>row[3]);
+    window.__ICM_WORKBENCH__.reportReadinessSummary=(options,scope)=>{
+      const items=reportReadinessRows(options,scope).filter(row=>row[3]);
       return items.length?'<h2>Evidence readiness</h2><dl>'+items.map(([,label,status])=>
         '<dt>'+esc(label)+' · '+esc(status.label)+'</dt><dd>'+esc(status.reason)+'</dd>').join('')+'</dl>':'';
     };

@@ -118,6 +118,23 @@ try{
   assert.match(report,/Requires investigation/);
   assert.match(report,/Synthetic check/);
   assert.match(report,/180 \/ 180 s common \/ requested/);
+  const audit=html=>page.evaluate(text=>JSON.parse(new DOMParser().parseFromString(text,'text/html')
+    .querySelector('details pre').textContent),html);
+  const included=await audit(report);
+  assert.deepEqual(included.verification_reviews.map(review=>review.comments),['Synthetic check']);
+  assert(!Object.hasOwn(included.comparison.config,'verification_reviews'));
+  assert(!Object.hasOwn(included.comparison.config,'report_options'));
+  const scenario=page.locator('#reportScenarioSelect');
+  const selected=await scenario.evaluate(el=>Array.from(el.selectedOptions,o=>o.value));
+  assert.equal(selected.length,1);
+  await scenario.selectOption([]);
+  const [excluded]=await Promise.all([page.waitForEvent('download'),page.locator('#downloadReportBtn').click()]);
+  const excludedHtml=await fs.readFile(await excluded.path(),'utf8');
+  assert.doesNotMatch(excludedHtml,/Verification engineer review|Synthetic check/);
+  assert.deepEqual((await audit(excludedHtml)).verification_reviews,[]);
+  assert(await page.evaluate(()=>Object.hasOwn(state.comparisonSnapshot.config,'verification_reviews')));
+  assert.equal(await page.evaluate(()=>window.__ICM_WORKBENCH__.verificationReviews.report().length),1);
+  await scenario.selectOption(selected);
   await page.evaluate(()=>window.__ICM_PRECISION_WORKBENCH__.navigate('graphs','overview'));
 
   await page.evaluate(()=>window.__ICM_WORKBENCH__.verificationReviews.restore([]));

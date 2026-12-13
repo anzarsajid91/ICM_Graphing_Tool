@@ -23,4 +23,9 @@ After **Calculate spills**, review physical intervals, 12/24 count, physical dur
 An exclusion is not zero or “no spill”: it removes that time from the assessment. Missing unexcluded data remains unknown.
 
 ## Report
+
+In the browser workbench, **Comparison scenarios** determines which model results and current engineer reviews appear in the comparison section and its audit. Select the reviewed event's model to include that event. The event window can be shorter than the full comparison period. Pending changes in Data take effect only after applying the assignment.
+
+The source list and calculation basis still identify all applied sources. Other sections, such as time-series plots and rating diagnostics, have their own scope. Review the entire preview and audit before sharing an HTML report. Selecting fewer comparison scenarios does not anonymise a report. Keep the local workspace file for the complete set of decisions.
+
 The current spill report includes the exclusion audit and warns when unexcluded coverage is incomplete. Source data is not modified.

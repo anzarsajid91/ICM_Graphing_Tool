@@ -166,11 +166,49 @@ try {
     null,{timeout:120000});
   await navigate('reports','report-generation');
   assert.match(await readiness.innerText(),/^Event Review included/);
-  const combined=await downloadReport();
+  const combined=await downloadReport((html,comparison)=>{
+    assert.deepEqual(comparison.results.map(row=>row.model.file_name),['SYNTHETIC-EVENT-REVIEW-clean.csv'],
+      'Comparison audit must use the same selected scenario as the visible comparison');
+  });
   assert.equal(combined.event,eventOnly.event);
   assert.equal(combined.audit.metrics.peak_lag_minutes,1);
   assert.equal(combined.paired,true);
 
+  // Selecting a non-first scenario must not export the first scenario's
+  // results or reviewed event. The applied source inventory stays complete.
+  const tied=await option('#reportScenarioSelect','SYNTHETIC-EVENT-REVIEW-tied');
+  await scenarios.selectOption(tied);
+  const tiedOnly=await downloadReport((html,comparison)=>{
+    assert.deepEqual(comparison.results.map(row=>row.model.file_name),['SYNTHETIC-EVENT-REVIEW-tied.csv']);
+    assert.equal(comparison.results[0].result.coverage.common_support_seconds,300);
+    assert.match(html,/<strong>SYNTHETIC-EVENT-REVIEW-tied\.csv · /);
+    assert.doesNotMatch(html,/<strong>SYNTHETIC-EVENT-REVIEW-clean\.csv · /);
+  });
+  assert.deepEqual(tiedOnly,{event:undefined,paired:true,audit:undefined});
+  await scenarios.selectOption([]);
+  const preflight=page.locator('#reportReadinessGrid [data-result="comparison"] .report-readiness-state');
+  assert.equal(await preflight.textContent(),'No scenario');
+  const empty=await downloadReport((html,comparison)=>{
+    assert.deepEqual(comparison.results,[]);
+    assert.match(html,/Comparison · No scenario/);
+    assert.doesNotMatch(html,/alt="(?:Residual plot|Cumulative flow volume plot|Flow duration plot)"/);
+    assert.match(html,/No selected comparison scenario/);
+  });
+  assert.deepEqual(empty,{event:undefined,paired:false,audit:undefined});
+  await scenarios.selectOption(clean);
+  assert.equal(await page.evaluate(()=>state.comparisonSnapshot.results.length),4);
+  const allScenarios=await scenarios.locator('option').evaluateAll(nodes=>nodes.map(n=>n.value));
+  await scenarios.selectOption(allScenarios);
+  const preflightLabel=await preflight.textContent();
+  assert.notEqual(preflightLabel,'No scenario');
+  await page.waitForFunction(()=>state.comparisons.some(row=>comparisonChartOwners.has(row)),null,{timeout:30000});
+  await downloadReport((html,comparison)=>{
+    assert.equal(comparison.results.length,4);
+    assert(html.includes('<dt>Comparison · '+preflightLabel+'</dt>'));
+    assert.match(html,/alt="Residual plot"><figcaption>SYNTHETIC-EVENT-REVIEW-clean\.csv · .*?Model minus observed residual/);
+    assert.match(html,/SYNTHETIC-EVENT-REVIEW-duplicate\.csv · [^<]+<\/strong> · Unavailable/);
+  });
+  await scenarios.selectOption(clean);
   // The Data workspace can auto-compute full-period statistics while an
   // engineer uses the picker. Exercise it with that evidence already present.
   await navigate('data','time-series');
