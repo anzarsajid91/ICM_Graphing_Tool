@@ -15,7 +15,7 @@ export async function prepareRoute(input,datum){
   const route=source.routes[0];
   const direct=rows.get('INFLOWS');
   const validSource=source.rain?route.pipes[0].from==='J1':
-    direct.length===1&&direct[0][0]===route.pipes[0].from;
+    direct.some(([id])=>id===route.pipes[0].from);
   if(!validSource||source.routes.length!==1||route.pipes.length>12||
       rows.get('OUTFALLS')[0][2]!=='FREE')throw Error('Expected one free-outfall route and one upstream input');
   const opts=new Map(rows.get('OPTIONS'));
@@ -26,9 +26,14 @@ export async function prepareRoute(input,datum){
      opts.get('WET_STEP')!=='00:00:05'||opts.get('DRY_STEP')!=='00:00:05')
     throw Error('Unsupported study period or step');
   const series=rows.get('TIMESERIES');
-  if(series.length>361||Number(series.at(-1)[1].slice(0,2))*3600000+
-     Number(series.at(-1)[1].slice(3))*60000!==source.step*source.count)
-    throw Error('Require complete, bounded inline inflow');
+  // Each validated series has a distinct owner. Do not rely on row order
+  // or let a complete final table conceal another series with excess support.
+  const ends=new Map(series.map(([name,clock])=>[name,clock]));
+  for(const clock of ends.values()){
+    if(Number(clock.slice(0,2))*3600000+Number(clock.slice(3))*60000!==source.step*source.count)
+      throw Error('Require complete, bounded inline inflow');
+  }
+  const inflows=(direct||[]).map(([node,,series],i)=>({node,series,solverId:'Q'+(i+1)}));
   const nodes=new Map(),links=new Map();
   const mapping=source.assets.map(({kind,id})=>{
     // The validated surface references S and drains to J1. No free-form
@@ -61,8 +66,9 @@ export async function prepareRoute(input,datum){
     if(source.mixed)section('EVAPORATION',()=>['CONSTANT',0]);
     section('TIMESERIES',(id,clock,q)=>['RAIN',clock,bounded(q,0,12)]);
   }else{
-    section('INFLOWS',id=>[nodes.get(id),'FLOW','Q1','FLOW',1,1,0]);
-    section('TIMESERIES',(id,clock,q)=>['Q1',clock,bounded(q,0,10)]);
+    const names=new Map(inflows.map(item=>[item.series,item.solverId]));
+    section('INFLOWS',(id,quantity,name)=>[nodes.get(id),'FLOW',names.get(name),'FLOW',1,1,0]);
+    section('TIMESERIES',(id,clock,q)=>[names.get(id),clock,bounded(q,0,10)]);
   }
   section('REPORT',(key,value)=>[key,value]);
   const solverBytes=new TextEncoder().encode(output.join('\n')+'\n');
@@ -72,5 +78,5 @@ export async function prepareRoute(input,datum){
     if(converted.id!==links.get(pipe.id)||converted.from!==nodes.get(pipe.from)||converted.to!==nodes.get(pipe.to)||
        Object.keys(pipe.icm).some(key=>pipe.icm[key]!==converted.icm[key]))throw Error('Route geometry changed');
   }
-  return {source,solverBytes,mapping,sourceHash:await fingerprint(bytes),solverHash:await fingerprint(solverBytes)};
+  return {source,solverBytes,mapping,inflows,sourceHash:await fingerprint(bytes),solverHash:await fingerprint(solverBytes)};
 }

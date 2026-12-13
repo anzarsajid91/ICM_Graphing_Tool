@@ -56,7 +56,7 @@ function rejectionHint(bytes,eps){
   const missing=required.filter(key=>!headers.has(key));
   if(missing.length)return 'Check the INP format. Required sections missing or unrecognised: '+missing.join(', ')+'.';
   return eps?'Check the INP format, uppercase sections, OPEN pipes and one terminal demand. Include one pattern factor per hour from hour zero through the final hour.':
-    'Check the INP format, OPTIONS and REPORT settings. Use one inline upstream flow series with increasing HH:MM samples from 00:00 through the exact end time.';
+    'Check the INP format, OPTIONS and REPORT settings. Use distinct inline FLOW series, one per loaded junction including the upstream end. Each must span 00:00 to the exact end with increasing HH:MM samples.';
 }
 
 export function openSetup({drawProfile,longSection,settings}){
@@ -68,7 +68,9 @@ export function openSetup({drawProfile,longSection,settings}){
     <label>Hydraulic engine<select><option value="swmm">SWMM 5.2.4 · Dynamic wave</option>
     <option value="epanet">EPANET 2.2 · Extended period</option></select></label>
     <details><summary>Supported INP inputs</summary>
-      One route of 1–12 circular conduits, free outfall and one inline upstream inflow or the rainfall case below.
+      One route of 1–12 circular conduits, free outfall and an upstream inflow or the rainfall case below.
+      Additional inline FLOW series may enter other junctions. Use distinct names and one series per loaded junction,
+      0–10 m³/s with unit factors and zero baseline. Each must span the same full period.
       DYNWAVE, CMS, midnight start, up to six hours, routing step 1 or 5 s, wet and dry steps 5 s, report step at least 10 s.
       Maximum 64 KiB. No file references or controls.
       Rainfall case only: one hour, one 1 ha surface S draining to upstream J1,
@@ -144,7 +146,7 @@ export function openSetup({drawProfile,longSection,settings}){
     const model=source.source;
     status.textContent=eps?'Validated · '+model.routes[0].pipes.length+' pipes · '+(model.count-1)+' h · hourly · L/s':
       'Validated · '+model.routes[0].pipes.length+' conduit(s) · '+model.step/1000+' s reports · '+model.count*model.step/60000+' min · m³/s'+
-        (model.rain?' · S → J1 · '+(model.mixed?'50% impervious · Horton':'100% impervious')+' · rainfall in mm/h':'');
+        (model.rain?' · S → J1 · '+(model.mixed?'50% impervious · Horton':'100% impervious')+' · rainfall in mm/h':' · '+prepared.inflows.length+' inline flow series');
     run.disabled=false;
   };
   cancel.onclick=()=>{reset();status.textContent='Run cancelled. Ready to run again.';run.focus();};
@@ -213,6 +215,12 @@ export function openSetup({drawProfile,longSection,settings}){
     legend.textContent=eps?'Squares show node heads only. No pipe elevations supplied. Flows signed against source endpoints.':
       'Solid invert · Dashed soffit · Squares show node heads only. Flow is signed from → to. No internal water surface inferred.';
     const lines=[title,basis,status.textContent,legend.textContent];
+    if(source.inflows?.length){
+      const byNode=new Map(source.inflows.map(item=>[item.node,item.series]));
+      const inputs=pipes.filter(pipe=>byNode.has(pipe.from)).map(pipe=>byNode.get(pipe.from)+' → '+pipe.from);
+      panel.querySelector('p').textContent=basis+' · Inflows (m³/s) · '+inputs.join(' · ');
+      for(const input of inputs)lines.push('Inflow (m³/s) · '+input);
+    }
     if(model.rain){
       const surface='S → J1 · '+(model.mixed?'50% impervious · Horton':'100% impervious')+
         ' · Rain '+result.sample('rainfall','S',stamp).toFixed(3)+' mm/h'+

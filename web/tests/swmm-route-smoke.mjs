@@ -106,6 +106,20 @@ for(const engine of [chromium,firefox]){
         if(text===prepared[3].text)assert.match(await dialog.locator('tbody').textContent(),/00127/);
       }
     }
+    const lateral=prepared[11];
+    await load(lateral.text);await wait(/Validated.*2 inline flow series/);
+    await run.click();await wait(/359 saved frames/);await open.click();
+    await slider.evaluate(el=>{el.value='149';el.dispatchEvent(new Event('input'));});
+    const [lateralFile]=await Promise.all([page.waitForEvent('download'),button('Download SVG').click()]);
+    const lateralSvg=await readFile(await lateralFile.path(),'utf8');
+    for(const part of ['00:25:00','INFLOW → 00127','LATERAL → B.02','+0.01222659','+0.03135325','0.318278']){
+      assert((await dialog.textContent()).includes(part),part);
+      assert(lateralSvg.includes(part),part);
+    }
+    if(process.env.SIM_EVIDENCE)await writeFile(process.env.SIM_EVIDENCE+'/'+engine.name()+'-lateral.svg',lateralSvg);
+    await load(lateral.text.replace('INFLOW  01:00','INFLOW  01:01'));
+    await wait(/Unsupported input/);assert(await run.isDisabled()&&await open.isDisabled());
+    assert.equal(await dialog.locator('svg').count(),0);
     await load(prepared[8].text);await wait(/Validated/);await run.click();await wait(/720 saved frames/);await open.click();
     await slider.evaluate(el=>{el.value='294';el.dispatchEvent(new Event('input'));});
     assert.match(await dialog.locator('h3').textContent(),/00:49:10/);

@@ -61,7 +61,7 @@ series_types = {
 }
 
 
-def execute(folder, model, mapping, field, contract, negative, rain):
+def execute(folder, model, mapping, field, contract, negative, rain, lateral):
     start, interval, span, endpoints = contract
     node_ids = {a['id']: a[field] for a in mapping if a['kind'] == 'node'}
     path = folder / 'input.inp'
@@ -110,11 +110,26 @@ def execute(folder, model, mapping, field, contract, negative, rain):
         assert all(math.isfinite(v) for row in samples for v in row)
         runoff, routing, quality = c.c_float(), c.c_float(), c.c_float()
         check(lib.swmm_getMassBalErr(c.byref(runoff), c.byref(routing), c.byref(quality)))
-        if rain:
+        if rain or lateral:
             check(lib.swmm_report())
+        if lateral:
+            assert abs(routing.value) < 1 and steps == 3600
+            print('  00:25', field, {item['id'] + ':' + item['kind']: col[149]
+                  for item, col in zip(mapping, samples, strict=True)})
         return steps, times, samples, (runoff.value, routing.value)
     finally:
         check(lib.swmm_close())
+
+
+
+def check_lateral_volume(folder):
+    # Report rounds millions of litres to three decimals, equivalent to 1 m³.
+    report = (folder / 'model.rpt').read_text().split('Flow Routing Continuity', 1)[1]
+    assert '10^6 ltr' in report.splitlines()[0]
+    total, = [float(row.split()[-1])*1000 for row in report.splitlines() if 'External Inflow' in row]
+    upstream = 600 * 0.016 + 1200 * 0.012 + 600 * 0.011 + 1200 * 0.010
+    side = 3600 * 0.011
+    assert abs(total - upstream - side) <= 0.5
 
 
 def rain_balance(folder, mixed):
@@ -145,12 +160,17 @@ for case in cases:
     contract = source_contract(case['text'])
     rain = '[RAINGAGES]' in case['text']
     mixed = '[EVAPORATION]' in case['text']
+    lateral = 'B.02 FLOW LATERAL' in case['text']
     with TemporaryDirectory() as tmp:
         folder = Path(tmp)
-        steps, times, original, balance = execute(folder, case['text'], case['mapping'], 'id', contract, negative, rain)
+        steps, times, original, balance = execute(folder, case['text'], case['mapping'], 'id', contract, negative, rain, lateral)
+        if lateral:
+            check_lateral_volume(folder)
         source_depths = rain_balance(folder, mixed) if rain else None
         n, stamps, converted, normalized_balance = execute(
-            folder, case['normalized'], case['mapping'], 'solverId', contract, negative, rain)
+            folder, case['normalized'], case['mapping'], 'solverId', contract, negative, rain, lateral)
+        if lateral:
+            check_lateral_volume(folder)
         if rain:
             assert rain_balance(folder, mixed) == source_depths
     assert (steps, times) == (n, stamps)
