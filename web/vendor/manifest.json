@@ -58,6 +58,11 @@
       "version": "4.0.9",
       "source": "https://github.com/emscripten-core/emscripten/tree/4.0.9",
       "license": "MIT with bundled C runtime and compiler notices in swmm-5.2.4/NOTICES.txt"
+    },
+    "OWA EPANET": {
+      "version": "2.2",
+      "source": "https://github.com/OpenWaterAnalytics/EPANET/tree/4d8d82ddc260fce216af9321fc3d9a4646ac6827",
+      "license": "MIT, see epanet-2.2/NOTICES.txt including Emscripten 4.0.9 runtime terms"
     }
   },
   "files": [
@@ -215,6 +220,21 @@
       "path": "swmm-5.2.4/swmm-5.2.4.wasm",
       "bytes": 455121,
       "sha256": "f1e9dfcd40c1fddd041787dbe30c05487e1f5316a3fa01bb408a7fc9b5acff50"
+    },
+    {
+      "path": "epanet-2.2/NOTICES.txt",
+      "bytes": 31045,
+      "sha256": "e3124ffb0543b7be54af618353aa555f79470607009119706dee333a785e0431"
+    },
+    {
+      "path": "epanet-2.2/epanet.js",
+      "bytes": 55783,
+      "sha256": "08b56426a2032a6aac28580e9b5f22b6ee2bd5e0b40154205c33bf2e5928f792"
+    },
+    {
+      "path": "epanet-2.2/epanet.wasm",
+      "bytes": 154553,
+      "sha256": "381da92e890ebe9794461120c35f84923768f71fb12bf96adf8013d4a76c6fec"
     }
   ]
 }

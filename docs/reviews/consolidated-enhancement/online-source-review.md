@@ -55,3 +55,14 @@ f2e3078f1f8ba3b5b1ae11121a11933781d3577037306414230bbf970868e63e  web/assets/swm
 DATA-15 adds fixed in-app routing and focus to the assignment control. Proposed digest pending review
 
 0091eb99c165df8842f437c8a03075c8790e0e2caf363be4e7142e14fb4e99bb  web/assets/project-home.js
+
+### SIM-18 · Additional pending review
+
+Simulation setup offers two fixed engine choices. EPANET uses a separate strict input contract and a dedicated worker instance. The caller and worker verify model identity. Elapsed time and derived outputs remain local. The worker chooses from two literal first-party module and WASM paths. Only the validated build token is in the request, redirects and credentials are disabled for WASM, and exact binary hashes are enforced. See validation/epanet/README.md for source, compiler, notices, output units, resource limits and reproducibility. These new candidate hashes supersede prior entries and do not grant approval.
+
+```
+49700a3b9db95773dfea0dcde5f71c65ed9dfc7b3f133192c3bed4f8cb680c7a  web/assets/epanet-core.js
+9a494a70d1ea4e6c437442aacd3070c4da62b43b726d3dff52bd3e38b031f042  web/assets/swmm-worker.js
+5f5472e21cb9253474aa6ff909ddcf7ee88ea6a628ae26119e07e48ecd16deab  web/assets/swmm-simulation.js
+8afec6959d30577aafafb2e6dc30adfee8446d10407a02f59b0c7e8d0681a123  web/vendor/manifest.json
+```

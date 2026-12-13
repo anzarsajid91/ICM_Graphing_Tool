@@ -19,3 +19,27 @@ Two fresh SDK extractions produced identical glue (55,785 bytes) and WASM (154,5
 Chromium 140.0.7339.186 and Firefox 141.0 matched all 15 scalar results per orientation, maximum absolute error zero against the double-precision native CSV in each case. Each engine/case recorded 14 fixed loopback GETs including the interrupted request, with zero unexpected requests. Invalid file rejection, cancellation, clean retry, repeated execution, owned input, off-grid lookup and nine malformed reply mutations per control passed. The combined fixture pilot now connects this worker to the existing plot independently of the CSV test. No general INP, production execution, pump, transient or ICM equivalence claims.
 
 The tank control additionally checks signed discharge, head, stored volume and the source link status on five exact hydraulic events. The worker reads EN_TANKVOLUME and EN_STATUS separately from heads and flows. Reply validation uses the known cylindrical geometry, 5 L/s demand and timed isolation schedule for this input only. Sampling returns null between events. Test mutations include a valid binary status at the wrong time and a 0.01 m³ intermediate volume drift small enough to pass the geometry tolerance, but inconsistent with the interval flow. See the [tank evidence](../../docs/reviews/consolidated-enhancement/evidence/epanet-eps/README.md#sim-09--timed-isolation-and-storage).
+
+## SIM-18 · Application route qualification
+
+The application path is distinct from the three exact worker controls above. Network Schematic → Simulation setup → EPANET 2.2 accepts a local series route, including arbitrary supported IDs, and a user-declared head datum. Run simulation and open the long section. Step the elapsed-time slider using the arrow keys. Download SVG records the current sample, datum, engine, run, model hash, chainage, nominal pipe endpoints, signed flows and node heads. Pipe elevations and calendar times are unknown. No pressure transient calculation is performed. The existing schematic remains unchanged.
+
+Supported input follows [route-series.inp](../../docs/reviews/consolidated-enhancement/evidence/epanet-eps/route-series.inp). ASCII up to 4 KiB, one reservoir, 1–12 open pipes with zero minor loss, one terminal demand and one inline pattern including the final scheduled multiplier, LPS, H-W, hourly hydraulic and pattern steps over one to six hours. Other sections, branched systems, pumps, tanks, controls and external files are rejected on this path. A tank and control are still qualified only in the isolated worker. The route validator is intentionally strict. Parsing does not establish solver acceptance.
+
+The 32 MiB worker with a 30 s timeout receives an owned input copy. It rejects warnings, wrong engine, direction, timestep or units and verifies identity independently. A fixed same-origin WASM download must match the pinned digest. The signed result index uses elapsed milliseconds from hydraulic start, never a synthetic project date. Results require demand balance within 1e-6 L/s, nonnegative junction pressure head, descending head and accumulated head within 0.01 m of a separate series calculation using the pinned engine's SI conversion. Very small flows can fail the demand residual even without a toolkit warning. Rejected runs do not supply profiles or exports. The independent native comparison retains the conventional 10.67 coefficient on its specified three-pipe fixture. The runtime uses EPANET 2.2 hydcoeffs.c and types.h constants (4.727, 0.3048 m/ft and 28.317 L/s per ft³/s). Rounding early would bias the 12 km first-pipe control by over 0.01 m.
+
+From repository root, run the pinned build above, then use the following checks with a scratch directory and the local test server environment as in the SWMM route instructions. No project data is required.
+
+```sh
+set -eu
+tmp=$(mktemp -d)
+tar -xzf validation/epanet/toolchain/epanet.tar.gz -C "$tmp" --strip-components=1
+cc -O2 -fPIC -shared -I "$tmp/include" "$tmp"/src/*.c "$tmp"/src/util/*.c -o "$tmp/libepanet.so" -lm
+python validation/epanet/route-native.py "$tmp/libepanet.so" > "$tmp/result.csv"
+cmp "$tmp/result.csv" docs/reviews/consolidated-enhancement/evidence/epanet-eps/route-series.csv
+node validation/epanet/route-contract.mjs
+python validation/swmm/package-candidate.py --check
+node web/tests/epanet-route-smoke.mjs
+```
+
+Candidate packaging shares the pinned compiler and notice checks with SWMM. The emitted JS removes only the same two blank-line spaces. The delivered WASM is byte-identical. The browser inventory includes OWA EPANET 2.2 and the MIT licence, authors and compiler/runtime notices in web/vendor/epanet-2.2/NOTICES.txt. Redistribution and protected release remain subject to the repository review process.

@@ -16,8 +16,8 @@ function solve(api,bytes,model){
   try{
     check(api.ccall('EN_open','number',['number','string','string','string'],[project,'/input.inp','/report.rpt','']));
     check(api._EN_getflowunits(project,p));expect(5); // EN_LPS
-    check(api._EN_getcount(project,0,p));expect(3);
-    check(api._EN_getcount(project,2,p));expect(2);
+    check(api._EN_getcount(project,0,p));expect(model.assets.filter(a=>a.kind==='node').length);
+    check(api._EN_getcount(project,2,p));expect(model.assets.filter(a=>a.kind==='link').length);
     function index(kind,id){
       check(api.ccall('EN_get'+kind+'index','number',['number','string','number'],[project,id,p]));
       return integer();

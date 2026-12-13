@@ -2,7 +2,7 @@
 const suffix=new URL(import.meta.url).search;
 let sequence=0;
 
-function download(graph,lines,description){
+function download(graph,lines,description,eps){
   const svg=document.createElementNS(graph.namespaceURI,'svg');
   // Reserve width for long source IDs and arbitrary named vertical datums.
   // Keep each endpoint and the complete datum together in the exported text.
@@ -30,7 +30,7 @@ function download(graph,lines,description){
   svg.append(copy);
   const link=document.createElement('a');
   link.href=URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)],{type:'image/svg+xml'}));
-  link.download='swmm-profile.svg';link.click();
+  link.download=eps?'epanet-profile.svg':'swmm-profile.svg';link.click();
   setTimeout(()=>URL.revokeObjectURL(link.href),1000);
 }
 
@@ -39,14 +39,16 @@ export function openSetup({drawProfile,longSection,settings}){
   dialog.className='ns-simulation';
   dialog.setAttribute('aria-labelledby','sim-title');
   dialog.innerHTML=`<h2 id="sim-title">Simulation setup</h2>
-    <p>SWMM 5.2.4 · Run a local route without changing the open network.</p>
+    <p>Run a local route without changing the open network.</p>
+    <label>Hydraulic engine<select><option value="swmm">SWMM 5.2.4 · Dynamic wave</option>
+    <option value="epanet">EPANET 2.2 · Extended period</option></select></label>
     <details><summary>Supported INP inputs</summary>
       One route of 1–12 circular conduits, one inline upstream inflow, free outfall.
       DYNWAVE, CMS, midnight start, up to six hours, routing step 1 or 5 s, report step at least 10 s.
       Maximum 64 KiB. No file references, controls or catchments. Only saved model times are shown.
       Results require no warnings, all steps converged and absolute routing continuity error below 1%
       (a conservative workbench screening limit).</details>
-    <div class="sim-row"><label>SWMM model (.inp)<input type="file" accept=".inp"></label>
+    <div class="sim-row"><label>Local model (.inp)<input type="file" accept=".inp"></label>
     <label>Vertical datum (m)<input type="text" maxlength="80" autocomplete="off" placeholder="Enter the model datum"></label></div>
     <p role="status">Choose a local model and enter its vertical datum.</p>
     <div class="sim-row"><button class="sim-run" disabled>Run simulation</button><button disabled>Cancel run</button>
@@ -58,6 +60,10 @@ export function openSetup({drawProfile,longSection,settings}){
     <p>Solid invert · Dashed soffit · Squares show node heads only. Flow is signed from → to. No internal water surface inferred.</p>
     <div class="sim-scroll" tabindex="0" role="region" aria-label="Saved hydraulic results">
     <table><thead><tr><th>Conduit</th><th>From → to</th><th>From head (m)</th><th>To head (m)</th><th>Flow (m³/s)</th></tr></thead><tbody></tbody></table></div></section>`;
+  const engine=dialog.querySelector('select');
+  const help=dialog.querySelector('details');
+  const swmmHelp=help.lastChild.textContent;
+  const epsHelp='One reservoir and 1–12 open pipes in series. One terminal demand and one inline pattern with a factor per saved hour, including the final hour. LPS, Hazen–Williams, 1–6 hours, hourly pattern and hydraulic steps. Maximum 4 KiB. No external files, controls, local losses or tanks. Times are elapsed from hydraulic start. A valid input may still fail pressure, head-loss or demand checks.';
   const [file,datum,slider]=dialog.querySelectorAll('input');
   const [run,cancel,open,close,save]=dialog.querySelectorAll('button');
   const status=dialog.querySelector('[role=status]'),panel=dialog.querySelector('section');
@@ -73,6 +79,10 @@ export function openSetup({drawProfile,longSection,settings}){
   }
   close.onclick=()=>dialog.close();
   dialog.onclose=()=>{source=null;reset();dialog.remove();};
+  engine.onchange=()=>{
+    help.lastChild.textContent=engine.value==='epanet'?epsHelp:swmmHelp;
+    file.onchange();
+  };
   file.onchange=datum.oninput=async()=>{
     source=null;reset();
     const current=revision,input=file.files[0],name=datum.value.trim();
@@ -80,13 +90,16 @@ export function openSetup({drawProfile,longSection,settings}){
     status.textContent='Validating model…';
     try{
       if(!input.size||input.size>65536||/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/u.test(name))throw Error();
-      const core=await import('./swmm-core.js'+suffix);
+      const eps=engine.value==='epanet';
+      if(eps&&input.size>4096)throw Error();
+      const core=eps?await import('./epanet-core.js'+suffix):await import('./swmm-core.js'+suffix);
       const bytes=new Uint8Array(await input.arrayBuffer());
       const prepared=await core.prepareRoute(bytes,name);
       if(current!==revision)return;
       source={core,bytes,...prepared};
       const model=source.source;
-      status.textContent='Validated · '+model.routes[0].pipes.length+' conduit(s) · '+model.step/1000+' s reports · '+model.count*model.step/60000+' min · m³/s';
+      status.textContent=eps?'Validated · '+model.routes[0].pipes.length+' pipes · '+(model.count-1)+' h · hourly · L/s':
+        'Validated · '+model.routes[0].pipes.length+' conduit(s) · '+model.step/1000+' s reports · '+model.count*model.step/60000+' min · m³/s';
       run.disabled=false;
     }catch{if(current===revision)status.textContent='Unsupported input. Check the INP format, size and supported route requirements.';}
   };
@@ -101,14 +114,25 @@ export function openSetup({drawProfile,longSection,settings}){
     }
     try{
       worker=new Worker(new URL('./swmm-worker.js'+suffix,import.meta.url),{type:'module'});
-      run.disabled=true;cancel.disabled=false;status.textContent='Running dynamic wave locally…';
+      run.disabled=true;cancel.disabled=false;status.textContent=model.eps?'Running extended period locally…':'Running dynamic wave locally…';
       worker.onerror=worker.onmessageerror=fail;timer=setTimeout(fail,30000);
       worker.onmessage=({data})=>{
         if(current!==revision||!worker)return;
         try{
-          if(data.solverHash!==solverHash)throw Error();
+          if(data.solverHash!==solverHash||data.run!==id||data.hash!==hash)throw Error();
+          if(model.eps&&data.error===true&&data.reason==='hydraulic-screen'){
+            stop();
+            status.textContent='Results withheld. Check pressure, falling head, demand balance (0.000001 L/s) and Hazen–Williams head difference (0.01 m). Very low flows may fail these limits.';
+            return;
+          }
           const checked=core.indexReply(data,id,{...model,hash});
           stop();
+          if(model.eps){
+            result=core.validateRoute(checked,model);
+            open.disabled=false;
+            status.textContent=checked.count+' saved frames · demand and head checks passed';
+            return;
+          }
           const diagnostics=checked.warnings+' warnings · '+checked.failedSteps+' unconverged steps · routing continuity error '+checked.continuity.toFixed(5)+'%';
           if(!core.profileEligible(checked)){
             status.textContent='Results withheld · '+diagnostics;return;
@@ -118,7 +142,7 @@ export function openSetup({drawProfile,longSection,settings}){
         }catch{fail();}
       };
       const copy=bytes.slice();
-      worker.postMessage({bytes:copy,run:id,datum:model.datum,hash,solverHash},[copy.buffer]);
+      worker.postMessage({engine:model.eps?'epanet':'swmm',bytes:copy,run:id,datum:model.datum,hash,solverHash},[copy.buffer]);
     }catch{fail();}
   };
   function draw(){
@@ -126,10 +150,12 @@ export function openSetup({drawProfile,longSection,settings}){
     save.onclick=null;
     const model=source.source,pipes=model.routes[0].pipes;
     const stamp=model.first+Number(slider.value)*model.step;
-    const clock=new Date(stamp).toISOString().slice(0,19).replace('T',' ');
-    const title='SWMM 5.2.4 · Run '+result.run+' · '+clock+' model clock · '+result.hash.slice(0,12);
+    const eps=model.eps,unit=eps?'L/s':'m³/s';
+    const clock=new Date(stamp).toISOString().slice(eps?11:0,19).replace('T',' ');
+    const timeBasis=eps?' elapsed':' model clock';
+    const title=(eps?'EPANET 2.2':'SWMM 5.2.4')+' · Run '+result.run+' · '+clock+timeBasis+' · '+result.hash.slice(0,12);
     const basis='Head datum (m) · '+model.datum;
-    slider.setAttribute('aria-valuetext',clock+' model clock, frame '+(+slider.value+1)+' of '+result.count);
+    slider.setAttribute('aria-valuetext',clock+timeBasis+', frame '+(+slider.value+1)+' of '+result.count);
     const [start,selected,end]=panel.querySelector('.sim-times').children;
     const hhmmss=ms=>new Date(ms).toISOString().slice(11,19);
     start.textContent=hhmmss(model.first);
@@ -137,15 +163,22 @@ export function openSetup({drawProfile,longSection,settings}){
     end.textContent=hhmmss(model.first+(result.count-1)*model.step);
     panel.querySelector('h3').textContent=title;panel.querySelector('p').textContent=basis;
     const values=[pipes[0].from,...pipes.map(p=>p.to)].map(node=>({node,level:result.sample('node',node,stamp)}));
-    const lines=[title,basis,status.textContent,panel.querySelectorAll('p')[1].textContent];
+    panel.querySelector('th:last-child').textContent='Flow ('+unit+')';
+    const legend=panel.querySelectorAll('p')[1];
+    legend.textContent=eps?'Squares show node heads only. No pipe elevations supplied. Flows signed against source endpoints.':
+      'Solid invert · Dashed soffit · Squares show node heads only. Flow is signed from → to. No internal water surface inferred.';
+    const lines=[title,basis,status.textContent,legend.textContent];
+    if(eps)lines.push('Station order from reservoir · '+pipes[0].from+' to '+pipes.at(-1).to+' · Hazen–Williams');
     body.replaceChildren();
     pipes.forEach((pipe,i)=>{
       const flow=result.sample('link',pipe.id,stamp);
-      const cells=[pipe.id,pipe.from+' → '+pipe.to,values[i].level.toFixed(6),values[i+1].level.toFixed(6),
+      const reversed=eps&&pipe.sourceFrom!==pipe.from;
+      const from=eps?pipe.sourceFrom:pipe.from,to=eps?pipe.sourceTo:pipe.to;
+      const cells=[pipe.id,from+' → '+to,values[reversed?i+1:i].level.toFixed(6),values[reversed?i:i+1].level.toFixed(6),
         (flow>0?'+':'')+flow.toFixed(8)+(flow<0?' reverse':'')];
       const row=body.insertRow();
       for(const text of cells)row.insertCell().textContent=text;
-      lines.push(cells[0]+' · '+cells[1], 'Heads '+cells[2]+' → '+cells[3]+' m     Flow '+cells[4]+' m³/s');
+      lines.push(cells[0]+' · '+cells[1], 'Heads '+cells[2]+' → '+cells[3]+' m     Flow '+cells[4]+' '+unit);
     });
     plot.replaceChildren();
     drawProfile(plot,longSection({nodes:[]},pipes),settings,{values},'swmm-route');
@@ -168,8 +201,28 @@ export function openSetup({drawProfile,longSection,settings}){
         if(Math.abs(mid[0]-mid[1])>28)label.setAttribute('y',(mid[0]+mid[1])/2+4);
       }
     }
+    if(eps){
+      // Keep labels within the space halfway to neighbouring stations.
+      const markers=Array.from(graph.querySelectorAll('rect > title'),el=>el.parentElement);
+      const x=el=>Number(el.getAttribute('x'))+Number(el.getAttribute('width'))/2;
+      markers.forEach((marker,i)=>{
+        const name=marker.textContent.split(' · ')[0];
+        const left=i?(x(markers[i-1])+x(marker))/2:76;
+        const right=i+1<markers.length?(x(marker)+x(markers[i+1]))/2:850;
+        const size=name.length*12+4;
+        if(size>right-left)return;
+        const label=document.createElementNS(graph.namespaceURI,'text');
+        label.setAttribute('x',Math.min(right-size,Math.max(left,x(marker)-size/2)));
+        const y=Number(marker.getAttribute('y'));
+        label.setAttribute('y',y>60?y-6:y+25);
+        label.setAttribute('font-size',13);label.setAttribute('fill','#075d71');
+        label.setAttribute('stroke','white');label.setAttribute('stroke-width',3);
+        label.setAttribute('paint-order','stroke');label.textContent=name;
+        graph.append(label);
+      });
+    }
     plot.replaceChildren(graph);
-    save.onclick=()=>download(graph,lines,'Source SHA-256 '+result.hash+' · Normalized SHA-256 '+source.solverHash);
+    save.onclick=()=>download(graph,lines,'Source SHA-256 '+result.hash+(eps?'':' · Normalized SHA-256 '+source.solverHash),eps);
   }
   open.onclick=()=>{
     panel.hidden=false;slider.max=result.count-1;slider.value=0;draw();slider.focus();
