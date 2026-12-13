@@ -34,6 +34,31 @@ function download(graph,lines,description,eps){
   setTimeout(()=>URL.revokeObjectURL(link.href),1000);
 }
 
+// Only explain an existing rejection. Never edit the INP, retry a subset or
+// display parser errors, source records or file paths.
+function rejectionHint(bytes,eps){
+  const lines=new TextDecoder().decode(bytes).split(/\r?\n/).map(line=>line.split(';')[0].trim());
+  const headers=new Set(lines.filter(line=>line.startsWith('[')).map(line=>line.toUpperCase()));
+  const rain=!eps&&['[RAINGAGES]','[SUBCATCHMENTS]','[SUBAREAS]','[INFILTRATION]'].some(key=>headers.has(key));
+  const external=headers.has('[FILES]')||lines.some(line=>/^(?:\S+\s+FILE\s+|HYDRAULICS\s+(?:USE|SAVE)\s+|MAP\s+\S+|\S+\s+(?:INTENSITY|VOLUME|CUMULATIVE)\s+\S+\s+\S+\s+FILE\s+)/i.test(line));
+  if(rain||external){
+    const reason=rain?'Rainfall and catchments must match the supported one-hour surface and gauge settings. ':'';
+    return reason+(external?'External files are unsupported. ':'')+
+      'Use a solver that supports the complete model. Do not remove required inputs to run here.';
+  }
+  if(headers.has('[CONTROLS]')||headers.has('[RULES]')||headers.has('[PUMPS]')||headers.has('[TANKS]')||headers.has('[VALVES]')){
+    return 'This route cannot model controls, pumps, tanks or valves. Use a solver that preserves those features.';
+  }
+  if(eps&&headers.has('[CONDUITS]'))return 'Check the hydraulic engine. Select SWMM for a drainage route with conduits.';
+  if(!eps&&headers.has('[PIPES]'))return 'Check the hydraulic engine. Select EPANET for a reservoir and pipes in series.';
+  const required=eps?['[JUNCTIONS]','[RESERVOIRS]','[PIPES]','[PATTERNS]','[OPTIONS]','[TIMES]','[END]']:
+    ['[JUNCTIONS]','[OUTFALLS]','[CONDUITS]','[XSECTIONS]','[OPTIONS]','[REPORT]','[INFLOWS]','[TIMESERIES]'];
+  const missing=required.filter(key=>!headers.has(key));
+  if(missing.length)return 'Check the INP format. Required sections missing or unrecognised: '+missing.join(', ')+'.';
+  return eps?'Check the INP format, uppercase sections, OPEN pipes and one terminal demand. Include one pattern factor per hour from hour zero through the final hour.':
+    'Check the INP format, OPTIONS and REPORT settings. Use one inline upstream flow series with increasing HH:MM samples from 00:00 through the exact end time.';
+}
+
 export function openSetup({drawProfile,longSection,settings}){
   const dialog=document.createElement('dialog');
   dialog.className='ns-simulation';
@@ -43,9 +68,13 @@ export function openSetup({drawProfile,longSection,settings}){
     <label>Hydraulic engine<select><option value="swmm">SWMM 5.2.4 · Dynamic wave</option>
     <option value="epanet">EPANET 2.2 · Extended period</option></select></label>
     <details><summary>Supported INP inputs</summary>
-      One route of 1–12 circular conduits, one inline upstream inflow, free outfall.
-      DYNWAVE, CMS, midnight start, up to six hours, routing step 1 or 5 s, report step at least 10 s.
-      Maximum 64 KiB. No file references, controls or catchments. Only saved model times are shown.
+      One route of 1–12 circular conduits, free outfall and one inline upstream inflow or the rainfall case below.
+      DYNWAVE, CMS, midnight start, up to six hours, routing step 1 or 5 s, wet and dry steps 5 s, report step at least 10 s.
+      Maximum 64 KiB. No file references or controls.
+      Rainfall case only: one hour, one 1 ha surface S draining to upstream J1,
+      100% impervious or the supported 50% impervious Horton configuration.
+      Gauge G uses inline RAIN intensities of 0–12 mm/h every 5 minutes including zeros
+      through 01:00. No additional inflows. Absolute runoff continuity error must be below 0.5%. Only saved model times are shown.
       Results require no warnings, all steps converged and absolute routing continuity error below 1%
       (a conservative workbench screening limit).</details>
     <div class="sim-row"><label>Local model (.inp)<input type="file" accept=".inp"></label>
@@ -88,20 +117,35 @@ export function openSetup({drawProfile,longSection,settings}){
     const current=revision,input=file.files[0],name=datum.value.trim();
     if(!input||!name){status.textContent='Choose a local model and enter its vertical datum.';return;}
     status.textContent='Validating model…';
+    const eps=engine.value==='epanet';
+    const limit=eps?4:64;
+    function reject(hint){
+      if(current===revision)status.textContent='Unsupported input. '+hint;
+    }
+    if(!input.size)return reject('The file is empty. Choose a complete local INP.');
+    if(input.size>limit*1024)return reject('This route accepts at most '+limit+' KiB. Choose a complete model within that limit.');
+    if(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/u.test(name))return reject('Enter a vertical datum without control or direction characters.');
+    let core,bytes,prepared;
     try{
-      if(!input.size||input.size>65536||/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/u.test(name))throw Error();
-      const eps=engine.value==='epanet';
-      if(eps&&input.size>4096)throw Error();
-      const core=eps?await import('./epanet-core.js'+suffix):await import('./swmm-core.js'+suffix);
-      const bytes=new Uint8Array(await input.arrayBuffer());
-      const prepared=await core.prepareRoute(bytes,name);
-      if(current!==revision)return;
-      source={core,bytes,...prepared};
-      const model=source.source;
-      status.textContent=eps?'Validated · '+model.routes[0].pipes.length+' pipes · '+(model.count-1)+' h · hourly · L/s':
-        'Validated · '+model.routes[0].pipes.length+' conduit(s) · '+model.step/1000+' s reports · '+model.count*model.step/60000+' min · m³/s';
-      run.disabled=false;
-    }catch{if(current===revision)status.textContent='Unsupported input. Check the INP format, size and supported route requirements.';}
+      core=eps?await import('./epanet-core.js'+suffix):await import('./swmm-core.js'+suffix);
+      bytes=new Uint8Array(await input.arrayBuffer());
+    }catch{
+      if(current===revision)status.textContent=core?'Could not read the local file. Select it again.':'Could not load the model validator. Reload the workbench and try again.';
+      return;
+    }
+    try{
+      prepared=await core.prepareRoute(bytes,name);
+    }catch{
+      if(current===revision)reject(rejectionHint(bytes,eps));
+      return;
+    }
+    if(current!==revision)return;
+    source={core,bytes,...prepared};
+    const model=source.source;
+    status.textContent=eps?'Validated · '+model.routes[0].pipes.length+' pipes · '+(model.count-1)+' h · hourly · L/s':
+      'Validated · '+model.routes[0].pipes.length+' conduit(s) · '+model.step/1000+' s reports · '+model.count*model.step/60000+' min · m³/s'+
+        (model.rain?' · S → J1 · '+(model.mixed?'50% impervious · Horton':'100% impervious')+' · rainfall in mm/h':'');
+    run.disabled=false;
   };
   cancel.onclick=()=>{reset();status.textContent='Run cancelled. Ready to run again.';run.focus();};
   run.onclick=()=>{
@@ -133,7 +177,8 @@ export function openSetup({drawProfile,longSection,settings}){
             status.textContent=checked.count+' saved frames · demand and head checks passed';
             return;
           }
-          const diagnostics=checked.warnings+' warnings · '+checked.failedSteps+' unconverged steps · routing continuity error '+checked.continuity.toFixed(5)+'%';
+          const diagnostics=checked.warnings+' warnings · '+checked.failedSteps+' unconverged steps · routing continuity error '+checked.continuity.toFixed(5)+'%'+
+            (model.rain?' · runoff continuity error '+checked.runoffError.toFixed(5)+'%':'');
           if(!core.profileEligible(checked)){
             status.textContent='Results withheld · '+diagnostics;return;
           }
@@ -168,6 +213,14 @@ export function openSetup({drawProfile,longSection,settings}){
     legend.textContent=eps?'Squares show node heads only. No pipe elevations supplied. Flows signed against source endpoints.':
       'Solid invert · Dashed soffit · Squares show node heads only. Flow is signed from → to. No internal water surface inferred.';
     const lines=[title,basis,status.textContent,legend.textContent];
+    if(model.rain){
+      const surface='S → J1 · '+(model.mixed?'50% impervious · Horton':'100% impervious')+
+        ' · Rain '+result.sample('rainfall','S',stamp).toFixed(3)+' mm/h'+
+        ' · Runoff '+result.sample('runoff','S',stamp).toFixed(8)+' m³/s'+
+        (model.mixed?' · Area-average infiltration '+result.sample('infiltration','S',stamp).toFixed(3)+' mm/h':'');
+      panel.querySelector('p').textContent=basis+' · '+surface;
+      lines.push(surface);
+    }
     if(eps)lines.push('Station order from reservoir · '+pipes[0].from+' to '+pipes.at(-1).to+' · Hazen–Williams');
     body.replaceChildren();
     pipes.forEach((pipe,i)=>{

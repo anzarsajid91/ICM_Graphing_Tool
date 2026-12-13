@@ -28,10 +28,12 @@ const extended=base.replaceAll('01/01/2000','02/29/2024')
   .replace('ROUTING_STEP          00:00:05','ROUTING_STEP          00:00:01')
   .replace('0.013   0    0    0    0','0.013   0.15 0.18 0    0')
   .replace('INFLOW  01:00','INFLOW  06:00');
+const rain=await readFile(new URL('rain.inp',folder),'utf8');
+const pervious=await readFile(new URL('pervious.inp',folder),'utf8');
 const cases=[base,base.replace('100    0.013','175    0.014').replace('0.5    0','0.6    0'),
   base.replaceAll('0.080','0.065'),two,two.replace('80     0.013','120    0.014'),chain(12),
   extended.replace('0.15 0.18','0.00 0.18'),extended,
-  await readFile(new URL('../swmm-route/free-reversal.inp',folder),'utf8')];
+  await readFile(new URL('../swmm-route/free-reversal.inp',folder),'utf8'),rain,pervious];
 const datum='Synthetic local datum';
 const digest=value=>createHash('sha256').update(value).digest('hex');
 const prepared=[];
@@ -66,7 +68,12 @@ for(const text of [
   base.replace('00:00  0.020','FILE arbitrary.dat'),base+'\n[FILES]\nUSE HOTSTART external.dat',
   base+'\n[CONTROLS]\nRULE ABC',base+'\n[OPTIONS]',base+';'.repeat(65536),
   two.replace('00127    FLOW','B.02    FLOW'),two.replace('east-2','00127'),
-  await readFile(new URL('branched.inp',folder),'utf8'),await readFile(new URL('rain.inp',folder),'utf8')
+  await readFile(new URL('branched.inp',folder),'utf8'),
+  rain.replace('00:05 12','00:05 13'),rain.replace('RAIN 00:15 12',''),
+  rain.replace('G INTENSITY','G VOLUME'),rain.replace('TIMESERIES RAIN','FILE external.dat'),
+  rain.replace('S G J1','S G OUT'),rain.replace('1 100 100','1 60 100'),
+  pervious.replace('15 15 4','15 5 4'),pervious.replace('CONSTANT 0','CONSTANT 1'),
+  rain+'\n[INFLOWS]\nJ1 FLOW RAIN FLOW 1 1 0'
 ]){
   assert(!cases.includes(text));
   await assert.rejects(prepareRoute(Buffer.from(text),datum));

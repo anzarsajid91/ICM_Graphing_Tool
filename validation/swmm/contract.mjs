@@ -172,3 +172,12 @@ for(const continuity of [-0.999,0,0.999])assert(profileEligible({...indexed,cont
 assert(!profileEligible({...indexed,warnings:1}));
 assert(!profileEligible({...indexed,converged:false}));
 console.log('PASS dense owned columns and strict continuity, warning and convergence gates');
+
+for(const runoffError of [-0.5,0.5,NaN,undefined])assert(!profileEligible({...indexed,rain:true,runoffError}));
+for(const runoffError of [-0.499,0,0.499])assert(profileEligible({...indexed,rain:true,runoffError}));
+
+for(const [kind,value] of [['rainfall',-1],['rainfall',13],['runoff',-1]]){
+  const altered=structuredClone(surfaceReply);
+  altered.columns.find(c=>c.kind===kind).values[0]=value;
+  assert.throws(()=>indexReply(altered,1,surfaceModel),/Invalid saved surface/);
+}

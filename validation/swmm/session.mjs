@@ -48,6 +48,12 @@ export function indexReply(reply,run,model){
       throw Error('Invalid simulation series');
     series.set(JSON.stringify([kind,id]),values.slice());
   }
+  if(model.rain){
+    const runoff=series.get(JSON.stringify(['runoff','S']));
+    const rate=series.get(JSON.stringify(['rainfall','S']));
+    if(!runoff.every(q=>q>=0)||!rate.every(x=>x>=0&&x<=12))
+      throw Error('Invalid saved surface results');
+  }
   if(model.mixed){
     const rates=series.get(JSON.stringify(['rainfall','S']));
     const losses=series.get(JSON.stringify(['infiltration','S']));
@@ -55,7 +61,7 @@ export function indexReply(reply,run,model){
     if(!losses.every((loss,i)=>loss>=0&&Math.abs(loss-rates[i]/2)<=1e-5))
       throw Error('Unexpected infiltration balance for reference surface');
   }
-  return Object.freeze({run,hash:model.hash,engine:reply.engine,datum:model.datum,runoffError:reply.runoffError,steps:reply.steps,failedSteps:reply.failedSteps,converged:reply.failedSteps===0,continuity:reply.continuity,warnings:reply.warnings,count:time.length,
+  return Object.freeze({run,rain:model.rain,hash:model.hash,engine:reply.engine,datum:model.datum,runoffError:reply.runoffError,steps:reply.steps,failedSteps:reply.failedSteps,converged:reply.failedSteps===0,continuity:reply.continuity,warnings:reply.warnings,count:time.length,
     sample(kind,id,stamp){
       const i=index.get(stamp);
       return i===undefined?null:series.get(JSON.stringify([kind,id]))?.[i]??null;
@@ -64,7 +70,8 @@ export function indexReply(reply,run,model){
 
 // Workbench qualification screen, independent of native convergence status.
 export function profileEligible(result){
-  return result.warnings===0&&result.converged===true&&Math.abs(result.continuity)<1;
+  return result.warnings===0&&result.converged===true&&Math.abs(result.continuity)<1&&
+    (!result.rain||Math.abs(result.runoffError)<0.5);
 }
 
 export function session(createWorker){

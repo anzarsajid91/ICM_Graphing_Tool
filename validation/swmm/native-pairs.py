@@ -17,6 +17,7 @@ cases = json.loads(subprocess.check_output(['node', 'canonical-check.mjs'], cwd=
 lib = c.CDLL(str(Path(sys.argv[1]).resolve()))
 lib.swmm_getSavedValue.restype = c.c_double
 lib.swmm_getValue.restype = c.c_double
+lib.swmm_getMassBalErr.argtypes = [c.POINTER(c.c_float)] * 3
 if lib.swmm_getVersion() != 52004:
     raise RuntimeError('Requires pinned SWMM 5.2.4')
 
@@ -51,7 +52,16 @@ def source_contract(text):
     return start, interval, span, endpoints
 
 
-def execute(folder, model, mapping, field, contract, negative):
+series_types = {
+    'node': (2, 304, 1e-5),
+    'link': (3, 410, 1e-6),
+    'rainfall': (1, 202, 1e-5),
+    'runoff': (1, 205, 1e-6),
+    'infiltration': (1, 204, 1e-5),
+}
+
+
+def execute(folder, model, mapping, field, contract, negative, rain):
     start, interval, span, endpoints = contract
     node_ids = {a['id']: a[field] for a in mapping if a['kind'] == 'node'}
     path = folder / 'input.inp'
@@ -60,14 +70,15 @@ def execute(folder, model, mapping, field, contract, negative):
     try:
         columns = []
         for item in mapping:
-            node = item['kind'] == 'node'
-            index = lib.swmm_getIndex(2 if node else 3, item[field].encode('ascii'))
+            kind = item['kind']
+            object_type, property_code, _ = series_types[kind]
+            index = lib.swmm_getIndex(object_type, item[field].encode('ascii'))
             assert index >= 0
-            if not node:
+            if kind == 'link':
                 for prop, original in zip((401, 402), endpoints[item['id']], strict=True):
                     expected = lib.swmm_getIndex(2, node_ids[original].encode('ascii'))
                     assert expected >= 0 and lib.swmm_getValue(prop, index) == expected
-            columns.append((304 if node else 410, index))
+            columns.append((property_code, index))
         check(lib.swmm_start(1))
         elapsed = c.c_double()
         for _ in range(int(span.total_seconds()) * 2 + 2):
@@ -84,7 +95,7 @@ def execute(folder, model, mapping, field, contract, negative):
             # This exact offset combination failed once even though the
             # printed convergence percentage was rounded to zero.
             assert (failed, steps) == (1, 21601), (failed, steps)
-            return steps, [], []
+            return steps, [], [], None
         assert failed == 0, (failed, steps)
         count = int(lib.swmm_getValue(6, 0))
         # The six-hour reference saves the terminal frame. One-hour cases stop one frame short.
@@ -97,9 +108,32 @@ def execute(folder, model, mapping, field, contract, negative):
         samples = [[lib.swmm_getSavedValue(prop, idx, i) for i in range(1, count + 1)]
                    for prop, idx in columns]
         assert all(math.isfinite(v) for row in samples for v in row)
-        return steps, times, samples
+        runoff, routing, quality = c.c_float(), c.c_float(), c.c_float()
+        check(lib.swmm_getMassBalErr(c.byref(runoff), c.byref(routing), c.byref(quality)))
+        if rain:
+            check(lib.swmm_report())
+        return steps, times, samples, (runoff.value, routing.value)
     finally:
         check(lib.swmm_close())
+
+
+def rain_balance(folder, mixed):
+    report = (folder / 'model.rpt').read_text().split('Flow Routing Continuity', 1)[0].splitlines()
+
+    def depth(label):
+        values = [float(line.split()[-1]) for line in report if label in line]
+        assert len(values) == 1, (label, values)
+        return values[0]
+
+    precipitation = depth('Total Precipitation')
+    evaporation = depth('Evaporation Loss')
+    infiltration = depth('Infiltration Loss')
+    runoff = depth('Surface Runoff')
+    storage = depth('Final Storage')
+    assert abs(precipitation - 3) < 0.001 and evaporation == 0
+    assert abs(infiltration - (1.5 if mixed else 0)) < 0.002
+    assert runoff > 0 and storage > 0 and abs(infiltration + runoff + storage - precipitation) < 0.002
+    return precipitation, evaporation, infiltration, runoff, storage
 
 
 negative_hash = '84e3ae9e58f86a0c20d50fc10d3d384e8b0f15c9a4a198ab8d4b5a86533b3f02'
@@ -109,9 +143,16 @@ for case in cases:
     for text, key in [('text', 'sourceHash'), ('normalized', 'solverHash')]:
         assert hashlib.sha256(case[text].encode('ascii')).hexdigest() == case[key]
     contract = source_contract(case['text'])
+    rain = '[RAINGAGES]' in case['text']
+    mixed = '[EVAPORATION]' in case['text']
     with TemporaryDirectory() as tmp:
-        steps, times, original = execute(Path(tmp), case['text'], case['mapping'], 'id', contract, negative)
-        n, stamps, converted = execute(Path(tmp), case['normalized'], case['mapping'], 'solverId', contract, negative)
+        folder = Path(tmp)
+        steps, times, original, balance = execute(folder, case['text'], case['mapping'], 'id', contract, negative, rain)
+        source_depths = rain_balance(folder, mixed) if rain else None
+        n, stamps, converted, normalized_balance = execute(
+            folder, case['normalized'], case['mapping'], 'solverId', contract, negative, rain)
+        if rain:
+            assert rain_balance(folder, mixed) == source_depths
     assert (steps, times) == (n, stamps)
     if negative:
         print('EXPECTED REJECTION original and normalized: 1 failed step of', steps)
@@ -123,9 +164,26 @@ for case in cases:
         assert len(times) == 720 and steps == 7201
         assert original[pos].index(min(original[pos])) == 294
         assert abs(original[pos][294] + 0.003538619726896286) < 1e-8
-    errors = {'node': 0, 'link': 0}
+    assert all(abs(actual - ref) <= 1e-5 for actual, ref in zip(normalized_balance, balance, strict=True))
+    errors = {}
     for item, actual, ref in zip(case['mapping'], converted, original, strict=True):
         kind = item['kind']
-        errors[kind] = max(errors[kind], max(abs(x-y) for x, y in zip(actual, ref, strict=True)))
-    assert errors['node'] <= 1e-5 and errors['link'] <= 1e-6
+        errors[kind] = max(errors.get(kind, 0), max(abs(x-y) for x, y in zip(actual, ref, strict=True)))
+    assert all(error <= series_types[kind][2] for kind, error in errors.items())
     print(case['sourceHash'][:12], case['solverHash'][:12], steps, len(times)*len(original), errors)
+    if rain:
+        assert steps == 3600 and abs(balance[0]) < 0.5 and abs(balance[1]) < 1
+        surfaces = {item['kind']: samples for item, samples in zip(case['mapping'], original, strict=True)
+                    if item['kind'] not in ('node', 'link')}
+        assert set(surfaces) == ({'rainfall', 'runoff', 'infiltration'} if mixed else {'rainfall', 'runoff'})
+        interval = contract[1].total_seconds()
+        rates = surfaces['rainfall']
+        assert all(rate == (12 if 300 <= i * interval < 1200 else 0) for i, rate in enumerate(rates, 1))
+        assert min(surfaces['runoff']) >= 0 and max(surfaces['runoff']) > 0
+        if mixed:
+            assert all(abs(loss - rate / 2) < 1e-5 for loss, rate in zip(surfaces['infiltration'], rates, strict=True))
+        frame = int(900 / interval) - 1
+        values = {f"{item['kind']} {item['id']}": samples[frame]
+                  for item, samples in zip(case['mapping'], original, strict=True)}
+        print('  00:15', values, 'runoff and routing continuity (%)', balance)
+        print('  Precipitation, evaporation, infiltration, runoff and storage (mm)', source_depths)

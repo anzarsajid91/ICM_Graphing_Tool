@@ -53,7 +53,51 @@ for(const engine of [chromium,firefox]){
     assert(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth));
     await slider.press('ArrowRight');assert.match(await slider.getAttribute('aria-valuetext'),/00:40:10/);
     await datum.fill('Revised datum');assert.equal(await dialog.locator('svg').count(),0);
-    await load('[FILES]\nUSE HOTSTART example.hsf');await wait(/Unsupported/);assert(await run.isDisabled());
+    await load('[FILES]\nUSE HOTSTART example.hsf');await wait(/External files are unsupported/);assert(await run.isDisabled());
+    await load(prepared[9].text.replace('RAIN 00:10 12',''));
+    await wait(/Rainfall and catchments/);
+    assert(await run.isDisabled()&&await open.isDisabled());
+    for(const [i,flow,runoff] of [[9,'0.01602799','0.01724057'],[10,'0.01169731','0.01236294']]){
+      await load(prepared[i].text);await wait(/Validated.*rainfall/);
+      await run.click();await wait(/359 saved frames.*runoff continuity error/);await open.click();
+      // Drive the application's saved-frame control, not a second solver instance.
+      const reference=await readFile('docs/reviews/consolidated-enhancement/evidence/swmm-dynamic-control/'+
+        (i===9?'rain':'pervious')+'.csv','utf8');
+      const rows=reference.trim().split(/\r?\n/).slice(1).map(row=>row.split(','));
+      const frames=await slider.evaluate(el=>{
+        const panel=el.closest('section'),values=[];
+        for(let n=0;n<=Number(el.max);n++){
+          el.value=String(n);el.dispatchEvent(new Event('input'));
+          const cells=Array.from(panel.querySelectorAll('tbody td')).slice(2);
+          const surface=panel.querySelector('p').textContent;
+          values.push([panel.querySelector('h3').textContent,...cells.map(c=>parseFloat(c.textContent)),
+            ...Array.from(surface.matchAll(/(?:Rain|Runoff|infiltration) ([0-9.]+)/g),m=>Number(m[1]))]);
+        }
+        return values;
+      });
+      assert.equal(frames.length,rows.length);
+      const tolerance=[0.00000051,0.00000051,0.0000000051,0.00051,0.0000000051,0.00051];
+      rows.forEach(([,clock,...expected],k)=>{
+        const [title,...actual]=frames[k];
+        assert(title.includes(clock),clock);
+        assert.equal(actual.length,expected.length);
+        expected.forEach((v,j)=>assert(Math.abs(actual[j]-Number(v))<=tolerance[j],clock+' column '+j));
+      });
+      await slider.evaluate(el=>{el.value='89';el.dispatchEvent(new Event('input'));});
+      const evidence=['00:15:00','Rain 12.000 mm/h','Runoff '+runoff+' m³/s','+'+flow];
+      if(i===10)evidence.push('Area-average infiltration 6.000 mm/h');
+      const [sheet]=await Promise.all([page.waitForEvent('download'),button('Download SVG').click()]);
+      const xml=await readFile(await sheet.path(),'utf8');
+      for(const part of evidence){
+        assert((await dialog.textContent()).includes(part),part);
+        assert(xml.includes(part),part);
+      }
+      assert(xml.includes(prepared[i].sourceHash)&&xml.includes(prepared[i].solverHash));
+      if(process.env.SIM_EVIDENCE){
+        const prefix=process.env.SIM_EVIDENCE+'/'+engine.name()+'-surface-'+i;
+        await page.screenshot({path:prefix+'.png'});await writeFile(prefix+'.svg',xml);
+      }
+    }
     for(const [text,pattern] of [[prepared[3].text,/saved frames/],[prepared[6].text,/1440 saved frames/],[prepared[7].text,/withheld.*1 unconverged/],[control.replaceAll('0.020','0').replaceAll('0.080','0.00000001'),/withheld.*-4\.2/]]){
       await load(text);await wait(/Validated/);await run.click();await wait(pattern);
       if((await status.textContent()).includes('withheld'))assert(await open.isDisabled());

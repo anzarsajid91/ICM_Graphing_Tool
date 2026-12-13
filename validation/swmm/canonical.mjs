@@ -13,9 +13,11 @@ export async function prepareRoute(input,datum){
   const bytes=new Uint8Array(input);
   const {model:source,sections:rows}=inspectInput(bytes,datum);
   const route=source.routes[0];
-  if(source.rain||source.routes.length!==1||route.pipes.length>12||
-      rows.get('INFLOWS').length!==1||rows.get('INFLOWS')[0][0]!==route.pipes[0].from||
-      rows.get('OUTFALLS')[0][2]!=='FREE')throw Error('Expected one free-outfall route and one upstream flow');
+  const direct=rows.get('INFLOWS');
+  const validSource=source.rain?route.pipes[0].from==='J1':
+    direct.length===1&&direct[0][0]===route.pipes[0].from;
+  if(!validSource||source.routes.length!==1||route.pipes.length>12||
+      rows.get('OUTFALLS')[0][2]!=='FREE')throw Error('Expected one free-outfall route and one upstream input');
   const opts=new Map(rows.get('OPTIONS'));
   if(source.count*source.step>6*3600000||source.step<10000||
      !/^\d\d\/\d\d\/20\d\d$/.test(opts.get('START_DATE'))||
@@ -29,8 +31,14 @@ export async function prepareRoute(input,datum){
     throw Error('Require complete, bounded inline inflow');
   const nodes=new Map(),links=new Map();
   const mapping=source.assets.map(({kind,id})=>{
+    // The validated surface references S and drains to J1. No free-form
+    // identifiers are forwarded from the hydrology sections.
+    if(kind!=='node'&&kind!=='link'){
+      if(!source.rain||id!=='S')throw Error('Unknown hydrology identity');
+      return {kind,id,solverId:'S'};
+    }
     const ids=kind==='node'?nodes:links;
-    const solverId=(kind==='node'?'N':'L')+(ids.size+1);
+    const solverId=source.rain&&kind==='node'&&id==='J1'?'J1':(kind==='node'?'N':'L')+(ids.size+1);
     ids.set(id,solverId);
     return {kind,id,solverId};
   });
@@ -46,8 +54,16 @@ export async function prepareRoute(input,datum){
   section('CONDUITS',(id,from,to,length,n,us,ds)=>[links.get(id),nodes.get(from),nodes.get(to),
     bounded(length,10,5000),bounded(n,0.008,0.04),bounded(us,0,10),bounded(ds,0,10),0,0]);
   section('XSECTIONS',(id,shape,d)=>[links.get(id),'CIRCULAR',bounded(d,0.1,5),0,0,0,1]);
-  section('INFLOWS',id=>[nodes.get(id),'FLOW','Q1','FLOW',1,1,0]);
-  section('TIMESERIES',(id,clock,q)=>['Q1',clock,bounded(q,0,10)]);
+  if(source.rain){
+    // validateInputs already requires the exact independently tested rows.
+    for(const name of ['RAINGAGES','SUBCATCHMENTS','SUBAREAS','INFILTRATION'])
+      section(name,(...fields)=>fields);
+    if(source.mixed)section('EVAPORATION',()=>['CONSTANT',0]);
+    section('TIMESERIES',(id,clock,q)=>['RAIN',clock,bounded(q,0,12)]);
+  }else{
+    section('INFLOWS',id=>[nodes.get(id),'FLOW','Q1','FLOW',1,1,0]);
+    section('TIMESERIES',(id,clock,q)=>['Q1',clock,bounded(q,0,10)]);
+  }
   section('REPORT',(key,value)=>[key,value]);
   const solverBytes=new TextEncoder().encode(output.join('\n')+'\n');
   const solver=inspect(solverBytes,datum);

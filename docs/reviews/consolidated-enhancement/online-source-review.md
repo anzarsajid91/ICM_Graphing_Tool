@@ -10,13 +10,15 @@ Pending maintainer review. All prior candidate digests below are historical. Ver
 | web/assets/project-home.js | Source only | `0091eb99c165df8842f437c8a03075c8790e0e2caf363be4e7142e14fb4e99bb` |
 | web/assets/precision-workbench.js | SC-03 | `ae1f9ef1252a4b2ee8a2c2073cd16397348de87d750ee475b87c315108b7a286` |
 | web/assets/network-schematic.js | SC-03 | `f315f7f8aee93207d07ea4c4b5469086cf856972dbc8d763ff621dca1fcd0fb9` |
-| web/assets/swmm-simulation.js | Source only | `5f5472e21cb9253474aa6ff909ddcf7ee88ea6a628ae26119e07e48ecd16deab` |
+| web/assets/swmm-simulation.js | Source only | `94c519f7c9e8951cbe6684640c0cf8bb2afd94a147cb208d97b21fcd9462acfa` |
 | web/assets/swmm-worker.js | Source only | `9a494a70d1ea4e6c437442aacd3070c4da62b43b726d3dff52bd3e38b031f042` |
 | web/vendor/manifest.json | SC-02, SC-05 | `8afec6959d30577aafafb2e6dc30adfee8446d10407a02f59b0c7e8d0681a123` |
 
 Review Data and Home routing, current versus applied selection display, report payload and local export paths, the online-only shell, and both bounded solver workers. REPORT-15 changes only the on-screen description of the report scope and pending choices. Reconcile the dependency inventory, bundled notices and corresponding-source builds with SC-02 and SC-05. The exact-source review must also check the generated pure solver cores and the manifest's individual vendor hashes. Record the owner decision and rationale under the existing governance process, then rerun protected checks on the final candidate. Inspect GitHub code-scanning alert 48 separately. Its API returned 403, which provides no disposition.
 
 PUB-20 adds monitor names and node or link labels as visible text in local diagram exports. Previously these details appeared in hover titles. Review the additional visible identifiers before sharing a report. Uncheck the monitor option to omit them. This change uses the existing validated location index, SVG text nodes and local export paths. It introduces no URL construction, storage or dependency. SC-03 review remains pending.
+
+SIM-23 adds validated inline surface inputs, local status messages and surface quantities in explicit profile exports. Review the generated pure web/assets/swmm-core.js (SHA-256 964ab9f3ce2922e25e8fa88d15ddf18079c95a0924152bad1bad25f647616947) alongside the SWMM setup source. The solver, worker, dependency manifest and URL paths are unchanged. Rejected files produce fixed guidance without reflecting filenames or INP records. No external file resolution, new storage or offline facility. No approval implied.
 
 ## Historical checkpoints
 
