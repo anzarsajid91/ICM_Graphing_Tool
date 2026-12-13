@@ -171,6 +171,31 @@ try {
   assert.equal(combined.audit.metrics.peak_lag_minutes,1);
   assert.equal(combined.paired,true);
 
+  // The Data workspace can auto-compute full-period statistics while an
+  // engineer uses the picker. Exercise it with that evidence already present.
+  await navigate('data','time-series');
+  const picker=page.locator('#modelPickerTrigger');
+  await picker.click();
+  for(const suffix of ['clean','duplicate','nonoverlap']){
+    const choice=page.locator('#modelPickerPopover .pw-scenario-option')
+      .filter({hasText:'SYNTHETIC-EVENT-REVIEW-'+suffix}).locator('input');
+    assert(await choice.isChecked());
+    await choice.uncheck();
+    assert(!await choice.isChecked());
+  }
+  await picker.click();
+  assert.deepEqual(await page.locator('#modelSelect').evaluate(el=>Array.from(el.selectedOptions,o=>o.value)),
+    [await option('#modelSelect','SYNTHETIC-EVENT-REVIEW-tied')]);
+  await navigate('reports','report-generation');
+  assert.match(await readiness.innerText(),/Pending selections/);
+  assert.deepEqual(await downloadReport(),combined);
+  await navigate('data','time-series');
+  await page.selectOption('#modelSelect',[]);
+  await page.selectOption('#modelSelect',applied);
+  await navigate('reports','report-generation');
+  assert.doesNotMatch(await readiness.innerText(),/Pending selections/);
+  assert.deepEqual(await downloadReport(),combined);
+
   // Dex shared-window regression. The four paired samples from minute 1
   // to minute 4 span 180 seconds, not the original 300-second window.
   async function setWindow(start,end){
