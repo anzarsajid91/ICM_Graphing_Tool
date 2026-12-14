@@ -35,3 +35,9 @@ The current spill report includes the exclusion audit and warns when unexcluded 
 In **Data → Time Series**, use the point inspector to choose a plotted trace and enter a project-clock time. **At or after** finds the first recorded sample at or after the request within the visible window. A recorded missing value stays missing. If there is no later sample, copying is disabled. Use **Previous point** to return to the last available sample.
 
 In **Flow Survey → Rainfall check → Compare rain gauges**, move the pointer across the cumulative plot, or focus **Inspect cumulative depth** and use the arrow keys. Home and End select the first and last boundaries. Each visible gauge is read at the same project-clock boundary. **Missing support** means the interval lacks complete coverage. Accumulation resumes using supported rainfall only. Use the comparison CSV for interval depths and coverage. A missing interval does not establish dry weather.
+
+## Comparing staggered series
+
+In stacked flow, depth, velocity and rainfall plots, point at the time of interest in one panel. The readout uses the displayed timestamp for all visible channels. **Missing** means the plotted sample has no valid value. **No plotted sample** means that timestamp is absent from the displayed trace. Different recording intervals and display sampling can both cause this. Zoom in or use the point inspector for native samples. Neither label represents zero.
+
+The interactive HTML report uses the same clock convention. Report thresholds use the report quantity and axis. Changing the chart zoom does not change the report assessment period.

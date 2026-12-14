@@ -1,4 +1,4 @@
-# Current draft review request · through SIM-29 and PRINT-30
+# Current draft review request · through REPORT-35
 
 Pending maintainer review. All prior candidate digests below are historical. Verify each row against the exact release head before any decision. These hashes are evidence only. No live control or approval record is changed here.
 
@@ -6,13 +6,15 @@ Pending maintainer review. All prior candidate digests below are historical. Ver
 | --- | --- | --- |
 | scripts/build_pages.py | SC-02, SC-06 | `039a2e692b5d2557d270cb3f3c4f1bcb295055a3bd4933acdac67ca03d189719` |
 | web/index.html | Source only | `e74b9d330a23dd26c0a9dd692cebe3d460b33009c235dcda0aa293a99a958142` |
-| web/assets/runtime.release.js | SC-03 | `32b3c5ba0b63feeaa08a754adc12ed59b5e5cbf0ed3b4e7d0c9f05c171c36b96` |
+| web/assets/runtime.release.js | SC-03 | `b8a307b5c28d4cd1344c9886fe3cf462ed0c9ecc6875a42b22577a73ac4e49da` |
 | web/assets/project-home.js | Source only | `0091eb99c165df8842f437c8a03075c8790e0e2caf363be4e7142e14fb4e99bb` |
 | web/assets/precision-workbench.js | SC-03 | `a6c26102f2715de487e45cedf2b305a76d5b972f89d3fa9e36799fa1c16e4ed8` |
 | web/assets/network-schematic.js | SC-03 | `f315f7f8aee93207d07ea4c4b5469086cf856972dbc8d763ff621dca1fcd0fb9` |
 | web/assets/swmm-simulation.js | Source only | `c2e65faf49ae83c22e4f33e3145b4ae7ab2d17f120f21bfc097bc9056ffc8f6d` |
 | web/assets/swmm-worker.js | Source only | `9a494a70d1ea4e6c437442aacd3070c4da62b43b726d3dff52bd3e38b031f042` |
 | web/vendor/manifest.json | SC-02, SC-05 | `8afec6959d30577aafafb2e6dc30adfee8446d10407a02f59b0c7e8d0681a123` |
+
+DATA-34 and REPORT-35 embed the same fixed first-party clock function in standalone HTML as in the browser. It reads the existing chart arrays and writes labels via textContent. Review the script source, local Plotly boot and escaped report payload, including source identifiers. No new network destination or storage. This is a proposal only.
 
 Review Data and Home routing, current versus applied selection display, report payload and local export paths, the online-only shell, and both bounded solver workers. REPORT-15 changes only the on-screen description of the report scope and pending choices. Reconcile the dependency inventory, bundled notices and corresponding-source builds with SC-02 and SC-05. The exact-source review must also check the generated pure solver cores and the manifest's individual vendor hashes. Record the owner decision and rationale under the existing governance process, then rerun protected checks on the final candidate. Inspect GitHub code-scanning alert 48 separately. Its API returned 403, which provides no disposition.
 
