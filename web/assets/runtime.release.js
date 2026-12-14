@@ -2521,6 +2521,7 @@ function reportCss(landscape=false){
   return (window.HydraDesign?.reportFontCss()||'')+'h1,h2,h3,h4,strong,b,button{font-weight:600}th{font-weight:500}body{font-weight:400;font-variant-numeric:tabular-nums}:root{--ink:#202221;--muted:#626660;--line:#e4e5e3;--soft:#f5f5f3;--accent:#202221}*{box-sizing:border-box}html{background:#f0f0ee}body{margin:0;color:var(--ink);font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:13px;line-height:1.45;background:#fff}.report{max-width:1180px;margin:0 auto;padding:30px 34px 42px}.report-header{border-bottom:1px solid var(--line);padding-bottom:16px;margin-bottom:22px;display:flex;justify-content:space-between;gap:24px;align-items:flex-end}.report-header h1{font-size:24px;line-height:1.15;margin:0 0 6px;letter-spacing:-.02em}.report-header p{margin:0;color:var(--muted)}.report-meta{text-align:right;color:var(--muted);font-size:12px;white-space:nowrap}h2{font-size:18px;margin:26px 0 10px;border-bottom:1px solid var(--line);padding-bottom:6px}h3{font-size:14px;margin:18px 0 8px}.note{background:var(--soft);border-left:4px solid var(--accent);padding:10px 12px;margin:12px 0 18px}.report-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}.card{min-width:0;border:1px solid var(--line);border-radius:14px;padding:12px 14px;background:#fff;break-inside:avoid}.card h3{margin:0 0 8px}.table-wrap{width:100%;max-width:100%;overflow-x:auto;border:1px solid var(--line);border-radius:10px;margin:8px 0 14px}table{border-collapse:collapse;width:100%;min-width:620px}th,td{padding:7px 9px;border-bottom:1px solid #e8edf1;text-align:left;vertical-align:top;font-size:11.5px}th{background:var(--soft);color:#626660;text-transform:none;letter-spacing:0;font-size:10.5px}tr:last-child td{border-bottom:0}.figure{margin:12px 0 20px;break-inside:avoid}.report-plot{width:100%;min-width:0}.report-figure-metrics{margin-top:10px;padding-top:8px;border-top:1px solid var(--line)}.report-figure-metrics-title{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:none;color:var(--muted);margin:0 0 6px}.report-figure-metrics .graph-statistics-note{margin:0 0 7px}.report-figure-metrics .table-wrap{margin:0}.report-figure-metrics .graph-stats-compact{font-size:10.5px}.graph-stats-compact small{display:block;max-width:240px;overflow-wrap:anywhere}.graph-statistics-note{font-size:12px}.figure img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:6px;background:#fff}.figure figcaption{font-size:11.5px;color:var(--muted);margin-top:6px}.summary-box{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:8px 0}.summary-box>div{border:1px solid var(--line);border-radius:10px;padding:9px;background:var(--soft)}.summary-box strong{display:block;font-size:16px}.summary-box span{font-size:10.5px;color:var(--muted)}.swatch{display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:6px;vertical-align:-1px;border:1px solid rgba(0,0,0,.14)}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f7f9fb;border:1px solid var(--line);border-radius:6px;padding:10px;font:11px/1.45 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}.hash{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:10.5px;overflow-wrap:anywhere}.muted{color:var(--muted)}.report-page{break-after:page;page-break-after:always}.report-page:last-child{break-after:auto;page-break-after:auto}.report-footer{border-top:1px solid var(--line);margin-top:30px;padding-top:10px;color:var(--muted);font-size:11px;display:flex;justify-content:space-between;gap:12px}@media(max-width:760px){.report{padding:20px 16px}.report-header{display:block}.report-meta{text-align:left;margin-top:10px}.report-grid,.summary-box{grid-template-columns:1fr}table{min-width:560px}}'+`
 @media print{
   html{background:#fff}
+  .hb-clock-readout,.hb-clock-rule{display:none!important}
   body{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   .report{max-width:none;padding:0}
   .report-header{padding-bottom:6px;margin-bottom:8px}
@@ -2561,7 +2562,99 @@ function reportObservedColour(quantity){
   if(q==='velocity')return $('observedVelocityColour')?.value||$('obsColor').value;
   return $('obsColor').value;
 }
-function hydraulicGraphLayout({fdvMode=false,quantities=[],statistics=[],hasRain=false,rainMax=1,range=null,title='',shapes=[],annotations=[]}={}){
+// Also embedded verbatim in standalone reports. Use only local Plotly data and DOM text.
+// Independent clocks cannot share an array index or a nearest-value tooltip.
+function linkHydraulicClock(chart,units){
+  chart.__clearHydraulicClock?.();
+  if(!units)return;
+  const data=chart.data;
+  const traces=data.map((trace,index)=>({trace,unit:units[index]||''}))
+    .filter(({trace})=>trace.x?.length&&trace.y?.length&&trace.x[0]!=null);
+  if(!traces.length)return;
+  const tip=document.createElement('div'),rule=document.createElement('div');
+  tip.className='hb-clock-readout';rule.className='hb-clock-rule';
+  tip.style.cssText='position:absolute;pointer-events:none;z-index:3;white-space:pre-line;overflow-wrap:anywhere;max-width:65%;background:#fff;color:#202221;border:1px solid #929997;padding:6px 9px;font:12px/1.5 system-ui;font-variant-numeric:tabular-nums';
+  rule.style.cssText='position:absolute;pointer-events:none;border-left:1px dashed #526570;z-index:2';
+  tip.hidden=rule.hidden=true;
+  const host=chart.querySelector('.plot-container')||chart;
+  if(getComputedStyle(host).position==='static')host.style.position='relative';
+  host.append(rule,tip);
+  const hide=()=>{tip.hidden=rule.hidden=true;};
+  function move(event,inspect=false){
+    if(chart.data!==data)return cleanup();
+    if((event.buttons&&!inspect)||!chart._fullLayout)return hide();
+    const layout=chart._fullLayout,axis=layout.xaxis,rect=chart.getBoundingClientRect();
+    const x=event.clientX-rect.left-axis._offset,y=event.clientY-rect.top;
+    if(x<0||x>axis._length)return hide();
+    let distance=Infinity,clock,pixel,top=Infinity,bottom=0;
+    let selected,verticalDistance=Infinity;
+    const visible=[];
+    for(const item of traces){
+      const {trace}=item;
+      if(trace.visible===false||trace.visible==='legendonly')continue;
+      const panel=layout['yaxis'+(trace.yaxis||'y').slice(1)];
+      if(!panel)continue;
+      visible.push(item);
+      top=Math.min(top,panel._offset);bottom=Math.max(bottom,panel._offset+panel._length);
+      if(y<panel._offset||y>panel._offset+panel._length)continue;
+      // Sorted source clocks with isolated null rendering separators.
+      let lo=0,hi=trace.x.length;
+      while(lo<hi){
+        const mid=(lo+hi)>>1;
+        const stamp=trace.x[mid]??trace.x[mid+1];
+        if(axis.d2p(stamp)<x)lo=mid+1;else hi=mid;
+      }
+      for(let i=Math.max(0,lo-2);i<Math.min(trace.x.length,lo+2);i++){
+        const stamp=trace.x[i];
+        if(stamp==null)continue;
+        const p=axis.d2p(stamp),d=Math.abs(p-x);
+        if(p<0||p>axis._length||!Number.isFinite(d)||d>distance)continue;
+        const v=trace.y[i],dy=Number.isFinite(v)?Math.abs(panel._offset+panel.d2p(v)-y):Infinity;
+        if(d<distance||dy<verticalDistance){
+          distance=d;verticalDistance=dy;clock=stamp;pixel=p;
+          selected={x:stamp,y:v,fullData:trace};
+        }
+      }
+    }
+    if(!clock||distance>18)return hide();
+    if(inspect)return selected;
+    const lines=[clock.replace('T',' ')+' · project clock'];
+    for(const {trace,unit} of visible){
+      let lo=0,hi=trace.x.length;
+      while(lo<hi){
+        const mid=(lo+hi)>>1;
+        if((trace.x[mid]??trace.x[mid+1])<clock)lo=mid+1;else hi=mid;
+      }
+      if(trace.x[lo]===null)lo++;
+      const value=trace.y[lo];
+      const text=trace.x[lo]!==clock?'No plotted sample':!Number.isFinite(value)?'Missing':
+        String(Number(value.toPrecision(6)))+(unit?' '+unit:'');
+      lines.push(trace.name+' · '+text);
+    }
+    const label=lines.join('\n');
+    if(tip.textContent!==label)tip.textContent=label;
+    tip.hidden=rule.hidden=false;
+    const left=axis._offset+pixel;
+    rule.style.left=left+'px';rule.style.top=top+'px';rule.style.height=(bottom-top)+'px';
+    tip.style.left=Math.max(0,left+tip.offsetWidth+12>rect.width?left-tip.offsetWidth-10:left+10)+'px';
+    tip.style.top=Math.max(0,Math.min(y,rect.height-tip.offsetHeight))+'px';
+  }
+  function cleanup(){
+    chart.removeEventListener('pointermove',move);
+    chart.removeEventListener('pointerleave',hide);
+    chart.removeEventListener('pointerdown',hide);
+    chart.removeListener?.('plotly_afterplot',hide);
+    rule.remove();tip.remove();delete chart.__clearHydraulicClock;delete chart.__hydraulicClockPoint;
+  }
+  chart.__clearHydraulicClock=cleanup;
+  chart.__hydraulicClockPoint=event=>move(event,true);
+  chart.addEventListener('pointermove',move);
+  chart.addEventListener('pointerleave',hide);
+  chart.addEventListener('pointerdown',hide);
+  chart.on('plotly_afterplot',hide);
+}
+
+function hydraulicGraphLayout({fdvMode=false,clockUnits=null,quantities=[],statistics=[],hasRain=false,rainMax=1,range=null,title='',shapes=[],annotations=[]}={}){
   const statisticFor=q=>statistics.find(r=>r.statistics?.quantity===q);
   const unitFor=q=>statisticFor(q)?.statistics?.unit;
   const referenceFor=q=>statisticFor(q)?.reference||statisticFor(q)?.statistics?.vertical_reference||null;
@@ -2574,6 +2667,7 @@ function hydraulicGraphLayout({fdvMode=false,quantities=[],statistics=[],hasRain
   if(fdvMode){
     if(quantities.includes('flow'))panels.push({axis:'yaxis3',title:axisTitle('flow')});
     if(quantities.includes('depth')||quantities.includes('level'))panels.push({axis:'yaxis',title:axisTitle(quantities.includes('depth')?'depth':'level')});
+    if(quantities.includes('depth')&&quantities.includes('level'))panels.push({axis:'yaxis5',title:axisTitle('level')});
     if(quantities.includes('velocity'))panels.push({axis:'yaxis4',title:axisTitle('velocity')});
   }else if(statistics.some(r=>r.role!=='Rainfall')){
     const row=statistics.find(r=>r.role!=='Rainfall'),s=row?.statistics||{},quantity=String(s.quantity||'').toLowerCase();
@@ -2590,6 +2684,11 @@ function hydraulicGraphLayout({fdvMode=false,quantities=[],statistics=[],hasRain
     legend:{orientation:'h',x:0,y:1.04,xanchor:'left',yanchor:'bottom',font:{size:12},traceorder:'normal'},
     xaxis:{title:{text:'Time'},domain:[0,1],showgrid:false,automargin:true,rangeslider:{visible:false},autorange:!range},
     shapes,annotations:[...annotations],bargap:0,uirevision:'icm-stacked-graph'};
+  layout.xaxis.anchor=panels.at(-1).axis.replace('yaxis','y');
+  if(fdvMode&&clockUnits){
+    layout.meta={clockUnits};
+    layout.xaxis.showspikes=false;
+  }
   if(title)layout.title={text:title,x:.01,xanchor:'left',y:.99,yanchor:'top',font:{size:19}};
   if(range)layout.xaxis.range=range;
   let top=1;
@@ -2786,13 +2885,15 @@ async function staticReportFallbackHtml(html,reason='Interactive Plotly runtime 
   return '<!doctype html>'+doc.documentElement.outerHTML;
 }
 async function interactiveReportHtml(html){
-  const boot=`document.querySelectorAll('.report-plot').forEach(el=>{const p=JSON.parse(document.getElementById(el.id+'-data').textContent);Plotly.newPlot(el,p.data,p.layout,{responsive:true,displaylogo:false,displayModeBar:true,scrollZoom:false,toImageButtonOptions:{format:'png',filename:el.id,width:1600,height:Number(p.layout.height)||850,scale:2}}).then(()=>{
+  const boot=`${linkHydraulicClock.toString()}
+document.querySelectorAll('.report-plot').forEach(el=>{const p=JSON.parse(document.getElementById(el.id+'-data').textContent);Plotly.newPlot(el,p.data,p.layout,{responsive:true,displaylogo:false,displayModeBar:true,scrollZoom:false,toImageButtonOptions:{format:'png',filename:el.id,width:1600,height:Number(p.layout.height)||850,scale:2}}).then(()=>{
     // Keep the Plotly layers aligned when print CSS fits them to the page.
     function setViewBoxes(){
       el.querySelectorAll('.svg-container > .main-svg').forEach(svg=>{
         svg.setAttribute('viewBox','0 0 '+svg.getAttribute('width')+' '+svg.getAttribute('height'));
       });
     }
+    if(p.layout.meta?.clockUnits)linkHydraulicClock(el,p.layout.meta.clockUnits);
     setViewBoxes();
     el.on('plotly_afterplot',setViewBoxes);
   }).catch(e=>{el.textContent='Graph could not be rendered: '+e.message;});});`;
@@ -3004,11 +3105,8 @@ async function compileAssessmentReport(){
   let timeFigure='';
   if(options.include_time_series&&mapped){
     const reportSeries=await reportTraces(period);
-    const currentLayout=$('timeChart').layout||{};
-    const shapes=JSON.parse(JSON.stringify(currentLayout.shapes||[]));
-    const annotations=JSON.parse(JSON.stringify(currentLayout.annotations||[]));
+    const {shapes,annotations,legends:thresholdLegendTraces}=window.ICMGraph.reportOverlays(reportSeries.axes);
     const fullLayout=hydraulicGraphLayout({...reportSeries,range:period[0]&&period[1]?period:null,title:'Full analysis period',shapes,annotations});
-    const thresholdLegendTraces=JSON.parse(JSON.stringify(($('timeChart')?.data||[]).filter(t=>/threshold/i.test(String(t.name||''))&&(t.x||[]).every(x=>x==null))));
     timeFigure=reportPlotFigure('assessment-time-graph',[...reportSeries.traces,...thresholdLegendTraces],fullLayout,reportSeries.statistics,'Declared report analysis period; zoom state is not used as an analytical input.');
   }
 
@@ -3116,8 +3214,8 @@ async function downloadReport(){
 }
 
 async function reportTraces(period){
-  const sources=observedGraphSeries(),models=modelGraphSeries(),fdvMode=sources.length>=2||models.some(s=>s.item.parsed?.format==='fdv_ascii'),traces=[],statistics=[],quantities=[];
-  const axisFor=q=>fdvMode?(q==='flow'?'y3':q==='velocity'?'y4':'y'):'y';
+  const sources=observedGraphSeries(),models=modelGraphSeries(),fdvMode=sources.length>=2||models.some(s=>s.item.parsed?.format==='fdv_ascii'),traces=[],statistics=[],quantities=[],clockUnits=[];
+  const axes=new Map(),traceQuantities=[];
   const entries=[...sources.map(s=>({key:s.key,role:'Observed',observed:true})),
     ...models.map(s=>({key:s.key,role:'Model '+(s.index+1),colour:state.modelColours[s.mappingKey]||palette[s.index%palette.length]}))];
   if(state.mapping.rain)entries.push({key:state.mapping.rain,role:'Rainfall',colour:$('rainColor').value});
@@ -3130,11 +3228,13 @@ async function reportTraces(period){
     const quantity=String(seriesQuantity(source.item,source.col)||'').toLowerCase();
     if(quantity&&!quantities.includes(quantity))quantities.push(quantity);
     const rain=entry.role==='Rainfall',factor=rain?Number($('rainFactor').value||1):1;
+    clockUnits.push(d.statistics?.unit||'unit unresolved');
+    traceQuantities.push(rain?'rainfall':quantity);
     const traceColour=entry.observed?reportObservedColour(quantity):entry.colour;
     const values=d.value.map(v=>v==null?null:Number(v)*factor);
     traces.push({x:d.timestamp,y:values,name:entry.role+' · '+source.col,meta:source.item.displayName,
       type:rain?'bar':'scatter',mode:rain?undefined:'lines',connectgaps:false,
-      yaxis:rain?'y2':axisFor(quantity),line:rain?undefined:{color:traceColour,width:1.5},
+      line:rain?undefined:{color:traceColour,width:1.5},
       marker:rain?{color:traceColour,line:{color:traceColour,width:.4}}:undefined,opacity:rain?.85:1,
       ...(rain&&Number(source.item.parsed?.metadata?.interval_min)>0?{width:Number(source.item.parsed.metadata.interval_min)*60000,base:0}:{})});
     const label=compactGraphRole(entry.role,source.item,source.col),reference=seriesReference(source.item,source.col)||null;
@@ -3143,7 +3243,18 @@ async function reportTraces(period){
       label:seriesLabel(source.item,source.col),statistics:d.assessment_statistics||d.statistics,factor,reference});
     if(rain){hasRain=true;rainMax=values.reduce((m,v)=>v==null?m:Math.max(m,v*1.12),1);}
   }
-  return {traces,statistics,quantities,fdvMode,hasRain,rainMax};
+  const stacked=fdvMode||quantities.filter(q=>['depth','level','velocity','flow'].includes(q)).length>1;
+  for(const [index,q] of traceQuantities.entries()){
+    let axis='y';
+    if(q==='rainfall')axis='y2';
+    else if(stacked&&q==='flow')axis='y3';
+    else if(stacked&&q==='velocity')axis='y4';
+    else if(stacked&&q==='level'&&quantities.includes('depth'))axis='y5';
+    axes.set(q,axis);
+    traces[index].yaxis=axis;
+    if(stacked)traces[index].hoverinfo='none';
+  }
+  return {traces,statistics,quantities,fdvMode:stacked,hasRain,rainMax,clockUnits,axes};
 }
 async function downloadFourPeriod(){
   assertFreshResults({include_spills_storage:false,include_comparison:false,include_survey:false});
@@ -3157,15 +3268,14 @@ async function downloadFourPeriod(){
   // interactive graph first competes for the same analysis worker and can
   // restart a pending comparison without changing the exported data.
   if(!$('timeChart')?.data?.length)await drawTimeChart();
-  const shapes=JSON.parse(JSON.stringify($('timeChart').layout?.shapes||[]));
-  const thresholdTraces=JSON.parse(JSON.stringify(($('timeChart').data||[]).filter(t=>t.line?.dash==='dash'&&t.x?.every(x=>x==null))));
   const signature=analysisSignature();
   let body='';
   for(let i=0;i<periods.length;i++){
     $('workspaceStatus').textContent='Preparing '+periods[i][0]+' ('+(i+1)+'/4)…';
     await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
     const [title,a,b]=periods[i],result=await reportTraces([a,b]);
-    result.traces.push(...thresholdTraces);
+    const {shapes,legends}=window.ICMGraph.reportOverlays(result.axes);
+    result.traces.push(...legends);
     const layout=hydraulicGraphLayout({...result,range:[a,b],title:year+' — '+title,shapes});
     body+='<section class="report-page"><h2>'+esc(title)+'</h2>'+reportPlotFigure('period-graph-'+i,result.traces,layout,result.statistics,'',{period:true})+'</section>';
   }

@@ -200,6 +200,7 @@
     traces.push(statisticTrace(series));
     const chart=document.getElementById('timeChart');
     if(chart){chart.style.height=layout.height+'px';chart.style.minHeight=layout.height+'px';}
+    chart?.__clearHydraulicClock?.();
     await Plotly.react('timeChart',traces,layout,{responsive:true,displaylogo:false,scrollZoom:true});
     if(generation!==previewGeneration||previewState.item!==item)return null;
     installGapHover(chart,series);

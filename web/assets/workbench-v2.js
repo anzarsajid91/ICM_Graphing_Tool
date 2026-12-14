@@ -216,9 +216,14 @@
       if(previous&&typeof chart.removeListener==='function'){try{chart.removeListener(eventName,previous);}catch{}}
     }
     chart.__v2SelectedHandler=captureGraphExclusion;
-    chart.__v2ClickHandler=inspectGraphPoint;
+    chart.__v2ClickHandler=event=>{
+      if(!chart.__hydraulicClockPoint||!Number.isFinite(event.event?.clientX))return inspectGraphPoint(event);
+      // Plotly can select a neighbour across a null. Resolve the active panel first.
+      const point=chart.__hydraulicClockPoint(event.event);
+      if(point)inspectGraphPoint({points:[point]});
+    };
     chart.on('plotly_selected',captureGraphExclusion);
-    chart.on('plotly_click',inspectGraphPoint);
+    chart.on('plotly_click',chart.__v2ClickHandler);
     if(chart.__v2PointRestyleHandler)chart.removeListener('plotly_restyle',chart.__v2PointRestyleHandler);
     chart.__v2PointRestyleHandler=()=>updatePointNavigator(chart.data||[],ui.pointCatalog||[]);
     chart.on('plotly_restyle',chart.__v2PointRestyleHandler);
@@ -707,6 +712,27 @@
     return out;
   }
 
+  // Reports plot source quantities, without the editor's display scaling.
+  // Their panel order also differs from the screen when a gauge is present.
+  function reportOverlays(axes){
+    const axisFor=source=>source?axes.get(String(seriesQuantity(source.item,source.col)).toLowerCase()):null;
+    const observedAxis=axisFor(observedThresholdSelection());
+    const modelAxis=axisFor(thresholdSelectionForKey($('spillModelSelect')?.value||'')||modelThresholdSelection());
+    const shapes=v2GraphShapes(null,{observedAxis,modelAxis,showObserved:true,showModel:true});
+    const lines=shapes.filter(shape=>shape.type==='line');
+    const observed=observedAxis&&$('showGraphObsThreshold')?.checked!==false&&nullableNumber($('obsThreshold').value)!==null;
+    const model=modelAxis&&$('showGraphModelThreshold')?.checked!==false&&nullableNumber($('modelThreshold').value)!==null;
+    const labels=[];
+    if(observed&&model&&lines.length===1)labels.push('Observed + model threshold');
+    else{
+      if(observed)labels.push($('threshold1Label').value||'Observed / EDM depth / level threshold');
+      if(model)labels.push($('threshold2Label').value||'Model depth / level threshold');
+    }
+    const legends=lines.map((shape,i)=>({x:[null],y:[null],mode:'lines',name:labels[i],
+      hoverinfo:'skip',showlegend:true,yaxis:shape.yref,line:{...shape.line,width:2.5}}));
+    return {shapes,annotations:v2GraphAnnotations(),legends};
+  }
+
   function rainfallMaximum(values) {
     const configured = nullableNumber($('rainAxisMax').value);
     if (configured !== null && configured > 0) return configured;
@@ -1063,7 +1089,7 @@
         dragmode:ui.exclusionCapture?'select':'zoom',
         selectdirection:'h',
         legend:{orientation:'h',y:1.025,x:1,xanchor:'right',yanchor:'bottom',font:{size:11},traceorder:'normal',groupclick:'togglegroup'},
-        xaxis:{title:null,autorange:!displayRange,showgrid:false,zeroline:false,anchor:'free',position:axisPosition,side:'bottom',rangeslider:{visible:false},automargin:true,tickfont:{size:10,color:'#626660'},showspikes:true,spikemode:'across',spikesnap:'cursor',spikedash:'dot',spikethickness:1,spikecolor:'#9fb0bd'},
+        xaxis:{title:null,autorange:!displayRange,showgrid:false,zeroline:false,anchor:'free',position:axisPosition,side:'bottom',rangeslider:{visible:false},automargin:true,tickfont:{size:10,color:'#626660'},showspikes:!multiPanelMode,spikemode:'across',spikesnap:'cursor',spikedash:'dot',spikethickness:1,spikecolor:'#9fb0bd'},
         annotations:[...v2GraphAnnotations(),{xref:'paper',x:.5,yref:'paper',y:statsTop+.018,text:'<b>Statistics</b>',showarrow:false,xanchor:'center',yanchor:'bottom',font:{size:11,color:'#202221'}}],
         uirevision:'icm-reference-plot-v2',
         paper_bgcolor:'#fcfcfc',plot_bgcolor:'#fcfcfc',
@@ -1212,6 +1238,12 @@
       if(chartNode){chartNode.style.height=layout.height+'px';chartNode.style.minHeight=layout.height+'px';}
       ui.suppressRelayout=true;
       try{
+        chartNode.__clearHydraulicClock?.();
+        if(multiPanelMode)for(const trace of traces){
+          if(!trace.x?.length||trace.x[0]==null)continue;
+          delete trace.hovertemplate;
+          trace.hoverinfo='none'; // Keep Plotly point clicks, suppress independent nearest-point labels.
+        }
         await Plotly.react('timeChart',traces,layout,plotConfig(graphTitle(multiPanelMode,observedEntries,modelEntries),{modeBarButtonsToAdd:timeGraphModebarButtons(),modeBarButtonsToRemove:['select2d','lasso2d']}));
         if(chartNode)chartNode.__v2GraphIdentity=graphIdentity;
       }finally{
@@ -1221,6 +1253,8 @@
       for(const entry of observedEntries){const quantity=entry.quantity;exactSources.push({uid:traceUid('observed',entry.source.item.id,entry.source.col),key:entry.source.key||sourceKey(entry.source.item.id,entry.source.col),role:'observed',factor:displayFactorForQuantity(quantity),unit:displayUnitForQuantity(quantity)||'unit unresolved'});}
       for(const entry of modelEntries){const quantity=entry.quantity;exactSources.push({uid:traceUid('model',entry.source.item.id,entry.source.col),key:sourceKey(entry.source.item.id,entry.source.col),role:'model',factor:displayFactorForQuantity(quantity),unit:displayUnitForQuantity(quantity)||'unit unresolved'});}
       if(rainEntry)exactSources.push({uid:traceUid('rainfall',rainEntry.source.item.id,rainEntry.source.col),key:state.mapping.rain,role:'rain',factor:rainEntry.factor,unit:rainEntry.unit||'unit unresolved'});
+      const unitsByTrace=new Map(exactSources.map(source=>[source.uid,source.unit]));
+      linkHydraulicClock(chartNode,multiPanelMode?traces.map(t=>unitsByTrace.get(t.uid)):null);
       updatePointNavigator(traces,exactSources);
       wireAdaptiveZoom();
       wireGraphInteractions();
@@ -1949,7 +1983,7 @@
     }
   }
 
-  window.ICMGraph = {draw:v2DrawGraph,applyMapping:v2ApplyMapping,setChannel:setChannelMode,channel:()=>ui.channelMode,useVisiblePeriod:useVisiblePeriodFromGraph,fitVisibleY,setExclusionCapture,captureExclusionRange:(range)=>captureGraphExclusion({range:{x:range}}),inspectPoint:inspectGraphPoint};
+  window.ICMGraph = {reportOverlays,draw:v2DrawGraph,applyMapping:v2ApplyMapping,setChannel:setChannelMode,channel:()=>ui.channelMode,useVisiblePeriod:useVisiblePeriodFromGraph,fitVisibleY,setExclusionCapture,captureExclusionRange:(range)=>captureGraphExclusion({range:{x:range}}),inspectPoint:inspectGraphPoint};
   const exActions=$('addExclusionBtn').parentElement;
   const rangeButton=document.createElement('button');rangeButton.className='btn quiet';rangeButton.textContent='Exclude visible period';rangeButton.onclick=()=>{const range=ui.graphRange;if(!range)return;addExclusionRow({start:modelClock(range[0]),end:modelClock(range[1])});};exActions.appendChild(rangeButton);
   const undoButton=document.createElement('button');undoButton.className='btn quiet';undoButton.textContent='Undo removal';undoButton.onclick=()=>{const row=state.deletedExclusions?.pop();if(row){state.exclusions.push(row);renderExclusions();void guarded('spillRunStatus',()=>drawTimeChart());}};exActions.appendChild(undoButton);
