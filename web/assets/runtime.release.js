@@ -2264,8 +2264,15 @@ function workspaceSeries(key){
 let profileSnapshot=null;
 diagnostic.setProfileSnapshot=profile=>{
   if(profileSnapshot===profile)return;
+  if(profileSnapshot?.mapped&&$('nsProfileReceipt')){
+    delete $('nsProfileReceipt').dataset.attached;
+    $('nsProfileReceipt').textContent='';
+  }
   profileSnapshot=profile;
   diagnostic.showReportProfile?.(profile);
+};
+diagnostic.clearMappedProfile=()=>{
+  if(profileSnapshot?.mapped)diagnostic.setProfileSnapshot(null);
 };
 const reportSectionKeys=['time-series','spill-storage','comparison','survey','network','calculations','simulation'];
 function reportSectionOrder(order){
@@ -3082,6 +3089,17 @@ function reportEventReview({basis,rows}){
       '<tr><th scope="row">'+esc(name)+'</th><td>'+esc(value)+'</td></tr>').join('')+
     '</tbody></table></div></section>';
 }
+function mappedProfileSources(profile){
+  const columns=['Scenario and location','Simulation, revision and event','Source fingerprint'];
+  const headers=columns.map(label=>'<th scope="col">'+label+'</th>').join('');
+  const rows=profile.records.map(([role,simulation,revision,scenario,event,location,hash])=>
+    '<tr><td><strong>'+esc(scenario)+'</strong><br>'+esc(role)+' · '+esc(location)+'</td>'+
+    '<td>'+esc(simulation)+'<br>'+esc(revision)+'<br>'+esc(event)+'</td><td>'+esc(hash)+'</td></tr>').join('');
+  return '<section style="break-inside:avoid"><h3>Profile sources</h3><p>'+esc(profile.description)+'</p>'+
+    '<div class="table-wrap"><table style="table-layout:fixed;overflow-wrap:anywhere;white-space:normal">'+
+    '<colgroup><col style="width:24%"><col style="width:34%"><col style="width:42%"></colgroup>'+
+    '<thead><tr>'+headers+'</tr></thead><tbody>'+rows+'</tbody></table></div></section>';
+}
 async function compileAssessmentReport(){
   const options=reportOptions();
   assertFreshResults(options);
@@ -3096,7 +3114,8 @@ async function compileAssessmentReport(){
   };
   const sheets=options.include_calculations?selectedSheets().reportSheets(options.calculation_sheets,true):null;
   const profile=options.include_simulation?profileSnapshot:null;
-  if(options.include_simulation&&!profile)throw new Error('Open a long section in Simulation setup and choose Use in report first.');
+  if(options.include_simulation&&!profile)throw new Error('Open a simulation or mapped network long section and choose Use in report first.');
+  if(profile?.mapped&&!profile.current())throw new Error('The network profile changed. Select a current sample in the long section.');
   const standalone=Boolean(sheets||profile)&&![options.include_time_series,options.include_spills_storage,options.include_comparison,
     options.include_survey,options.include_network].some(Boolean);
   let network=null;
@@ -3184,8 +3203,10 @@ async function compileAssessmentReport(){
     network.links+(network.overview?' reaches and links':' links')+' · Nominal connectivity</figcaption></figure>';
   if(profile)sections.simulation='<h2>Simulation profile</h2><figure class="figure">'+
     '<img alt="'+esc(profile.description)+'" style="width:100%;height:auto" src="data:image/svg+xml;charset=utf-8,'+encodeURIComponent(profile.svg)+'">'+
-    '<figcaption style="overflow-wrap:anywhere">'+esc(profile.title)+' · Standalone INP run, independent of schematic and mapped scenarios. '+
-    esc(profile.provenance)+'</figcaption></figure>';
+    '<figcaption style="overflow-wrap:anywhere">'+esc(profile.title)+
+    (profile.mapped?' · Imported level samples on the selected network route. Missing samples remain gaps. ':
+      ' · Standalone INP run, independent of schematic and mapped scenarios. ')+
+    esc(profile.provenance)+'</figcaption></figure>'+(profile.mapped?mappedProfileSources(profile):'');
   if(sheets)sections.calculations='<h2>Engineering calculation sheets</h2>'+sheets.html;
   body+=readiness;
   body+=arrangeReportSections(sections,options.section_order);
@@ -3213,7 +3234,7 @@ async function compileAssessmentReport(){
     surveyOnly?reportShell('Hydra Bench — Flow Survey Assessment','Association-driven survey QA and flow-continuity review',body,true):
     reportShell('Hydra Bench — Engineering Assessment','Professional hydraulic data review and model-verification output',body,false);
   const html=body.includes('class="report-plot"')?await interactiveReportHtml(shell):shell;
-  if(profile&&profile!==profileSnapshot)throw new Error('Simulation profile changed. Generate the report again.');
+  if(profile&&(profile!==profileSnapshot||profile.mapped&&!profile.current()))throw new Error('Simulation profile changed. Generate the report again.');
   if(reportSignature!==analysisSignature()||reportSpillSignature!==spillInputSignature()||reportSettings!==JSON.stringify(reportOptions()))
     throw new Error('Inputs or sections changed during report generation. Generate it again.');
   if(eventReview!==reportEventSelection(options.include_comparison).review)

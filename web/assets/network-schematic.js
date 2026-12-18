@@ -2961,6 +2961,7 @@ function currentRouteMatches(steps){
   return !live.issue&&!live.pending&&R.sameProfileSteps(R.longSection(network,live.edges),steps);
 }
 function clearProfile(){
+  invalidateMappedProfile();
   proposedRouteGeometry=null;
   routeDraft.steps=[];routeDraft.trials=[];routeDraft.model=null;++routeRevision;
   $('nsRouteSavedMessage').textContent='';$('nsModelLevelsMessage').textContent='';
@@ -3059,6 +3060,11 @@ function plotProfile(steps){
   }else drawProfile(view,steps,settings,model,'baseline');
   updateProfileSelection();
   $('nsProfileSvgDownload').disabled=!view.querySelector('svg');
+  $('nsProfileAttach').hidden=!model?.sources;
+  $('nsProfileAttach').disabled=!canAttachProfile(model)||$('nsProfileSvgDownload').disabled;
+  if(!model?.sources||$('nsProfileAttach').disabled)
+    $('nsProfileReceipt').textContent=model?.sources?'Choose a reviewed route with exact samples for each displayed scenario.':'';
+  else if(!$('nsProfileReceipt').dataset.attached)$('nsProfileReceipt').textContent='';
 }
 function drawProfile(view,steps,settings,model,phase,geometryDatum=''){
   const datum=model?.datum||geometryDatum;
@@ -3271,7 +3277,7 @@ function renderProfileControls(){
   $('nsClearRevisedGeometry').hidden=!geometry;
   $('nsRevisedGeometryInfo').textContent=geometry?'Revised geometry '+geometry.revision+' · '+geometry.datum+' · Route SHA-256 '+geometry.sha256+'. Chainage and elevation scales are shown independently.':'';
 }
-function exportProfileSvg(){
+function profilePublication(){
   if(!currentRouteMatches(routeDraft.steps)){
     status('Confirm the current route and reopen the long section before exporting.');
     return;
@@ -3292,7 +3298,40 @@ function exportProfileSvg(){
     const copy=graph.cloneNode(true);copy.setAttribute('x',0);copy.setAttribute('y',top+(titled?24:0));copy.setAttribute('width',890);copy.setAttribute('height',285);
     output.append(copy);
   }
-  downloadBlob('hydra-long-section.svg',new XMLSerializer().serializeToString(output),'image/svg+xml');
+  if(model?.sources)output.append(svgElement('desc',{},model.sources));
+  return new XMLSerializer().serializeToString(output);
+}
+function exportProfileSvg(){
+  const svg=profilePublication();
+  if(svg)downloadBlob('hydra-long-section.svg',svg,'image/svg+xml');
+}
+function invalidateMappedProfile(){
+  window.__ICM_WORKBENCH__?.clearMappedProfile?.();
+}
+function attachMappedProfile(){
+  const model=simulationView?.profile(),steps=routeDraft.steps,geometry=reviewedRouteGeometry();
+  if(!model||!canAttachProfile(model))return;
+  const svg=profilePublication();
+  if(!svg)return;
+  const title=model.scenario+' · '+model.time+' project clock · '+model.datum;
+  const info=$('nsProfileModelInfo').textContent;
+  const provenance=geometry?'Revised route SHA-256 '+geometry.sha256:'';
+  window.__ICM_WORKBENCH__.setProfileSnapshot(Object.freeze({
+    title,description:info,svg,mapped:true,provenance,records:model.records,
+    current:()=>simulationView?.profile()===model&&routeDraft.steps===steps&&
+      geometry===reviewedRouteGeometry()&&currentRouteMatches(steps)&&canAttachProfile(model)
+  }));
+  $('nsProfileReceipt').dataset.attached='true';
+  $('nsProfileReceipt').textContent='Selected in Reports for this session.';
+}
+function canAttachProfile(model){
+  if(!model?.sources||model!==simulationView?.profile()||profileModelForView()?.proposalReviewPending)return false;
+  const nodes=new Set(routeDraft.steps.flatMap(step=>[step.from,step.to]));
+  const links=new Set(routeDraft.steps.map(step=>step.id));
+  const supported=item=>item.ends?
+    item.ends.some(end=>links.has(end.edge)&&[end.upstream,end.downstream].some(Number.isFinite)):
+    (item.levels||item.values).some(row=>nodes.has(row.node??row.id)&&Number.isFinite(row.level));
+  return supported(model)&&(!model.proposal||supported(model.proposal));
 }
 function renderProfileModel(){
   const active=simulationView?.profile(),model=profileModelForView();
@@ -3532,6 +3571,7 @@ function mountSimulationView(){
     }
   }
   function reset(message=''){
+    invalidateMappedProfile();
     const wasApplied=Boolean(profile);
     if(viewportPaint!==null){cancelAnimationFrame(viewportPaint);viewportPaint=null;}
     stop();cancelScan();++generation;layer=null;profile=null;removeMarks();
@@ -3645,6 +3685,11 @@ function mountSimulationView(){
     if(!layer||display.value!=='sample')return;
     if(!groups.size)readGroups();
     const current=layer,index=time.valueAsNumber,request=++generation;
+    if(profile){
+      invalidateMappedProfile();
+      profile=null;
+      redrawProfile();
+    }
     needed??=selectedFrameColumns(current);
     current.requested=needed;
     back.disabled=index<=Number(time.min);next.disabled=index>=Number(time.max);play.disabled=time.min===time.max;
@@ -3715,7 +3760,14 @@ function mountSimulationView(){
           return Number.isFinite(level)?[{id,level,location:column.location}]:[];
         });
         const proposedProfile=current.proposal&&(!conduits&&!current.proposal.geometry||showProposalEnds);
-        profile={scenario:current.source.scenario,time:timestamp,datum,ends:conduits,
+        const describe=(run,role)=>[run,run.companion].filter(Boolean).map(part=>{
+          const src=part.source;
+          return [role,src.simulation,src.modelRevision,src.scenario,src.event,
+            part.columns[0].location,src.fingerprint.algorithm+' '+src.fingerprint.digest];
+        });
+        const records=describe(current,'Primary');
+        if(proposedProfile)records.push(...describe(current.proposal,'Proposal'));
+        profile={scenario:current.source.scenario,time:timestamp,datum,ends:conduits,records,sources:records.map(row=>row.join(' · ')).join(' | '),
           values:conduits?[]:levels(values).map(({id,level})=>({node:id,level})),
           proposalReviewPending:Boolean(current.proposal&&!proposedProfile),
           proposal:proposedProfile?{scenario:current.proposal.source.scenario,ends:proposedConduits,routeRevision:current.profileRouteRevision,
@@ -3757,7 +3809,7 @@ function mountSimulationView(){
     renderLegend();
     if(instant){cancelScan();layer.values=null;removeMarks();void drawFrame();return;}
     back.disabled=next.disabled=play.disabled=true;
-    if(profile){profile=null;redrawProfile();}
+    if(profile){invalidateMappedProfile();profile=null;redrawProfile();}
     if(layer.envelopes){showExtrema();return;}
     if(extremaJob)return;
     removeMarks();
@@ -4126,7 +4178,7 @@ function mountRouteReview(){
     '<label>Horizontal pan<input id="nsProfilePanX" type="range" min="0" max="1" step="0.01"></label>'+
     '<label>Elevation pan<input id="nsProfilePanY" type="range" min="0" max="1" step="0.01"></label>'+
     '<label><input id="nsProfileShading" type="checkbox"> Ground shading</label><button type="button" id="nsResetProfile">Reset profile view</button>'+
-    '<button type="button" id="nsProfileSvgDownload">Download profile SVG</button><button type="button" id="nsClearRevisedGeometry" hidden>Remove revised geometry</button></div>'+
+    '<button type="button" id="nsProfileSvgDownload">Download profile SVG</button><button type="button" id="nsProfileAttach" hidden>Use in report</button><small id="nsProfileReceipt" aria-live="polite"></small><button type="button" id="nsClearRevisedGeometry" hidden>Remove revised geometry</button></div>'+
     '<p class="ns-profile-legend"><span>Invert</span><span>Soffit</span><span>Ground</span><span>Structure</span><span id="nsProfileModelLegend" hidden>Modelled node level</span></p>'+
     '<p class="ns-note">Levels use the source datum. Shaft widths are symbolic. Modelled node markers show samples at individual nodes. Drag a zoomed plot background to pan.</p>'+
     '<p id="nsProfileModelInfo"></p><p id="nsRevisedGeometryInfo" class="ns-note"></p><div id="nsProfilePlot"></div></div></div>'+
@@ -4218,6 +4270,7 @@ function mountRouteReview(){
   $('nsProfileShading').onchange=()=>{routeDraft.profileView.groundShading=$('nsProfileShading').checked;redrawProfile();};
   $('nsResetProfile').onclick=()=>{routeDraft.profileView={...defaultProfileView,groundShading:routeDraft.profileView.groundShading};redrawProfile();};
   $('nsProfileSvgDownload').onclick=exportProfileSvg;
+  $('nsProfileAttach').onclick=attachMappedProfile;
   $('nsClearRevisedGeometry').onclick=()=>{
     proposedRouteGeometry=null;simulationView?.reset('Revised route geometry removed. Review any proposal before applying playback.');
     redrawProfile();$('nsProfileSvgDownload').focus();
@@ -4234,6 +4287,7 @@ function mountRouteReview(){
   }
   $('nsOpenProfile').onclick=()=>{
     proposedRouteGeometry=null;
+    invalidateMappedProfile();
     routeDraft.steps=R.longSection(network,reviewRoute().edges);routeDraft.trials=[];routeDraft.model=null;++routeRevision;
     routeDraft.profileView={...defaultProfileView,groundShading:routeDraft.profileView.groundShading};
     displayProfile();$('nsFitRoute').focus();
@@ -4241,6 +4295,7 @@ function mountRouteReview(){
   $('nsSavedRoutes').onchange=async()=>{
     const saved=(network.routeReviews||[]).find(entry=>entry.name===$('nsSavedRoutes').value);
     if(!saved)return;
+    invalidateMappedProfile();
     proposedRouteGeometry=null;
     routeDraft={...structuredClone(saved),choices:new Map(saved.steps.map(step=>[step.from,step.id]))};++routeRevision;
     routeDraft.profileView={...defaultProfileView,...saved.profileView};

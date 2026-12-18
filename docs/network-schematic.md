@@ -457,6 +457,21 @@ Use **Overlay modelled levels** with a linked model scenario, exact model clock 
 | Weir and orifice screening | Require structure type, discharge coefficient, geometry, upstream and downstream level and datum. Benchmark a free rectangular weir against its declared rating equation, a submerged orifice against head difference and a reversible or zero-head case. Establish validity limits for each supported regime. |
 | ICM revision comparison | Compare typed source IDs, link endpoints, attributes and associated evidence before applying a new revision. Benchmark an ID collision across asset types, changed link endpoints, changed units and removed monitor hosts. |
 
+### Include a mapped long section in Reports
+
+Open a confirmed route and apply indexed level results with the reviewed geometry
+datum. Pause on a saved sample and choose **Use in report**. The **Simulation
+profile** template includes the displayed geometry, clock, datum, scenario,
+source fingerprints and any reviewed proposed route. With independent geometry,
+compare each chainage axis separately. Check the source table for the result
+revision, event and conduit end. Straight lines between recorded levels are
+display aids. They do not establish internal hydraulic conditions.
+
+A frame needs a finite sample on the route for each displayed scenario. Partial
+support stays partial. Moving to another sample, changing the route or removing
+its result source invalidates the selection. Selecting a standalone solver frame
+replaces the mapped profile. Downloads contain project information.
+
 ### Local simulation and rainfall profiles
 
 Open **Simulation setup**, select the hydraulic engine and a local INP, then supply the vertical datum used by the model. Select **Run simulation** and **Open long section**. Step through saved frames using the arrow keys. **Download SVG** saves the displayed timestep with model identity, direction, units, diagnostics, saved time range and reporting interval. The run uses the INP independently of the open schematic. If SWMM has no saved sample at the requested model end, the profile and export flag the missing frame. Changing the engine, file or datum clears previous results.

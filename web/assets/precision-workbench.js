@@ -543,7 +543,7 @@ function mountReportLayout(options){
   }
   const profileHint=document.createElement('small');
   profileHint.id='reportProfileHint';
-  profileHint.textContent='In Simulation setup, open a long section and choose Use in report.';
+  profileHint.textContent='Choose Use in report on a simulation or mapped network long section.';
   const profileInput=rows.get('simulation').querySelector('input');
   profileInput.setAttribute('aria-describedby',profileHint.id);
   const forget=document.createElement('button');
