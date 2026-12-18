@@ -2,7 +2,7 @@
 const suffix=new URL(import.meta.url).search;
 let sequence=0;
 
-function download(graph,lines,description,eps){
+function profileSvg(graph,lines,description){
   const svg=document.createElementNS(graph.namespaceURI,'svg');
   // Reserve width for long source IDs and arbitrary named vertical datums.
   // Keep each endpoint and the complete datum together in the exported text.
@@ -28,8 +28,11 @@ function download(graph,lines,description,eps){
   copy.setAttribute('width',1020);copy.setAttribute('height',330);
   copy.setAttribute('x',(width-1020)/2);copy.setAttribute('y',top);
   svg.append(copy);
+  return new XMLSerializer().serializeToString(svg);
+}
+function download(svg,eps){
   const link=document.createElement('a');
-  link.href=URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)],{type:'image/svg+xml'}));
+  link.href=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml'}));
   link.download=eps?'epanet-profile.svg':'swmm-profile.svg';link.click();
   setTimeout(()=>URL.revokeObjectURL(link.href),1000);
 }
@@ -91,7 +94,7 @@ export function openSetup({drawProfile,longSection,settings}){
     <button disabled>Open long section</button><button>Close</button></div>
     <section hidden><h3></h3><p></p><div class="sim-row"><label><span class="sim-times" aria-hidden="true"><span></span><strong></strong><span></span></span>
     <input aria-label="Saved frame" type="range"  min="0" step="1"></label>
-    <button>Download SVG</button></div>
+    <button>Download SVG</button><button>Use in report</button><small aria-live="polite"></small></div>
     <div class="sim-scroll" tabindex="0" role="region" aria-label="Route profile"></div>
     <p>Solid invert · Dashed soffit · Squares show node heads only. Flow is signed from → to. No internal water surface inferred.</p>
     <div class="sim-scroll" tabindex="0" role="region" aria-label="Saved hydraulic results">
@@ -101,17 +104,22 @@ export function openSetup({drawProfile,longSection,settings}){
   const swmmHelp=help.lastChild.textContent;
   const epsHelp='One reservoir and 1–12 open pipes in series. One terminal demand and one inline pattern with a factor per saved hour, including the final hour. LPS, Hazen–Williams, 1–6 hours, hourly pattern and hydraulic steps. Maximum 4 KiB. No external files, controls, local losses or tanks. Times are elapsed from hydraulic start. A valid input may still fail pressure, head-loss or demand checks.';
   const [file,datum,slider]=dialog.querySelectorAll('input');
-  const [run,cancel,open,close,save]=dialog.querySelectorAll('button');
+  const [run,cancel,open,close,save,attach]=dialog.querySelectorAll('button');
   const status=dialog.querySelector('[role=status]'),panel=dialog.querySelector('section');
   const plot=panel.querySelector('.sim-scroll'),body=panel.querySelector('tbody');
   let revision=0,source,result,worker,timer;
+  const receipt=panel.querySelector('small');
+  function clearAttachment(){
+    window.__ICM_WORKBENCH__.setProfileSnapshot(null);
+    receipt.textContent='';
+  }
   function stop(){
     clearTimeout(timer);worker?.terminate();worker=null;
     cancel.disabled=true;run.disabled=!source;
   }
   function reset(){
     revision++;stop();result=null;open.disabled=true;panel.hidden=true;
-    plot.replaceChildren();body.replaceChildren();save.onclick=null;
+    plot.replaceChildren();body.replaceChildren();save.onclick=attach.onclick=null;
   }
   close.onclick=()=>dialog.close();
   dialog.onclose=()=>{source=null;reset();dialog.remove();};
@@ -120,7 +128,7 @@ export function openSetup({drawProfile,longSection,settings}){
     file.onchange();
   };
   file.onchange=datum.oninput=async()=>{
-    source=null;reset();
+    clearAttachment();source=null;reset();
     const current=revision,input=file.files[0],name=datum.value.trim();
     if(!input||!name){status.textContent='Choose a local model and enter its vertical datum.';return;}
     status.textContent='Validating model…';
@@ -156,7 +164,7 @@ export function openSetup({drawProfile,longSection,settings}){
   };
   cancel.onclick=()=>{reset();status.textContent='Run cancelled. Ready to run again.';run.focus();};
   run.onclick=()=>{
-    reset();
+    clearAttachment();reset();
     const current=revision,id=++sequence;
     const {core,bytes,source:model,sourceHash:hash,solverHash}=source;
     function fail(){
@@ -199,7 +207,7 @@ export function openSetup({drawProfile,longSection,settings}){
   };
   function draw(){
     if(!result||panel.hidden)return;
-    save.onclick=null;
+    clearAttachment();save.onclick=attach.onclick=null;
     const model=source.source,pipes=model.routes[0].pipes;
     const stamp=model.first+Number(slider.value)*model.step;
     const eps=model.eps,unit=eps?'L/s':'m³/s';
@@ -300,7 +308,15 @@ export function openSetup({drawProfile,longSection,settings}){
       });
     }
     plot.replaceChildren(graph);
-    save.onclick=()=>download(graph,lines,'Source SHA-256 '+result.hash+(eps?'':' · Normalized SHA-256 '+source.solverHash),eps);
+    const provenance='Source SHA-256 '+result.hash+(eps?'':' · Normalized SHA-256 '+source.solverHash);
+    const serialize=()=>profileSvg(graph,lines,provenance);
+    save.onclick=()=>download(serialize(),eps);
+    attach.onclick=()=>{
+      window.__ICM_WORKBENCH__.setProfileSnapshot(Object.freeze({
+        title,provenance,description:lines.join(' · '),svg:serialize()
+      }));
+      receipt.textContent='Selected in Reports for this session. Changing the frame or inputs clears it.';
+    };
   }
   open.onclick=()=>{
     panel.hidden=false;slider.max=result.count-1;slider.value=0;draw();slider.focus();

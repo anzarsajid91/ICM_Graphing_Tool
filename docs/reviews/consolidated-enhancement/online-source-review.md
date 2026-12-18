@@ -7,11 +7,11 @@ Pending maintainer review. All prior candidate digests below are historical. Ver
 | scripts/build_pages.py | SC-02, SC-06 | `039a2e692b5d2557d270cb3f3c4f1bcb295055a3bd4933acdac67ca03d189719` |
 | web/assets/hydraulic-design.js | SC-01, SC-03 | `c5aa4f9bab81c254c99be6eba6ec581f9e04a3d780a246f84f53fca31c048f1e` |
 | web/index.html | Source only | `e74b9d330a23dd26c0a9dd692cebe3d460b33009c235dcda0aa293a99a958142` |
-| web/assets/runtime.release.js | SC-03 | `b8a307b5c28d4cd1344c9886fe3cf462ed0c9ecc6875a42b22577a73ac4e49da` |
+| web/assets/runtime.release.js | SC-03 | `3f4bc8e8a93eae5f91ab753952746f0fb0d6bc364e4db49a5c334d3fb6300427` |
 | web/assets/project-home.js | Source only | `0091eb99c165df8842f437c8a03075c8790e0e2caf363be4e7142e14fb4e99bb` |
-| web/assets/precision-workbench.js | SC-03 | `a6c26102f2715de487e45cedf2b305a76d5b972f89d3fa9e36799fa1c16e4ed8` |
+| web/assets/precision-workbench.js | SC-03 | `edc0976596efb63fc2fae7fcd4fdd0632d786f4cfe766b6b1650a1cf77a288b8` |
 | web/assets/network-schematic.js | SC-03 | `6cffbb74fc09499935585cdfa0260736a0e0aa18a562346d511169208fdedd74` |
-| web/assets/swmm-simulation.js | Source only | `ccced48a9743152f000b0e2fa830f1669d0509212541dd0c09ff3d8c98a51108` |
+| web/assets/swmm-simulation.js | Source only | `abce4b549b7fcd3fe1dc5afa4b6ec7ee6ded3d60ed84033c937ff6deada3a0ec` |
 | web/assets/swmm-worker.js | Source only | `9a494a70d1ea4e6c437442aacd3070c4da62b43b726d3dff52bd3e38b031f042` |
 | web/vendor/manifest.json | SC-02, SC-05 | `8afec6959d30577aafafb2e6dc30adfee8446d10407a02f59b0c7e8d0681a123` |
 

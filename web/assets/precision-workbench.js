@@ -503,9 +503,10 @@ function mountReportLayout(options){
     ['survey','reportIncludeSurvey','Flow-survey evidence'],
     ['network','reportIncludeNetwork','Network schematic'],
     ['calculations','reportIncludeCalculations','Engineering calculation sheets'],
+    ['simulation','reportIncludeSimulation','Simulation profile'],
   ];
   const presets={general:sections.slice(0,4).map(([key])=>key),
-    verification:['comparison','time-series'],spills:['spill-storage','time-series'],survey:['survey','time-series'],network:['network'],calculations:['calculations']};
+    verification:['comparison','time-series'],spills:['spill-storage','time-series'],survey:['survey','time-series'],network:['network'],calculations:['calculations'],simulation:['simulation']};
   const rows=new Map();
   const announce=options.querySelector('#reportSectionStatus');
   function updateButtons(){
@@ -540,6 +541,21 @@ function mountReportLayout(options){
     }
     rows.set(key,row);list.append(row);
   }
+  const profileHint=document.createElement('small');
+  profileHint.id='reportProfileHint';
+  profileHint.textContent='In Simulation setup, open a long section and choose Use in report.';
+  const profileInput=rows.get('simulation').querySelector('input');
+  profileInput.setAttribute('aria-describedby',profileHint.id);
+  const forget=document.createElement('button');
+  forget.type='button';forget.textContent='Remove profile';forget.hidden=true;
+  forget.onclick=()=>{window.__ICM_WORKBENCH__.setProfileSnapshot(null);profileInput.focus();};
+  list.after(profileHint,forget);
+  const emptyHint=profileHint.textContent;
+  window.__ICM_WORKBENCH__.showReportProfile=profile=>{
+    profileHint.textContent=profile?profile.title+' · Session only':emptyHint;
+    forget.hidden=!profile;
+    if(profile||profileInput.checked){profileInput.checked=Boolean(profile);template.value='';}
+  };
   const updateSheetChoices=mountReportSheetSelection(options,rows.get('calculations').querySelector('input'));
   template.onchange=()=>{
     const chosen=presets[template.value];
@@ -590,7 +606,7 @@ function ensureReportSurfaces(){
         '<label>Report template<select id="reportTemplate" aria-label="Report template"><option value="">Custom selection</option>'+
         '<option value="general">Engineering assessment</option><option value="verification">Model verification</option>'+
         '<option value="spills">Spills and storage</option><option value="survey">Flow survey</option><option value="network">Network investigation</option>'+
-        '<option value="calculations">Engineering calculations</option></select></label>'+
+        '<option value="calculations">Engineering calculations</option><option value="simulation">Simulation profile</option></select></label>'+
         '<ol id="reportSectionList"></ol><small role="status" id="reportSectionStatus"></small></div>'+
       '<label>Scatter view<select id="reportScatterScale"><option value="current">Current Plots view</option><option value="linear">Linear</option><option value="log">Log₁₀ (positive pairs only)</option></select><small>Report statistics follow the eligible pair population for this selected view.</small></label>'+
       '<label>Comparison scenarios<select id="reportScenarioSelect" multiple size="4"></select><small>Only currently mapped model scenarios are available.</small></label>'+

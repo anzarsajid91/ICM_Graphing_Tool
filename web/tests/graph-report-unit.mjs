@@ -5,9 +5,9 @@ const source=fs.readFileSync('web/assets/runtime.release.js','utf8').replace(/st
 const sandbox={window:{},document:{getElementById:()=>null,querySelector:()=>null},console,setTimeout,clearTimeout};
 vm.createContext(sandbox);vm.runInContext(source,sandbox);
 const run=code=>vm.runInContext(code,sandbox);
-assert.deepEqual(Array.from(run('reportSectionOrder(null)')),['time-series','spill-storage','comparison','survey','network','calculations']);
+assert.deepEqual(Array.from(run('reportSectionOrder(null)')),['time-series','spill-storage','comparison','survey','network','calculations','simulation']);
 assert.deepEqual(Array.from(run("reportSectionOrder(['network','comparison','network','obsolete',null])")),
-  ['network','comparison','time-series','spill-storage','survey','calculations']);
+  ['network','comparison','time-series','spill-storage','survey','calculations','simulation']);
 assert.equal(run("arrangeReportSections({survey:'Survey',network:'Network',comparison:'Comparison'},['network','comparison'])"),
   'NetworkComparisonSurvey');
 assert.equal(run("arrangeReportSections({network:'Network',calculations:'Calculations'},['calculations','network'])"),
