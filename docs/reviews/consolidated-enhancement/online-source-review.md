@@ -1,4 +1,4 @@
-# Current draft review request · through RESULTS-51
+# Current draft review request · through SIM-53
 
 Pending maintainer review. All prior candidate digests below are historical. Verify each row against the exact release head before any decision. These hashes are evidence only. No live control or approval record is changed here.
 
@@ -12,9 +12,11 @@ Pending maintainer review. All prior candidate digests below are historical. Ver
 | web/assets/precision-workbench.js | SC-03 | `9d265fcc6403f03f728d848f152ec24f04d4154712feb6ff41f5123a34657994` |
 | web/assets/network-schematic.js | SC-03 | `ca77ebd1f41c08263d70cbe6c0ed94b530bf51a23cb0e29c929fb06dda2e58fc` |
 | web/assets/simulation-results.js | Source only | `232935043fa811e9c6b260b3476f6766f1ab1764b1ef631559c3446da65f6933` |
-| web/assets/swmm-simulation.js | Source only | `abce4b549b7fcd3fe1dc5afa4b6ec7ee6ded3d60ed84033c937ff6deada3a0ec` |
+| web/assets/swmm-simulation.js | Source only | `f5a148275e99d9c2c41a170e7026295f996dcd06052bdc456f4fb0d5b38b72fe` |
 | web/assets/swmm-worker.js | Source only | `9a494a70d1ea4e6c437442aacd3070c4da62b43b726d3dff52bd3e38b031f042` |
 | web/vendor/manifest.json | SC-02, SC-05 | `8afec6959d30577aafafb2e6dc30adfee8446d10407a02f59b0c7e8d0681a123` |
+
+SIM-53 validates explicit inline HOURLY schedules and displays local multipliers using text nodes and the existing SVG writer. No external pattern references or new request path. Generated swmm-core.js SHA-256 926fb8eb2c83813df8247cff52240bfab4a7fb909063580127d9f9649eb1288d.
 
 RESULTS-51 changes option text in the indexed source, playback, proposal and paired-end controls. Local revision, event and simulation labels plus the session source number distinguish collisions. The option value remains the same session ID. Text goes through the native Option constructor. No change to worker loading, network destinations, matching or solver methods. Review the additional simulation-results.js source digest above.
 

@@ -39,6 +39,36 @@ export function settings(sections){
   }
   return directives(sections.get('OPTIONS'),mixed?{...options,INFILTRATION:'HORTON'}:options);
 }
+// A DWF pattern is a model-clock multiplier, never an interpolated series.
+// SWMM accepts short patterns and ignores surplus factors. Require explicit support.
+export function hourlyPatterns(sections){
+  const patterns=new Map();
+  if(!sections.has('PATTERNS'))return patterns;
+  const loads=sections.get('DWF');
+  if(!loads?.length)throw Error('Patterns require DWF');
+  for(const [name,...fields] of sections.get('PATTERNS')){
+    if(!/^[A-Za-z0-9_.-]{1,31}$/.test(name))throw Error('Invalid pattern ID');
+    const key=name.toUpperCase();
+    if(!patterns.has(key)){
+      if(fields.shift()!=='HOURLY')throw Error('Require an hourly pattern');
+      patterns.set(key,{name,solverId:'H'+(patterns.size+1),factors:[]});
+    }
+    const pattern=patterns.get(key);
+    if(name!==pattern.name||!fields.length||fields.length+pattern.factors.length>24)
+      throw Error('Invalid hourly continuation');
+    for(const token of fields){
+      if(!/^[+]?\d{1,6}(?:\.\d{1,8})?$/.test(token)||scalar(token)<0.01||scalar(token)>10)
+        throw Error('Hourly multiplier outside supported range');
+      pattern.factors.push(token);
+    }
+  }
+  if(!patterns.size)throw Error('Empty hourly pattern section');
+  const used=new Set(loads.map(row=>row[3]));
+  for(const {name,factors} of patterns.values())
+    if(factors.length!==24||!used.has(name))throw Error('Incomplete or unused hourly pattern');
+  return patterns;
+}
+
 export function validateInputs(sections,get,start,span,duration){
   const routing=duration(get('ROUTING_STEP')),wet=duration(get('WET_STEP')),dry=duration(get('DRY_STEP'));
   const report=duration(get('REPORT_STEP'));
@@ -103,15 +133,21 @@ export function validateInputs(sections,get,start,span,duration){
       throw Error('Unsupported rainfall timing or outlet');
     requireSeries('RAIN');
   }else if(!inflows.length&&!sections.has('DWF'))throw Error('Missing inflow');
+  const patterns=hourlyPatterns(sections);
   if(sections.has('DWF')){
     const loads=sections.get('DWF');
     if(!loads.length||rain||sections.has('INFLOWS')||sections.has('TIMESERIES'))
-      throw Error('Use constant DWF alone');
+      throw Error('Use DWF alone');
     unique(loads);
-    for(const [node,quantity,rate,...other] of loads){
+    for(const [node,quantity,rate,name,...other] of loads){
       // Stay above the engine's negligible-flow cutoff. Never drop a pattern.
       if(!ids.has(node)||quantity!=='FLOW'||other.length||scalar(rate)<0.000001||scalar(rate)>10)
-        throw Error('Require a positive constant DWF at each loaded junction');
+        throw Error('Require a positive DWF at each loaded junction');
+      if(name){
+        const pattern=patterns.get(name.toUpperCase());
+        if(pattern?.name!==name||pattern.factors.some(f=>rate*f<0.000001||rate*f>10))
+          throw Error('Unknown pattern or unsupported scaled load');
+      }
     }
   }
   unique(inflows);
@@ -163,7 +199,7 @@ function readSections(bytes){
     if(!line)continue;
     if(line.startsWith('[')){
       const name=line.slice(1,-1).toUpperCase();
-      if(!line.endsWith(']')||sections.has(name)||!['TITLE','OPTIONS','REPORT','JUNCTIONS','OUTFALLS','CONDUITS','XSECTIONS','DWF','INFLOWS','TIMESERIES','COORDINATES','RAINGAGES','SUBCATCHMENTS','SUBAREAS','INFILTRATION','EVAPORATION'].includes(name))
+      if(!line.endsWith(']')||sections.has(name)||!['TITLE','OPTIONS','REPORT','JUNCTIONS','OUTFALLS','CONDUITS','XSECTIONS','DWF','PATTERNS','INFLOWS','TIMESERIES','COORDINATES','RAINGAGES','SUBCATCHMENTS','SUBAREAS','INFILTRATION','EVAPORATION'].includes(name))
         throw Error('Unsupported or duplicate model section');
       rows=[];sections.set(name,rows);
     }else{
@@ -256,7 +292,7 @@ export async function prepareRoute(input,datum){
   const {model:source,sections:rows}=inspectInput(bytes,datum);
   const route=source.routes[0];
   const direct=rows.get('INFLOWS');
-  const dry=rows.get('DWF');
+  const dry=rows.get('DWF'),patterns=hourlyPatterns(rows);
   const validSource=source.rain?route.pipes[0].from==='J1':
     (dry||direct).some(([id])=>id===route.pipes[0].from);
   if(!validSource||source.routes.length!==1||route.pipes.length>12||
@@ -309,7 +345,15 @@ export async function prepareRoute(input,datum){
     if(source.mixed)section('EVAPORATION',()=>['CONSTANT',0]);
     section('TIMESERIES',(id,clock,q)=>['RAIN',clock,bounded(q,0,12)]);
   }else if(dry){
-    section('DWF',(id,quantity,rate)=>[nodes.get(id),'FLOW',bounded(rate,0.000001,10)]);
+    section('DWF',(id,quantity,rate,name)=>[nodes.get(id),'FLOW',bounded(rate,0.000001,10),
+      ...(name?[patterns.get(name.toUpperCase()).solverId]:[])]);
+    if(patterns.size){
+      output.push('[PATTERNS]');
+      for(const {solverId,factors} of patterns.values()){
+        for(let i=0;i<24;i+=6)
+          output.push([solverId,...(i?[]:['HOURLY']),...factors.slice(i,i+6)].join(' '));
+      }
+    }
   }else{
     const names=new Map(inflows.map(item=>[item.series,item.solverId]));
     section('INFLOWS',(id,quantity,name)=>[nodes.get(id),'FLOW',names.get(name),'FLOW',1,1,0]);
@@ -323,7 +367,7 @@ export async function prepareRoute(input,datum){
     if(converted.id!==links.get(pipe.id)||converted.from!==nodes.get(pipe.from)||converted.to!==nodes.get(pipe.to)||
        Object.keys(pipe.icm).some(key=>pipe.icm[key]!==converted.icm[key]))throw Error('Route geometry changed');
   }
-  return {source,solverBytes,mapping,inflows,dryLoads:(dry||[]).map(([node,,rate])=>({node,rate})),sourceHash:await fingerprint(bytes),solverHash:await fingerprint(solverBytes)};
+  return {source,solverBytes,mapping,inflows,dryLoads:(dry||[]).map(([node,,rate,name])=>({node,rate,pattern:name?patterns.get(name.toUpperCase()):null})),sourceHash:await fingerprint(bytes),solverHash:await fingerprint(solverBytes)};
 }
 
 export function indexReply(reply,run,model){

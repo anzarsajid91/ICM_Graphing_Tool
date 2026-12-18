@@ -36,10 +36,16 @@ const lateral=two.replace('[INFLOWS]','[INFLOWS]\nB.02 FLOW LATERAL FLOW 1 1 0')
   .replace('[REPORT]','LATERAL 00:00 0.002\nLATERAL 00:25 0.020\nLATERAL 01:00 0.002\n[REPORT]');
 // 0.012 + 0.003 m³/s over one hour delivers 54 m³, in reverse row order.
 const dry=two.slice(0,two.indexOf('[INFLOWS]'))+'[DWF]\nB.02 FLOW 0.003\n00127 FLOW 0.012\n'+two.slice(two.indexOf('[REPORT]'));
+const hourly=dry.replace('01:00:00','06:00:00').replace('00127 FLOW 0.012',
+  '00127 FLOW 0.012 Day_A\n[PATTERNS]\nDay_A HOURLY 0.5 1.5 1 0.75 1.25 1'+
+  '\nDay_A 1 1 1 1 1 1'.repeat(3));
+const shared=hourly.replace('B.02 FLOW 0.003','B.02 FLOW 0.003 Day_A');
+const distinct=hourly.replace('B.02 FLOW 0.003','B.02 FLOW 0.003 Side_B')
+  .replace('[REPORT]','Side_B HOURLY 1.5 0.5 1 1.25 0.75 1'+' 1'.repeat(18)+'\n[REPORT]');
 const cases=[base,base.replace('100    0.013','175    0.014').replace('0.5    0','0.6    0'),
   base.replaceAll('0.080','0.065'),two,two.replace('80     0.013','120    0.014'),chain(12),
   extended.replace('0.15 0.18','0.00 0.18'),extended,
-  await readFile(new URL('../swmm-route/free-reversal.inp',folder),'utf8'),rain,pervious,lateral,dry];
+  await readFile(new URL('../swmm-route/free-reversal.inp',folder),'utf8'),rain,pervious,lateral,dry,hourly,shared,distinct];
 const datum='Synthetic local datum';
 const digest=value=>createHash('sha256').update(value).digest('hex');
 const prepared=[];
@@ -52,12 +58,16 @@ for(const text of cases){
   assert.equal(solverHash,digest(solverBytes));
   assert(!isProfileControl(solverHash));
   const normalized=new TextDecoder().decode(solverBytes);
-  assert(!/00127|B\.02|east-2|Synthetic|INFLOW  /.test(normalized));
+  assert(!/00127|B\.02|east-2|Day_A|Side_B|Synthetic|INFLOW  /.test(normalized));
   const decorated=Buffer.from(text.replaceAll('\n','\r\n')+'; synthetic comment\r\n');
   const variant=await prepareRoute(decorated,datum);
   assert.notEqual(variant.sourceHash,sourceHash);
   assert.equal(variant.solverHash,solverHash);
   assert.equal((await prepareRoute(solverBytes,datum)).solverHash,solverHash);
+  if(text===hourly){
+    assert(!normalized.includes('Day_A'));
+    assert.match(normalized,/N2 FLOW 0.012 H1\n\[PATTERNS\]\nH1 HOURLY 0.5 1.5/);
+  }
   if(text===lateral){
     assert.match(normalized,/N1 FLOW Q1 FLOW 1 1 0\nN2 FLOW Q2 FLOW 1 1 0/);
     assert.match(normalized,/Q2 00:10 0.012/);
@@ -72,6 +82,15 @@ for(const text of cases){
 }
 assert.equal(new Set(prepared.map(p=>p.solverHash)).size,cases.length);
 for(const text of [
+  hourly.replace('HOURLY','DAILY'),hourly.replace('HOURLY','WEEKEND'),
+  hourly.replace('0.5 1.5','1.5'),hourly.replace('0.5 1.5','1 0.5 1.5'),
+  hourly.replace('0.5 1.5','-1 1.5'),hourly.replace('0.5 1.5','0 1.5'),
+  hourly.replace('0.5 1.5','1e2 1.5'),hourly.replace('0.5 1.5','NaN 1.5'),
+  hourly.replace('0.012 Day_A','9 Day_A'),hourly.replace('0.012 Day_A','0.000001 Day_A'),
+  hourly.replace('0.012 Day_A','0.012 Day_A Day_A'),hourly.replace('0.012 Day_A','0.012 day_a'),
+  hourly.replace('0.012 Day_A','0.012'),hourly.replace('Day_A 1','DAY_A 1'),
+  hourly.replace('Day_A 1','Day_A HOURLY 1'),hourly.replace('Day_A 1','Day_A FILE'),
+  base+'\n[PATTERNS]\nA HOURLY 1',dry+'\n[PATTERNS]',
   dry.replace('0.003','0.003 PATTERN'),dry.replace('0.003','0.0000001'),
   dry.replace('0.003','0'),dry.replace('0.003','-0.003'),dry.replace('0.003','11'),
   dry.replace('B.02 FLOW','00127 FLOW'),dry.replace('00127 FLOW 0.012',''),

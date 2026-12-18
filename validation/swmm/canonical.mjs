@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Validation-only adapter. Never pass original file text to a solver.
+import {hourlyPatterns} from './input-contract.mjs';
 import {fingerprint,inspect,inspectInput} from './session.mjs';
 
 function bounded(text,min,max){
@@ -14,7 +15,7 @@ export async function prepareRoute(input,datum){
   const {model:source,sections:rows}=inspectInput(bytes,datum);
   const route=source.routes[0];
   const direct=rows.get('INFLOWS');
-  const dry=rows.get('DWF');
+  const dry=rows.get('DWF'),patterns=hourlyPatterns(rows);
   const validSource=source.rain?route.pipes[0].from==='J1':
     (dry||direct).some(([id])=>id===route.pipes[0].from);
   if(!validSource||source.routes.length!==1||route.pipes.length>12||
@@ -67,7 +68,15 @@ export async function prepareRoute(input,datum){
     if(source.mixed)section('EVAPORATION',()=>['CONSTANT',0]);
     section('TIMESERIES',(id,clock,q)=>['RAIN',clock,bounded(q,0,12)]);
   }else if(dry){
-    section('DWF',(id,quantity,rate)=>[nodes.get(id),'FLOW',bounded(rate,0.000001,10)]);
+    section('DWF',(id,quantity,rate,name)=>[nodes.get(id),'FLOW',bounded(rate,0.000001,10),
+      ...(name?[patterns.get(name.toUpperCase()).solverId]:[])]);
+    if(patterns.size){
+      output.push('[PATTERNS]');
+      for(const {solverId,factors} of patterns.values()){
+        for(let i=0;i<24;i+=6)
+          output.push([solverId,...(i?[]:['HOURLY']),...factors.slice(i,i+6)].join(' '));
+      }
+    }
   }else{
     const names=new Map(inflows.map(item=>[item.series,item.solverId]));
     section('INFLOWS',(id,quantity,name)=>[nodes.get(id),'FLOW',names.get(name),'FLOW',1,1,0]);
@@ -81,5 +90,5 @@ export async function prepareRoute(input,datum){
     if(converted.id!==links.get(pipe.id)||converted.from!==nodes.get(pipe.from)||converted.to!==nodes.get(pipe.to)||
        Object.keys(pipe.icm).some(key=>pipe.icm[key]!==converted.icm[key]))throw Error('Route geometry changed');
   }
-  return {source,solverBytes,mapping,inflows,dryLoads:(dry||[]).map(([node,,rate])=>({node,rate})),sourceHash:await fingerprint(bytes),solverHash:await fingerprint(solverBytes)};
+  return {source,solverBytes,mapping,inflows,dryLoads:(dry||[]).map(([node,,rate,name])=>({node,rate,pattern:name?patterns.get(name.toUpperCase()):null})),sourceHash:await fingerprint(bytes),solverHash:await fingerprint(solverBytes)};
 }

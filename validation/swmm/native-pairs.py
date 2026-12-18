@@ -61,7 +61,7 @@ series_types = {
 }
 
 
-def execute(folder, model, mapping, field, contract, negative, rain, lateral):
+def execute(folder, model, mapping, field, contract, negative, rain, lateral, side_rates):
     start, interval, span, endpoints = contract
     node_ids = {a['id']: a[field] for a in mapping if a['kind'] == 'node'}
     path = folder / 'input.inp'
@@ -115,11 +115,23 @@ def execute(folder, model, mapping, field, contract, negative, rain, lateral):
         if '[DWF]' in model:
             report = (folder / 'model.rpt').read_text().split('Flow Routing Continuity', 1)[1]
             assert '10^6 ltr' in report.splitlines()[0]
-            for label, volume in [('Dry Weather Inflow', (0.012 + 0.003) * 3600), ('External Inflow', 0)]:
+            hourly = '[PATTERNS]' in model
+            if hourly:
+                # Independent control: each hour's applied lateral inflow, not routed link flow.
+                inlet = lib.swmm_getIndex(2, node_ids['00127'].encode('ascii'))
+                side = lib.swmm_getIndex(2, node_ids['B.02'].encode('ascii'))
+                assert inlet >= 0 and side >= 0 and steps == 21601
+                for hour, rate in enumerate([.006, .018, .012, .009, .015, .012]):
+                    frame = 180 + 360 * hour
+                    assert abs(lib.swmm_getSavedValue(306, inlet, frame) - rate) <= 1e-6
+                    assert abs(lib.swmm_getSavedValue(306, side, frame) - side_rates[hour]) <= 1e-6
+            else:
+                assert steps == 3600
+            for label, volume in [('Dry Weather Inflow', 324 if hourly else 54), ('External Inflow', 0)]:
                 value, = [float(row.split()[-1])*1000 for row in report.splitlines() if label in row]
                 assert abs(value - volume) <= 0.5
-            assert abs(routing.value) < 1 and steps == 3600
-            print('  constant DWF 00:25', field, routing.value, {item['id'] + ':' + item['kind']: col[149]
+            assert abs(routing.value) < 1
+            print('  hourly DWF 00:25' if hourly else '  constant DWF 00:25', field, routing.value, {item['id'] + ':' + item['kind']: col[149]
                   for item, col in zip(mapping, samples, strict=True)})
         if lateral:
             assert abs(routing.value) < 1 and steps == 3600
@@ -170,14 +182,20 @@ for case in cases:
     rain = '[RAINGAGES]' in case['text']
     mixed = '[EVAPORATION]' in case['text']
     lateral = 'B.02 FLOW LATERAL' in case['text']
+    # Fix the expected lateral sequence from the original fixture, even on normalized runs.
+    side_rates = [.003] * 6
+    if 'B.02 FLOW 0.003 Day_A' in case['text']:
+        side_rates = [.0015, .0045, .003, .00225, .00375, .003]
+    elif 'B.02 FLOW 0.003 Side_B' in case['text']:
+        side_rates = [.0045, .0015, .003, .00375, .00225, .003]
     with TemporaryDirectory() as tmp:
         folder = Path(tmp)
-        steps, times, original, balance = execute(folder, case['text'], case['mapping'], 'id', contract, negative, rain, lateral)
+        steps, times, original, balance = execute(folder, case['text'], case['mapping'], 'id', contract, negative, rain, lateral, side_rates)
         if lateral:
             check_lateral_volume(folder)
         source_depths = rain_balance(folder, mixed) if rain else None
         n, stamps, converted, normalized_balance = execute(
-            folder, case['normalized'], case['mapping'], 'solverId', contract, negative, rain, lateral)
+            folder, case['normalized'], case['mapping'], 'solverId', contract, negative, rain, lateral, side_rates)
         if lateral:
             check_lateral_volume(folder)
         if rain:

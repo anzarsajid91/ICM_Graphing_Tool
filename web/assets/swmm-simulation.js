@@ -49,7 +49,7 @@ function rejectionHint(bytes,eps){
   const hasAny=(...sections)=>sections.some(section=>headers.has('['+section+']'));
   const blockers=[];
   if(external)blockers.push('External files are unsupported.');
-  if(!eps&&hasAny('DWF'))blockers.push('Dry-weather flow requires constant DWF alone. Use one FLOW rate per loaded junction including the upstream end (0.000001–10 m³/s). No patterns, rainfall or inline series.');
+  if(!eps&&hasAny('DWF','PATTERNS'))blockers.push('Dry-weather flow requires one FLOW rate per loaded junction including the upstream end. Use constant rates or one named HOURLY pattern per load with 24 factors (0.01–10). Check matching IDs, base and scaled rates (0.000001–10 m³/s). No rainfall or inline series.');
   if(!eps&&hasAny('RDII','HYDROGRAPHS'))blockers.push('RDII hydrographs are unsupported.');
   if(!eps&&hasAny('STORAGE','WEIRS','ORIFICES','OUTLETS'))
     blockers.push('Storage, weirs, orifices and outlet structures are unsupported.');
@@ -77,8 +77,10 @@ export function openSetup({drawProfile,longSection,settings}){
       One route of 1–12 circular conduits, free outfall and an upstream inflow or the rainfall case below.
       Additional inline FLOW series may enter other junctions. Use distinct names and one series per loaded junction,
       0–10 m³/s with unit factors and zero baseline. Each must span the same full period.
-      Alternatively use constant dry-weather flow alone. In [DWF], supply a junction ID, FLOW and a rate
-      of 0.000001–10 m³/s once per loaded junction including the upstream end. No patterns.
+      Alternatively use dry-weather flow alone. In [DWF], supply a junction ID, FLOW and a rate
+      of 0.000001–10 m³/s once per loaded junction including the upstream end. Optionally append one
+      pattern ID to each rate. In [PATTERNS], give the same ID, HOURLY and 24 factors
+      (0.01–10) from midnight. Repeat the ID on continuation lines. Scaled rates must stay in range.
       DYNWAVE, CMS, midnight start, up to six hours, routing step 1 or 5 s, wet and dry steps 5 s, report step at least 10 s.
       Maximum 64 KiB. No file references or controls.
       Rainfall case only: one hour, one 1 ha surface S draining to upstream J1,
@@ -159,7 +161,8 @@ export function openSetup({drawProfile,longSection,settings}){
     const model=source.source;
     status.textContent=eps?'Validated · '+model.routes[0].pipes.length+' pipes · '+(model.count-1)+' h · hourly · L/s':
       'Validated · '+model.routes[0].pipes.length+' conduit(s) · '+model.step/1000+' s reports · '+model.count*model.step/60000+' min · m³/s'+
-        (model.rain?' · S → J1 · '+(model.mixed?'50% impervious · Horton':'100% impervious')+' · rainfall in mm/h':prepared.dryLoads.length?' · Constant DWF · '+prepared.dryLoads.length+' loaded junction(s)':' · '+prepared.inflows.length+' inline flow series');
+        (model.rain?' · S → J1 · '+(model.mixed?'50% impervious · Horton':'100% impervious')+' · rainfall in mm/h':prepared.dryLoads.length?
+          (prepared.dryLoads.some(item=>item.pattern)?' · Hourly DWF · ':' · Constant DWF · ')+prepared.dryLoads.length+' loaded junction(s)':' · '+prepared.inflows.length+' inline flow series');
     run.disabled=false;
   };
   cancel.onclick=()=>{reset();status.textContent='Run cancelled. Ready to run again.';run.focus();};
@@ -235,10 +238,24 @@ export function openSetup({drawProfile,longSection,settings}){
     const lines=[title,basis,status.textContent,support,legend.textContent];
     legend.textContent+=' '+support;
     if(source.dryLoads?.length){
-      const rates=new Map(source.dryLoads.map(item=>[item.node,item.rate]));
-      const inputs=pipes.filter(pipe=>rates.has(pipe.from)).map(pipe=>rates.get(pipe.from)+' → '+pipe.from);
-      panel.querySelector('p').textContent=basis+' · Constant DWF (m³/s) · '+inputs.join(' · ');
-      for(const input of inputs)lines.push('Constant DWF (m³/s) · '+input);
+      const loads=new Map(source.dryLoads.map(item=>[item.node,item]));
+      const inputs=[],patterns=new Set();
+      for(const pipe of pipes){
+        const load=loads.get(pipe.from);
+        if(!load)continue;
+        const {rate,node,pattern}=load;
+        const input=pattern?'Hourly DWF base (m³/s) · '+rate+' → '+node+' × '+pattern.name:
+          'Constant DWF (m³/s) · '+rate+' → '+node;
+        inputs.push(input);lines.push(input);
+        if(pattern)patterns.add(pattern);
+      }
+      const hours=Math.ceil(model.count*model.step/3600000);
+      for(const {name,factors} of patterns){
+        const label=name+' · hourly factors from 00:00';
+        const schedule=label+' · '+factors.slice(0,hours).join(', ');
+        inputs.push(schedule);lines.push(schedule);
+      }
+      panel.querySelector('p').textContent=basis+' · '+inputs.join(' · ');
     }
     if(source.inflows?.length){
       const byNode=new Map(source.inflows.map(item=>[item.node,item.series]));

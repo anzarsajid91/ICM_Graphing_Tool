@@ -121,6 +121,34 @@ for(const engine of [chromium,firefox]){
         if(text===prepared[3].text)assert.match(await dialog.locator('tbody').textContent(),/00127/);
       }
     }
+    const hourly=prepared[13];
+    await load(hourly.text.replace('0.5 1.5','1.5'));await wait(/24 factors/);
+    assert(await run.isDisabled()&&await open.isDisabled());
+    await load(hourly.text);await wait(/Validated.*Hourly DWF/);
+    await run.click();await wait(/2160 saved frames/);await open.click();
+    // Fresh pinned native SWMM run on the original bytes, each hour at :30.
+    const reference=[
+      [.468914479,.0059971986,.0089961644],[.509006143,.0179999676,.0209999513],
+      [.492116362,.0120000346,.0150000500],[.481805056,.0090000918,.0120001296],
+      [.500837743,.0149999848,.0179999769],[.492116332,.0120000187,.0150000267]
+    ];
+    for(const [hour,[head,first,last]] of reference.entries()){
+      await slider.evaluate((el,i)=>{el.value=i;el.dispatchEvent(new Event('input'));},179+360*hour);
+      const rows=await dialog.locator('tbody tr').evaluateAll(tr=>tr.map(row=>[...row.cells].map(c=>c.textContent)));
+      assert.equal(rows[0][0],'00127');assert.equal(rows[1][0],'east-2');
+      assert(Math.abs(Number(rows[0][2])-head)<1e-5);
+      assert(Math.abs(Number(rows[0][4])-first)<1e-6);
+      assert(Math.abs(Number(rows[1][4])-last)<1e-6);
+    }
+    const [hourlyFile]=await Promise.all([page.waitForEvent('download'),button('Download SVG').click()]);
+    const hourlySvg=await readFile(await hourlyFile.path(),'utf8');
+    for(const part of ['05:30:00','0.012 → 00127 × Day_A','0.003 → B.02',
+      'hourly factors from 00:00 · 0.5, 1.5, 1, 0.75, 1.25, 1',hourly.sourceHash,hourly.solverHash])
+      assert(hourlySvg.includes(part),part);
+    if(process.env.SIM_EVIDENCE){
+      const prefix=process.env.SIM_EVIDENCE+'/'+engine.name()+'-hourly';
+      await page.screenshot({path:prefix+'.png'});await writeFile(prefix+'.svg',hourlySvg);
+    }
     const dry=prepared[12];
     await load(dry.text);await wait(/Validated.*Constant DWF.*2 loaded/);
     await run.click();await wait(/359 saved frames/);await open.click();
