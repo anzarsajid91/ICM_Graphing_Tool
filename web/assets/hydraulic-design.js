@@ -178,6 +178,8 @@ const sheetStyle = `
     body{margin:0;font-size:9pt}th,td{padding:3px}
     .system-audit th,.system-audit td{padding:2px 4px;line-height:1.3}
     .system-audit caption{break-after:avoid}
+    .system-audit .table-wrap:first-child{break-inside:avoid}
+    .system-audit .table-wrap:last-child{break-before:page}
   }
 `;
 

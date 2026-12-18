@@ -82,6 +82,13 @@ try{
   assert.deepEqual(curve.header,['Curve flow (m³/s)','Curve head (m)']);
   assert.equal(curve.rows.length,41);
   assert.deepEqual(curve.rows[0],['0','-1']);
+  curve.rows.forEach(([flow,head],i)=>{
+    const q=0.15*i/40;
+    const speed=q/(Math.PI*0.3**2/4);
+    const expected=-1+(0.02*1000/0.3+3.5)*speed**2/(2*9.80665);
+    assert(Math.abs(Number(flow)-q)<1e-15,'Flow at curve point '+i);
+    assert(Math.abs(Number(head)-expected)<1e-12,'Head at curve point '+i);
+  });
   assert.match(await printTab.locator('main').innerText(),/Total required head \(m\)/);
   if(engine==='chromium'&&process.env.ICM_EVIDENCE_DIR){
     const pdf=await printTab.pdf({preferCSSPageSize:true,path:process.env.ICM_EVIDENCE_DIR+'/v3-calculation-sheet.pdf'});
