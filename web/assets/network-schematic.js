@@ -1322,8 +1322,38 @@ function render(){
   geometryView?.refresh();
   $('nsColourChoices').innerHTML=colours(colour,'data-ns-colour');renderFilters();renderDrawer();renderCanvas();renderReview();
 }
+// Reserve space for the name and annual results before a newly added asset
+// is bound. Never relocate an existing object or infer a pipe connection.
+function insertionPoint(){
+  const {width,height}=dimensions(),zoom=network.camera.zoom;
+  const anchor=world(width*.35,height*.4);
+  const occupied=network.nodes.map(n=>({
+    x:n.x,y:n.y,
+    width:Math.max(290,160+String(n.name||'').length*4),
+    height:Math.max(170,100+new Set((n.applied?.rows||[]).map(r=>r.year)).size*64)
+  }));
+  let best=anchor,score=-Infinity;
+  // Search a bounded set of visible positions. Prefer a nearby free spot,
+  // or the greatest remaining clearance in a dense viewport.
+  const consider=p=>{
+    let clearance=1;
+    for(const n of occupied){
+      clearance=Math.min(clearance,Math.max(Math.abs(p.x-n.x)/n.width,Math.abs(p.y-n.y)/n.height));
+    }
+    const distance=Math.hypot(p.x-anchor.x,p.y-anchor.y);
+    const rank=clearance-distance*zoom/Math.hypot(width,height)*.1;
+    if(rank>score){score=rank;best=p;}
+  };
+  consider(anchor);
+  if(score<1){
+    for(let row=0;row<=6;row++)for(let col=0;col<=8;col++){
+      consider(world(width*(.12+.095*col),height*(.22+.11*row)));
+    }
+  }
+  return best;
+}
 function add(type){
-  if(busy||prefs().locked)return;checkpoint();const d=dimensions(),p=world(d.width*.35+network.nodes.length%4*30,d.height*.4+network.nodes.length%4*35);
+  if(busy||prefs().locked)return;checkpoint();const p=insertionPoint();
   if(network.nodes.length>=2000){status('Maximum 2,000 points.');return;}const n={id:uid(),name:C.types[type]+' '+(network.nodes.filter(n=>n.type===type).length+1),type,colour,x:p.x,y:p.y,labelOffset:{x:30,y:-20},bindings:[],defaults:{observed:'',model:''},newScenario:'Baseline',gap:900,exclusions:[],confirmed:false,applied:null};
   network.nodes.push(n);selected=n.id;selectionKind='node';popupVisible=false;editing=true;changed();render();$('nsName')?.focus();
 }
@@ -1893,6 +1923,11 @@ function wholeSceneSvg(){
   const before={camera:network.camera,preferences:network.preferences,branchIsolated};
   const svg=svgElement('svg'),scene=svgElement('g',{'font-family':'Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif',fill:'#182732'});
   let bounds;
+  const footer=[
+    svgElement('text',{'font-size':11},'Hydra Bench · '+(network.year==='all'?'All reporting years':network.year)+' · '+(network.metric==='spill_count'?'Spill count':'Duration (h)')),
+    svgElement('text',{'font-size':10,fill:'#60717d'},'Topology only · result RAG: ≤5% / ≤10% / >10% · network colours are user categories')
+  ];
+  let footerWidth;
   try{
     network.camera={x:0,y:0,zoom:1};branchIsolated=false;
     network.preferences={...prefs(),detail:'full',type:'all',health:'all',result:'all'};
@@ -1901,6 +1936,8 @@ function wholeSceneSvg(){
     svg.style.cssText='position:fixed;left:-100000px;top:0;width:1000px;height:1000px';
     document.body.append(svg);
     bounds=svg.getBBox();
+    scene.append(...footer);
+    footerWidth=Math.max(...footer.map(line=>line.getComputedTextLength()));
   }finally{
     svg.remove();
     svg.removeAttribute('style');
@@ -1908,17 +1945,16 @@ function wholeSceneSvg(){
     network.preferences=before.preferences;
     branchIsolated=before.branchIsolated;
   }
-  const width=Math.max(300,bounds.width+60),height=Math.max(200,bounds.height+100),x=bounds.x-30,y=bounds.y-30;
+  const width=Math.max(300,bounds.width+60,footerWidth+40),height=Math.max(200,bounds.height+100);
+  const x=bounds.x-(width-bounds.width)/2,y=bounds.y-30;
   svg.setAttribute('width',Math.ceil(width));
   svg.setAttribute('height',Math.ceil(height));
   svg.setAttribute('viewBox',`${x} ${y} ${width} ${height}`);
   svg.prepend(svgElement('rect',{x,y,width,height,fill:'white'}));
-  scene.append(
-    svgElement('text',{x:x+12,y:y+height-32,'font-size':11},
-      'Hydra Bench · '+(network.year==='all'?'All reporting years':network.year)+' · '+(network.metric==='spill_count'?'Spill count':'Duration (h)')),
-    svgElement('text',{x:x+12,y:y+height-14,'font-size':10,fill:'#60717d'},
-      'Topology only · result RAG: ≤5% / ≤10% / >10% · network colours are user categories'),
-  );
+  footer.forEach((line,index)=>{
+    line.setAttribute('x',x+12);
+    line.setAttribute('y',y+height-32+18*index);
+  });
   return svg;
 }
 function publicationOptions(){
@@ -2226,7 +2262,8 @@ async function exportReport(){
     if(review.comment)section.append(textElement('p',review.comment));
     const details=document.createElement('details');
     details.open=true;
-    details.append(textElement('summary','Assessment basis'),auditDetails(n));
+    const previous=n.applied&&!isFresh(n);
+    details.append(textElement('summary',previous?'Previous assessment basis':'Assessment basis'),auditDetails(n));
     section.append(textElement('small','Review: '+review.status+' · '+healthLabel(nodeHealth(n))),details);
     content.append(section);
   }
@@ -2250,6 +2287,13 @@ async function exportReport(){
 }
 function auditDetails(n){
   const fragment=document.createDocumentFragment();
+  if(!n.applied){
+    fragment.append(textElement('p','No assessment has been calculated for this asset.'));
+    return fragment;
+  }
+  if(!isFresh(n)){
+    fragment.append(textElement('strong','These sources and settings belong to the last calculation. Recalculate before using them for the current asset.'));
+  }
   for(const r of n.applied?.rows||[]){
     const paragraph=document.createElement('p');
     const lines=[

@@ -116,7 +116,7 @@ try{
   await page.locator('.ns-export-menu summary').click();
   let unexpectedPublicationDialog;
   const acceptDensityWarning=async dialog=>{
-    if(dialog.type()==='confirm'&&dialog.message().startsWith('Detailed labels may be crowded or too small at report size.')){
+    if(dialog.type()==='confirm'&&dialog.message()==='Labels or legend text may be crowded or too small on the selected page. Choose a larger page, trace a branch, or zoom and pan to export overlapping visible areas. Keep the scope captions to follow the route between sheets. Continue with this export?'){
       await dialog.accept();
     }else{
       unexpectedPublicationDialog=dialog.message();
