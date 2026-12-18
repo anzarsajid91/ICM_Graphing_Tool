@@ -608,6 +608,12 @@ efficiency. A local residual slope is an investigation cue. Manufacturer
 allowable operating region, controls and system dynamics govern suitability.
 The calculations use the supplied curve domain.
 
+On the duty plot the solid line shows system head. The dashed line shows
+the configured pump curve after applying the selected arrangement. Circles
+mark the solver’s intersections. The sheet separates supplied points,
+configured points and sampled system heads. Use the intersection table for
+duty values. Reading the plotted segments can introduce rounding error.
+
 For local curve import, use CSV headings plus at least two measured flow
 and head rows in increasing flow order. Review which columns and units the
 source uses. Supported flow units are m³/s, L/s and m³/h. Supported head

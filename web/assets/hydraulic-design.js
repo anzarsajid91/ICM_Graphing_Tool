@@ -179,11 +179,12 @@ const sheetStyle = `
     body{margin:0;font-size:9pt}th,td{padding:3px}
     .system-audit th,.system-audit td{padding:2px 4px;line-height:1.3}
     .system-audit caption{break-after:avoid}
+    .system-audit .branch-losses{break-inside:avoid}
     .system-audit .branch-losses tbody{break-inside:avoid}
     .system-audit .branch-losses td{padding-block:1px}
     .system-audit .branch-losses tbody+tbody{border-top:2px solid #738397}
     .system-audit .table-wrap:first-child{break-inside:avoid}
-    .system-audit .table-wrap:last-child{break-before:page}
+    .system-audit .curve-samples{break-before:page}
   }
 `;
 
@@ -205,19 +206,30 @@ function calculationSheet(snapshot,content,embedded=false) {
     auditContainer.className="system-audit";
     // CSV remains rectangular within each section. Give the print layout
     // separate column widths and repeat field names after a page break.
-    const {headers,detail,curve,curveHeaders}=snapshot.systemAudit;
+    const {headers,detail,curve,curveHeaders,pump}=snapshot.systemAudit;
     const exact=rows=>rows.map(row=>row.map(value=>value==null?"Unavailable":String(value)));
     const summary=[snapshot.rows[0],...snapshot.systemAudit.basis];
     results.querySelector(".system-branch-summary")?.remove();
-    auditContainer.append(table(["Basis","Value"],exact(summary)));
+    const basis=summary.map(([name,value,unit])=>[name,unit==null?value:String(value)+" ("+unit+")"]);
+    auditContainer.append(table(["Basis","Value"],exact(basis)));
+    if(pump?.duties.length){
+      const dutyFields=pump.duties.flatMap((row,i)=>row.map((value,j)=>[i+1,pump.header[j],value]));
+      auditContainer.append(table(["Intersection","Parameter","Value"],exact(dutyFields),"Duty point values",pump.header.length));
+    }
     if(detail.length){
       const fields=detail.flatMap(row=>headers.slice(2).map((name,i)=>[row[0],row[1],name,row[i+2]]));
       // Group each physical branch for pagination, including regime fields when present.
-      const branches=table(["Stage","Branch","Parameter","Value"],exact(fields),"Pipe loss contributions",headers.length-2);
+      const branches=table(["Stage","Branch","Parameter","Value"],exact(fields),pump?"System pipe inputs":"Pipe loss contributions",headers.length-2);
       branches.classList.add("branch-losses");
       auditContainer.append(branches);
     }
-    auditContainer.append(table(curveHeaders,exact(curve),"System curve"));
+    if(pump){
+      auditContainer.append(table(pump.inputHeaders,exact(pump.supplied),"Single-pump inputs"),
+        table(pump.compositeHeaders,exact(pump.composite),"Configured pump curve"));
+    }
+    const samples=table(curveHeaders,exact(curve),"System curve");
+    samples.classList.add("curve-samples");
+    auditContainer.append(samples);
   }else{
     auditContainer.className="table-wrap";
     const audit=element("table");
@@ -382,7 +394,7 @@ function results(article,form,calculate) {
   });
   return invalidate;
 }
-function chart(series,xLabel="Flow (m³/s)",yLabel="Head (m)") {
+function chart(series,xLabel="Flow (m³/s)",yLabel="Head (m)",intersections=[]) {
   const width=720,height=250,left=75,right=width-18,top=16,bottom=height-42;
   const bounds=series.flatMap(s=>s.points);
   const maxFlow=Math.max(1e-12,...bounds.map(p=>p[0]));
@@ -408,7 +420,7 @@ function chart(series,xLabel="Flow (m³/s)",yLabel="Head (m)") {
     let segment=[];
     const draw=()=>{
       if (segment.length>1) root.append(svg("polyline",{points:segment.map(([q,h])=>x(q)+","+y(h)).join(" "),
-        stroke:s.color,"stroke-width":2.5,fill:"none"}));
+        stroke:s.color,"stroke-width":2.5,"stroke-dasharray":s.dash||"none",fill:"none"}));
       if (segment.length===1||s.markers) for (const [q,h] of segment) root.append(svg("circle",{cx:x(q),cy:y(h),r:3.5,fill:s.color}));
       segment=[];
     };
@@ -418,8 +430,17 @@ function chart(series,xLabel="Flow (m³/s)",yLabel="Head (m)") {
     }
     draw();
   }
+  // Only mark roots returned by the hydraulic engine. Never connect duty points.
+  intersections.forEach(([flow,head],i)=>{
+    const label="Intersection "+(i+1)+": "+format(flow)+" m³/s, "+format(head)+" m";
+    const marker=svg("circle",{cx:x(flow),cy:y(head),r:4.5,stroke:"#172935","stroke-width":2,fill:"white","aria-label":label});
+    marker.append(svg("title",{},label));
+    root.append(marker);
+  });
   const summary=element("figure");
-  summary.append(root,element("figcaption",series.map(s=>s.label).join(" · ")));
+  const labels=series.map(s=>s.label+(series.length>1?(s.dash?" (dashed)":" (solid)"):""));
+  if(intersections.length)labels.push("○ Intersection");
+  summary.append(root,element("figcaption",labels.join(" · ")));
   return summary;
 }
 function systemInputs() {
@@ -1493,20 +1514,26 @@ function mount(navigate) {
       points:supplied,efficiency:Number.isNaN(efficiency)?null:efficiency/100});
     const header=["Flow (m³/s)","Head (m)","Hydraulic power (kW)","Input power (kW)","Local slope indication"];
     const duties=r.duties.map(d=>[d.flow_m3_s,d.head_m,d.hydraulic_kw,d.input_kw,d.local_slope]);
-    return {content:[chart([{label:"System head",points:r.system_curve,color:"#136b7f"},
-      {label:"Supplied pump curve",points:r.pump_curve,color:"#72559d"}]),table(header,duties,"Intersections"),
-      element("p","Slope indicates the local residual trend. Review manufacturer operating limits and system dynamics before selecting a duty point.")],
-      summary:duties.length?duties.length+" supported intersection(s) in the supplied range.":"No intersection within the supplied pump range.",
-      filename:"hydra-pump-duty.csv",rows:[["Method",r.method],["Reference",pumpReference],["Interpolation","Linear pump segments within measured range"],
+    const basis=[["Method",r.method],["Reference",pumpReference],["Interpolation","Linear pump segments within measured range"],
         ["Equations","Hpump(Q) = Hstatic + RQ² at an intersection. Pwater = ρgQH/1000 kW. Pinput = Pwater/η."],
         ...curveProvenance(supplied),
         ["Static head (m)",staticHeadM],["Arrangement",args.arrangement],["Identical pumps",args.pump_count],["Density (kg/m³)",args.density_kg_m3],
-        ["Overall efficiency (%)",Number.isNaN(efficiency)?null:efficiency],header,...duties,
-        ["System stage","Branch","Diameter (m)","Length (m)","Darcy f","Fittings K","Entrance K","Exit K"],
-        ...stages.flatMap((branches,stage)=>branches.map((pipe,branch)=>[stage+1,branch+1,pipe.diameter_m,pipe.length_m,
-          pipe.darcy_factor,pipe.minor_k,pipe.entrance_k,pipe.exit_k])),
-        ["Supplied single-pump flow (m³/s)","Supplied head (m)"],...supplied,
-        ["System curve flow (m³/s)","Head (m)"],...r.system_curve,["Composite pump curve flow (m³/s)","Head (m)"],...r.pump_curve]};
+        ["Overall efficiency (%)",Number.isNaN(efficiency)?null:efficiency]];
+    const headers=["System stage","Branch","Diameter (m)","Length (m)","Darcy f","Fittings K","Entrance K","Exit K"];
+    const detail=stages.flatMap((branches,stage)=>branches.map((pipe,branch)=>[stage+1,branch+1,pipe.diameter_m,pipe.length_m,
+          pipe.darcy_factor,pipe.minor_k,pipe.entrance_k,pipe.exit_k]));
+    const inputHeaders=["Supplied single-pump flow (m³/s)","Supplied head (m)"];
+    const curveHeaders=["System curve flow (m³/s)","Head (m)"];
+    const compositeHeaders=["Composite pump curve flow (m³/s)","Head (m)"];
+    const systemAudit={basis,headers,detail,curveHeaders,curve:r.system_curve,
+      pump:{header,duties,inputHeaders,supplied,compositeHeaders,composite:r.pump_curve}};
+    return {content:[chart([{label:"System head",points:r.system_curve,color:"#136b7f"},
+      {label:"Configured pump curve",points:r.pump_curve,color:"#72559d",dash:"7 4"}],"Flow (m³/s)","Head (m)",duties),
+      table(header,duties,"Intersections"),
+      element("p","Slope indicates the local residual trend. Review manufacturer operating limits and system dynamics before selecting a duty point.")],
+      summary:duties.length?duties.length+" supported intersection(s) in the supplied range.":"No intersection within the supplied pump range.",
+      filename:"hydra-pump-duty.csv",systemAudit,rows:[...basis,header,...duties,headers,...detail,
+        inputHeaders,...supplied,curveHeaders,...r.system_curve,compositeHeaders,...r.pump_curve]};
   });
   systemForm.addEventListener("input",invalidatePump);
   systemForm.addEventListener("change",invalidatePump);

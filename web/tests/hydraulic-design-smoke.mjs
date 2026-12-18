@@ -203,13 +203,38 @@ try{
   await pumpForm.locator('[name=flow]').nth(1).fill('0.2');
   await pumpForm.locator('[name=head]').nth(1).fill('1');
   await submit(pump);await status(pump,/1 supported intersection/);
-  assert.match(await downloaded(pump),/Hydraulic power \(kW\)/);
+  const dutyCsv=await downloaded(pump);
+  assert.match(dutyCsv,/Hydraulic power \(kW\)/);
+  // Intersect H = 10 - 45Q with H = -1 + RQ² independently.
+  const resistance=loss/.05**2;
+  const dutyFlow=22/(45+Math.sqrt(45**2+44*resistance));
+  const dutyHead=10-45*dutyFlow;
+  const waterPower=9.80665*dutyFlow*dutyHead;
+  await pump.getByRole('button',{name:'Review calculation sheet'}).click();
+  const dutyDialog=pump.getByRole('dialog',{name:/calculation sheet/});
+  const dutyTable=dutyDialog.locator('table').filter({has:page.locator('caption',{hasText:'Duty point values'})});
+  const dutyRows=await dutyTable.locator('tbody tr').evaluateAll(rs=>rs.map(r=>r.cells[2].textContent));
+  for(const [i,expected] of [dutyFlow,dutyHead,waterPower,waterPower/.75].entries()){
+    assert(Math.abs(Number(dutyRows[i])-expected)<1e-11);
+    assert(dutyCsv.includes('"'+dutyRows[i]+'"'));
+  }
+  assert.equal(await dutyDialog.locator('svg circle').count(),1);
+  assert.equal(await dutyDialog.locator('svg polyline[stroke-dasharray="7 4"]').count(),1);
+  if(engine==='chromium'&&process.env.ICM_EVIDENCE_DIR){
+    const [dutyPrint]=await Promise.all([context.waitForEvent('page'),
+      dutyDialog.getByRole('button',{name:'Print calculation sheet',exact:true}).click()]);
+    await dutyPrint.locator('body[data-printed="yes"]').waitFor({state:'attached'});
+    await dutyPrint.pdf({preferCSSPageSize:true,path:process.env.ICM_EVIDENCE_DIR+'/pump.pdf'});
+    await dutyPrint.close();
+  }
+  await dutyDialog.getByRole('button',{name:'Close',exact:true}).click();
   await pump.getByRole('button',{name:'Edit pipe system'}).click();
   await systemForm.locator('[name=static_head_m]').fill('50');
   await page.getByRole('tab',{name:'Pump duty',exact:true}).click();
   assert.equal(await pump.getByRole('button',{name:'Download calculation CSV'}).isDisabled(),true);
   await submit(pump);await status(pump,/No intersection within/);
 
+  assert.equal(await pump.locator('svg circle').count(),0,'No residual duty marker after a non-intersecting run');
   const importPump=pump.getByRole('button',{name:'Import pump curve CSV',exact:true});
   await importPump.click({timeout:5000});
   const pumpImport=pump.getByRole('dialog',{name:'Review pump curve CSV'});
