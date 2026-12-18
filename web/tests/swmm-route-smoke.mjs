@@ -42,9 +42,11 @@ for(const engine of [chromium,firefox]){
     assert.equal(await dialog.locator('.sim-times strong').textContent(),'00:40:00 · Frame 240 of 359');
     assert.equal(await dialog.locator('svg rect > title').count(),2);
     assert.match(await dialog.locator('tbody').textContent(),/1\.066672.*\+0\.01466432/);
+    const support='Saved 00:00:10 to 00:59:50 model clock · every 10 s · No saved frame at model end 01:00:00';
+    assert((await dialog.locator('section').innerText()).includes(support));
     const [download]=await Promise.all([page.waitForEvent('download'),button('Download SVG').click()]);
     const svg=await readFile(await download.path(),'utf8');
-    for(const expected of ['Test local datum','1.066672','+0.01466432','SWMM 5.2.4','00:40:00','m³/s','Source SHA-256','Normalized SHA-256'])assert(svg.includes(expected),expected);
+    for(const expected of [support,'Test local datum','1.066672','+0.01466432','SWMM 5.2.4','00:40:00','m³/s','Source SHA-256','Normalized SHA-256'])assert(svg.includes(expected),expected);
     if(process.env.SIM_EVIDENCE){
       const path=process.env.SIM_EVIDENCE+'/'+engine.name();
       await page.screenshot({path:path+'.png'});await writeFile(path+'.svg',svg);
@@ -155,6 +157,7 @@ for(const engine of [chromium,firefox]){
     assert.match(await dialog.locator('tbody tr').first().textContent(),/C1J1 → J2.*-0\.00353862 reverse/);
     const [reversal]=await Promise.all([page.waitForEvent('download'),button('Download SVG').click()]);
     const signed=await readFile(await reversal.path(),'utf8');
+    assert(!signed.includes('No saved frame at model end'));
     assert(signed.includes('C1 · J1 → J2')&&signed.includes('-0.00353862 reverse m³/s')&&signed.includes(prepared[8].sourceHash));
     if(process.env.SIM_EVIDENCE)await writeFile(process.env.SIM_EVIDENCE+'/'+engine.name()+'-reverse.svg',signed);
     const longId='W'.repeat(30);

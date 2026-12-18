@@ -219,7 +219,13 @@ export function openSetup({drawProfile,longSection,settings}){
     const legend=panel.querySelectorAll('p')[1];
     legend.textContent=eps?'Squares show node heads only. No pipe elevations supplied. Flows signed against source endpoints.':
       'Solid invert · Dashed soffit · Squares show node heads only. Flow is signed from → to. No internal water surface inferred.';
-    const lines=[title,basis,status.textContent,legend.textContent];
+    // The last requested SWMM report can fall outside the saved frames.
+    // Use the validated result index for coverage, never extend the hydrograph.
+    const coverage='Saved '+start.textContent+' to '+end.textContent+timeBasis+' · every '+model.step/1000+' s';
+    const requestedEnd=hhmmss(model.first+(model.count-1)*model.step);
+    const support=coverage+(result.count<model.count?' · No saved frame at model end '+requestedEnd:'');
+    const lines=[title,basis,status.textContent,support,legend.textContent];
+    legend.textContent+=' '+support;
     if(source.dryLoads?.length){
       const rates=new Map(source.dryLoads.map(item=>[item.node,item.rate]));
       const inputs=pipes.filter(pipe=>rates.has(pipe.from)).map(pipe=>rates.get(pipe.from)+' → '+pipe.from);

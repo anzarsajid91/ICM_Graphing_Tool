@@ -59,7 +59,7 @@ for(const engine of [chromium,firefox]){
           for(const id of ['R-01','001','J-02','003'])assert(labels.includes(id),id);
           const [download]=await Promise.all([page.waitForEvent('download'),button('Download SVG').click()]);
           const svg=await readFile(await download.path(),'utf8');
-          for(const text of ['EPANET 2.2','01:00:00 elapsed','Survey datum','J-02 → 001','-20.00000000 reverse L/s','98.702736','475','No pipe elevations'])assert(svg.includes(text),text);
+          for(const text of ['Saved 00:00:00 to 03:00:00 elapsed · every 3600 s','EPANET 2.2','01:00:00 elapsed','Survey datum','J-02 → 001','-20.00000000 reverse L/s','98.702736','475','No pipe elevations'])assert(svg.includes(text),text);
           assert(!svg.includes('2000-01-01'));
           if(process.env.SIM_EVIDENCE){
             const path=process.env.SIM_EVIDENCE+'/'+engine.name()+'-eps';
