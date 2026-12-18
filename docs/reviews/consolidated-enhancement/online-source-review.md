@@ -7,7 +7,7 @@ Pending maintainer review. All prior candidate digests below are historical. Ver
 | scripts/build_pages.py | SC-02, SC-06 | `039a2e692b5d2557d270cb3f3c4f1bcb295055a3bd4933acdac67ca03d189719` |
 | web/assets/hydraulic-design.js | SC-01, SC-03 | `c5aa4f9bab81c254c99be6eba6ec581f9e04a3d780a246f84f53fca31c048f1e` |
 | web/index.html | Source only | `e74b9d330a23dd26c0a9dd692cebe3d460b33009c235dcda0aa293a99a958142` |
-| web/assets/runtime.release.js | SC-03 | `3f4bc8e8a93eae5f91ab753952746f0fb0d6bc364e4db49a5c334d3fb6300427` |
+| web/assets/runtime.release.js | SC-03 | `1447f19233e62dc910d04a5682ce02e6aa9e62c6ccbfbd48101a8e0f9a5e268b` |
 | web/assets/project-home.js | Source only | `0091eb99c165df8842f437c8a03075c8790e0e2caf363be4e7142e14fb4e99bb` |
 | web/assets/precision-workbench.js | SC-03 | `edc0976596efb63fc2fae7fcd4fdd0632d786f4cfe766b6b1650a1cf77a288b8` |
 | web/assets/network-schematic.js | SC-03 | `6cffbb74fc09499935585cdfa0260736a0e0aa18a562346d511169208fdedd74` |

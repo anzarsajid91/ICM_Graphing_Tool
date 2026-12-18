@@ -3208,7 +3208,7 @@ async function compileAssessmentReport(){
     project_registry:window.ICMProjectRegistry?.snapshot()||null,execution:diagnostic.execution||'unknown'
   },null,2))+'</pre></details>';
   await window.HydraDesign.prepareReportFont();
-  const shell=standalone&&profile?reportShell(sheets?'Hydra Bench — Simulation and calculations':'Hydra Bench — Simulation profile','Saved hydraulic evidence',body,Boolean(sheets)):
+  const shell=standalone&&profile?reportShell(sheets?'Hydra Bench — Simulation and calculations':'Hydra Bench — Simulation profile','Saved hydraulic evidence',body,false):
     standalone?reportShell('Hydra Bench — Engineering Calculations','Reviewed calculation sheets',body,true):
     surveyOnly?reportShell('Hydra Bench — Flow Survey Assessment','Association-driven survey QA and flow-continuity review',body,true):
     reportShell('Hydra Bench — Engineering Assessment','Professional hydraulic data review and model-verification output',body,false);

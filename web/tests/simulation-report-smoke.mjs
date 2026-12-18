@@ -36,7 +36,10 @@ for(const engine of [chromium,firefox]){
       const action=name=>dialog.getByRole('button',{name,exact:true}).click();
       await dialog.locator('select').selectOption(key);
       await dialog.getByLabel(/Vertical datum/).fill('Datum-Private <test> & unit');
-      await dialog.locator('input[type=file]').setInputFiles({name:'own-model.inp',mimeType:'text/plain',buffer:await readFile(root+path)});
+      const model=await readFile(root+path,'utf8');
+      const longId='W'.repeat(30)+'1';
+      const buffer=Buffer.from(key==='swmm'?model.replaceAll('J1',longId):model);
+      await dialog.locator('input[type=file]').setInputFiles({name:'own-model.inp',mimeType:'text/plain',buffer});
       await action('Run simulation');
       await action('Open long section');
       const slider=dialog.getByRole('slider');
@@ -99,6 +102,40 @@ for(const engine of [chromium,firefox]){
       assert(mixed.includes(uri)&&mixed.includes('101 nodes')&&mixed.includes('independent of schematic'));
       assert(mixed.indexOf('<h2>Simulation profile')<mixed.indexOf('<h2>Network schematic'));
       await page.locator('#reportIncludeNetwork').uncheck();
+      if(key==='swmm'){
+        assert(selected.includes(longId));
+        const system=page.locator('#tab-pipe-system');
+        const goSystem=async()=>{
+          await nav('hydraulics');
+          await page.getByRole('tab',{name:'System curve',exact:true}).click();
+        };
+        await goSystem();
+        const inputs={static_head_m:-1,flow_m3_s:.05,curve_max_m3_s:.15,diameter_m:.3,
+          length_m:1000,darcy_factor:.02,minor_k:2,entrance_k:.5,exit_k:1};
+        for(const [name,v] of Object.entries(inputs))
+          await system.locator('[name="'+name+'"]').fill(String(v));
+        await system.getByRole('button',{name:'Calculate',exact:true}).click();
+        await system.getByRole('status').filter({hasText:/System curve calculated/}).waitFor({timeout:90000});
+        await nav('reports');
+        const sheets=page.locator('#reportIncludeCalculations');
+        await sheets.check();
+        await page.getByRole('checkbox',{name:'Pipe head loss and system curves calculation sheet',exact:true}).check();
+        const [packet]=await Promise.all([page.waitForEvent('download'),download.click()]);
+        const combinedHtml=await readFile(await packet.path(),'utf8');
+        assert(combinedHtml.includes(uri)&&combinedHtml.includes('steady-fixed-darcy-v1'));
+        assert(!combinedHtml.includes('Mapped series'));
+        const printed=await context.newPage();
+        await printed.setContent(combinedHtml);
+        if(process.env.SIM_EVIDENCE&&engine===chromium)
+          await printed.pdf({path:process.env.SIM_EVIDENCE+'/mixed.pdf',preferCSSPageSize:true,printBackground:true});
+        await printed.close();
+        await goSystem();
+        await system.locator('[name="diameter_m"]').fill('0.4');
+        await nav('reports');
+        await page.getByRole('button',{name:'Preview assessment report'}).click();
+        await page.locator('#pwReportBuilderSurface').getByText(/Refresh or deselect unavailable calculation sheets/).waitFor();
+        await sheets.uncheck();
+      }
       if(key==='epanet'){
         await page.evaluate(async saved=>{await applyWorkspace(saved);},workspace);
         await nav('reports');
