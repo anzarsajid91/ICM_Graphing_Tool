@@ -149,8 +149,8 @@ function editableRows(title, specs, defaults, configure, minimum = 1, maximum = 
     body.replaceChildren();records.clear();removeButtons.clear();serial=0;
     for(const row of rows)add(row);
     wrapper.dispatchEvent(new Event("input",{bubbles:true}));
-  }, values: () => [...records.values()].map(controls =>
-    Object.fromEntries(Object.entries(controls).map(([key,control]) => [key,read(control)])))};
+  }, values: (readValue=read) => [...records.values()].map(controls =>
+    Object.fromEntries(Object.entries(controls).map(([key,control]) => [key,readValue(control)])))};
 }
 function panel(id,title,description) {
   let root = document.getElementById(id);
@@ -1508,7 +1508,10 @@ function mount(navigate) {
       throw new Error("Enter valid pipe branches and static head under System curve first.");
     }
     const {efficiency,...args}=pumpControls.values();
-    const supplied=points.values().map(p=>[p.flow,p.head]),stages=design.stages();
+    // Firefox valueAsNumber can round a converted head by one ULP. Parse
+    // the actual SI string for both the solver and strict source comparison.
+    const readPoint=control=>control.value===""?NaN:Number(control.value);
+    const supplied=points.values(readPoint).map(p=>[p.flow,p.head]),stages=design.stages();
     const staticHeadM=read(staticHead);
     const r=await worker("pump_system_duty",{...args,static_head_m:staticHeadM,stages,
       points:supplied,efficiency:Number.isNaN(efficiency)?null:efficiency/100});

@@ -5,7 +5,7 @@ Pending maintainer review. All prior candidate digests below are historical. Ver
 | Input | Affected claims | Proposed SHA-256 |
 | --- | --- | --- |
 | scripts/build_pages.py | SC-02, SC-06 | `039a2e692b5d2557d270cb3f3c4f1bcb295055a3bd4933acdac67ca03d189719` |
-| web/assets/hydraulic-design.js | SC-01, SC-03 | `6157622b26ff71697d16e460988f1df40edc49f618b846cb26d08a445fe71b70` |
+| web/assets/hydraulic-design.js | SC-01, SC-03 | `c5aa4f9bab81c254c99be6eba6ec581f9e04a3d780a246f84f53fca31c048f1e` |
 | web/index.html | Source only | `e74b9d330a23dd26c0a9dd692cebe3d460b33009c235dcda0aa293a99a958142` |
 | web/assets/runtime.release.js | SC-03 | `b8a307b5c28d4cd1344c9886fe3cf462ed0c9ecc6875a42b22577a73ac4e49da` |
 | web/assets/project-home.js | Source only | `0091eb99c165df8842f437c8a03075c8790e0e2caf363be4e7142e14fb4e99bb` |
@@ -15,7 +15,9 @@ Pending maintainer review. All prior candidate digests below are historical. Ver
 | web/assets/swmm-worker.js | Source only | `9a494a70d1ea4e6c437442aacd3070c4da62b43b726d3dff52bd3e38b031f042` |
 | web/vendor/manifest.json | SC-02, SC-05 | `8afec6959d30577aafafb2e6dc30adfee8446d10407a02f59b0c7e8d0681a123` |
 
-HYD-39 through HYD-41 change the system curve and pump duty audit records in local HTML, print and embedded sheets. It uses the existing table helper with text nodes, preserves the script-free standalone policy, local download and blank print window, and introduces no network, storage or solver changes. Review the handling of engineering inputs and full-precision values in exported files.
+HYD-39 through HYD-42 change the system curve and pump duty audit records in local HTML, print and embedded sheets. Publication uses the existing table helper with text nodes, preserves the script-free standalone policy, local download and blank print window, and introduces no network, storage or solver changes. Review the handling of engineering inputs and full-precision values in exported files.
+
+HYD-42 reads nonempty numeric pump curve inputs from the displayed SI strings to prevent browser-specific rounding at the comparison boundary. No tolerance, data destination or input acquisition change. Review both the local worker inputs and report attribution.
 
 DATA-34 and REPORT-35 embed the same fixed first-party clock function in standalone HTML as in the browser. It reads the existing chart arrays and writes labels via textContent. Review the script source, local Plotly boot and escaped report payload, including source identifiers. No new network destination or storage. This is a proposal only.
 

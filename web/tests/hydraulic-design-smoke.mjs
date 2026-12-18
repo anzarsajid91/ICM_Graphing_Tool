@@ -265,10 +265,54 @@ try{
   assert.match(pumpAudit,/Pwater = ρgQH/);
   assert.match(pumpAudit,/"Flow source column","Rate","m³\/h"/);
   assert.match(pumpAudit,/"Head source column","Head","ft"/);
+  const reviewPump=async()=>{
+    await pump.getByRole('button',{name:'Review calculation sheet'}).click();
+    const result=await dutyDialog.evaluate(dialog=>({
+      marks:dialog.querySelectorAll('svg circle').length,
+      tables:Object.fromEntries([...dialog.querySelectorAll('.system-audit table')].map(t=>[
+        t.caption?.textContent||'basis',[...t.querySelectorAll('tbody tr')].map(r=>[...r.cells].map(c=>c.textContent))
+      ]))
+    }));
+    await dutyDialog.getByRole('button',{name:'Close',exact:true}).click();
+    return result;
+  };
+  const arrangement=pumpForm.locator('[name=arrangement]');
+  for(const mode of ['series','parallel']){
+    await arrangement.selectOption(mode);
+    await set(pumpForm,{pump_count:2});
+    await submit(pump);await status(pump,/No intersection within/);
+    const checked=await reviewPump();
+    assert.equal(checked.marks,0);
+    assert(!checked.tables['Duty point values']);
+    const provenance=Object.fromEntries(checked.tables.basis);
+    assert.equal(provenance['Flow source column'],'Rate (m³/h)');
+    assert.equal(provenance['Head source column'],'Head (ft)');
+    assert.equal(provenance['Curve input'],'As imported');
+    const raw=[[0,12*.3048],[.2,5*.3048]];
+    assert.deepEqual(checked.tables['Single-pump inputs'].map(r=>r.map(Number)),raw);
+    assert.deepEqual(checked.tables['Configured pump curve'].map(r=>r.map(Number)),
+      raw.map(([q,h])=>mode==='series'?[q,2*h]:[2*q,h]));
+  }
+  await arrangement.selectOption('single');
+  await set(pumpForm,{pump_count:1});
   await pumpForm.locator('[name=head]').nth(1).fill('2');
   await submit(pump);await status(pump,/No intersection within/);
   assert.match(await downloaded(pump),/Edited after import/);
 
+  await pump.getByRole('button',{name:'Edit pipe system'}).click();
+  // Choose a rising pump segment whose residual is -R(Q-0.04)(Q-0.10).
+  await systemForm.locator('[name=static_head_m]').fill(String(1+resistance*.004));
+  await page.getByRole('tab',{name:'Pump duty',exact:true}).click();
+  await pumpForm.locator('[name=head]').nth(0).fill('1');
+  await pumpForm.locator('[name=head]').nth(1).fill(String(1+.2*.14*resistance));
+  await submit(pump);await status(pump,/2 supported intersection/);
+  const multiple=await reviewPump();
+  assert.equal(multiple.marks,2);
+  const roots=multiple.tables['Duty point values'].filter(r=>r[1]==='Flow (m³/s)');
+  assert.equal(roots.length,2);
+  for(const [i,q] of [.04,.1].entries())assert(Math.abs(Number(roots[i][2])-q)<1e-11);
+  assert.deepEqual(multiple.tables['Duty point values'].filter(r=>r[1]==='Local slope indication').map(r=>r[2]),
+    ['rising residual','falling residual']);
   await pump.getByRole('button',{name:'Edit pipe system'}).click();
   const friction=systemForm.getByRole('combobox',{name:'Friction method',exact:true});
   await friction.selectOption('calculated',{timeout:5000});
