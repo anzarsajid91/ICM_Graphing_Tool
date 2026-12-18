@@ -103,3 +103,7 @@ The six-hour split control adds a second free outfall to the shared hourly DWF c
 ### Two inlets to one free outfall
 
 The [merge](../../docs/reviews/consolidated-enhancement/evidence/swmm-hourly/merge.inp) moves the constant 3 L/s input to a separate upstream node. Check 01:30 against pinned native original bytes at the split-control tolerances. At NORTH and 00127, heads are 0.502976298 m and 0.509006143 m. Incoming link flows are 0.003000028 and 0.017999968 m³/s. The shared east-2 flow is 0.020999966 m³/s for both routes. Forward traversal must account for all links exactly once in the union of the two paths with a common tail. Reject missing upstream loads, splits, isolated nodes, parallel substitutes for a second inlet and multiple merges.
+
+### Inline time-varying outfall on one route
+
+Only a single direct FLOW route may use a distinct inline stage series. The saved outfall head is not overwritten with the prescribed stage. The existing reversal.inp at 00:20 has a ramp midpoint of 0.375 m. Check the model head within 0.00001 m and signed C2 discharge against −0.03756210953 m³/s within 0.000001 m³/s. [Native observations](../../docs/reviews/consolidated-enhancement/evidence/swmm-stage/native.txt) list steps/warnings/unconverged/count then frame, J1/J2/OUT heads (m) and C1/C2 signed flows (m³/s). Frame 359 is the last available, not a basis for extrapolating to 01:00. Final row shows original/normalized digest prefixes, steps, value count and maximum absolute differences.

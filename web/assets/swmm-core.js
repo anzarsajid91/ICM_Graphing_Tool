@@ -324,8 +324,13 @@ export async function prepareRoute(input,datum){
   const dry=rows.get('DWF'),patterns=hourlyPatterns(rows);
   const validSource=source.rain?route.pipes[0].from==='J1':
     (dry||direct).some(([id])=>id===route.pipes[0].from);
-  if(!validSource||rows.get('CONDUITS').length>12||rows.get('OUTFALLS').some(row=>row[2]!=='FREE'))
-    throw Error('Expected free outfalls and an upstream input');
+  const outfalls=rows.get('OUTFALLS');
+  const boundary=outfalls.find(row=>row[2]==='TIMESERIES');
+  if(!validSource||rows.get('CONDUITS').length>12)
+    throw Error('Expected upstream input and at most twelve conduits');
+  if(boundary&&(outfalls.length!==1||!direct?.length||source.rain||dry))
+    throw Error('Inline stage requires one direct-flow route');
+  const stage=boundary?{node:boundary[0],series:boundary[3],invert:Number(boundary[1])}:null;
   if(route.merge){
     if(!dry||source.routes.some(r=>!dry.some(([id])=>id===r.pipes[0].from)))
       throw Error('Both inlet paths require an upstream dry-weather load');
@@ -374,7 +379,8 @@ export async function prepareRoute(input,datum){
   // Options and report fields have already passed the strict directive tables.
   section('OPTIONS',(key,value)=>[key,value]);
   section('JUNCTIONS',(id,z,depth)=>[nodes.get(id),bounded(z,-100,2000),bounded(depth,0.1,50),0,0,0]);
-  section('OUTFALLS',(id,z)=>[nodes.get(id),bounded(z,-100,2000),'FREE','NO']);
+  section('OUTFALLS',(id,z,type)=>[nodes.get(id),bounded(z,-100,2000),type,
+    ...(type==='TIMESERIES'?['S1']:[]),'NO']);
   section('CONDUITS',(id,from,to,length,n,us,ds)=>[links.get(id),nodes.get(from),nodes.get(to),
     bounded(length,10,5000),bounded(n,0.008,0.04),bounded(us,0,10),bounded(ds,0,10),0,0]);
   section('XSECTIONS',(id,shape,d)=>[links.get(id),'CIRCULAR',bounded(d,0.1,5),0,0,0,1]);
@@ -397,7 +403,10 @@ export async function prepareRoute(input,datum){
   }else{
     const names=new Map(inflows.map(item=>[item.series,item.solverId]));
     section('INFLOWS',(id,quantity,name)=>[nodes.get(id),'FLOW',names.get(name),'FLOW',1,1,0]);
-    section('TIMESERIES',(id,clock,q)=>[names.get(id),clock,bounded(q,0,10)]);
+    // Stage is an absolute elevation in the declared datum, never a FLOW series.
+    section('TIMESERIES',(id,clock,value)=>id===stage?.series?
+      ['S1',clock,bounded(value,stage.invert,Math.min(2000,stage.invert+50))]:
+      [names.get(id),clock,bounded(value,0,10)]);
   }
   section('REPORT',(key,value)=>[key,value]);
   const solverBytes=new TextEncoder().encode(output.join('\n')+'\n');
@@ -414,7 +423,7 @@ export async function prepareRoute(input,datum){
          Object.keys(pipe.icm).some(key=>pipe.icm[key]!==converted.icm[key]))throw Error('Route geometry changed');
     }
   }
-  return {source,solverBytes,mapping,inflows,dryLoads:(dry||[]).map(([node,,rate,name])=>({node,rate,pattern:name?patterns.get(name.toUpperCase()):null})),sourceHash:await fingerprint(bytes),solverHash:await fingerprint(solverBytes)};
+  return {source,solverBytes,mapping,inflows,stage,dryLoads:(dry||[]).map(([node,,rate,name])=>({node,rate,pattern:name?patterns.get(name.toUpperCase()):null})),sourceHash:await fingerprint(bytes),solverHash:await fingerprint(solverBytes)};
 }
 
 export function indexReply(reply,run,model){

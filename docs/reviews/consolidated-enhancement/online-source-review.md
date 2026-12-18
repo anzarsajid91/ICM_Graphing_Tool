@@ -1,4 +1,4 @@
-# Current draft review request · through SIM-55
+# Current draft review request · through SIM-56
 
 Pending maintainer review. All prior candidate digests below are historical. Verify each row against the exact release head before any decision. These hashes are evidence only. No live control or approval record is changed here.
 
@@ -12,11 +12,13 @@ Pending maintainer review. All prior candidate digests below are historical. Ver
 | web/assets/precision-workbench.js | SC-03 | `9d265fcc6403f03f728d848f152ec24f04d4154712feb6ff41f5123a34657994` |
 | web/assets/network-schematic.js | SC-03 | `ca77ebd1f41c08263d70cbe6c0ed94b530bf51a23cb0e29c929fb06dda2e58fc` |
 | web/assets/simulation-results.js | Source only | `232935043fa811e9c6b260b3476f6766f1ab1764b1ef631559c3446da65f6933` |
-| web/assets/swmm-simulation.js | Source only | `4fb91a88c4164f7ee7f9eaad16824d94661bc582b974ccbca50c08a3d59d4a29` |
+| web/assets/swmm-simulation.js | Source only | `caabbeb1e258e2d30ab36eb870a68f8e98a374d25f34d3b1fa138e7ed8bf3083` |
 | web/assets/swmm-worker.js | Source only | `9a494a70d1ea4e6c437442aacd3070c4da62b43b726d3dff52bd3e38b031f042` |
 | web/vendor/manifest.json | SC-02, SC-05 | `8afec6959d30577aafafb2e6dc30adfee8446d10407a02f59b0c7e8d0681a123` |
 
-SIM-55 discloses the off-profile inlet and signed branch sample using the local profile renderer. Only text and local indices enter the control. Changing inlet redraws the saved frame locally and invalidates the report attachment. Current generated swmm-core.js SHA-256 f2152ee0d71c3b43b24690ddbe58fd28cdae68ae82f0588547d937628ced5a93.
+SIM-56 accepts only a distinct, bounded, inline model-clock stage series in the direct-flow case. The solver sees synthetic series ID S1. No file, URL or external boundary loading. Text and the SVG writer display the source name and signed results. Current generated swmm-core.js SHA-256 8660e12cd58f2bc4eaa2a8887868514246c4917ad31b4ba11b91556ebea0ff6b.
+
+SIM-55 discloses the off-profile inlet and signed branch sample using the local profile renderer. Only text and local indices enter the control. Changing inlet redraws the saved frame locally and invalidates the report attachment. Previous generated swmm-core.js SHA-256 f2152ee0d71c3b43b24690ddbe58fd28cdae68ae82f0588547d937628ced5a93.
 
 SIM-54 adds a native destination selector for supported DWF splits. Only text and local indices enter the control. Changing destination redraws the saved frame locally and invalidates the report attachment. Previous generated swmm-core.js SHA-256 6e87e34f6939eae013eb4fd4f5b33fc21c010c9d9cc743219d8a89f2108a3d3f.
 

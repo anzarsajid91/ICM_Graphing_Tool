@@ -204,6 +204,15 @@ for case in cases:
     if negative:
         print('EXPECTED REJECTION original and normalized: 1 failed step of', steps)
         continue
+    if 'TIMESERIES STAGE NO' in case['text']:
+        assert len(times) == 359 and steps == 3600
+        traces = {(asset['kind'], asset['id']): col
+                  for asset, col in zip(case['mapping'], original, strict=True)}
+        assert contract[-1]['C2'] == ['J2', 'OUT']
+        # Midpoint of the 00:15 to 00:25 stage ramp, well above critical depth.
+        assert abs(traces['node', 'OUT'][119] - (0.1 + 0.65) / 2) <= 1e-5
+        assert abs(traces['link', 'C2'][119] + 0.03756210953) <= 1e-6
+        assert traces['link', 'C2'][-1] > 0
     if case['sourceHash'] == '4128c22fc3f98c55e7781604b92027667836b134bce7d909e324c09b239f1f1b':
         pos = next(i for i, asset in enumerate(case['mapping'])
                    if asset['kind'] == 'link' and asset['id'] == 'C1')

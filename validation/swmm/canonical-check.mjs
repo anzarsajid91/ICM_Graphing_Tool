@@ -9,7 +9,8 @@ import {isProfileControl} from './session.mjs';
 
 const folder=new URL('../../docs/reviews/consolidated-enhancement/evidence/swmm-dynamic-control/',import.meta.url);
 const base=await readFile(new URL('dynamic-control.inp',folder),'utf8');
-const two=(await readFile(new URL('reversal.inp',folder),'utf8'))
+const stage=await readFile(new URL('reversal.inp',folder),'utf8');
+const two=stage
   .replace('TIMESERIES STAGE NO','FREE NO').replace(/^STAGE .*\n/gm,'')
   .replaceAll('J1','00127').replaceAll('C1','00127')
   .replaceAll('J2','B.02').replaceAll('C2','east-2');
@@ -47,7 +48,7 @@ const merge=await readFile(new URL('../swmm-hourly/merge.inp',folder),'utf8');
 const cases=[base,base.replace('100    0.013','175    0.014').replace('0.5    0','0.6    0'),
   base.replaceAll('0.080','0.065'),two,two.replace('80     0.013','120    0.014'),chain(12),
   extended.replace('0.15 0.18','0.00 0.18'),extended,
-  await readFile(new URL('../swmm-route/free-reversal.inp',folder),'utf8'),rain,pervious,lateral,dry,hourly,shared,distinct,split,merge];
+  await readFile(new URL('../swmm-route/free-reversal.inp',folder),'utf8'),rain,pervious,lateral,dry,hourly,shared,distinct,split,merge,stage];
 const datum='Synthetic local datum';
 const digest=value=>createHash('sha256').update(value).digest('hex');
 const prepared=[];
@@ -66,6 +67,12 @@ for(const text of cases){
   assert.notEqual(variant.sourceHash,sourceHash);
   assert.equal(variant.solverHash,solverHash);
   assert.equal((await prepareRoute(solverBytes,datum)).solverHash,solverHash);
+  if(text===stage){
+    assert(!normalized.includes('STAGE'));
+    assert.match(normalized,/TIMESERIES S1 NO/);
+    assert.match(normalized,/S1 00:25 0.65/);
+    assert.match(normalized,/Q1 00:00 0.020/);
+  }
   if(text===merge){
     assert.deepEqual(source.routes.map(r=>[r.merge,r.destination,...r.pipes.map(p=>p.id)]),
       [['B.02','OUT','00127','east-2'],['B.02','OUT','north-3','east-2']]);
@@ -94,6 +101,10 @@ for(const text of cases){
 }
 assert.equal(new Set(prepared.map(p=>p.solverHash)).size,cases.length);
 for(const text of [
+  stage.replace('STAGE 01:00','STAGE 00:59'),stage.replace('STAGE 01:00','STAGE 01:01'),
+  stage.replace('STAGE 00:00 0.1','STAGE FILE external.dat'),
+  stage.replace('STAGE 00:25','STAGE 00:15'),stage.replaceAll('STAGE','INFLOW'),
+  stage.replace('0.65','-0.01'),stage.replace('0.65','50.01'),stage.replace('STAGE NO','STAGE YES'),
   merge.replace('NORTH FLOW 0.003','B.02 FLOW 0.003'),
   merge.replace('NORTH B.02','NORTH OUT'),
   merge.replace('NORTH B.02','00127 B.02'),

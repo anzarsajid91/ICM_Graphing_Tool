@@ -50,6 +50,8 @@ function rejectionHint(bytes,eps){
   const blockers=[];
   if(external)blockers.push('External files are unsupported.');
   if(!eps&&hasAny('DWF','PATTERNS'))blockers.push('Dry-weather flow requires one FLOW rate per loaded junction including the upstream end. Use constant rates or one named HOURLY pattern per load with 24 factors (0.01–10). Check matching IDs, base and scaled rates (0.000001–10 m³/s). No rainfall or inline series. For two free outfalls, load only the shared trunk up to the split. For a merge, supply both inlets.');
+  if(!eps&&lines.some(line=>/^\S+\s+\S+\s+TIMESERIES\s+/i.test(line)))
+    blockers.push('Use a single inline outfall stage series with a distinct ID, direct FLOW loading and complete model-clock support. Enter elevations in metres in the model datum from invert to 50 m above it (maximum 2000 m). No flap gate.');
   if(!eps&&hasAny('RDII','HYDROGRAPHS'))blockers.push('RDII hydrographs are unsupported.');
   if(!eps&&hasAny('STORAGE','WEIRS','ORIFICES','OUTLETS'))
     blockers.push('Storage, weirs, orifices and outlet structures are unsupported.');
@@ -80,6 +82,9 @@ export function openSetup({drawProfile,longSection,settings}){
       Both branches run together. Choose the inlet or destination in the long section.
       Additional inline FLOW series may enter other junctions. Use distinct names and one series per loaded junction,
       0–10 m³/s with unit factors and zero baseline. Each must span the same full period.
+      With inline FLOW on one path, the outfall may use TIMESERIES instead of FREE.
+      Supply a distinct full-period inline stage series in metres on the model datum, from invert
+      to 50 m above it (maximum 2000 m), with no flap gate.
       Alternatively use dry-weather flow alone. In [DWF], supply a junction ID, FLOW and a rate
       of 0.000001–10 m³/s once per loaded junction including the upstream end. Optionally append one
       pattern ID to each rate. In [PATTERNS], give the same ID, HOURLY and 24 factors
@@ -170,7 +175,7 @@ export function openSetup({drawProfile,longSection,settings}){
     status.textContent=eps?'Validated · '+model.routes[0].pipes.length+' pipes · '+(model.count-1)+' h · hourly · L/s':
       'Validated · '+model.assets.filter(a=>a.kind==='link').length+' conduit(s) · '+(model.routes[0].merge?'2 inlets · ':model.routes.length>1?'2 free outfalls · ':'')+model.step/1000+' s reports · '+model.count*model.step/60000+' min · m³/s'+
         (model.rain?' · S → J1 · '+(model.mixed?'50% impervious · Horton':'100% impervious')+' · rainfall in mm/h':prepared.dryLoads.length?
-          (prepared.dryLoads.some(item=>item.pattern)?' · Hourly DWF · ':' · Constant DWF · ')+prepared.dryLoads.length+' loaded junction(s)':' · '+prepared.inflows.length+' inline flow series');
+          (prepared.dryLoads.some(item=>item.pattern)?' · Hourly DWF · ':' · Constant DWF · ')+prepared.dryLoads.length+' loaded junction(s)':' · '+prepared.inflows.length+' inline flow series'+(prepared.stage?' · Inline stage (m)':''));
     run.disabled=false;
   };
   cancel.onclick=()=>{reset();status.textContent='Run cancelled. Ready to run again.';run.focus();};
@@ -279,6 +284,13 @@ export function openSetup({drawProfile,longSection,settings}){
       const inputs=pipes.filter(pipe=>byNode.has(pipe.from)).map(pipe=>byNode.get(pipe.from)+' → '+pipe.from);
       panel.querySelector('p').textContent=basis+' · Inflows (m³/s) · '+inputs.join(' · ');
       for(const input of inputs)lines.push('Inflow (m³/s) · '+input);
+    }
+    if(source.stage){
+      const {series,node}=source.stage;
+      const boundary='Stage boundary (m, model datum) · '+series+' → '+node+
+        ' · Saved outlet head '+result.sample('node',node,stamp).toFixed(6)+' m';
+      panel.querySelector('p').textContent+=' · '+boundary;
+      lines.push(boundary);
     }
     if(model.rain){
       const surface='S → J1 · '+(model.mixed?'50% impervious · Horton':'100% impervious')+

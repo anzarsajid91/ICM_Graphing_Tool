@@ -257,7 +257,31 @@ for(const engine of [chromium,firefox]){
       svg.remove();return ok;
     },wideSvg);
     assert(bounds);
+    const stage=prepared[18];
+    await datum.fill('Model reference');
+    await load(stage.text.replace('STAGE 01:00','STAGE 00:59'));
+    await wait(/Unsupported.*stage series/);assert(await run.isDisabled());
+    await load(stage.text);await wait(/Validated.*Inline stage/);
+    await run.click();await wait(/359 saved frames/);await open.click();
+    await slider.press('End');assert.equal(await slider.inputValue(),'358');
+    assert.match(await dialog.locator('h3').textContent(),/00:59:50/);
+    await slider.evaluate(el=>{el.value=119;el.dispatchEvent(new Event('input'));});
+    const [stageDownload]=await Promise.all([page.waitForEvent('download'),button('Download SVG').click()]);
+    const publication=await readFile(await stageDownload.path(),'utf8');
+    for(const expected of ['Model reference','Stage boundary (m, model datum) · STAGE → OUT',
+      'Saved outlet head 0.375000 m','C2 · J2 → OUT','-0.03756211 reverse m³/s',
+      '00:20:00 model clock','No saved frame at model end 01:00:00',stage.sourceHash,stage.solverHash])
+      assert(publication.includes(expected),expected);
+    await button('Use in report').click();
     await page.keyboard.press('Escape');await dialog.waitFor({state:'detached'});
+    await page.locator('.pw-primary-nav [data-workspace="reports"]').click();
+    await page.getByLabel('Report template',{exact:true}).selectOption('simulation');
+    const [reportFile]=await Promise.all([page.waitForEvent('download'),page.locator('#downloadReportBtn').click()]);
+    const html=await readFile(await reportFile.path(),'utf8');
+    const image=await page.evaluate(html=>new DOMParser().parseFromString(html,'text/html')
+      .querySelector('figure img').getAttribute('src'),html);
+    assert.equal(decodeURIComponent(image.slice(image.indexOf(',')+1)),publication);
+    if(process.env.SIM_EVIDENCE)await writeFile(process.env.SIM_EVIDENCE+'/'+engine.name()+'-stage.svg',publication);
     assert.deepEqual(errors,[]);guard.assertClean();console.log(engine.name(),'SWMM route PASS');
   }finally{await browser.close();}
 }
