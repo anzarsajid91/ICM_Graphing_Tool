@@ -43,9 +43,10 @@ try{
   await page.locator('button[data-workspace="data"]').click();
   await page.setInputFiles('#fileInput',[
     {name:'SYNTHETIC-CLOCK-FM.fdv',mimeType:'text/plain',buffer:Buffer.from(fdv)},
+    {name:'SYNTHETIC-CLOCK-OTHER.fdv',mimeType:'text/plain',buffer:Buffer.from(fdv.replace('CLOCK-FM','CLOCK-OTHER'))},
     {name:'SYNTHETIC-CLOCK-RG.csv',mimeType:'text/csv',buffer:Buffer.from(rain)},
   ]);
-  await page.waitForFunction(()=>window.__ICM_WORKBENCH__.stateSummary().readyFiles===2&&!document.body.classList.contains('operation-busy'),null,{timeout:120000});
+  await page.waitForFunction(()=>window.__ICM_WORKBENCH__.stateSummary().readyFiles===3&&!document.body.classList.contains('operation-busy'),null,{timeout:120000});
   const choose=async (selector,name)=>page.selectOption(selector,await page.locator(selector+' option').filter({hasText:name}).first().getAttribute('value'));
   await choose('#observedSelect','SYNTHETIC-CLOCK-FM.fdv');
   await page.selectOption('#modelSelect',[]);
@@ -157,6 +158,57 @@ try{
   await report.emulateMedia({media:'print'});
   assert(await label.isHidden(),'Do not print the interactive cursor');
   await report.close();
+  // A different monitor with identical depth values must never share a line.
+  const route=(workspace,subpage)=>page.evaluate(([w,s])=>__ICM_PRECISION_WORKBENCH__.navigate(w,s,true),[workspace,subpage]);
+  for(const mode of ['other','none','inherit']){
+    await route('spills','assessment');
+    const config=page.locator('details.spill-assessment-configuration');
+    if(!await config.evaluate(el=>el.open))await config.locator(':scope>summary').click();
+    if(mode==='other')await choose('#spillObservedSelect','CLOCK-OTHER');
+    else await page.selectOption('#spillObservedSelect',mode==='none'?'':'inherit');
+    assert.equal(await page.inputValue('#obsThreshold'),'','Fresh source requires fresh threshold');
+    if(mode!=='none'){
+      await page.fill('#obsThreshold',mode==='other'?'0.19':'0.20');
+      await page.locator('#obsThreshold').press('Tab');
+    }
+    if(mode==='other'){
+      await page.selectOption('#spillModelSelect','');
+      const source=await page.inputValue('#spillObservedSelect');
+      await page.locator('#runSpillsBtn').click();
+      const status=page.locator('#spillRunStatus');
+      await status.getByText(/Completed in|Calculation failed|Operation failed/).waitFor({timeout:90000});
+      assert.match(await status.textContent(),/Completed in/);
+      const evidence=await page.evaluate(()=>({
+        key:state.spillSnapshot.evidenceSources.observed,
+        annual:state.spills.observed.yearly_summary[0],
+        model:Boolean(state.spills.model)
+      }));
+      assert.equal(evidence.key,source);
+      assert.equal(evidence.model,false);
+      // 81 observations at two-minute intervals, depth 0.25 m above 0.19 m throughout.
+      assert.equal(evidence.annual.spill_count,1);
+      assert(Math.abs(evidence.annual.duration_hours-160/60)<1e-8);
+    }
+    await route('data','time-series');
+    await page.waitForFunction(()=>{
+      const ui=window.__ICM_WORKBENCH__.uiV2;
+      return !ui.graphTimer&&!ui.graphRefreshing;
+    });
+    const enabled=mode==='inherit';
+    assert.equal(await page.locator('#graphObsThreshold').isVisible(),enabled,mode);
+    const lines=el=>el.layout.shapes.filter(s=>s.type==='line'&&s.yref!=='paper').map(s=>[s.yref,s.y0]);
+    assert.deepEqual(await chart.evaluate(lines),enabled?[['y3',0.2]]:[],mode);
+    if(mode!=='other')continue;
+    await page.locator('button[data-workspace="reports"]').click();
+    const [independent]=await Promise.all([page.waitForEvent('download',{timeout:90000}),page.locator('#downloadReportBtn').click()]);
+    const separate=await context.newPage();
+    separate.on('pageerror',e=>errors.push(e.message));
+    await separate.setContent(await readFile(await independent.path(),'utf8'),{waitUntil:'domcontentloaded'});
+    const figure=separate.locator('#assessment-time-graph');
+    await figure.locator('.hb-clock-readout').waitFor({state:'attached'});
+    assert.deepEqual(await figure.evaluate(lines),[],'No line from a different spill monitor');
+    await separate.close();
+  }
   guard.assertClean();
   assert.deepEqual(errors,[]);
   console.log('FDV_CLOCK_PASS '+engine);
