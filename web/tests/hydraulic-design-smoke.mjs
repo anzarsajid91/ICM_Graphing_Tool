@@ -163,6 +163,37 @@ try{
   await includedSheets.getByRole('button',{name:'Open hydraulic calculations',exact:true}).click();
   await page.locator('#tab-hydraulics').waitFor();
   await openSystem();
+  // Two identical parallel pipes share duty flow but experience the same loss.
+  const branchesInput=systemForm.locator('tbody tr');
+  await set(branchesInput.nth(1),{stage:1,diameter_m:.3,length_m:1000,darcy_factor:.02,minor_k:2,entrance_k:.5,exit_k:1});
+  await submit(system);await status(system,/System curve calculated/);
+  const parallelCsv=await downloaded(system);
+  await openSheet.click();
+  const contributions=worksheet.locator('table').filter({has:page.locator('caption',{hasText:'Pipe loss contributions'})});
+  assert.equal(await contributions.locator('tbody').count(),2);
+  const parallelRows=await contributions.locator('tbody tr').evaluateAll(rs=>rs.map(r=>[...r.cells].map(c=>c.textContent)));
+  const csvLines=parallelCsv.split(/\r?\n/);
+  const header=csvLines.findIndex(line=>line.startsWith('"Stage","Branch",'));
+  assert(header>=0);
+  const cells=line=>line.slice(1,-1).split('","');
+  const fields=cells(csvLines[header]).slice(2);
+  assert.equal(parallelRows.length,2*fields.length);
+  for(const id of ['1','2']){
+    const values=cells(csvLines[header+Number(id)]);
+    const record=parallelRows.filter(row=>row[1]===id);
+    assert.deepEqual(record,fields.map((field,i)=>['1',id,field,values[i+2]]));
+    const value=field=>Number(record.find(r=>r[2]===field)[3]);
+    assert(Math.abs(value('Flow (m³/s)')-.025)<1e-12);
+    assert(Math.abs(value('Branch head loss (m)')-loss/4)<1e-12);
+  }
+  if(engine==='chromium'&&process.env.ICM_EVIDENCE_DIR){
+    const [parallelPrint]=await Promise.all([context.waitForEvent('page'),
+      worksheet.getByRole('button',{name:'Print calculation sheet',exact:true}).click()]);
+    await parallelPrint.locator('body[data-printed="yes"]').waitFor({state:'attached'});
+    await parallelPrint.pdf({preferCSSPageSize:true,path:process.env.ICM_EVIDENCE_DIR+'/parallel.pdf'});
+    await parallelPrint.close();
+  }
+  await worksheet.getByRole('button',{name:'Close',exact:true}).click();
   await system.getByRole('button',{name:'Remove pipe branches row 2',exact:true}).click();
   await page.getByRole('tab',{name:'Pump duty',exact:true}).click();
   const pump=page.locator('#tab-pump-duty'), pumpForm=pump.locator('form');
@@ -229,7 +260,21 @@ try{
   assert(Math.abs(Number(turbulentRow?.[1])-900000)<1e-7);
   await set(systemForm,{diameter_m:.01,length_m:2,roughness_mm:0,flow_m3_s:.3*Math.PI*.01**2/4,curve_max_m3_s:.01});
   await submit(system);await status(system,/Duty withheld/);
-  assert.match(await downloaded(system),/Supported-flow limits/);
+  const transitionCsv=await downloaded(system);
+  assert.match(transitionCsv,/Supported-flow limits/);
+  assert.match(transitionCsv,/"Total required head \(m\)",""/);
+  await openSheet.click();
+  const gapSheet=await worksheet.locator('.system-audit table').evaluateAll(tables=>tables.map(t=>
+    [...t.tBodies[0].rows].map(r=>[...r.cells].map(c=>c.textContent))));
+  assert.equal(gapSheet.length,2,'No branch result table for unsupported duty');
+  assert.equal(gapSheet[0].find(r=>r[0]==='Total required head (m)')[1],'Unavailable');
+  const gaps=gapSheet[1].filter(r=>r[1]==='Unavailable');
+  assert.equal(gaps.length,1);
+  const gapRe=4*Number(gaps[0][0])/(Math.PI*.01*1e-6);
+  assert(gapRe>=2000&&gapRe<=4000);
+  assert(transitionCsv.includes('"'+gaps[0][0]+'",""'));
+  assert.equal(gapSheet[1][0][1],'-2');
+  await worksheet.getByRole('button',{name:'Close',exact:true}).click();
   assert(await system.getByRole('img',{name:'System head'}).locator('circle').count()>0);
   await page.getByRole('tab',{name:'Pump duty',exact:true}).click();
   await submit(pump);await status(pump,/Select fixed Darcy friction/);

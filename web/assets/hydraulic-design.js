@@ -61,7 +61,7 @@ function read(control) {
   if (control.type === "checkbox") return control.checked;
   return control.value.trim();
 }
-function table(headers, rows, caption) {
+function table(headers, rows, caption, groupSize = Infinity) {
   const wrapper = element("div");
   wrapper.className = "table-wrap";
   const output = element("table");
@@ -72,8 +72,9 @@ function table(headers, rows, caption) {
     cell.scope = "col";
     heading.append(cell);
   }
-  const body = output.createTBody();
+  let body = output.createTBody();
   for (const row of rows) {
+    if(body.rows.length===groupSize)body=output.createTBody();
     const line = body.insertRow();
     for (const value of row) line.insertCell().textContent = format(value);
   }
@@ -178,6 +179,9 @@ const sheetStyle = `
     body{margin:0;font-size:9pt}th,td{padding:3px}
     .system-audit th,.system-audit td{padding:2px 4px;line-height:1.3}
     .system-audit caption{break-after:avoid}
+    .system-audit .branch-losses tbody{break-inside:avoid}
+    .system-audit .branch-losses td{padding-block:1px}
+    .system-audit .branch-losses tbody+tbody{border-top:2px solid #738397}
     .system-audit .table-wrap:first-child{break-inside:avoid}
     .system-audit .table-wrap:last-child{break-before:page}
   }
@@ -208,7 +212,10 @@ function calculationSheet(snapshot,content,embedded=false) {
     auditContainer.append(table(["Basis","Value"],exact(summary)));
     if(detail.length){
       const fields=detail.flatMap(row=>headers.slice(2).map((name,i)=>[row[0],row[1],name,row[i+2]]));
-      auditContainer.append(table(["Stage","Branch","Parameter","Value"],exact(fields),"Pipe loss contributions"));
+      // Group each physical branch for pagination, including regime fields when present.
+      const branches=table(["Stage","Branch","Parameter","Value"],exact(fields),"Pipe loss contributions",headers.length-2);
+      branches.classList.add("branch-losses");
+      auditContainer.append(branches);
     }
     auditContainer.append(table(curveHeaders,exact(curve),"System curve"));
   }else{

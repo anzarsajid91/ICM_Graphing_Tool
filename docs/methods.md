@@ -640,6 +640,17 @@ by a supported regime. Gaps in the 41-sample display curve remain visible even
 if they fall between display samples. The separate pump intersection engine
 uses specified Darcy factors and its documented quadratic equation.
 
+In the system curve calculation sheet, read each stage and branch together.
+Parallel branches share the same head loss. Their flows add, so adding their
+head losses would overstate the required head. For example, two identical
+branches carrying half the total flow each have a quarter of the loss of
+one branch carrying the entire flow when Darcy and minor loss coefficients
+remain fixed. This shortcut does not apply to Reynolds-dependent friction.
+
+An unsupported calculated duty appears as ‘Unavailable’ in the sheet and
+an empty value in the CSV. A gap marker between supported curve samples
+indicates a break in the line. It is not a calculated operating point.
+
 A reference 600 mm pipe at 1.5 m/s, Darcy f of 0.020, length of 120 m and
 coefficient sum of 3.5 loses `7.5 × 1.5²/(2g)` m. The 240 m companion
 stage loses `11.5 × 1.5²/(2g)` m. Both combine with a signed −2 m static

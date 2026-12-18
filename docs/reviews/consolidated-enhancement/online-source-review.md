@@ -5,7 +5,7 @@ Pending maintainer review. All prior candidate digests below are historical. Ver
 | Input | Affected claims | Proposed SHA-256 |
 | --- | --- | --- |
 | scripts/build_pages.py | SC-02, SC-06 | `039a2e692b5d2557d270cb3f3c4f1bcb295055a3bd4933acdac67ca03d189719` |
-| web/assets/hydraulic-design.js | SC-01, SC-03 | `ad7830338b7a899d69a486f8fba78df8f8814fb945cfdbcad101636ce0030a8e` |
+| web/assets/hydraulic-design.js | SC-01, SC-03 | `37e9f3eb4a97a45aa0982a289ab837625117595828c34c8f0cd8b2d0439cf563` |
 | web/index.html | Source only | `e74b9d330a23dd26c0a9dd692cebe3d460b33009c235dcda0aa293a99a958142` |
 | web/assets/runtime.release.js | SC-03 | `b8a307b5c28d4cd1344c9886fe3cf462ed0c9ecc6875a42b22577a73ac4e49da` |
 | web/assets/project-home.js | Source only | `0091eb99c165df8842f437c8a03075c8790e0e2caf363be4e7142e14fb4e99bb` |
