@@ -174,7 +174,11 @@ const sheetStyle = `
   caption,th{text-align:left;font-weight:600}
   th,td{vertical-align:top;border-bottom:1px solid #ced7df;padding:5px;overflow-wrap:anywhere}
   thead{display:table-header-group}tr{break-inside:avoid}
-  @media print{body{margin:0;font-size:9pt}th,td{padding:3px}}
+  @media print{
+    body{margin:0;font-size:9pt}th,td{padding:3px}
+    .system-audit th,.system-audit td{padding:2px 4px;line-height:1.3}
+    .system-audit caption{break-after:avoid}
+  }
 `;
 
 function sheetInputs(form) {
@@ -188,19 +192,37 @@ function sheetInputs(form) {
 }
 
 function calculationSheet(snapshot,content,embedded=false) {
-  const paper=element(embedded?"section":"main"),audit=element("table"),auditContainer=element("div");
-  const heading=embedded?"h4":"h2";
+  const paper=element(embedded?"section":"main"),auditContainer=element("div");
+  const heading=embedded?"h4":"h2",results=content.cloneNode(true);
   if(embedded)paper.className="report-calculation-sheet";
-  auditContainer.className="table-wrap";auditContainer.append(audit);
-  const auditBody=audit.createTBody();
-  for (const record of snapshot.rows) {
-    const row=auditBody.insertRow();
-    for (const value of record) row.insertCell().textContent=value==null?"Unavailable":String(value);
+  if(snapshot.systemAudit){
+    auditContainer.className="system-audit";
+    // CSV remains rectangular within each section. Give the print layout
+    // separate column widths and repeat field names after a page break.
+    const {headers,detail,curve,curveHeaders}=snapshot.systemAudit;
+    const exact=rows=>rows.map(row=>row.map(value=>value==null?"Unavailable":String(value)));
+    const summary=[snapshot.rows[0],...snapshot.systemAudit.basis];
+    results.querySelector(".system-branch-summary")?.remove();
+    auditContainer.append(table(["Basis","Value"],exact(summary)));
+    if(detail.length){
+      const fields=detail.flatMap(row=>headers.slice(2).map((name,i)=>[row[0],row[1],name,row[i+2]]));
+      auditContainer.append(table(["Stage","Branch","Parameter","Value"],exact(fields),"Pipe loss contributions"));
+    }
+    auditContainer.append(table(curveHeaders,exact(curve),"System curve"));
+  }else{
+    auditContainer.className="table-wrap";
+    const audit=element("table");
+    auditContainer.append(audit);
+    const auditBody=audit.createTBody();
+    for (const record of snapshot.rows) {
+      const row=auditBody.insertRow();
+      for (const value of record) row.insertCell().textContent=value==null?"Unavailable":String(value);
+    }
   }
   paper.append(element(embedded?"h3":"h1",snapshot.title),element("p",snapshot.summary),
     table(["Calculation identity","Value"],snapshot.identity),
     element(heading,"Reviewed inputs"),table(["Input","Value"],snapshot.inputs),
-    element(heading,"Results and applicability"),content.cloneNode(true),
+    element(heading,"Results and applicability"),results,
     element(heading,"Equations and audit record"),auditContainer);
   if(!embedded)paper.append(element("p","Hydra Bench · Anzar Sajid"));
   return paper;
@@ -335,7 +357,7 @@ function results(article,form,calculate) {
       content.replaceChildren(...result.content);
       const version=document.querySelector('meta[name="hydra-bench-version"]')?.content||"Unavailable";
       const method=result.rows.find(([key])=>key==="Method")?.[1]??"Unavailable";
-      downloadable = {filename:result.filename,title,inputs,summary:result.summary,
+      downloadable = {filename:result.filename,title,inputs,summary:result.summary,systemAudit:result.systemAudit,
         identity:[["Hydra Bench version",version],["Application revision",buildToken],
           ["Calculation engine revision",window.__ICM_WORKBENCH__.workerBuildToken||"Unavailable"],
           ["Method version",method],["Calculated at (UTC)",new Date().toISOString()]],
@@ -1420,13 +1442,19 @@ function mount(navigate) {
         ["Supported-flow limits","The curve has gaps where at least one pipe lacks a supported flow regime."]);
     }
     const content=[table(["Quantity","Value"],metrics,"System duty")];
-    if (detail.length) content.push(table(headers,detail,"Pipe loss contributions"));
+    if (detail.length) {
+      const branches=table(headers,detail,"Pipe loss contributions");
+      branches.classList.add("system-branch-summary");
+      content.push(branches);
+    }
+    const curveHeaders=["Curve flow (m³/s)","Curve head (m)"];
     content.push(chart([{label:"System head",points:r.curve,color:"#136b7f"}]));
     if (assumptions.length) content.push(element("p",assumptions.at(-1)[1]));
+    const basis=[["Method",r.method],["Reference",pumpReference],...assumptions,
+      ["Equation","H = Hstatic + Σ(fL/D + K) V²/(2g) along each path"],...metrics];
     return {content,summary:r.total_head_m===null?"Duty withheld because a branch has no supported flow regime.":"System curve calculated.",
-      filename:"hydra-pipe-system.csv",rows:[["Method",r.method],["Reference",pumpReference],...assumptions,
-        ["Equation","H = Hstatic + Σ(fL/D + K) V²/(2g) along each path"],...metrics,headers,...detail,
-        ["Curve flow (m³/s)","Curve head (m)"],...r.curve]};
+      filename:"hydra-pipe-system.csv",systemAudit:{basis,headers,detail,curve:r.curve,curveHeaders},
+      rows:[...basis,headers,...detail,curveHeaders,...r.curve]};
   });
 
   const pump=panel("tab-pump-duty","Pump duty screening",

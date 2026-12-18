@@ -66,6 +66,22 @@ try{
     worksheet.getByRole('button',{name:'Print calculation sheet',exact:true}).click()]);
   await printTab.locator('body[data-printed="yes"]').waitFor({state:'attached'});
   assert.equal(printTab.url(),'about:blank');
+  const audit=await printTab.locator('main table').evaluateAll(tables=>tables.map(t=>({
+    title:t.caption?.textContent,
+    header:[...t.tHead.rows[0].cells].map(c=>c.textContent),
+    rows:[...t.tBodies[0].rows].map(row=>[...row.cells].map(c=>c.textContent))
+  })));
+  const branches=audit.find(t=>t.title==='Pipe loss contributions');
+  assert.deepEqual(branches.header,['Stage','Branch','Parameter','Value']);
+  const velocity=0.05/(Math.PI*0.3**2/4);
+  const loss=(0.02*1000/0.3+2+0.5+1)*velocity**2/(2*9.80665);
+  assert(Math.abs(Number(branches.rows.find(r=>r[2]==='Branch head loss (m)')[3])-loss)<1e-12);
+  const dutyBasis=audit.find(t=>t.header[0]==='Basis');
+  assert(Math.abs(Number(dutyBasis.rows.find(r=>r[0]==='Total required head (m)')[1])-(loss-1))<1e-12);
+  const curve=audit.find(t=>t.title==='System curve');
+  assert.deepEqual(curve.header,['Curve flow (m³/s)','Curve head (m)']);
+  assert.equal(curve.rows.length,41);
+  assert.deepEqual(curve.rows[0],['0','-1']);
   assert.match(await printTab.locator('main').innerText(),/Total required head \(m\)/);
   if(engine==='chromium'&&process.env.ICM_EVIDENCE_DIR){
     const pdf=await printTab.pdf({preferCSSPageSize:true,path:process.env.ICM_EVIDENCE_DIR+'/v3-calculation-sheet.pdf'});
