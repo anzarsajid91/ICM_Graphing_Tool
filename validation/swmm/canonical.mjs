@@ -20,9 +20,11 @@ export async function prepareRoute(input,datum){
     (dry||direct).some(([id])=>id===route.pipes[0].from);
   if(!validSource||rows.get('CONDUITS').length>12||rows.get('OUTFALLS').some(row=>row[2]!=='FREE'))
     throw Error('Expected free outfalls and an upstream input');
-  // Only qualify a DWF split with a shared trunk and loads on the common path.
-  // No off-route input may disappear from either destination's publication.
-  if(source.routes.length>1){
+  if(route.merge){
+    if(!dry||source.routes.some(r=>!dry.some(([id])=>id===r.pipes[0].from)))
+      throw Error('Both inlet paths require an upstream dry-weather load');
+  }else if(source.routes.length>1){
+    // A split requires a shared trunk and loads on the common path.
     const other=source.routes[1];
     const common=new Set(route.pipes.map(p=>p.from));
     const shared=new Set(other.pipes.map(p=>p.from).filter(id=>common.has(id)));
@@ -97,7 +99,8 @@ export async function prepareRoute(input,datum){
   if(solver.routes.length!==source.routes.length)throw Error('Route count changed');
   for(const [index,path] of source.routes.entries()){
     const normalized=solver.routes[index];
-    if(normalized.destination!==nodes.get(path.destination)||normalized.pipes.length!==path.pipes.length)
+    if(normalized.destination!==nodes.get(path.destination)||normalized.merge!==nodes.get(path.merge)||
+       normalized.pipes.length!==path.pipes.length)
       throw Error('Route destination changed');
     for(const [i,pipe] of path.pipes.entries()){
       const converted=normalized.pipes[i];

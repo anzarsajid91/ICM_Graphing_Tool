@@ -119,7 +119,7 @@ def execute(folder, model, mapping, field, contract, negative, rain, lateral, si
             if hourly:
                 # Independent control: each hour's applied lateral inflow, not routed link flow.
                 inlet = lib.swmm_getIndex(2, node_ids['00127'].encode('ascii'))
-                side = lib.swmm_getIndex(2, node_ids['B.02'].encode('ascii'))
+                side = lib.swmm_getIndex(2, node_ids['NORTH' if 'NORTH' in node_ids else 'B.02'].encode('ascii'))
                 assert inlet >= 0 and side >= 0 and steps == 21601
                 for hour, rate in enumerate([.006, .018, .012, .009, .015, .012]):
                     frame = 180 + 360 * hour

@@ -178,6 +178,29 @@ for(const engine of [chromium,firefox]){
       assert(xml.includes(split.sourceHash)&&xml.includes('01:30:00')&&xml.includes('Both outfalls simulated'));
       if(process.env.SIM_EVIDENCE)await writeFile(process.env.SIM_EVIDENCE+'/'+engine.name()+'-'+target+'.svg',xml);
     }
+    const merge=prepared[17];
+    await load(merge.text);await wait(/Validated.*2 inlets/);
+    await run.click();await wait(/2160 saved frames/);await open.click();
+    const inlet=dialog.getByLabel('Profile inlet');
+    await slider.evaluate(el=>{el.value=539;el.dispatchEvent(new Event('input'));});
+    for(const [origin,pipe,head,other,otherFlow,base] of [
+      ['00127','00127',.509006143,'north-3',.003000028,'Constant DWF'],
+      ['NORTH','north-3',.502976298,'00127',.017999968,'Hourly DWF']
+    ]){
+      if(origin==='NORTH')await inlet.selectOption('1');
+      assert.equal(await slider.inputValue(),'539');
+      const rows=await dialog.locator('tbody tr').evaluateAll(tr=>tr.map(row=>[...row.cells].map(c=>c.textContent)));
+      assert.deepEqual(rows.map(r=>r[0]),[pipe,'east-2']);
+      assert(Math.abs(Number(rows[0][2])-head)<1e-5);
+      assert(Math.abs(Number(rows[1][4])-.020999966)<1e-6);
+      const [download]=await Promise.all([page.waitForEvent('download'),button('Download SVG').click()]);
+      const xml=await readFile(await download.path(),'utf8');
+      assert(xml.includes('Route from '+origin)&&xml.includes('Join at B.02'));
+      assert(xml.includes('Off profile · '+base)&&xml.includes('Other branch · '+other));
+      assert(Math.abs(Number(xml.match(/Signed model flow ([-.0-9]+)/)[1])-otherFlow)<1e-6);
+      assert(xml.includes(merge.sourceHash)&&xml.includes('01:30:00'));
+      if(process.env.SIM_EVIDENCE)await writeFile(process.env.SIM_EVIDENCE+'/'+engine.name()+'-'+origin+'.svg',xml);
+    }
     const dry=prepared[12];
     await load(dry.text);await wait(/Validated.*Constant DWF.*2 loaded/);
     await run.click();await wait(/359 saved frames/);await open.click();

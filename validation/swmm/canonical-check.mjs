@@ -43,10 +43,11 @@ const shared=hourly.replace('B.02 FLOW 0.003','B.02 FLOW 0.003 Day_A');
 const distinct=hourly.replace('B.02 FLOW 0.003','B.02 FLOW 0.003 Side_B')
   .replace('[REPORT]','Side_B HOURLY 1.5 0.5 1 1.25 0.75 1'+' 1'.repeat(18)+'\n[REPORT]');
 const split=await readFile(new URL('../swmm-hourly/split.inp',folder),'utf8');
+const merge=await readFile(new URL('../swmm-hourly/merge.inp',folder),'utf8');
 const cases=[base,base.replace('100    0.013','175    0.014').replace('0.5    0','0.6    0'),
   base.replaceAll('0.080','0.065'),two,two.replace('80     0.013','120    0.014'),chain(12),
   extended.replace('0.15 0.18','0.00 0.18'),extended,
-  await readFile(new URL('../swmm-route/free-reversal.inp',folder),'utf8'),rain,pervious,lateral,dry,hourly,shared,distinct,split];
+  await readFile(new URL('../swmm-route/free-reversal.inp',folder),'utf8'),rain,pervious,lateral,dry,hourly,shared,distinct,split,merge];
 const datum='Synthetic local datum';
 const digest=value=>createHash('sha256').update(value).digest('hex');
 const prepared=[];
@@ -65,6 +66,11 @@ for(const text of cases){
   assert.notEqual(variant.sourceHash,sourceHash);
   assert.equal(variant.solverHash,solverHash);
   assert.equal((await prepareRoute(solverBytes,datum)).solverHash,solverHash);
+  if(text===merge){
+    assert.deepEqual(source.routes.map(r=>[r.merge,r.destination,...r.pipes.map(p=>p.id)]),
+      [['B.02','OUT','00127','east-2'],['B.02','OUT','north-3','east-2']]);
+    assert(!/NORTH|north-3/.test(normalized));
+  }
   if(text===split){
     assert.deepEqual(source.routes.map(r=>[r.destination,...r.pipes.map(p=>p.id)]),
       [['WEST','00127','west-3'],['OUT','00127','east-2']]);
@@ -88,6 +94,12 @@ for(const text of cases){
 }
 assert.equal(new Set(prepared.map(p=>p.solverHash)).size,cases.length);
 for(const text of [
+  merge.replace('NORTH FLOW 0.003','B.02 FLOW 0.003'),
+  merge.replace('NORTH B.02','NORTH OUT'),
+  merge.replace('NORTH B.02','00127 B.02'),
+  merge.replace('[JUNCTIONS]','[JUNCTIONS]\nZ 1 3 0 0 0'),
+  merge.replace('[CONDUITS]','[CONDUITS]\nC4 NORTH OUT 100 0.013 0 0 0 0')
+    .replace('[XSECTIONS]','[XSECTIONS]\nC4 CIRCULAR 0.5 0 0 0 1'),
   split.replace('west-3 B.02','west-3 00127'),
   split.replace('WEST 0.05 FREE NO','WEST 0.05 TIMESERIES STAGE NO')+'\n[TIMESERIES]\nSTAGE 00:00 0.1\nSTAGE 06:00 0.2',
   split.replace('west-3 B.02','west-3 AUX').replace('[JUNCTIONS]','[JUNCTIONS]\nAUX 0.12 3 0 0 0')

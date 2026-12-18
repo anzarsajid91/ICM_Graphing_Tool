@@ -49,7 +49,7 @@ function rejectionHint(bytes,eps){
   const hasAny=(...sections)=>sections.some(section=>headers.has('['+section+']'));
   const blockers=[];
   if(external)blockers.push('External files are unsupported.');
-  if(!eps&&hasAny('DWF','PATTERNS'))blockers.push('Dry-weather flow requires one FLOW rate per loaded junction including the upstream end. Use constant rates or one named HOURLY pattern per load with 24 factors (0.01–10). Check matching IDs, base and scaled rates (0.000001–10 m³/s). No rainfall or inline series. For two free outfalls, load only the shared trunk up to the split.');
+  if(!eps&&hasAny('DWF','PATTERNS'))blockers.push('Dry-weather flow requires one FLOW rate per loaded junction including the upstream end. Use constant rates or one named HOURLY pattern per load with 24 factors (0.01–10). Check matching IDs, base and scaled rates (0.000001–10 m³/s). No rainfall or inline series. For two free outfalls, load only the shared trunk up to the split. For a merge, supply both inlets.');
   if(!eps&&hasAny('RDII','HYDROGRAPHS'))blockers.push('RDII hydrographs are unsupported.');
   if(!eps&&hasAny('STORAGE','WEIRS','ORIFICES','OUTLETS'))
     blockers.push('Storage, weirs, orifices and outlet structures are unsupported.');
@@ -76,7 +76,8 @@ export function openSetup({drawProfile,longSection,settings}){
     <details><summary>Supported INP inputs</summary>
       Use 1–12 circular conduits to a free outfall with an upstream inflow or the rainfall case below.
       Two free outfalls are supported for a split after a shared trunk with DWF only on the common path.
-      Choose a destination in the long section. Both branches run together.
+      Alternatively, two loaded DWF inlets may join before one free outfall.
+      Both branches run together. Choose the inlet or destination in the long section.
       Additional inline FLOW series may enter other junctions. Use distinct names and one series per loaded junction,
       0–10 m³/s with unit factors and zero baseline. Each must span the same full period.
       Alternatively use dry-weather flow alone. In [DWF], supply a junction ID, FLOW and a rate
@@ -113,7 +114,8 @@ export function openSetup({drawProfile,longSection,settings}){
   const plot=panel.querySelector('.sim-scroll'),body=panel.querySelector('tbody');
   const destination=document.createElement('select');
   const pathControl=document.createElement('label');
-  pathControl.append('Profile destination',destination);
+  const pathLabel=document.createTextNode('');
+  pathControl.append(pathLabel,destination);
   let revision=0,source,result,worker,timer;
   const receipt=panel.querySelector('small');
   function clearAttachment(){
@@ -166,7 +168,7 @@ export function openSetup({drawProfile,longSection,settings}){
     source={core,bytes,...prepared};
     const model=source.source;
     status.textContent=eps?'Validated · '+model.routes[0].pipes.length+' pipes · '+(model.count-1)+' h · hourly · L/s':
-      'Validated · '+model.assets.filter(a=>a.kind==='link').length+' conduit(s) · '+(model.routes.length>1?'2 free outfalls · ':'')+model.step/1000+' s reports · '+model.count*model.step/60000+' min · m³/s'+
+      'Validated · '+model.assets.filter(a=>a.kind==='link').length+' conduit(s) · '+(model.routes[0].merge?'2 inlets · ':model.routes.length>1?'2 free outfalls · ':'')+model.step/1000+' s reports · '+model.count*model.step/60000+' min · m³/s'+
         (model.rain?' · S → J1 · '+(model.mixed?'50% impervious · Horton':'100% impervious')+' · rainfall in mm/h':prepared.dryLoads.length?
           (prepared.dryLoads.some(item=>item.pattern)?' · Hourly DWF · ':' · Constant DWF · ')+prepared.dryLoads.length+' loaded junction(s)':' · '+prepared.inflows.length+' inline flow series');
     run.disabled=false;
@@ -217,14 +219,15 @@ export function openSetup({drawProfile,longSection,settings}){
   function draw(){
     if(!result||panel.hidden)return;
     clearAttachment();save.onclick=attach.onclick=null;
-    const model=source.source,split=model.routes.length>1;
-    const path=model.routes[split?destination.selectedIndex:0],pipes=path.pipes;
+    const model=source.source,multiple=model.routes.length>1;
+    const path=model.routes[multiple?destination.selectedIndex:0],pipes=path.pipes;
     const stamp=model.first+Number(slider.value)*model.step;
     const eps=model.eps,unit=eps?'L/s':'m³/s';
     const clock=new Date(stamp).toISOString().slice(eps?11:0,19).replace('T',' ');
     const timeBasis=eps?' elapsed':' model clock';
     const title=(eps?'EPANET 2.2':'SWMM 5.2.4')+' · Run '+result.run+' · '+clock+timeBasis+' · '+result.hash.slice(0,12);
-    const basis='Head datum (m) · '+model.datum+(split?
+    const basis='Head datum (m) · '+model.datum+(path.merge?
+      ' · Route from '+pipes[0].from+' · Both inlets simulated · Join at '+path.merge:multiple?
       ' · Route to '+path.destination+' · Both outfalls simulated · Loads shared before split':'');
     slider.setAttribute('aria-valuetext',clock+timeBasis+', frame '+(+slider.value+1)+' of '+result.count);
     const [start,selected,end]=panel.querySelector('.sim-times').children;
@@ -246,14 +249,20 @@ export function openSetup({drawProfile,longSection,settings}){
     const lines=[title,basis,status.textContent,support,legend.textContent];
     legend.textContent+=' '+support;
     if(source.dryLoads?.length){
-      const loads=new Map(source.dryLoads.map(item=>[item.node,item]));
       const inputs=[],patterns=new Set();
-      for(const pipe of pipes){
-        const load=loads.get(pipe.from);
-        if(!load)continue;
-        const {rate,node,pattern}=load;
-        const input=pattern?'Hourly DWF base (m³/s) · '+rate+' → '+node+' × '+pattern.name:
-          'Constant DWF (m³/s) · '+rate+' → '+node;
+      const onPath=new Set(pipes.map(pipe=>pipe.from));
+      if(path.merge){
+        const sibling=model.routes.find(route=>route!==path);
+        const inlet=sibling.pipes.find(pipe=>pipe.to===path.merge);
+        const discharge=result.sample('link',inlet.id,stamp);
+        const label='Other branch · '+inlet.id+' · '+inlet.from+' → '+inlet.to+
+          ' · Signed model flow '+discharge.toFixed(8)+' m³/s';
+        inputs.push(label);lines.push(label);
+      }
+      for(const {rate,node,pattern} of source.dryLoads){
+        const input=(onPath.has(node)?'':'Off profile · ')+(pattern?
+          'Hourly DWF base (m³/s) · '+rate+' → '+node+' × '+pattern.name:
+          'Constant DWF (m³/s) · '+rate+' → '+node);
         inputs.push(input);lines.push(input);
         if(pattern)patterns.add(pattern);
       }
@@ -346,8 +355,9 @@ export function openSetup({drawProfile,longSection,settings}){
   open.onclick=()=>{
     const paths=source.source.routes;
     if(paths.length>1){
-      destination.replaceChildren(...paths.map(({destination:id,pipes},i)=>
-        new Option(id+' · '+pipes.length+' conduits',String(i))));
+      pathLabel.data=paths[0].merge?'Profile inlet':'Profile destination';
+      destination.replaceChildren(...paths.map(({destination:id,pipes,merge},i)=>
+        new Option((merge?pipes[0].from:id)+' · '+pipes.length+' conduits',String(i))));
       panel.querySelector('.sim-row').prepend(pathControl);
     }
     panel.hidden=false;slider.max=result.count-1;slider.value=0;draw();slider.focus();

@@ -246,7 +246,8 @@ function inspectSections(sections,datum){
   // Resolve each terminal route by endpoint identity, never by input order.
   const inverts=new Map(nodes.map(([id,z])=>[id,Number(z)]));
   const shapes=new Map((sections.get('XSECTIONS')||[]).map(row=>[row[0],row]));
-  const incoming=new Map();
+  const incoming=new Map(),outgoing=new Map();
+  let merge=null;
   if(shapes.size!==links.length||shapes.size!==sections.get('XSECTIONS')?.length)throw Error('Expected unique sections');
   for(const [id,from,to,length,,inlet,outlet] of links){
     const section=shapes.get(id);
@@ -257,11 +258,39 @@ function inspectSections(sections,datum){
     // SWMM link.c uses a 0.001 ft minimum fall and may internally reverse
     // adverse conduits. Do not qualify those cases under this orientation contract.
     if(us-ds<0.001*0.3048||us-ds>=Number(length))throw Error('Unsupported conduit fall');
-    if(incoming.has(to))throw Error('Ambiguous upstream route');
-    incoming.set(to,{id,name:id,from,to,icm:{shape:'CIRC',conduit_length:Number(length),
-      conduit_width:diameter,conduit_height:diameter,us_invert:us,ds_invert:ds}});
+    if(incoming.has(to)){
+      if(merge!==null||!sections.has('DWF')||sections.get('OUTFALLS').length!==1)
+        throw Error('Ambiguous upstream route');
+      merge=to;
+    }
+    const pipe={id,name:id,from,to,icm:{shape:'CIRC',conduit_length:Number(length),
+      conduit_width:diameter,conduit_height:diameter,us_invert:us,ds_invert:ds}};
+    incoming.set(to,pipe);
+    outgoing.set(from,pipe);
   }
   const roots=nodes.filter(([id])=>!incoming.has(id));
+  if(merge!==null){
+    // Exactly two independent inlet paths and a nonempty common tail.
+    // Trace forward so the incoming map never chooses a tributary for us.
+    const destination=sections.get('OUTFALLS')[0][0];
+    if(roots.length!==2||outgoing.size!==links.length||merge===destination)
+      throw Error('Expected two inlets and one common outlet path');
+    const covered=new Set();
+    const routes=roots.map(([origin])=>{
+      const pipes=[],seen=new Set();
+      let current=origin;
+      while(outgoing.has(current)){
+        if(seen.has(current))throw Error('Cyclic inlet route');
+        seen.add(current);
+        const pipe=outgoing.get(current);
+        pipes.push(pipe);covered.add(pipe.id);current=pipe.to;
+      }
+      if(current!==destination||!seen.has(merge))throw Error('Incomplete inlet path');
+      return {destination,merge,pipes};
+    });
+    if(covered.size!==links.length)throw Error('Disconnected inlet route');
+    return {first:start+step,step,count,assets,datum,routes,maxSteps,rain,mixed};
+  }
   if(roots.length!==1)throw Error('Disconnected or cyclic route');
   const covered=new Set();
   const routes=sections.get('OUTFALLS').map(([destination])=>{
@@ -297,9 +326,11 @@ export async function prepareRoute(input,datum){
     (dry||direct).some(([id])=>id===route.pipes[0].from);
   if(!validSource||rows.get('CONDUITS').length>12||rows.get('OUTFALLS').some(row=>row[2]!=='FREE'))
     throw Error('Expected free outfalls and an upstream input');
-  // Only qualify a DWF split with a shared trunk and loads on the common path.
-  // No off-route input may disappear from either destination's publication.
-  if(source.routes.length>1){
+  if(route.merge){
+    if(!dry||source.routes.some(r=>!dry.some(([id])=>id===r.pipes[0].from)))
+      throw Error('Both inlet paths require an upstream dry-weather load');
+  }else if(source.routes.length>1){
+    // A split requires a shared trunk and loads on the common path.
     const other=source.routes[1];
     const common=new Set(route.pipes.map(p=>p.from));
     const shared=new Set(other.pipes.map(p=>p.from).filter(id=>common.has(id)));
@@ -374,7 +405,8 @@ export async function prepareRoute(input,datum){
   if(solver.routes.length!==source.routes.length)throw Error('Route count changed');
   for(const [index,path] of source.routes.entries()){
     const normalized=solver.routes[index];
-    if(normalized.destination!==nodes.get(path.destination)||normalized.pipes.length!==path.pipes.length)
+    if(normalized.destination!==nodes.get(path.destination)||normalized.merge!==nodes.get(path.merge)||
+       normalized.pipes.length!==path.pipes.length)
       throw Error('Route destination changed');
     for(const [i,pipe] of path.pipes.entries()){
       const converted=normalized.pipes[i];
