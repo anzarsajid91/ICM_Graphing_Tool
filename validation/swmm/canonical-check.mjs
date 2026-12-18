@@ -42,10 +42,11 @@ const hourly=dry.replace('01:00:00','06:00:00').replace('00127 FLOW 0.012',
 const shared=hourly.replace('B.02 FLOW 0.003','B.02 FLOW 0.003 Day_A');
 const distinct=hourly.replace('B.02 FLOW 0.003','B.02 FLOW 0.003 Side_B')
   .replace('[REPORT]','Side_B HOURLY 1.5 0.5 1 1.25 0.75 1'+' 1'.repeat(18)+'\n[REPORT]');
+const split=await readFile(new URL('../swmm-hourly/split.inp',folder),'utf8');
 const cases=[base,base.replace('100    0.013','175    0.014').replace('0.5    0','0.6    0'),
   base.replaceAll('0.080','0.065'),two,two.replace('80     0.013','120    0.014'),chain(12),
   extended.replace('0.15 0.18','0.00 0.18'),extended,
-  await readFile(new URL('../swmm-route/free-reversal.inp',folder),'utf8'),rain,pervious,lateral,dry,hourly,shared,distinct];
+  await readFile(new URL('../swmm-route/free-reversal.inp',folder),'utf8'),rain,pervious,lateral,dry,hourly,shared,distinct,split];
 const datum='Synthetic local datum';
 const digest=value=>createHash('sha256').update(value).digest('hex');
 const prepared=[];
@@ -64,6 +65,11 @@ for(const text of cases){
   assert.notEqual(variant.sourceHash,sourceHash);
   assert.equal(variant.solverHash,solverHash);
   assert.equal((await prepareRoute(solverBytes,datum)).solverHash,solverHash);
+  if(text===split){
+    assert.deepEqual(source.routes.map(r=>[r.destination,...r.pipes.map(p=>p.id)]),
+      [['WEST','00127','west-3'],['OUT','00127','east-2']]);
+    assert(!/WEST|west-3/.test(normalized));
+  }
   if(text===hourly){
     assert(!normalized.includes('Day_A'));
     assert.match(normalized,/N2 FLOW 0.012 H1\n\[PATTERNS\]\nH1 HOURLY 0.5 1.5/);
@@ -82,6 +88,12 @@ for(const text of cases){
 }
 assert.equal(new Set(prepared.map(p=>p.solverHash)).size,cases.length);
 for(const text of [
+  split.replace('west-3 B.02','west-3 00127'),
+  split.replace('WEST 0.05 FREE NO','WEST 0.05 TIMESERIES STAGE NO')+'\n[TIMESERIES]\nSTAGE 00:00 0.1\nSTAGE 06:00 0.2',
+  split.replace('west-3 B.02','west-3 AUX').replace('[JUNCTIONS]','[JUNCTIONS]\nAUX 0.12 3 0 0 0')
+    .replace('[CONDUITS]','[CONDUITS]\naux-4 B.02 AUX 30 0.013 0 0 0 0')
+    .replace('[XSECTIONS]','[XSECTIONS]\naux-4 CIRCULAR 0.45 0 0 0 1')
+    .replace('[DWF]','[DWF]\nAUX FLOW 0.002'),
   hourly.replace('HOURLY','DAILY'),hourly.replace('HOURLY','WEEKEND'),
   hourly.replace('0.5 1.5','1.5'),hourly.replace('0.5 1.5','1 0.5 1.5'),
   hourly.replace('0.5 1.5','-1 1.5'),hourly.replace('0.5 1.5','0 1.5'),

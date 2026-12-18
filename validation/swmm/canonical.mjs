@@ -18,8 +18,17 @@ export async function prepareRoute(input,datum){
   const dry=rows.get('DWF'),patterns=hourlyPatterns(rows);
   const validSource=source.rain?route.pipes[0].from==='J1':
     (dry||direct).some(([id])=>id===route.pipes[0].from);
-  if(!validSource||source.routes.length!==1||route.pipes.length>12||
-      rows.get('OUTFALLS')[0][2]!=='FREE')throw Error('Expected one free-outfall route and one upstream input');
+  if(!validSource||rows.get('CONDUITS').length>12||rows.get('OUTFALLS').some(row=>row[2]!=='FREE'))
+    throw Error('Expected free outfalls and an upstream input');
+  // Only qualify a DWF split with a shared trunk and loads on the common path.
+  // No off-route input may disappear from either destination's publication.
+  if(source.routes.length>1){
+    const other=source.routes[1];
+    const common=new Set(route.pipes.map(p=>p.from));
+    const shared=new Set(other.pipes.map(p=>p.from).filter(id=>common.has(id)));
+    if(!dry||other.pipes[0].id!==route.pipes[0].id||dry.some(([id])=>!shared.has(id)))
+      throw Error('Require a shared trunk with DWF confined to the common path');
+  }
   const opts=new Map(rows.get('OPTIONS'));
   if(source.count*source.step>6*3600000||source.step<10000||
      !/^\d\d\/\d\d\/20\d\d$/.test(opts.get('START_DATE'))||
@@ -85,10 +94,16 @@ export async function prepareRoute(input,datum){
   section('REPORT',(key,value)=>[key,value]);
   const solverBytes=new TextEncoder().encode(output.join('\n')+'\n');
   const solver=inspect(solverBytes,datum);
-  for(const [i,pipe] of route.pipes.entries()){
-    const converted=solver.routes[0].pipes[i];
-    if(converted.id!==links.get(pipe.id)||converted.from!==nodes.get(pipe.from)||converted.to!==nodes.get(pipe.to)||
-       Object.keys(pipe.icm).some(key=>pipe.icm[key]!==converted.icm[key]))throw Error('Route geometry changed');
+  if(solver.routes.length!==source.routes.length)throw Error('Route count changed');
+  for(const [index,path] of source.routes.entries()){
+    const normalized=solver.routes[index];
+    if(normalized.destination!==nodes.get(path.destination)||normalized.pipes.length!==path.pipes.length)
+      throw Error('Route destination changed');
+    for(const [i,pipe] of path.pipes.entries()){
+      const converted=normalized.pipes[i];
+      if(converted.id!==links.get(pipe.id)||converted.from!==nodes.get(pipe.from)||converted.to!==nodes.get(pipe.to)||
+         Object.keys(pipe.icm).some(key=>pipe.icm[key]!==converted.icm[key]))throw Error('Route geometry changed');
+    }
   }
   return {source,solverBytes,mapping,inflows,dryLoads:(dry||[]).map(([node,,rate,name])=>({node,rate,pattern:name?patterns.get(name.toUpperCase()):null})),sourceHash:await fingerprint(bytes),solverHash:await fingerprint(solverBytes)};
 }

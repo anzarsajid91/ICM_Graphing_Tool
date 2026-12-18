@@ -149,6 +149,35 @@ for(const engine of [chromium,firefox]){
       const prefix=process.env.SIM_EVIDENCE+'/'+engine.name()+'-hourly';
       await page.screenshot({path:prefix+'.png'});await writeFile(prefix+'.svg',hourlySvg);
     }
+    // Both downstream routes must use the same saved time and upstream run.
+    const split=prepared[16];
+    await load(split.text);await wait(/Validated.*2 free outfalls/);
+    await run.click();await wait(/2160 saved frames/);await open.click();
+    const destination=dialog.getByLabel('Profile destination');
+    await slider.evaluate(el=>{el.value=539;el.dispatchEvent(new Event('input'));});
+    for(const [target,link,flow,head,other] of [
+      ['WEST','west-3',.002874324,.085714459,'east-2'],
+      ['OUT','east-2',.018125603,.074947618,'west-3']
+    ]){
+      if(target==='OUT'){
+        await button('Use in report').click();
+        assert.match(await dialog.locator('small').textContent(),/Selected in Reports/);
+        await destination.focus();await destination.press('ArrowDown');await destination.press('Enter');
+        assert.equal(await dialog.locator('small').textContent(),'');
+      }
+      assert.equal(await slider.inputValue(),'539');
+      assert.match(await dialog.locator('h3').textContent(),/01:30:00/);
+      const rows=await dialog.locator('tbody tr').evaluateAll(tr=>tr.map(row=>[...row.cells].map(c=>c.textContent)));
+      assert.deepEqual(rows.map(r=>r[0]),['00127',link]);
+      assert(Math.abs(Number(rows[0][4])-.017999968)<1e-6);
+      assert(Math.abs(Number(rows[1][4])-flow)<1e-6);
+      assert(Math.abs(Number(rows[1][3])-head)<1e-5);
+      const [download]=await Promise.all([page.waitForEvent('download'),button('Download SVG').click()]);
+      const xml=await readFile(await download.path(),'utf8');
+      assert(xml.includes('Route to '+target)&&xml.includes(link)&&!xml.includes(other));
+      assert(xml.includes(split.sourceHash)&&xml.includes('01:30:00')&&xml.includes('Both outfalls simulated'));
+      if(process.env.SIM_EVIDENCE)await writeFile(process.env.SIM_EVIDENCE+'/'+engine.name()+'-'+target+'.svg',xml);
+    }
     const dry=prepared[12];
     await load(dry.text);await wait(/Validated.*Constant DWF.*2 loaded/);
     await run.click();await wait(/359 saved frames/);await open.click();

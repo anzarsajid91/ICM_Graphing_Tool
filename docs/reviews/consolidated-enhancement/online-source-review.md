@@ -1,4 +1,4 @@
-# Current draft review request · through SIM-53
+# Current draft review request · through SIM-54
 
 Pending maintainer review. All prior candidate digests below are historical. Verify each row against the exact release head before any decision. These hashes are evidence only. No live control or approval record is changed here.
 
@@ -12,9 +12,11 @@ Pending maintainer review. All prior candidate digests below are historical. Ver
 | web/assets/precision-workbench.js | SC-03 | `9d265fcc6403f03f728d848f152ec24f04d4154712feb6ff41f5123a34657994` |
 | web/assets/network-schematic.js | SC-03 | `ca77ebd1f41c08263d70cbe6c0ed94b530bf51a23cb0e29c929fb06dda2e58fc` |
 | web/assets/simulation-results.js | Source only | `232935043fa811e9c6b260b3476f6766f1ab1764b1ef631559c3446da65f6933` |
-| web/assets/swmm-simulation.js | Source only | `f5a148275e99d9c2c41a170e7026295f996dcd06052bdc456f4fb0d5b38b72fe` |
+| web/assets/swmm-simulation.js | Source only | `7e01b61993a067e03a8883babdf76dbd84f7a29055a3663be4511aa3107cb970` |
 | web/assets/swmm-worker.js | Source only | `9a494a70d1ea4e6c437442aacd3070c4da62b43b726d3dff52bd3e38b031f042` |
 | web/vendor/manifest.json | SC-02, SC-05 | `8afec6959d30577aafafb2e6dc30adfee8446d10407a02f59b0c7e8d0681a123` |
+
+SIM-54 adds a native destination selector for supported DWF splits. Only text and local indices enter the control. Changing destination redraws the saved frame locally and invalidates the report attachment. Current generated swmm-core.js SHA-256 6e87e34f6939eae013eb4fd4f5b33fc21c010c9d9cc743219d8a89f2108a3d3f.
 
 SIM-53 validates explicit inline HOURLY schedules and displays local multipliers using text nodes and the existing SVG writer. No external pattern references or new request path. Generated swmm-core.js SHA-256 926fb8eb2c83813df8247cff52240bfab4a7fb909063580127d9f9649eb1288d.
 
