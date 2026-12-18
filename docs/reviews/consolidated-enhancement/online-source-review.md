@@ -10,10 +10,12 @@ Pending maintainer review. All prior candidate digests below are historical. Ver
 | web/assets/runtime.release.js | SC-03 | `b8a307b5c28d4cd1344c9886fe3cf462ed0c9ecc6875a42b22577a73ac4e49da` |
 | web/assets/project-home.js | Source only | `0091eb99c165df8842f437c8a03075c8790e0e2caf363be4e7142e14fb4e99bb` |
 | web/assets/precision-workbench.js | SC-03 | `a6c26102f2715de487e45cedf2b305a76d5b972f89d3fa9e36799fa1c16e4ed8` |
-| web/assets/network-schematic.js | SC-03 | `c92c85620c83c5ac773e9cc4415f8b42fd5fa847c825da2ebf266a5acf7b116b` |
+| web/assets/network-schematic.js | SC-03 | `82ed13733cb5c41750be5771419279bd6e4c7fd41b4c763829162a3ce1df58cf` |
 | web/assets/swmm-simulation.js | Source only | `c2e65faf49ae83c22e4f33e3145b4ae7ab2d17f120f21bfc097bc9056ffc8f6d` |
 | web/assets/swmm-worker.js | Source only | `9a494a70d1ea4e6c437442aacd3070c4da62b43b726d3dff52bd3e38b031f042` |
 | web/vendor/manifest.json | SC-02, SC-05 | `8afec6959d30577aafafb2e6dc30adfee8446d10407a02f59b0c7e8d0681a123` |
+
+NET-44 displays the original source name via textContent in the local inspector when a fingerprint is absent. It reuses the existing file pool and exact source matching. Only historical audit information is shown when the evidence is stale. No new resource access, persistence or change in calculation method.
 
 NET-43 changes new-object positioning, SVG legend bounds and explicit prior-assessment labels. Existing annual print and CSV destinations remain local. The annual report can still include previous filenames and fingerprints for audit, even when results are stale. Review these details before sharing. The synthetic test exercises hostile text in both SVG and local print output.
 

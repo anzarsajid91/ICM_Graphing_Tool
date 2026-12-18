@@ -336,3 +336,5 @@
 .ns-simulation input[type=range] {accent-color:#075d71}
 .ns-simulation .sim-times {display:flex;flex-wrap:wrap;gap:.4rem;justify-content:space-between;align-items:center;font-variant-numeric:tabular-nums;font-size:.85rem}
 .ns-simulation .sim-times strong {color:#075d71}
+
+#nsAnalysisBasis,#nsAnalysisAudit { overflow-wrap:anywhere; }

@@ -63,6 +63,13 @@ for plots, and thresholds are converted back to stored units for calculation.
 Changing a known unit also converts its effective threshold; unresolved source units
 are assigned without changing values or thresholds. Level data also has a datum field. File bindings and
 semantic choices here do not update shared mappings or other assessments.
+After reopening a workspace, use **Data / Time Series** to reload the original
+files. Matching filenames alone do not restore results. The annual inspector
+checks source fingerprints and the applied settings. It displays dashes while
+the evidence is stale and identifies the missing source above the table.
+For replacement data, review the assignment and recalculate. The previous
+audit record remains available under **Assessment details** until recalculation.
+
 One authoritative source per observed/scenario reporting year is required;
 duplicate assignments are blocked rather than silently double-counted.
 

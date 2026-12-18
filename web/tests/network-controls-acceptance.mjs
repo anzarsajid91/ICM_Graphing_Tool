@@ -1,4 +1,5 @@
 // Synthetic desktop acceptance for controls lacking direct outcome assertions.
+import { annualCsv } from "./network-annual-fixture.mjs";
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -564,24 +565,6 @@ try {
     ["Updated_2024.csv", 2024, 5],
     ["ZeroFlow_2024.csv", 2024, 6],
   ];
-  const annualCsv = (year, count, flow) => {
-    const rows = ["timestamp," + (flow ? "Flow (m3/s)" : "Depth (m)")];
-    for (
-      let time = Date.UTC(year - 1, 11, 1);
-      time <= Date.UTC(year + 1, 0, 1);
-      time += 3600000
-    ) {
-      const hours = (time - Date.UTC(year, 0, 2)) / 3600000;
-      const spill =
-        hours >= 0 &&
-        Math.floor(hours / (12 * 24)) < count &&
-        hours % (12 * 24) < 6;
-      rows.push(
-        new Date(time).toISOString().slice(0, 19) + "," + (spill ? 2 : 0),
-      );
-    }
-    return Buffer.from(rows.join("\n"));
-  };
   await page.setInputFiles(
     "#fileInput",
     sourceSpecs.map(([name, year, count]) => ({
