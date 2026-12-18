@@ -1,4 +1,4 @@
-# Current draft review request · through REPORT-50
+# Current draft review request · through RESULTS-51
 
 Pending maintainer review. All prior candidate digests below are historical. Verify each row against the exact release head before any decision. These hashes are evidence only. No live control or approval record is changed here.
 
@@ -10,10 +10,13 @@ Pending maintainer review. All prior candidate digests below are historical. Ver
 | web/assets/runtime.release.js | SC-03 | `3e7762e4eb2471a0f535d0138b9f7f21a5a73ae4a9fea78f6b8388584a03c643` |
 | web/assets/project-home.js | Source only | `0091eb99c165df8842f437c8a03075c8790e0e2caf363be4e7142e14fb4e99bb` |
 | web/assets/precision-workbench.js | SC-03 | `9d265fcc6403f03f728d848f152ec24f04d4154712feb6ff41f5123a34657994` |
-| web/assets/network-schematic.js | SC-03 | `923d7fab80fc13561afae0773f03930feae33a5223ffcbfaf901d8d28231e76b` |
+| web/assets/network-schematic.js | SC-03 | `ca77ebd1f41c08263d70cbe6c0ed94b530bf51a23cb0e29c929fb06dda2e58fc` |
+| web/assets/simulation-results.js | Source only | `232935043fa811e9c6b260b3476f6766f1ab1764b1ef631559c3446da65f6933` |
 | web/assets/swmm-simulation.js | Source only | `abce4b549b7fcd3fe1dc5afa4b6ec7ee6ded3d60ed84033c937ff6deada3a0ec` |
 | web/assets/swmm-worker.js | Source only | `9a494a70d1ea4e6c437442aacd3070c4da62b43b726d3dff52bd3e38b031f042` |
 | web/vendor/manifest.json | SC-02, SC-05 | `8afec6959d30577aafafb2e6dc30adfee8446d10407a02f59b0c7e8d0681a123` |
+
+RESULTS-51 changes option text in the indexed source, playback, proposal and paired-end controls. Local revision, event and simulation labels plus the session source number distinguish collisions. The option value remains the same session ID. Text goes through the native Option constructor. No change to worker loading, network destinations, matching or solver methods. Review the additional simulation-results.js source digest above.
 
 REPORT-48 to REPORT-50 use one explicitly selected in-memory simulation profile in Reports. The mapped route and solver paths share the existing local report preview and download. SVG is encoded as an image in the HTML, with escaped text for captions and imported source metadata. Source hashes and engineering values in user-requested downloads are sensitive. No workspace persistence of the selected frame, new remote destination, worker or dependency. Verify mapped profile invalidation and standalone input changes in both browser suites before approving the proposed source.
 

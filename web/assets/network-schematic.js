@@ -3452,6 +3452,7 @@ function mountSimulationView(){
   let viewportPaint=null;
   const session=()=>window.HydraResultsWorkspace?.session;
   const sources=()=>session()?.sources()||[];
+  const sourceOptions=(items,label)=>items.length?window.HydraResultsWorkspace.sourceOptions(items,label):[];
   const candidate=()=>sources().find(item=>item.sourceId===Number(fields.source.value));
   const eligible=()=>network.contextFormat==='icm-csv-v1'&&!editing&&!inOverview();
   const ranges={flow:[-1,1],velocity:[-3,3],level:[0,10],'total-head':[0,10]};
@@ -3627,8 +3628,9 @@ function mountSimulationView(){
   }
   function chooseCompanion(control,candidates){
     const wanted=Number(control.value);
-    control.replaceChildren(new Option('Only the selected end',''),...[...candidates.values()].map(item=>
-      new Option(item.source.filename+' · '+item.columns[0].location+' end',item.source.sourceId)));
+    control.replaceChildren(new Option('Only the selected end',''),...sourceOptions(
+      [...candidates.values()].map(item=>item.source),
+      source=>source.filename+' · '+candidates.get(source.sourceId).columns[0].location+' end'));
     if(candidates.has(wanted))control.value=String(wanted);
   }
   function refreshCompanions(source,column){
@@ -3659,8 +3661,8 @@ function mountSimulationView(){
       const columns=R.compatibleSimulationColumns(source,selectedColumns(),entry);
       if(columns.length)proposals.set(entry.sourceId,{source:entry,columns});
     }
-    fields.proposal.replaceChildren(new Option('No comparison',''),...[...proposals.values()].map(item=>
-      new Option(item.source.scenario+' · '+item.source.filename,item.source.sourceId)));
+    fields.proposal.replaceChildren(new Option('No comparison',''),...sourceOptions(
+      [...proposals.values()].map(item=>item.source)));
     if(proposals.has(Number(wanted)))fields.proposal.value=wanted;
     $('nsSimulationProposal').hidden=!proposals.size;
     showProposal();
@@ -3670,7 +3672,7 @@ function mountSimulationView(){
     const removed=layer&&[layer.source,layer.companion?.source,layer.proposal?.source,layer.proposal?.companion?.source].some(source=>source&&!available.includes(source));
     if(removed)reset('The results source was removed. Import it again to resume.');
     const filtered=window.HydraResultsWorkspace?.eventSources(fields.event,available)||[];
-    fields.source.replaceChildren(new Option('Choose an indexed source',''),...filtered.map(item=>new Option(item.scenario+' · '+item.filename,item.sourceId)));
+    fields.source.replaceChildren(new Option('Choose an indexed source',''),...sourceOptions(filtered));
     fields.source.value=wanted;if(fields.source.selectedIndex<0)fields.source.selectedIndex=0;
     form.hidden=!eligible()||!available.length;
     if(wanted!==fields.source.value)selectSource();

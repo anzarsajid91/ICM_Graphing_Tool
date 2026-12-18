@@ -459,6 +459,12 @@ Use **Overlay modelled levels** with a linked model scenario, exact model clock 
 
 ### Include a mapped long section in Reports
 
+When multiple indexed results share a scenario and filename, the pickers show
+their model revision, event, simulation and local source number. Verify the model
+revision before applying a layer. The source number identifies an entry during
+this session only. Removing a source invalidates its attached profile, even if
+another revision uses identical timestamps.
+
 Open a confirmed route and apply indexed level results with the reviewed geometry
 datum. Pause on a saved sample and choose **Use in report**. The **Simulation
 profile** template includes the displayed geometry, clock, datum, scenario,
