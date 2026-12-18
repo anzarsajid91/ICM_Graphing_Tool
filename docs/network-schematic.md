@@ -136,6 +136,9 @@ neither changes shared mappings, thresholds or the regular Spill Assessment.
 The optional **Common-period comparison** uses the date intersection of one
 observed/model scenario pair within one year. It reuses the native detector with
 preceding counting context and does not overwrite annual totals or annual RAG.
+Changing the comparison year or scenario clears the displayed overlap and
+discards pending replies. Choose **Calculate overlap** for the new pair.
+After changing a channel or threshold, recalculate annual spills first.
 
 **Find asset** centres a named point. **Tools** contains scenario visibility, asset
 type, evidence-state and result filters. Upstream/downstream tracing follows the

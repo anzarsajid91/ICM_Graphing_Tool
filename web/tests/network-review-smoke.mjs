@@ -44,6 +44,7 @@ try{
   await page.waitForFunction(()=>{const el=document.getElementById('nsAnalysisPlot');return el?.data?.length===3&&el.data.some(t=>t.name==='Baseline'&&Math.max(...t.y.filter(v=>v!==null))===2000);},null,{timeout:120000});
   assert.equal(await modelSettings.locator('[data-ns-binding-field="threshold"]').inputValue(),'1200','m/mm unit change preserves physical threshold');
   assert.equal(await page.locator('#nsAnalysisPlot').evaluate(el=>el.layout.shapes.some(s=>s.y0===1200)),true);
+  assert.match(await page.locator('#nsAnalysisBasis').innerText(),/unavailable/);
   await page.click('#nsAnalysisCalculate');await page.waitForFunction(()=>ICMNetworkSchematic.debug().fresh[0].fresh,null,{timeout:120000});
   const scaled=(await snapshot()).nodes[0].applied.rows.find(r=>r.role==='model'&&r.scenario==='Baseline'&&r.year===2024);
   assert.equal(scaled.spill_count,22);assert.equal(scaled.unit,'mm');assert.equal(scaled.threshold,1200);assert.equal(scaled.value_max,2000);
@@ -53,6 +54,39 @@ try{
   await page.locator('#nsAnalysisSettings > summary').click();await page.locator('#nsAnalysis .ns-analysis-body').evaluate(el=>el.scrollTop=0);
   await page.screenshot({path:evidence+'/associated-time-series.png'});await recordControls(page,evidence,'associated-time-series');
   await page.locator('#nsAnalysis details:not(#nsAnalysisSettings) summary').first().click();await page.click('#nsCommonCalculate');await page.waitForSelector('#nsCommonResult:not([hidden])',{timeout:120000});assert.match(await page.locator('#nsCommonResult').innerText(),/20/);assert.match(await page.locator('#nsCommonMessage').innerText(),/Comparable/);await recordControls(page,evidence,'common-period');
+  await page.selectOption('#nsCommonYear','2023');
+  assert.equal(await page.locator("#nsCommonResult").isVisible(),false,"Year changes hide prior comparisons");
+  assert.doesNotMatch(await page.locator("#nsCommonMessage").innerText(),/Comparable/);
+  await page.click('#nsCommonCalculate');
+  await page.waitForSelector('#nsCommonResult:not([hidden])',{timeout:120000});
+  assert.match(await page.locator('#nsCommonResult').innerText(),/Common period · 2023/);
+  await page.selectOption('#nsCommonScenario','Update');
+  assert.equal(await page.locator('#nsCommonResult').textContent(),'');
+  await page.click('#nsCommonCalculate');
+  assert.match(await page.locator('#nsCommonMessage').innerText(),/No Update assessment window for 2023/);
+  await page.selectOption('#nsCommonYear','2024');
+  await page.click('#nsCommonCalculate');
+  await page.waitForSelector('#nsCommonResult:not([hidden])',{timeout:120000});
+  assert.match(await page.locator('#nsCommonResult').innerText(),/Update/);
+  await page.locator('#nsCommonResult').scrollIntoViewIfNeeded();
+  await page.screenshot({path:evidence+'/common-updated.png'});
+  await page.selectOption('#nsCommonScenario','Baseline');
+  assert.equal(await page.locator('#nsCommonResult').isVisible(),false);
+  assert.equal(await page.locator('#nsCommonMessage').textContent(),'');
+  // Change the scenario in the same task, before the first asynchronous reply.
+  const priorOverlap=(await snapshot()).nodes[0].common;
+  assert.equal(await page.evaluate(()=>{
+    const button=document.getElementById('nsCommonCalculate');
+    button.click();
+    const scenario=document.getElementById('nsCommonScenario');
+    scenario.value='Update';
+    scenario.dispatchEvent(new Event('change',{bubbles:true}));
+    return button.disabled;
+  }),true);
+  await page.waitForSelector('#nsCommonCalculate:enabled',{timeout:120000});
+  assert.deepEqual((await snapshot()).nodes[0].common,priorOverlap,'Superseded computation never persists');
+  assert.equal(await page.locator('#nsCommonResult').textContent(),'');
+  assert.equal(await page.locator('#nsCommonMessage').textContent(),'');
   assert.equal((await snapshot()).nodes[0].applied.rows.length,5,'Common-period results do not replace annual totals');await page.click('#nsCloseAnalysis');
   const sharedAfter=await page.evaluate(()=>JSON.stringify({mapping:state.mapping,spills:state.spills,exclusions:state.exclusions,obs:document.getElementById('obsThreshold').value,model:document.getElementById('modelThreshold').value}));assert.equal(sharedAfter,sharedBefore,'Drill-down/common-period analysis leave shared workspaces untouched');
   await page.click('#nsAnnualTable');assert.match(await page.locator('#nsMatrixBody').innerText(),/2023/);assert.match(await page.locator('#nsMatrixBody').innerText(),/2024/);assert.match(await page.locator('#nsMatrixBody').innerText(),/\+2/);await recordControls(page,evidence,'annual-matrix');await page.locator('#nsMatrixSearch').fill('Annual review');assert.equal(await page.locator('#nsMatrixBody tbody tr').count()>0,true);await page.locator('#nsMatrixSelected').check();await page.locator('#nsMatrixSelected').uncheck();await page.locator('#nsMatrixSearch').fill('');

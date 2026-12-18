@@ -91,6 +91,10 @@
 #nsWorkbench #nsAnalysisPlot{min-height:350px}
 #nsWorkbench #nsAnalysisCounts{margin:15px 0}
 #nsWorkbench .ns-analysis-body>details{border-top:1px solid var(--hb-border);padding:12px 0;color:var(--hb-muted)}
+#nsWorkbench #nsAnalysis .ns-overlap{align-items:flex-end}
+#nsWorkbench #nsAnalysis .ns-overlap label{display:grid;gap:4px;min-width:0;max-width:100%;font-weight:600}
+#nsWorkbench #nsAnalysis .ns-overlap select{min-width:0;width:100%;max-width:28em}
+#nsWorkbench #nsCommonMessage{overflow-wrap:anywhere}
 #nsWorkbench #nsCommonResult{margin-top:12px}
 #nsWorkbench #nsDrawer label.ns-check{display:flex!important;flex-direction:row!important;align-items:center}
 #nsWorkbench #nsAnalysisMessage{margin:8px 0 18px}
