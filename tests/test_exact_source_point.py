@@ -25,6 +25,15 @@ class ExactSourcePointTests(unittest.TestCase):
         self.assertEqual(last['timestamp'],'2026-01-01T00:15:00')
         self.assertIsNone(last['next_sample_seconds'])
 
+    def test_fractional_window_does_not_select_an_earlier_record(self):
+        frame = pd.DataFrame({'timestamp': pd.date_range('2026-01-01T04:00:00', periods=4, freq='300ms'),
+                              'depth': [0, 1, 2, 3]})
+        point = self.point(frame, start='2026-01-01T04:00:00.300000',
+                           end='2026-01-01T04:00:00.600000',
+                           timestamp='2026-01-01T04:00:00.600000')
+        self.assertEqual((point['count'], point['index'], point['value']), (2, 1, 2))
+        self.assertEqual(point['timestamp'], '2026-01-01T04:00:00.600000')
+
     def test_exclusion_is_disclosed_without_erasing_raw_sample(self):
         frame=pd.DataFrame({'timestamp':pd.date_range('2026-01-01',periods=3,freq='min'),'depth':[1,2,3]})
         result=self.point(frame,index=1,exclusions_json=json.dumps([{'start':'2026-01-01T00:01','end':'2026-01-01T00:02','reason':'Synthetic test'}]))

@@ -122,11 +122,16 @@
     scheduleGraphRedraw(40);
     return true;
   }
+  // Preserve fractional source timestamps on the naive model clock.
+  function sampleClock(value){
+    const text=String(value??'').trim().replace(' ','T');
+    return /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,9})?$/.test(text)?text:modelClock(value);
+  }
   function inspectGraphPoint(event){
     const point=(event?.points||[]).find(p=>p&&p.x!==undefined&&p.x!==null&&p.y!==undefined&&(p.y===null||Number.isFinite(Number(p.y))));
     if(!point)return false;
     const trace=point.fullData||point.data||{},entry=(ui.pointSources||[]).find(source=>source.uid===trace.uid);
-    const series=entry?.label||String(trace.name||'Series'),timestamp=modelClock(point.x)||String(point.x);
+    const series=entry?.label||String(trace.name||'Series'),timestamp=sampleClock(point.x)||String(point.x);
     const value=point.y===null?'Missing':String(point.y),unit=point.unit??entry?.unit??'';
     const text=timestamp+' (project clock) | '+series+' | '+value+(unit?' '+unit:'');
     ui.lastInspectedPoint={timestamp,series,value,unit,text};
@@ -154,7 +159,7 @@
     const range=visibleGraphRange();
     readout.textContent='Loading exact recorded sample…';note.textContent='Waiting for the selected source sample.';
     try{
-      const point=await engine.call('series_point',{path:mapped.item.virtualPath,column:mapped.col,start:range?.[0]?modelClock(range[0]):null,end:range?.[1]?modelClock(range[1]):null,index:index??Math.max(0,Number(position.value||1)-1),timestamp:timestamp||null,max_gap_seconds:Number($('gapInput').value||900),exclusions_json:JSON.stringify(exclusionPayload(true,entry.role,entry.key))});
+      const point=await engine.call('series_point',{path:mapped.item.virtualPath,column:mapped.col,start:range?.[0]?sampleClock(range[0]):null,end:range?.[1]?sampleClock(range[1]):null,index:index??Math.max(0,Number(position.value||1)-1),timestamp:timestamp||null,max_gap_seconds:Number($('gapInput').value||900),exclusions_json:JSON.stringify(exclusionPayload(true,entry.role,entry.key))});
       if(generation!==ui.pointGeneration)return;
       position.max=String(Math.max(1,point.count));position.value=String((point.index??0)+1);position.disabled=!point.count;
       $('v2PointPrevious').disabled=!point.count||point.index===0;$('v2PointNext').disabled=!point.count||point.index>=point.count-1;
@@ -169,7 +174,7 @@
         return;
       }
       const trace=($('timeChart')?.data||[]).find(trace=>trace.uid===entry.uid);
-      const shown=(trace?.x||[]).some(clock=>clock&&modelClock(clock)===point.timestamp);
+      const shown=(trace?.x||[]).some(clock=>clock&&sampleClock(clock)===point.timestamp);
       const y=point.value===null?null:Number(point.value)*entry.factor;
       inspectGraphPoint({points:[{x:point.timestamp,y,unit:entry.unit,fullData:trace||{name:entry.label,uid:entry.uid},nativeSample:true}]});
       $('v2PointClock').value=point.timestamp;
@@ -216,11 +221,39 @@
       if(previous&&typeof chart.removeListener==='function'){try{chart.removeListener(eventName,previous);}catch{}}
     }
     chart.__v2SelectedHandler=captureGraphExclusion;
+    // Null samples may not emit plotly_click. Resolve a short primary press
+    // on the plot independently of Plotly's nearest finite hit.
+    chart.__v2RemovePointPress?.();
+    let press=null;
+    function start(event){
+      press=null;
+      if(!chart.__hydraulicClockPoint||ui.exclusionCapture||event.button!==0||!event.isPrimary||
+         !event.target.closest('.draglayer'))return;
+      press={id:event.pointerId,x:event.clientX,y:event.clientY,resolve:chart.__hydraulicClockPoint};
+    }
+    function track(event){
+      if(press&&press.id===event.pointerId&&Math.hypot(event.clientX-press.x,event.clientY-press.y)>3)press=null;
+    }
+    function finish(event){
+      track(event);
+      const pending=press;press=null;
+      if(!pending||pending.id!==event.pointerId||pending.resolve!==chart.__hydraulicClockPoint||ui.exclusionCapture)return;
+      const point=pending.resolve(event);
+      if(point)inspectGraphPoint({points:[point]});
+    }
+    function cancel(){press=null;}
+    chart.addEventListener('pointercancel',cancel,true);
+    chart.addEventListener('pointerdown',start,true);
+    document.addEventListener('pointermove',track,true);
+    document.addEventListener('pointerup',finish,true);
+    chart.__v2RemovePointPress=()=>{
+      chart.removeEventListener('pointercancel',cancel,true);
+      chart.removeEventListener('pointerdown',start,true);
+      document.removeEventListener('pointermove',track,true);
+      document.removeEventListener('pointerup',finish,true);
+    };
     chart.__v2ClickHandler=event=>{
       if(!chart.__hydraulicClockPoint||!Number.isFinite(event.event?.clientX))return inspectGraphPoint(event);
-      // Plotly can select a neighbour across a null. Resolve the active panel first.
-      const point=chart.__hydraulicClockPoint(event.event);
-      if(point)inspectGraphPoint({points:[point]});
     };
     chart.on('plotly_selected',captureGraphExclusion);
     chart.on('plotly_click',chart.__v2ClickHandler);
@@ -384,6 +417,12 @@
       $('graphModelThreshold').value = $('modelThreshold').value;
     };
     syncFromSpill();
+    document.addEventListener('change',event=>{
+      if(!['spillObservedSelect','spillModelSelect'].includes(event.target.id))return;
+      syncFromSpill();
+      updateGraphThresholdControls();
+      if($('timeChart')?.data?.length)scheduleGraphRedraw(80);
+    });
     updateGraphThresholdControls();
     updateChannelControls();
     document.querySelectorAll('#v2ChannelNav [data-channel]').forEach(button=>button.addEventListener('click',()=>{
@@ -535,8 +574,9 @@
 
   function updateGraphThresholdControls(){
     const channelAllowsHydraulicThreshold=!['flow','velocity'].includes(ui.channelMode);
-    const observedContext=channelAllowsHydraulicThreshold?thresholdContext(observedThresholdSelection()):null;
-    const modelContext=channelAllowsHydraulicThreshold?thresholdContext(modelThresholdSelection()):null;
+    const selected=plottedThresholds(observedGraphSeries(),modelGraphSeries());
+    const observedContext=channelAllowsHydraulicThreshold?thresholdContext(selected.observed):null;
+    const modelContext=channelAllowsHydraulicThreshold?thresholdContext(selected.model):null;
     const observedUnresolved=channelAllowsHydraulicThreshold?observedUnresolvedSelection():null;
     const modelUnresolved=channelAllowsHydraulicThreshold?modelUnresolvedSelection():null;
     const observedControl=document.querySelector('#v2GraphToolbar [data-threshold-role="observed"]');
@@ -560,6 +600,8 @@
     ui.thresholdContexts={observed:observedContext,model:modelContext};
   }
   function updateThresholdRangeStatus(observedEntries,modelEntries){
+    updateGraphThresholdControls();
+    const selected=plottedThresholds(observedGraphSeries(),modelGraphSeries());
     const apply=(role,context,value,entries)=>{
       const target=$(role==='observed'?'graphObsThresholdContext':'graphModelThresholdContext');
       if(!target||!context)return;
@@ -567,7 +609,7 @@
       if(value!==null){
         let min=Infinity,max=-Infinity;
         for(const entry of entries){
-          if(!isThresholdQuantity(entry.quantity))continue;
+          if(entry.source.item.id!==selected[role].item.id||entry.source.col!==selected[role].col)continue;
           for(const raw of entry.source?.data?.value||[]){
             if(raw==null||!Number.isFinite(Number(raw)))continue;
             min=Math.min(min,Number(raw));max=Math.max(max,Number(raw));
@@ -578,8 +620,8 @@
       }
       target.textContent=text;
     };
-    apply('observed',thresholdContext(observedThresholdSelection()),numericThreshold('obsThreshold','Observed threshold'),observedEntries);
-    apply('model',thresholdContext(modelThresholdSelection()),numericThreshold('modelThreshold','Model threshold'),modelEntries);
+    apply('observed',thresholdContext(selected.observed),numericThreshold('obsThreshold','Observed threshold'),observedEntries);
+    apply('model',thresholdContext(selected.model),numericThreshold('modelThreshold','Model threshold'),modelEntries);
   }
 
   async function v2ApplyMapping({allowEmpty=false}={}) {
@@ -712,12 +754,20 @@
     return out;
   }
 
+  function plottedThresholds(observed,models){
+    const match=(source,entries)=>source&&entries.some(entry=>entry.key===sourceKey(source.item.id,source.col))?source:null;
+    return {
+      observed:match(observedThresholdSelection(state.spillObservedKey??state.mapping.observed),observed),
+      model:match(thresholdSelectionForKey($('spillModelSelect')?.value||''),models)
+    };
+  }
   // Reports plot source quantities, without the editor's display scaling.
   // Their panel order also differs from the screen when a gauge is present.
   function reportOverlays(axes){
     const axisFor=source=>source?axes.get(String(seriesQuantity(source.item,source.col)).toLowerCase()):null;
-    const observedAxis=axisFor(observedThresholdSelection());
-    const modelAxis=axisFor(thresholdSelectionForKey($('spillModelSelect')?.value||'')||modelThresholdSelection());
+    const selected=plottedThresholds(observedGraphSeries(),modelGraphSeries());
+    const observedAxis=axisFor(selected.observed);
+    const modelAxis=axisFor(selected.model);
     const shapes=v2GraphShapes(null,{observedAxis,modelAxis,showObserved:true,showModel:true});
     const lines=shapes.filter(shape=>shape.type==='line');
     const observed=observedAxis&&$('showGraphObsThreshold')?.checked!==false&&nullableNumber($('obsThreshold').value)!==null;
@@ -1139,8 +1189,8 @@
             traces.push({x:d.timestamp,y:scaledValues(d.value,factor),name:`Model ${item.index+1} · ${item.source.col}`,uid:traceUid('model',item.source.item.id,item.source.col),legendgroup:'model:'+item.source.item.id,meta:item.source.item.displayName,type:traceType(d),mode:'lines',connectgaps:false,line:{color:state.modelColours[item.key]||palette[item.index%palette.length],width:1.6},yaxis:axis,hovertemplate:'%{x}<br>'+quantity.charAt(0).toUpperCase()+quantity.slice(1)+' %{y:.4g} '+unit+'<extra></extra>'});
           }
         }
-        const observedThresholdSeries=observedThresholdSelection();
-        const activeModelThresholdSeries=thresholdSelectionForKey($('spillModelSelect')?.value||'')||modelThresholdSelection();
+        const {observed:observedThresholdSeries,model:activeModelThresholdSeries}=
+          plottedThresholds(observedGraphSeries(),modelGraphSeries());
         const observedThresholdQuantity=observedThresholdSeries?String(seriesQuantity(observedThresholdSeries.item,observedThresholdSeries.col)||'').toLowerCase():'';
         const modelThresholdQuantity=activeModelThresholdSeries?String(seriesQuantity(activeModelThresholdSeries.item,activeModelThresholdSeries.col)||'').toLowerCase():'';
         const observedThresholdAxis=axisByPanel[observedThresholdQuantity]||null;
@@ -1189,8 +1239,9 @@
         // hydraulic axis; flow and velocity remain ineligible. Model-only
         // depth/level review is valid even when no observed series is mapped.
         const singleDepth=isThresholdQuantity(quantity);
-        const hasObservedDepth=Boolean(obs)&&isThresholdQuantity(obs.quantity);
-        const hasDepthModel=modelEntries.some(x=>isThresholdQuantity(x.quantity));
+        const selected=plottedThresholds(observedGraphSeries(),modelGraphSeries());
+        const hasObservedDepth=Boolean(obs&&selected.observed)&&isThresholdQuantity(obs.quantity);
+        const hasDepthModel=Boolean(selected.model)&&modelEntries.some(x=>isThresholdQuantity(x.quantity));
         const showObserved=hasObservedDepth&&$('showGraphObsThreshold')?.checked!==false&&observedThreshold!==null;
         const showModel=hasDepthModel&&$('showGraphModelThreshold')?.checked!==false&&modelThreshold!==null;
         const coincident=showObserved&&showModel&&Math.abs(Number(observedThreshold)-Number(modelThreshold))<=1e-12;

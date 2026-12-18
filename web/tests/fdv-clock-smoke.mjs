@@ -93,6 +93,22 @@ try{
       assert.doesNotMatch(await hover(timestamp(119),'yaxis2'),/Rainfall/);
       await chart.evaluate(p=>Plotly.restyle(p,{visible:true},[0]));
     }
+    if(zoom){
+      // At this scale there is no valid neighbour inside Plotly's hit radius.
+      await chart.evaluate(p=>Plotly.relayout(p,{'xaxis.range':['2026-01-01T03:50:00','2026-01-01T04:10:00']}));
+      await page.waitForFunction(()=>window.__ICM_WORKBENCH__.lastGraphRange?.[0]==='2026-01-01T03:50:00');
+      await chart.evaluate(p=>Plotly.restyle(p,{visible:'legendonly'},[0,2,3]));
+      await hover(timestamp(119),'yaxis2');
+      await page.mouse.down();await page.mouse.up();
+      await page.waitForFunction(()=>window.__ICM_WORKBENCH__.lastExactPoint?.timestamp==='2026-01-01T03:58:00');
+      assert.match(await hover(timestamp(120),'yaxis2'),/Observed flow · Missing/);
+      await page.mouse.down();await page.mouse.up();
+      await page.waitForFunction(()=>window.__ICM_WORKBENCH__.lastExactPoint?.timestamp==='2026-01-01T04:00:00',null,{timeout:5000});
+      assert.equal(await page.evaluate(()=>window.__ICM_WORKBENCH__.lastExactPoint.display_value),null);
+      await chart.evaluate(p=>Plotly.restyle(p,{visible:true},[0,2,3]));
+      await chart.evaluate(async(p,range)=>{await Plotly.relayout(p,{'xaxis.range':range});},[timestamp(100),timestamp(140)]);
+      await page.waitForFunction(()=>window.__ICM_WORKBENCH__.lastGraphRange?.[0]==='2026-01-01T03:20:00');
+    }
     const shifted=await hover(timestamp(120,30),'yaxis');
     assert.match(shifted,/Rainfall · 4(?:[.]0+)? mm\/h/);
     for(const name of ['flow','depth','velocity'])assert(shifted.includes('Observed '+name+' · No plotted sample'),shifted);
