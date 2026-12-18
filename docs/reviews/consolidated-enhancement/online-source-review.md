@@ -1,4 +1,4 @@
-# Current draft review request · through SIM-46
+# Current draft review request · through REPORT-47
 
 Pending maintainer review. All prior candidate digests below are historical. Verify each row against the exact release head before any decision. These hashes are evidence only. No live control or approval record is changed here.
 
@@ -10,7 +10,7 @@ Pending maintainer review. All prior candidate digests below are historical. Ver
 | web/assets/runtime.release.js | SC-03 | `b8a307b5c28d4cd1344c9886fe3cf462ed0c9ecc6875a42b22577a73ac4e49da` |
 | web/assets/project-home.js | Source only | `0091eb99c165df8842f437c8a03075c8790e0e2caf363be4e7142e14fb4e99bb` |
 | web/assets/precision-workbench.js | SC-03 | `a6c26102f2715de487e45cedf2b305a76d5b972f89d3fa9e36799fa1c16e4ed8` |
-| web/assets/network-schematic.js | SC-03 | `e145fed1fe6183ee7f7004abbe020431858627b8ce753b42eb5dd4bb357f8175` |
+| web/assets/network-schematic.js | SC-03 | `6cffbb74fc09499935585cdfa0260736a0e0aa18a562346d511169208fdedd74` |
 | web/assets/swmm-simulation.js | Source only | `ccced48a9743152f000b0e2fa830f1669d0509212541dd0c09ff3d8c98a51108` |
 | web/assets/swmm-worker.js | Source only | `9a494a70d1ea4e6c437442aacd3070c4da62b43b726d3dff52bd3e38b031f042` |
 | web/vendor/manifest.json | SC-02, SC-05 | `8afec6959d30577aafafb2e6dc30adfee8446d10407a02f59b0c7e8d0681a123` |

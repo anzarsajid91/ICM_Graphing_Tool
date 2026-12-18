@@ -31,6 +31,9 @@ try{
   for(const [button,expected] of modes){
     await page.locator('#'+button).click();
     assert.equal(await page.locator('#nsSvg').getAttribute('aria-label'),expected);
+    const identities=await page.locator('#nsSvg').evaluate(svg=>
+      ['data-ns-node','data-ns-edge'].map(key=>Array.from(svg.querySelectorAll('['+key+']'),e=>e.getAttribute(key)).sort()));
+    assert(identities.every(ids=>ids.length>0));
     await reportPage.click();
     assert.equal(await template.inputValue(),'network','Report template survives moving between report and network');
     const pending=page.waitForEvent('download',{timeout:30000});
@@ -40,12 +43,17 @@ try{
       const doc=new DOMParser().parseFromString(html,'text/html');
       const heading=[...doc.querySelectorAll('h2')].find(el=>el.textContent==='Network schematic');
       const figure=heading?.nextElementSibling;
-      return {label:figure?.querySelector('svg')?.getAttribute('aria-label'),caption:figure?.querySelector('figcaption')?.textContent};
+      const svg=figure.querySelector('svg');
+      const ids=['data-ns-node','data-ns-edge'].map(key=>Array.from(svg.querySelectorAll('['+key+']'),e=>e.getAttribute(key)).sort());
+      const buttons=svg.querySelectorAll('[tabindex],[role="button"]').length;
+      return {ids,buttons,label:figure?.querySelector('svg')?.getAttribute('aria-label'),caption:figure?.querySelector('figcaption')?.textContent};
     },report);
     const desired=process.env.HB_EXPECT_REPORT_MODE!=='baseline';
     assert.equal(output.label===expected,desired,JSON.stringify(output));
     assert.equal(output.caption.includes(expected),desired,JSON.stringify(output));
-    observed.push({expected,...output});
+    assert.deepEqual(output.ids,identities,expected+' preserves displayed asset identities');
+    assert.equal(output.buttons,0,expected+' is a static report without inactive buttons');
+    observed.push({expected,label:output.label,caption:output.caption});
     await page.locator('.pw-primary-nav [data-workspace="network"]').click();
   }
   privacy.assertClean();

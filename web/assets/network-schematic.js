@@ -1919,6 +1919,12 @@ function saveReviewSnapshot(){
   checkpoint();network.reviewSnapshots.push({name:name.slice(0,100),saved_at:new Date().toISOString(),build:buildToken,method:'occupied 12/24; network method 2',network:copy});network.reviewSnapshots=network.reviewSnapshots.slice(-20);changed(true);status('Assessment snapshot saved.');
 }
 function downloadReviewSnapshot(index){if(index==='')return;const saved=network.reviewSnapshots[Number(index)];if(saved)downloadBlob('hydra-network-review-snapshot.json',JSON.stringify({...saved,network:C.validateNetwork(saved.network)},null,2),'application/json');}
+function prepareStaticDiagram(drawing){
+    for(const item of drawing.querySelectorAll('[tabindex],[role="button"]')){
+      item.removeAttribute('tabindex');item.removeAttribute('role');
+    }
+    for(const marker of drawing.querySelectorAll('[data-ns-selection],[data-ns-position-pin]'))marker.remove();
+}
 function wholeSceneSvg(){
   const before={camera:network.camera,preferences:network.preferences,branchIsolated};
   const svg=svgElement('svg'),scene=svgElement('g',{'font-family':'Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif',fill:'#182732'});
@@ -1932,6 +1938,7 @@ function wholeSceneSvg(){
     network.camera={x:0,y:0,zoom:1};branchIsolated=false;
     network.preferences={...prefs(),detail:'full',type:'all',health:'all',result:'all'};
     scene.append(renderScene(false));
+    prepareStaticDiagram(scene);
     svg.append(scene);
     svg.style.cssText='position:fixed;left:-100000px;top:0;width:1000px;height:1000px';
     document.body.append(svg);
@@ -2098,11 +2105,8 @@ function publicationSvg(options){
     exportedEdges=graph.edges.filter(edge=>publishedEdges.has(edge.id));
     const publishedNodes=new Set([...drawing.querySelectorAll('[data-ns-node]')].map(node=>node.dataset.nsNode));
     publishedScope=diagramScope(graph,publishedNodes,publishedEdges,visibleFeederNodes);
-    for(const item of drawing.querySelectorAll('[tabindex],[role="button"]')){
-      item.removeAttribute('tabindex');item.removeAttribute('role');
-    }
+    prepareStaticDiagram(drawing);
     if(!options.monitors)for(const marker of drawing.querySelectorAll('[data-ns-monitor]'))marker.remove();
-    for(const marker of drawing.querySelectorAll('[data-ns-selection],[data-ns-position-pin]'))marker.remove();
     if(!prefs().showLabels)for(const label of drawing.querySelectorAll('[data-ns-label],[data-ns-edge-label]'))label.remove();
     if(['detailed','simplified'].includes(viewMode())&&prefs().showLabels)crowdedLabels=placePublicationLabels(drawing,area);
     box=area?{x:0,y:0,...viewport}:drawing.getBBox();
