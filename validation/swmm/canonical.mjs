@@ -46,6 +46,13 @@ export async function prepareRoute(input,datum){
   const series=rows.get('TIMESERIES')||[];
   // Each validated series has a distinct owner. Do not rely on row order
   // or let a complete final table conceal another series with excess support.
+  if(stage){
+    const start=source.first-source.step;
+    stage.samples=series.filter(([name])=>name===stage.series).map(([,clock,value])=>{
+      const [hour,minute]=clock.split(':').map(Number);
+      return {stamp:start+(hour*60+minute)*60000,value};
+    });
+  }
   const ends=new Map(series.map(([name,clock])=>[name,clock]));
   for(const clock of ends.values()){
     if(Number(clock.slice(0,2))*3600000+Number(clock.slice(3))*60000!==source.step*source.count)

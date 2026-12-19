@@ -286,11 +286,18 @@ export function openSetup({drawProfile,longSection,settings}){
       for(const input of inputs)lines.push('Inflow (m³/s) · '+input);
     }
     if(source.stage){
-      const {series,node}=source.stage;
-      const boundary='Stage boundary (m, model datum) · '+series+' → '+node+
-        ' · Saved outlet head '+result.sample('node',node,stamp).toFixed(6)+' m';
-      panel.querySelector('p').textContent+=' · '+boundary;
-      lines.push(boundary);
+      const {series,node,samples}=source.stage;
+      // The input covers every saved frame. Show only actual input records,
+      // independently of the hydraulic solution at the outlet.
+      const right=samples.findIndex(sample=>sample.stamp>=stamp);
+      const exact=samples[right].stamp===stamp;
+      const records=exact?[samples[right]]:[samples[right-1],samples[right]];
+      const declared=records.map(sample=>hhmmss(sample.stamp)+' · '+sample.value+' m');
+      const boundary='Stage boundary (m, model datum) · '+series+' → '+node;
+      const input=(exact?'Declared stage · ':'Bracketing stage inputs · ')+declared.join(' / ');
+      const saved='Saved outlet head '+result.sample('node',node,stamp).toFixed(6)+' m at '+hhmmss(stamp);
+      panel.querySelector('p').textContent+=' · '+[boundary,input,saved].join(' · ');
+      lines.push(boundary,input,saved);
     }
     if(model.rain){
       const surface='S → J1 · '+(model.mixed?'50% impervious · Horton':'100% impervious')+
@@ -381,6 +388,10 @@ export function openSetup({drawProfile,longSection,settings}){
       panel.querySelector('.sim-row').prepend(pathControl);
     }
     panel.hidden=false;slider.max=result.count-1;slider.value=0;draw();slider.focus();
+    // Reveal the chart without scrolling the focused controls out of short displays.
+    const bottom=plot.getBoundingClientRect().bottom;
+    const tools=panel.querySelector('.sim-row').getBoundingClientRect().top;
+    if(bottom-tools<dialog.clientHeight-32)plot.scrollIntoView({block:'nearest'});
   };
   destination.onchange=draw;
   slider.oninput=draw;

@@ -178,10 +178,27 @@ for(const engine of [chromium,firefox]){
       assert(xml.includes(split.sourceHash)&&xml.includes('01:30:00')&&xml.includes('Both outfalls simulated'));
       if(process.env.SIM_EVIDENCE)await writeFile(process.env.SIM_EVIDENCE+'/'+engine.name()+'-'+target+'.svg',xml);
     }
+    await page.setViewportSize({width:1024,height:768});
     const merge=prepared[17];
     await load(merge.text);await wait(/Validated.*2 inlets/);
     await run.click();await wait(/2160 saved frames/);await open.click();
     const inlet=dialog.getByLabel('Profile inlet');
+    const layout=()=>dialog.evaluate(el=>{
+      const bounds=el.getBoundingClientRect();
+      const chart=el.querySelector('svg').getBoundingClientRect();
+      const times=el.querySelector('.sim-times');
+      const [start,,end]=[...times.children].map(item=>item.getBoundingClientRect());
+      return {overflow:el.scrollWidth-el.clientWidth,sameLine:Math.abs(start.top-end.top)<1,
+        fits:chart.bottom<=bounds.bottom+1,sliderFocused:el.querySelector('input[type=range]')===document.activeElement};
+    });
+    assert.deepEqual(await layout(),{overflow:0,sameLine:true,fits:true,sliderFocused:true});
+    for(const width of [512,390]){
+      await page.setViewportSize({width,height:640});
+      const narrow=await layout();
+      assert.equal(narrow.overflow,0);
+      assert(narrow.sameLine&&narrow.sliderFocused);
+    }
+    await page.setViewportSize({width:1024,height:768});
     await slider.evaluate(el=>{el.value=539;el.dispatchEvent(new Event('input'));});
     for(const [origin,pipe,head,other,otherFlow,base] of [
       ['00127','00127',.509006143,'north-3',.003000028,'Constant DWF'],
@@ -201,6 +218,7 @@ for(const engine of [chromium,firefox]){
       assert(xml.includes(merge.sourceHash)&&xml.includes('01:30:00'));
       if(process.env.SIM_EVIDENCE)await writeFile(process.env.SIM_EVIDENCE+'/'+engine.name()+'-'+origin+'.svg',xml);
     }
+    await page.setViewportSize({width:1280,height:940});
     const dry=prepared[12];
     await load(dry.text);await wait(/Validated.*Constant DWF.*2 loaded/);
     await run.click();await wait(/359 saved frames/);await open.click();
@@ -269,9 +287,18 @@ for(const engine of [chromium,firefox]){
     const [stageDownload]=await Promise.all([page.waitForEvent('download'),button('Download SVG').click()]);
     const publication=await readFile(await stageDownload.path(),'utf8');
     for(const expected of ['Model reference','Stage boundary (m, model datum) · STAGE → OUT',
-      'Saved outlet head 0.375000 m','C2 · J2 → OUT','-0.03756211 reverse m³/s',
+      'Bracketing stage inputs · 00:15:00 · 0.1 m / 00:25:00 · 0.65 m',
+      'Saved outlet head 0.375000 m at 00:20:00','C2 · J2 → OUT','-0.03756211 reverse m³/s',
       '00:20:00 model clock','No saved frame at model end 01:00:00',stage.sourceHash,stage.solverHash])
       assert(publication.includes(expected),expected);
+    // A prescribed boundary value is not the head saved by the solver.
+    await slider.evaluate(el=>{el.value=149;el.dispatchEvent(new Event('input'));});
+    const [atKnot]=await Promise.all([page.waitForEvent('download'),button('Download SVG').click()]);
+    const distinct=await readFile(await atKnot.path(),'utf8');
+    const shown=await dialog.locator('section p').first().textContent();
+    for(const expected of ['Declared stage · 00:25:00 · 0.65 m','Saved outlet head 0.649771 m at 00:25:00'])
+      assert(distinct.includes(expected)&&shown.includes(expected));
+    assert(distinct.includes('-0.12386391 reverse m³/s')&&!distinct.includes('Bracketing stage inputs'));
     await button('Use in report').click();
     await page.keyboard.press('Escape');await dialog.waitFor({state:'detached'});
     await page.locator('.pw-primary-nav [data-workspace="reports"]').click();
@@ -280,8 +307,11 @@ for(const engine of [chromium,firefox]){
     const html=await readFile(await reportFile.path(),'utf8');
     const image=await page.evaluate(html=>new DOMParser().parseFromString(html,'text/html')
       .querySelector('figure img').getAttribute('src'),html);
-    assert.equal(decodeURIComponent(image.slice(image.indexOf(',')+1)),publication);
-    if(process.env.SIM_EVIDENCE)await writeFile(process.env.SIM_EVIDENCE+'/'+engine.name()+'-stage.svg',publication);
+    assert.equal(decodeURIComponent(image.slice(image.indexOf(',')+1)),distinct);
+    if(process.env.SIM_EVIDENCE){
+      const prefix=process.env.SIM_EVIDENCE+'/'+engine.name()+'-stage';
+      await writeFile(prefix+'.svg',publication);await writeFile(prefix+'-knot.svg',distinct);
+    }
     assert.deepEqual(errors,[]);guard.assertClean();console.log(engine.name(),'SWMM route PASS');
   }finally{await browser.close();}
 }
