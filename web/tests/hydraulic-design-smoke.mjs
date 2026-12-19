@@ -32,6 +32,15 @@ try{
   const systemForm=system.locator('form');
   await set(systemForm,{static_head_m:-1,flow_m3_s:.05,curve_max_m3_s:.15,diameter_m:.3,length_m:1000,
     darcy_factor:.02,minor_k:2,entrance_k:.5,exit_k:1});
+  // Exercise the admitted numeric limit, not a proposed operating lift.
+  await set(systemForm,{static_head_m:-100000});
+  await submit(system);await status(system,/System curve calculated/);
+  const headTicks=await system.locator('.hydraulic-curve text[text-anchor="end"]').allTextContents();
+  assert.equal(new Set(headTicks).size,5,'Offset head ticks must remain distinct');
+  const fullSpeed=0.15/(Math.PI*0.3**2/4);
+  const offsetLoss=(0.02*1000/0.3+3.5)*fullSpeed**2/(2*9.80665);
+  headTicks.forEach((label,i)=>assert(Math.abs(Number(label)-(-100000+offsetLoss*i/4))<=0.05,label));
+  await set(systemForm,{static_head_m:-1});
   await submit(system);await status(system,/System curve calculated/);
   const sheet=await downloaded(system);
   assert.match(sheet,/Total required head/);assert.match(sheet,/steady-fixed-darcy-v1/);

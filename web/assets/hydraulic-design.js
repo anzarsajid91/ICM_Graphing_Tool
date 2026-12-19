@@ -409,6 +409,12 @@ function chart(series,xLabel="Flow (m³/s)",yLabel="Head (m)",intersections=[]) 
   const maxFlow=Math.max(1e-12,...bounds.map(p=>p[0]));
   const levels=bounds.flatMap(([,head])=>head===null?[]:[head]);
   const low=Math.min(0,...levels),high=Math.max(low+1,...levels);
+  // A large negative static lift can dwarf the entire plotted variation.
+  // Use a common resolution finer than the grid spacing on an offset axis.
+  const headStep=(high-low)/4;
+  const decimals=Math.max(0,Math.ceil(-Math.log10(headStep/10)));
+  const headTick=high<0&&Math.abs(low)>100*headStep
+    ?value=>String(Number(value.toFixed(decimals))):tick;
   const x=q=>left+(right-left)*q/maxFlow,y=h=>bottom-(bottom-top)*(h-low)/(high-low);
   const svg=(tag,attrs,text)=>{
     const node=document.createElementNS("http://www.w3.org/2000/svg",tag);
@@ -420,7 +426,7 @@ function chart(series,xLabel="Flow (m³/s)",yLabel="Head (m)",intersections=[]) 
   for (let i=0;i<=4;i++) {
     const u=maxFlow*i/4,v=low+(high-low)*i/4;
     root.append(svg("path",{d:"M"+left+" "+y(v)+"H"+right+" M"+x(u)+" "+top+"V"+bottom,stroke:"#dbe2e7"}),
-      svg("text",{x:left-7,y:y(v)+5,"text-anchor":"end","font-size":14},tick(v)),
+      svg("text",{x:left-7,y:y(v)+5,"text-anchor":"end","font-size":14},headTick(v)),
       svg("text",{x:x(u),y:bottom+26,"text-anchor":"middle","font-size":14},tick(u)));
   }
   root.append(svg("text",{x:(left+right)/2,y:height-6,"text-anchor":"middle","font-size":14},xLabel),
