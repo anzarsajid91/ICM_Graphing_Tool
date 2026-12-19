@@ -1,4 +1,4 @@
-# Current draft review request · through HYD-66
+# Current draft review request · through UX-69
 
 Pending maintainer review. All prior candidate digests below are historical. Verify each row against the exact release head before any decision. These hashes are evidence only. No live control or approval record is changed here.
 

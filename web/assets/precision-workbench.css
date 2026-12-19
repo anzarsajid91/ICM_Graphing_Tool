@@ -900,3 +900,13 @@ body.pw-route-about-security .panel:has(#reviewNotes){display:none!important}
   .hb-calculation-sheet>.actions{position:static}
   .hb-calculation-sheet main{padding:8px 10px}
 }
+
+/* Keep the storage scope beside each quantity at high browser zoom. */
+#hbLocalSecurity .data-table{min-width:0;width:100%;table-layout:fixed}
+#hbLocalSecurity .data-table th:nth-child(2){width:42%}
+#hbLocalSecurity .data-table :is(th,td){
+  vertical-align:top;white-space:normal;overflow-wrap:anywhere;text-align:left
+}
+@media(max-width:600px){
+  #hbLocalSecurity .data-table :is(th,td){padding:7px 5px}
+}
