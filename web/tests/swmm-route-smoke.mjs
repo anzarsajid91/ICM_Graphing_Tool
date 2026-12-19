@@ -246,6 +246,13 @@ for(const engine of [chromium,firefox]){
       assert(lateralSvg.includes(part),part);
     }
     if(process.env.SIM_EVIDENCE)await writeFile(process.env.SIM_EVIDENCE+'/'+engine.name()+'-lateral.svg',lateralSvg);
+    // Never suggest relabelling a non-CMS model or dropping LID runoff controls.
+    await load(lateral.text.replace(/FLOW_UNITS\s+CMS/i,'FLOW_UNITS CFS ; PRIVATE-HYDROLOGY')+
+      '\n[LID_CONTROLS]\nPRIVATE-HYDROLOGY BC\n[LID_USAGE]\n');
+    await wait(/Unsupported.*Only CMS.*Low-impact development.*complete model/);
+    assert.doesNotMatch(await status.textContent(),/PRIVATE-HYDROLOGY/);
+    assert(await run.isDisabled()&&await open.isDisabled());
+    assert.equal(await dialog.locator('svg').count(),0);
     await load(lateral.text.replace('INFLOW  01:00','INFLOW  01:01'));
     await wait(/Unsupported input/);assert(await run.isDisabled()&&await open.isDisabled());
     assert.equal(await dialog.locator('svg').count(),0);

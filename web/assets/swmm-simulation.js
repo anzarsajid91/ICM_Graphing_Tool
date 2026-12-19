@@ -49,6 +49,18 @@ function rejectionHint(bytes,eps){
   const hasAny=(...sections)=>sections.some(section=>headers.has('['+section+']'));
   const blockers=[];
   if(external)blockers.push('External files are unsupported.');
+  if(!eps){
+    let section='';
+    for(const line of lines){
+      if(line.startsWith('['))section=line.toUpperCase();
+      if(section==='[OPTIONS]'&&/^FLOW_UNITS\s+(?:CFS|GPM|MGD|LPS|MLD)$/i.test(line)){
+        blockers.push('Only CMS (m³/s) models are supported. Changing the unit label alone would misinterpret the input values.');
+        break;
+      }
+    }
+    if(hasAny('LID_CONTROLS','LID_USAGE'))
+      blockers.push('Low-impact development (LID) controls and their runoff effects are unsupported.');
+  }
   if(!eps&&hasAny('DWF','PATTERNS'))blockers.push('Dry-weather flow requires one FLOW rate per loaded junction including the upstream end. Use constant rates or one named HOURLY pattern per load with 24 factors (0.01–10). Check matching IDs, base and scaled rates (0.000001–10 m³/s). No rainfall or inline series. For two free outfalls, load only the shared trunk up to the split. For a merge, supply both inlets.');
   if(!eps&&lines.some(line=>/^\S+\s+\S+\s+TIMESERIES\s+/i.test(line)))
     blockers.push('Use a single inline outfall stage series with a distinct ID, direct FLOW loading and complete model-clock support. Enter elevations in metres in the model datum from invert to 50 m above it (maximum 2000 m). No flap gate.');
