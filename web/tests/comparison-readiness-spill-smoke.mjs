@@ -381,6 +381,32 @@ try{
       const configuration=page.locator('details.spill-assessment-configuration');
       if(!await configuration.evaluate(el=>el.open))await configuration.locator(':scope>summary').click();
     };
+    async function checkSingleSource(label,series){
+      await route('reports','report-generation');
+      await page.locator('#reportIncludeSpillsStorage').check();
+      await page.locator('#reportIncludeTimeSeries').uncheck();
+      await page.locator('#reportIncludeComparison').uncheck();
+      const [file]=await Promise.all([page.waitForEvent('download'),page.locator('#downloadReportBtn').click()]);
+      const view=await context.newPage();
+      try{
+        await view.setContent(await readFile(await file.path(),'utf8'),{waitUntil:'domcontentloaded'});
+        const summary=view.locator('.spill-summary');
+        assert.equal(await summary.locator('.card').count(),1);
+        assert.equal(await summary.locator('h3').innerText(),label);
+        const text=await summary.locator('.spill-source').innerText();
+        for(const value of [series,'Threshold 10.5 m','Project datum A','2023-12-31T23:30:00','2024-01-01T00:30:00'])
+          assert(text.includes(value),value);
+        assert.equal(await view.locator('.spill-matrix').count(),2);
+        assert.equal(await view.getByText('Monthly spill duration comparison',{exact:true}).count(),0);
+        for(const width of [1280,1024,390]){
+          await view.setViewportSize({width,height:800});
+          const widths=await view.locator('.report-config .table-wrap').evaluateAll(items=>
+            items.map(item=>item.scrollWidth-item.clientWidth));
+          assert.deepEqual(widths,[0,0]);
+        }
+      }finally{await view.close();}
+      await route('spills','assessment');
+    }
     const observedOnly=page.locator('#spillObservedSelect'),modelOnly=page.locator('#spillModelSelect');
     const count=page.locator('[data-matrix-field="spill_count"][data-matrix-year="2023"][data-matrix-month="12"]');
     await openConfiguration();
@@ -391,6 +417,7 @@ try{
     assert.match(await count.getAttribute('aria-label'),/Observed 1, modelled —/);
     assert.doesNotMatch(await count.innerText(),/Green|Amber|Red/);
     assert.deepEqual(await page.evaluate(()=>[Boolean(state.spills.observed),Boolean(state.spills.model)]),[true,false]);
+    await checkSingleSource('Observed / EDM','observed-level');
 
     await openConfiguration();
     await observedOnly.selectOption('');
@@ -400,6 +427,7 @@ try{
     assert.match(await count.getAttribute('aria-label'),/Observed —, modelled 1/);
     assert.doesNotMatch(await count.innerText(),/Green|Amber|Red/);
     assert.deepEqual(await page.evaluate(()=>[Boolean(state.spills.observed),Boolean(state.spills.model)]),[false,true]);
+    await checkSingleSource('Modelled','first-level-scenario');
 
     await openConfiguration();
     await modelOnly.selectOption(secondLevel);

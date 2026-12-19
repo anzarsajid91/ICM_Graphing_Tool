@@ -75,3 +75,32 @@ assert.doesNotMatch(comparison('duration_hours'),/Green|Amber|Red/);
 assert.equal(run('reportSpillValue({count_status:"unavailable",duration_hours:0},"duration_hours")'),'—');
 assert.equal(run('reportSpillValue({duration_hours:0},"duration_hours")'),'0');
 console.log('Report count/duration criteria, coverage and undefined percentages passed');
+
+// A late network readiness promise must never combine fresh thresholds and old spills.
+run(`
+  let basisVersion='initial';
+  const fixedPeriod={...month,spill_count:1,duration_hours:.375,requested_hours:2,
+    valid_hours:1,excluded_hours:1,count_status:'partial/excluded-window',
+    analysis_start:'2024-01-01T00:00:00',analysis_end:'2024-01-01T02:00:00'};
+  const masked={yearly_summary:[fixedPeriod],monthly_summary:[fixedPeriod],
+    exclusion_audit:[{start:'2024-01-01T01:00:00',end:'2024-01-01T02:00:00'}]};
+  state.spills={observed:masked,model:masked};
+  state.spillSnapshot={signature:basisVersion};
+  spillInputSignature=()=>basisVersion;
+  analysisSignature=()=>basisVersion;
+  reportOptions=()=>({include_spills_storage:true,include_network:true,section_order:['spill-storage','network']});
+  state.mapping.observed='synthetic';
+  reportAnalysisPeriod=()=>[];
+  workspaceObject=()=>({analysis:{observed_threshold:basisVersion==='initial'?1:2}});
+  reportMappingTable=reportSources=reportProjectRegistry=reportExclusions=reportStorageHtml=()=>'';
+  window.ICMNetworkSchematic={
+    open:async()=>{await Promise.resolve();basisVersion='changed';},
+    reportGeometry:()=>({figure:'',modeLabel:'N',nodes:1,links:0}),
+  };
+`);
+assert.match(comparison('spill_count'),/Matched exclusion: 1 h · 1 h assessed · Provisional count/);
+assert.match(comparison('duration_hours'),/Matched exclusion: 1 h · 1 h assessed/);
+await assert.rejects(run('compileAssessmentReport()'),/Spill results are stale/);
+run("basisVersion='initial';window.ICMNetworkSchematic.open=async()=>{spillMatrix.amber=17;}");
+await assert.rejects(run('compileAssessmentReport()'),/criteria changed/);
+console.log('Spill report masked support and pending-network freshness passed');
