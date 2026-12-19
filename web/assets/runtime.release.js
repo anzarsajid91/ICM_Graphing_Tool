@@ -2536,6 +2536,10 @@ function assertFreshResults(options=null){
 
 function reportCss(landscape=false){
   return (window.HydraDesign?.reportFontCss()||'')+'h1,h2,h3,h4,strong,b,button{font-weight:600}th{font-weight:500}body{font-weight:400;font-variant-numeric:tabular-nums}:root{--ink:#202221;--muted:#626660;--line:#e4e5e3;--soft:#f5f5f3;--accent:#202221}*{box-sizing:border-box}html{background:#f0f0ee}body{margin:0;color:var(--ink);font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:13px;line-height:1.45;background:#fff}.report{max-width:1180px;margin:0 auto;padding:30px 34px 42px}.report-header{border-bottom:1px solid var(--line);padding-bottom:16px;margin-bottom:22px;display:flex;justify-content:space-between;gap:24px;align-items:flex-end}.report-header h1{font-size:24px;line-height:1.15;margin:0 0 6px;letter-spacing:-.02em}.report-header p{margin:0;color:var(--muted)}.report-meta{text-align:right;color:var(--muted);font-size:12px;white-space:nowrap}h2{font-size:18px;margin:26px 0 10px;border-bottom:1px solid var(--line);padding-bottom:6px}h3{font-size:14px;margin:18px 0 8px}.note{background:var(--soft);border-left:4px solid var(--accent);padding:10px 12px;margin:12px 0 18px}.report-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}.card{min-width:0;border:1px solid var(--line);border-radius:14px;padding:12px 14px;background:#fff;break-inside:avoid}.card h3{margin:0 0 8px}.table-wrap{width:100%;max-width:100%;overflow-x:auto;border:1px solid var(--line);border-radius:10px;margin:8px 0 14px}table{border-collapse:collapse;width:100%;min-width:620px}th,td{padding:7px 9px;border-bottom:1px solid #e8edf1;text-align:left;vertical-align:top;font-size:11.5px}th{background:var(--soft);color:#626660;text-transform:none;letter-spacing:0;font-size:10.5px}tr:last-child td{border-bottom:0}.figure{margin:12px 0 20px;break-inside:avoid}.report-plot{width:100%;min-width:0}.report-figure-metrics{margin-top:10px;padding-top:8px;border-top:1px solid var(--line)}.report-figure-metrics-title{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:none;color:var(--muted);margin:0 0 6px}.report-figure-metrics .graph-statistics-note{margin:0 0 7px}.report-figure-metrics .table-wrap{margin:0}.report-figure-metrics .graph-stats-compact{font-size:10.5px}.graph-stats-compact small{display:block;max-width:240px;overflow-wrap:anywhere}.graph-statistics-note{font-size:12px}.figure img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:6px;background:#fff}.figure figcaption{font-size:11.5px;color:var(--muted);margin-top:6px}.summary-box{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:8px 0}.summary-box>div{border:1px solid var(--line);border-radius:10px;padding:9px;background:var(--soft)}.summary-box strong{display:block;font-size:16px}.summary-box span{font-size:10.5px;color:var(--muted)}.swatch{display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:6px;vertical-align:-1px;border:1px solid rgba(0,0,0,.14)}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f7f9fb;border:1px solid var(--line);border-radius:6px;padding:10px;font:11px/1.45 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}.hash{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:10.5px;overflow-wrap:anywhere}.muted{color:var(--muted)}.report-page{break-after:page;page-break-after:always}.report-page:last-child{break-after:auto;page-break-after:auto}.report-footer{border-top:1px solid var(--line);margin-top:30px;padding-top:10px;color:var(--muted);font-size:11px;display:flex;justify-content:space-between;gap:12px}@media(max-width:760px){.report{padding:20px 16px}.report-header{display:block}.report-meta{text-align:left;margin-top:10px}.report-grid,.summary-box{grid-template-columns:1fr}table{min-width:560px}}'+`
+.spill-annual{min-width:0}
+.spill-annual :is(th,td),.spill-matrix :is(th,td){padding:5px;text-align:right}
+.spill-matrix :is(th,td):last-child{background:var(--soft);font-weight:600}
+@media screen and (max-width:1100px){.report-grid:has(.spill-annual){grid-template-columns:minmax(0,1fr)}}
 @media print{
   html{background:#fff}
   .hb-clock-readout,.hb-clock-rule{display:none!important}
@@ -2965,48 +2969,62 @@ function reportSources(w){
 function reportYearlySpills(r){
   const rows=(r&&r.yearly_summary)||[];
   if(!rows.length)return '<p class="muted">No yearly spill rows.</p>';
-  return '<div class="table-wrap"><table><thead><tr><th>Year</th><th>12/24 count</th><th>Duration h</th><th>Valid h</th><th>Unknown h</th><th>Excluded h</th><th>Status</th></tr></thead><tbody>'+rows.map(x=>'<tr><td>'+esc(x.year)+'</td><td>'+fmt(x.spill_count,0)+'</td><td>'+fmt(x.duration_hours,2)+'</td><td>'+fmt(x.valid_hours,2)+'</td><td>'+fmt(x.unknown_hours,2)+'</td><td>'+fmt(x.excluded_hours,2)+'</td><td>'+esc(x.count_status||'—')+'</td></tr>').join('')+'</tbody></table></div>';
+  return '<div class="table-wrap"><table class="spill-annual"><thead><tr><th>Year</th><th>12/24 count</th><th>Duration h</th><th>Valid h</th><th>Unknown h</th><th>Excluded h</th><th>Status</th></tr></thead><tbody>'+rows.map(x=>'<tr><td>'+esc(x.year)+'</td><td>'+reportSpillValue(x,'spill_count')+'</td><td>'+reportSpillValue(x,'duration_hours')+'</td><td>'+fmt(x.valid_hours,2)+'</td><td>'+fmt(x.unknown_hours,2)+'</td><td>'+fmt(x.excluded_hours,2)+'</td><td>'+esc(x.count_status||'—')+'</td></tr>').join('')+'</tbody></table></div>';
 }
 const REPORT_MONTHS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-function reportSpillCountMatrix(result){
+function reportSpillValue(row,field){
+  const value=row?.[field];
+  if(row?.count_status==='unavailable'||!Number.isFinite(value)||value<0)return '—';
+  if(field==='duration_hours'&&value>0&&value<0.0001)return '&lt;0.0001';
+  return fmt(value,field==='duration_hours'?4:0);
+}
+function reportSpillMatrix(result,field='spill_count'){
   if(!result)return '<p class="muted">Not calculated.</p>';
   const monthly=new Map((result.monthly_summary||[]).map(row=>[row.year+':'+row.month,row]));
-  const count=row=>row?.count_status==='unavailable'||!Number.isFinite(row?.spill_count)?'—':fmt(row.spill_count,0);
+  const cell=row=>reportSpillValue(row,field);
   const yearly=result.yearly_summary||[];
   if(!yearly.length)return '<p class="muted">No assessed calendar years.</p>';
   const rows=yearly.map(row=>'<tr><th>'+esc(row.year)+'</th>'+
-    REPORT_MONTHS.map((_,index)=>'<td>'+count(monthly.get(row.year+':'+(index+1)))+'</td>').join('')+
-    '<td><strong>'+count(row)+'</strong></td></tr>').join('');
-  return '<div class="table-wrap"><table class="spill-matrix"><thead><tr><th>Year</th>'+
+    REPORT_MONTHS.map((_,index)=>'<td>'+cell(monthly.get(row.year+':'+(index+1)))+'</td>').join('')+
+    '<td><strong>'+cell(row)+'</strong></td></tr>').join('');
+  return '<div class="table-wrap"><table class="spill-matrix" data-metric="'+field+'"><thead><tr><th>Year</th>'+
     REPORT_MONTHS.map(month=>'<th>'+month+'</th>').join('')+
     '<th>Annual</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
-    '<p class="muted">12/24 spill counts use their canonical attribution. A dash indicates unavailable or out-of-period evidence.</p>';
+    '<p class="muted">'+
+    (field==='duration_hours'?'Physical discharge hours within each period. Annual durations come from the annual assessment.':
+      '12/24 counts follow counting-window attribution.')+' A dash indicates unavailable or out-of-period evidence.</p>';
 }
-function reportMonthlySpillComparison(observed,modelled){
+function reportMonthlySpillComparison(observed,modelled,field='spill_count'){
+  const hours=field==='duration_hours';
+  const label=hours?'duration (h)':'spills';
   const withheld=reason=>'<div class="note"><strong>Monthly comparison withheld.</strong> '+esc(reason)+'</div>';
-  if(!observed||!modelled)return withheld('Calculate both observed and modelled spills to compare monthly counts.');
+  if(!observed||!modelled)return withheld('Calculate both observed and modelled spills to compare monthly results.');
   const snapshot=state.spillSnapshot;
   if(!snapshot||snapshot.signature!==spillInputSignature())return withheld('Recalculate spills for the current assessment basis.');
-  if(!diagnostic.spillSourceBasis||!diagnostic.spillPeriodSupport)return withheld('Pair readiness and matched support are unavailable.');
+  if(!diagnostic.spillSourceBasis||!diagnostic.spillPeriodSupport||!diagnostic.spillMetric)return withheld('Pair readiness and matched support are unavailable.');
   const basis=diagnostic.spillSourceBasis();
   const modelPeriods=new Map((modelled.monthly_summary||[]).map(row=>[row.year+':'+row.month,row]));
   const rows=[];
   for(const left of observed.monthly_summary||[]){
     const right=modelPeriods.get(left.year+':'+left.month);
     const support=diagnostic.spillPeriodSupport(left,right,observed,modelled,basis);
-    const available=Number.isFinite(left.spill_count)&&Number.isFinite(right?.spill_count);
-    const difference=support.comparable&&available?right.spill_count-left.spill_count:null;
-    const result=difference===null?'Withheld · '+support.reason:
-      difference===0?'Matching':difference<0?'Under-predicting':'Over-predicting';
+    const metric=diagnostic.spillMetric(left,right,field,support);
+    const result=!metric?'Withheld · '+(support.comparable?'Result unavailable.':support.reason):
+      metric.difference===0?'Matching':metric.difference<0?'Under-predicting':'Over-predicting';
+    const signed=(value,precision)=>{
+      if(value===0)return '0';
+      const magnitude=Math.abs(value);
+      return (value>0?'+':'−')+(magnitude<10**(-precision)?magnitude.toExponential(2):fmt(magnitude,precision));
+    };
+    const delta=metric?signed(metric.difference,hours?4:0):'—';
+    const percent=metric?(metric.percent===null?'Undefined':signed(metric.percent,2)+'%'):'—';
     rows.push('<tr><td>'+esc(left.year)+'</td><td>'+esc(REPORT_MONTHS[left.month-1]||'—')+
-      '</td><td>'+ (Number.isFinite(left.spill_count)?fmt(left.spill_count,0):'—')+
-      '</td><td>'+ (Number.isFinite(right?.spill_count)?fmt(right.spill_count,0):'—')+
-      '</td><td>'+ (difference===null?'—':fmt(difference,0))+'</td><td>'+esc(result)+'</td></tr>');
+      '</td><td>'+reportSpillValue(left,field)+'</td><td>'+reportSpillValue(right,field)+
+      '</td><td>'+delta+'</td><td>'+esc(result)+'</td><td>'+percent+'</td><td>'+esc(metric?.rag??'—')+'</td></tr>');
   }
   if(!rows.length)return withheld('No assessed monthly periods are available.');
-  return '<div class="table-wrap"><table><thead><tr><th>Year</th><th>Month</th><th>Observed spills</th><th>Modelled spills</th>'+
-    '<th>Difference</th><th>Assessment</th></tr></thead><tbody>'+rows.join('')+'</tbody></table></div>'+
-    '<p class="muted">The matrix audit export retains the separate count and duration RAG results and their applied criteria.</p>';
+  return '<div class="table-wrap"><table><thead><tr><th>Year</th><th>Month</th><th>Observed '+label+'</th><th>Modelled '+label+'</th>'+
+    '<th>Difference</th><th>Assessment</th><th>Deviation</th><th>RAG</th></tr></thead><tbody>'+rows.join('')+'</tbody></table></div>';
 }
 function chartHasReportData(id){
   const chart=$(id);
@@ -3158,9 +3176,14 @@ async function compileAssessmentReport(){
 
   if(options.include_spills_storage){
     sections['spill-storage']='<h2>Spill / EDM assessment</h2><div class="report-grid"><div class="card"><h3>Observed / EDM</h3>'+spillSummaryHtml(state.spills.observed)+reportYearlySpills(state.spills.observed)+'</div><div class="card"><h3>Modelled</h3>'+spillSummaryHtml(state.spills.model)+reportYearlySpills(state.spills.model)+'</div></div>'+
-      '<h3>Observed spills by month</h3>'+reportSpillCountMatrix(state.spills.observed)+
-      '<h3>Model spills by month</h3>'+reportSpillCountMatrix(state.spills.model)+
+      '<h3>Observed spills by month</h3>'+reportSpillMatrix(state.spills.observed)+
+      '<h3>Model spills by month</h3>'+reportSpillMatrix(state.spills.model)+
+      (state.spills.observed?'<h3>Observed spill duration by month (h)</h3>'+reportSpillMatrix(state.spills.observed,'duration_hours'):'')+
+      (state.spills.model?'<h3>Model spill duration by month (h)</h3>'+reportSpillMatrix(state.spills.model,'duration_hours'):'')+
       '<h3>Observed vs modelled monthly spill comparison</h3>'+reportMonthlySpillComparison(state.spills.observed,state.spills.modelled||state.spills.model)+
+      (state.spills.observed&&state.spills.model?'<h3>Monthly spill duration comparison</h3>'+
+        reportMonthlySpillComparison(state.spills.observed,state.spills.model,'duration_hours')+
+        '<p class="muted">Differences are modelled minus observed. Count and duration use separate unrounded values and the configured criteria. With zero observed, percentage is undefined. Two zeros are Green and positive modelled values are Red. See the matrix audit export for support and coverage.</p>':'')+
       '<h2>Storage assessment</h2>'+reportStorageHtml();
   }
 

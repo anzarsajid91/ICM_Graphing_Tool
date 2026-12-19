@@ -1896,6 +1896,7 @@
   diagnostic.spillDeviationRag=spillDeviationRag;
   diagnostic.spillComparisonSupport=spillComparisonSupport;
   diagnostic.spillPeriodSupport=spillPeriodSupport;
+  diagnostic.spillMetric=spillMetric;
   diagnostic.spillSourceBasis=spillSourceBasis;
   window.addEventListener('icm:comparison-readiness-changed',()=>{
     state.comparisonSnapshot=null;state.comparisons=[];

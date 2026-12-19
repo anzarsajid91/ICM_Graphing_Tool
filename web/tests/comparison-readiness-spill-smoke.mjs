@@ -286,6 +286,19 @@ try{
     assert.match(comparison,/<td>2023<\/td><td>Dec<\/td><td>1<\/td><td>1<\/td><td>—<\/td><td>Withheld · The selected sources declare different project clocks/);
     assert.doesNotMatch(comparison,/<td>Matching|<td>Over-predicting|<td>Under-predicting/);
 
+    const opened=await context.newPage();
+    await opened.setContent(report,{waitUntil:'domcontentloaded'});
+    const durations=opened.locator('table.spill-matrix[data-metric="duration_hours"]');
+    assert.equal(await durations.count(),2);
+    for(const matrix of await durations.all()){
+      const calendar=await matrix.evaluate(table=>[...table.tBodies[0].rows].map(r=>[...r.cells].map(c=>c.textContent)));
+      assert.deepEqual(calendar.map(row=>[row[0],row[1],row[12],row[13]]),
+        [['2023','—','0.375','0.375'],['2024','0.125','—','0.125']]);
+    }
+    const durationAssessment=opened.locator('table').filter({hasText:'Observed duration (h)'});
+    assert.match(await durationAssessment.innerText(),/Withheld · The selected sources declare different project clocks/);
+    assert.doesNotMatch(await durationAssessment.innerText(),/Green|Amber|Red/);
+    await opened.close();
     await route('reports','workspace');
     const workspaceDownload=page.waitForEvent('download');
     await page.locator('#downloadWorkspaceBtn').click();

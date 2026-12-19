@@ -1,4 +1,4 @@
-# Current draft review request · through SIM-58
+# Current draft review request · through SPILL-59
 
 Pending maintainer review. All prior candidate digests below are historical. Verify each row against the exact release head before any decision. These hashes are evidence only. No live control or approval record is changed here.
 
@@ -7,7 +7,7 @@ Pending maintainer review. All prior candidate digests below are historical. Ver
 | scripts/build_pages.py | SC-02, SC-06 | `039a2e692b5d2557d270cb3f3c4f1bcb295055a3bd4933acdac67ca03d189719` |
 | web/assets/hydraulic-design.js | SC-01, SC-03 | `c5aa4f9bab81c254c99be6eba6ec581f9e04a3d780a246f84f53fca31c048f1e` |
 | web/index.html | Source only | `e74b9d330a23dd26c0a9dd692cebe3d460b33009c235dcda0aa293a99a958142` |
-| web/assets/runtime.release.js | SC-03 | `3e7762e4eb2471a0f535d0138b9f7f21a5a73ae4a9fea78f6b8388584a03c643` |
+| web/assets/runtime.release.js | SC-03 | `b03b324b6e53f257d28e9442373ae57a2e55e8e5eb82939f301b8c3a25a18a2a` |
 | web/assets/project-home.js | Source only | `0091eb99c165df8842f437c8a03075c8790e0e2caf363be4e7142e14fb4e99bb` |
 | web/assets/precision-workbench.js | SC-03 | `9d265fcc6403f03f728d848f152ec24f04d4154712feb6ff41f5123a34657994` |
 | web/assets/network-schematic.js | SC-03 | `ca77ebd1f41c08263d70cbe6c0ed94b530bf51a23cb0e29c929fb06dda2e58fc` |
@@ -15,6 +15,8 @@ Pending maintainer review. All prior candidate digests below are historical. Ver
 | web/assets/swmm-simulation.js | Source only | `e6a608c8f1d1250f8bc736e93997d50d727b9fc1becfaf578de55e4fa2267757` |
 | web/assets/swmm-worker.js | Source only | `9a494a70d1ea4e6c437442aacd3070c4da62b43b726d3dff52bd3e38b031f042` |
 | web/vendor/manifest.json | SC-02, SC-05 | `8afec6959d30577aafafb2e6dc30adfee8446d10407a02f59b0c7e8d0681a123` |
+
+SPILL-59 prints existing annual and monthly duration evidence and RAG labels using the existing matrix comparison function. Only local report markup and formatting changed. Periods and reasons are escaped, fields selected from fixed keys. No new source request, storage path, external asset or policy permission. Companion workbench-v2.js SHA-256 6ae5246675f2a0ec32184b569bf1ef3915fc82efa80fdfc3328178a616915c07.
 
 SIM-58 displays validated stage input records separately from the solver head. Exact/bracketing records remain local, including at export. No changes to normalized solver bytes or request paths. Current generated swmm-core.js SHA-256 292e5e05ff3934e3a06f9693d9b952cc7ab8e4f524451fea250862197b6c86dd.
 

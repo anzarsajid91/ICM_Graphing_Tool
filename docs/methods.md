@@ -246,6 +246,10 @@ A definitive count is shown only where unexcluded coverage is complete under the
 ## Exclusion periods
 An exclusion is a reviewer decision that a known interval must not contribute to calculations. Every exclusion requires start, end and reason. Multiple intervals are allowed and reversible. Overlaps merge for calculation while reasons are retained. Exclusions remain separate from source files in workspace/report provenance. Appropriate examples include a confirmed EDM logger fault, known model-result corruption or maintenance intervention. Poor model fit by itself is not a data-quality reason to exclude a period.
 
+### Reading the spill report
+
+The HTML report gives monthly count and duration separately for each calculated role. Annual values come from the yearly assessment. Durations display up to four decimal places in hours. A positive value below 0.0001 h is marked as such. A dash means evidence is unavailable or outside the assessed period. For paired results, the monthly comparison tables use the same support checks, configured tolerances and unrounded metrics as the application. With zero observed, percentage deviation is undefined. Matched zero counts can still coincide with positive spill duration. See the [synthetic cross-year example](reviews/consolidated-enhancement/evidence/spill-opened-report/README.md).
+
 ## Storage screening
 The first-release capability is **Idealised spill-volume screening**. All physical discharge volumes are aggregated into their 12/24 counting block and annual block volumes can be screened against a configurable target count. This is not dynamic routing and is not a guaranteed engineered storage size.
 
