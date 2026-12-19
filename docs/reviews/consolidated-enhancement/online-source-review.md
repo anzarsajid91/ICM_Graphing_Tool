@@ -70,7 +70,7 @@ Historical notes follow. SIM-23 and SIM-24 add validated inline surface inputs a
 
 DATA-26 changes local focus restoration in the model checklist. It matches a previously focused option by direct value equality within the local list. No dynamic selector, persistence, permission or network path was introduced. This is a proposed SC-03 review input only.
 
-REPORT-28 changes the HTML report and preview only. The scenario filter now scopes result rows in the embedded comparison audit and current review records alongside the visible table. Local project saves keep the complete reviews. The report continues to identify applied sources, including unselected series, and other report sections have their own settings. The new error text is escaped. No additional input channels, requests, persistence or third-party components. Review both SC-03 sources together with web/assets/workbench-survey.js (SHA-256 56c7fda23acae9e3a6d747e1d6f4a3c7fcc4288403a36b79c1acb8bbaec06838), which uses the captured local result scope for readiness. Chart export requires a matching completed render and current result identity. This assessment grants no approval.
+REPORT-28 changes the HTML report and preview only. The scenario filter now scopes result rows in the embedded comparison audit and current review records alongside the visible table. Local project saves keep the complete reviews. The report continues to identify applied sources, including unselected series, and other report sections have their own settings. The new error text is escaped. No additional input channels, requests, persistence or third-party components. Review both SC-03 sources together with web/assets/workbench-survey.js (SHA-256 e340dcf9b88a535b336e8c721c2be31d2689a283c12dee58d9f92e48b7fe2c10), which uses the captured local result scope for readiness. Chart export requires a matching completed render and current result identity. This assessment grants no approval.
 
 ## Historical checkpoints
 
@@ -142,3 +142,5 @@ Simulation setup offers two fixed engine choices. EPANET uses a separate strict 
 5f5472e21cb9253474aa6ff909ddcf7ee88ea6a628ae26119e07e48ecd16deab  web/assets/swmm-simulation.js
 8afec6959d30577aafafb2e6dc30adfee8446d10407a02f59b0c7e8d0681a123  web/vendor/manifest.json
 ```
+
+SURVEY-68 changes the local weekly balance table presentation. Narrow panels repeat the same seven fixed column titles beside the escaped values. Existing calculation, report, network and persistence paths are unchanged. Review proposal only.

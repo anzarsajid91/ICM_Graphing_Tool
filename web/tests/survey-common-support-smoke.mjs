@@ -39,6 +39,17 @@ try{
   return row;
  };
  await run('full',240,24,'Green');
+ const balance=page.locator('#surveyBalanceTable .balance-table');
+ const headers=await balance.getByRole('columnheader').allTextContents();
+ assert.equal(headers.length,7);
+ for(const [width,height] of [[512,330],[768,500],[1440,1000]]){
+   await page.setViewportSize({width,height});
+   const row=balance.locator('tbody tr').first();
+   assert.equal(await row.getByRole('cell').count(),7);
+   assert.deepEqual(await row.locator('.balance-label:visible').allTextContents(),width===1440?[]:headers);
+   assert(await row.locator('td').evaluateAll(cells=>cells.every(c=>c.scrollWidth<=c.clientWidth+1 && c.clientWidth>=80)));
+   assert(await balance.evaluate(el=>el.parentNode.scrollWidth<=el.parentNode.clientWidth+1));
+ }
  await page.locator('.pw-primary-nav [data-workspace="spills"]').click();await openSpillExclusions(page);await page.click('#addExclusionBtn');
  const exclusion=page.locator('#exclusionRows .ex-row').last();
  for(const [field,value] of [['start','2026-01-05T00:00'],['end','2026-01-05T00:02'],['reason','DE02-synthetic approved outage']]){await exclusion.locator('[data-field="'+field+'"]').fill(value);await exclusion.locator('[data-field="'+field+'"]').press('Tab');}
