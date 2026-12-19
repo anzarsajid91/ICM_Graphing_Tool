@@ -184,7 +184,10 @@ const sheetStyle = `
     .system-audit .branch-losses td{padding-block:1px}
     .system-audit .branch-losses tbody+tbody{border-top:2px solid #738397}
     .system-audit .table-wrap:first-child{break-inside:avoid}
+    h2:has(+ * .hydraulic-curve){break-before:page}
+    .hydraulic-curve{margin:12px auto;max-width:850px;break-inside:avoid}
     .system-audit .curve-samples{break-before:page}
+    .system-audit .curve-samples :is(th,td){padding-block:0;line-height:1.15}
   }
 `;
 
@@ -395,7 +398,13 @@ function results(article,form,calculate) {
   return invalidate;
 }
 function chart(series,xLabel="Flow (m³/s)",yLabel="Head (m)",intersections=[]) {
-  const width=720,height=250,left=75,right=width-18,top=16,bottom=height-42;
+  const width=720,height=318,left=118,right=width-60,top=44,bottom=height-64;
+  // Only ticks are shortened. Keep every sample and the audit values unchanged.
+  const tick=value=>{
+    const magnitude=Math.abs(value);
+    if(!magnitude)return "0";
+    return magnitude>=10000||magnitude<0.01?value.toExponential(2):String(Number(value.toPrecision(4)));
+  };
   const bounds=series.flatMap(s=>s.points);
   const maxFlow=Math.max(1e-12,...bounds.map(p=>p[0]));
   const levels=bounds.flatMap(([,head])=>head===null?[]:[head]);
@@ -411,11 +420,11 @@ function chart(series,xLabel="Flow (m³/s)",yLabel="Head (m)",intersections=[]) 
   for (let i=0;i<=4;i++) {
     const u=maxFlow*i/4,v=low+(high-low)*i/4;
     root.append(svg("path",{d:"M"+left+" "+y(v)+"H"+right+" M"+x(u)+" "+top+"V"+bottom,stroke:"#dbe2e7"}),
-      svg("text",{x:left-7,y:y(v)+4,"text-anchor":"end","font-size":11},format(v)),
-      svg("text",{x:x(u),y:bottom+17,"text-anchor":"middle","font-size":11},format(u)));
+      svg("text",{x:left-7,y:y(v)+5,"text-anchor":"end","font-size":14},tick(v)),
+      svg("text",{x:x(u),y:bottom+26,"text-anchor":"middle","font-size":14},tick(u)));
   }
-  root.append(svg("text",{x:left,y:height-5,"font-size":11},xLabel),
-    svg("text",{x:8,y:height-20,"font-size":11},yLabel));
+  root.append(svg("text",{x:(left+right)/2,y:height-6,"text-anchor":"middle","font-size":14},xLabel),
+    svg("text",{x:left,y:23,"font-size":14},yLabel));
   for (const s of series) {
     let segment=[];
     const draw=()=>{
@@ -438,6 +447,7 @@ function chart(series,xLabel="Flow (m³/s)",yLabel="Head (m)",intersections=[]) 
     root.append(marker);
   });
   const summary=element("figure");
+  summary.className="hydraulic-curve";
   const labels=series.map(s=>s.label+(series.length>1?(s.dash?" (dashed)":" (solid)"):""));
   if(intersections.length)labels.push("○ Intersection");
   summary.append(root,element("figcaption",labels.join(" · ")));

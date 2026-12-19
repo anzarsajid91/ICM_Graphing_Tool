@@ -49,6 +49,20 @@ try{
   assert.match(printSheet,/Pipe head loss and system curves/);
   assert.match(printSheet,/Total required head \(m\)/);
   assert.match(printSheet,/steady-fixed-darcy-v1/);
+  await page.setViewportSize({width:512,height:330});
+  const dimensions=await worksheet.evaluate(dialog=>{
+    const plot=dialog.querySelector('.hydraulic-curve svg');
+    const bounds=plot.getBoundingClientRect();
+    const labels=[...plot.querySelectorAll('text')].map(t=>t.getBoundingClientRect());
+    return {
+      tables:[...dialog.querySelectorAll('.table-wrap')].map(w=>w.scrollWidth-w.clientWidth),
+      inside:labels.every(t=>t.left>=bounds.left-1&&t.right<=bounds.right+1&&t.top>=bounds.top-1&&t.bottom<=bounds.bottom+1),
+      smallest:Math.min(...labels.map(t=>t.height)),
+    };
+  });
+  assert(dimensions.tables.length>=6&&dimensions.tables.every(extra=>extra<=1),JSON.stringify(dimensions));
+  assert(dimensions.inside&&dimensions.smallest>=10,JSON.stringify(dimensions));
+  await page.setViewportSize({width:1440,height:1000});
   assert.doesNotMatch(printSheet,/<script\b/);
   if(process.env.ICM_EVIDENCE_DIR){
     await fs.mkdir(process.env.ICM_EVIDENCE_DIR,{recursive:true});

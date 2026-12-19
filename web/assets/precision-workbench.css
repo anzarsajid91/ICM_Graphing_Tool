@@ -880,3 +880,23 @@ body.pw-route-about-security .panel:has(#reviewNotes){display:none!important}
 /* Native list boxes vary. Allow scrolling where options cannot wrap. */
 #reportScenarioSelect{overflow-x:auto;max-height:15rem}
 #reportScenarioSelect option{white-space:normal;overflow-wrap:anywhere}
+
+/* Tables with vertical parameter/value records need no desktop width floor. */
+.precision-workbench .hb-calculation-sheet .table-wrap table{min-width:0;width:100%;border-collapse:collapse}
+.hb-calculation-sheet .table-wrap :is(th,td){padding:5px 6px;white-space:normal;vertical-align:top;border-bottom:1px solid var(--pw-border)}
+.hb-calculation-sheet .table-wrap :is(th,caption){text-align:left;font-weight:600}
+.hb-calculation-sheet .table-wrap caption{padding:8px 6px;background:var(--hb-soft)}
+.hb-calculation-sheet .table-wrap td{font-variant-numeric:tabular-nums}
+.hb-calculation-sheet .branch-losses :is(th,td):nth-child(-n+2){width:1%;white-space:nowrap}
+.hb-calculation-sheet .branch-losses :is(th,td):last-child{width:42%}
+.hb-calculation-sheet .branch-losses tbody+tbody{border-top:2px solid var(--pw-muted)}
+.hydraulic-curve{container-type:inline-size;max-width:820px;margin:16px auto}
+.hydraulic-curve svg{display:block;fill:currentColor}
+.hydraulic-curve figcaption{text-align:center}
+@container (max-width:580px){
+  .hydraulic-curve svg text{font-size:20px}
+}
+@media screen and (max-height:500px){
+  .hb-calculation-sheet>.actions{position:static}
+  .hb-calculation-sheet main{padding:8px 10px}
+}

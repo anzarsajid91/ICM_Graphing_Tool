@@ -654,6 +654,8 @@ by a supported regime. Gaps in the 41-sample display curve remain visible even
 if they fall between display samples. The separate pump intersection engine
 uses specified Darcy factors and its documented quadratic equation.
 
+Curve axes use rounded labels for readability. Use the calculation sheet or CSV for the stored sample values and units.
+
 In the system curve calculation sheet, read each stage and branch together.
 Parallel branches share the same head loss. Their flows add, so adding their
 head losses would overstate the required head. For example, two identical
