@@ -62,6 +62,15 @@ try{
   await first.press('Enter');
   await drawer.getByRole('heading',{name:asset(75),exact:true}).waitFor();
   assert.match(await drawer.textContent(),/Δ \+9 m³/);
+  const closeEvidence=drawer.getByRole('button',{name:'Close asset evidence'});
+  for(const [width,height] of [[640,330],[512,330],[768,500],[1024,800]]){
+    await page.setViewportSize({width,height});
+    const box=await drawer.boundingBox();
+    assert(box && box.y>=0 && box.y+box.height<=height && box.height>=200 &&
+      box.x>=0 && box.x+box.width<=width, JSON.stringify({width,height,box}));
+    assert(await focused(closeEvidence));
+    await closeEvidence.click({trial:true,timeout:3000});
+  }
   await page.keyboard.press('Escape');
   assert(await drawer.isHidden());
   assert(await focused(first));
