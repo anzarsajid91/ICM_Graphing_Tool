@@ -29,7 +29,7 @@ for(const engine of [chromium,firefox]){
     };
     await selector.selectOption('epanet');
     await dialog.getByLabel(/Vertical datum/).fill('Survey datum');
-    for(const name of ['control','reverse','route-series']){
+    for(const name of ['control','reverse','route-series','route-withdrawals']){
       const table=(await readFile(fixtures+name+'.csv','utf8')).trim().split('\n').slice(1).map(line=>line.split(',').map(Number));
       await load(await readFile(fixtures+name+'.inp'));
       await wait(/Validated/);
@@ -53,6 +53,15 @@ for(const engine of [chromium,firefox]){
           assert(Math.abs(+from-row[reverse?j+1:j])<=1e-6,id);
           assert(Math.abs(+to-row[reverse?j:j+1])<=1e-6,id);
           assert(Math.abs(parseFloat(q)-row[count+1+j])<=1e-6,id);
+        }
+        if(name==='route-withdrawals'&&i===1){
+          const [download]=await Promise.all([page.waitForEvent('download'),button('Download SVG').click()]);
+          const svg=await readFile(await download.path(),'utf8');
+          for(const part of ['Demand pattern P-main · Factor 2','001 · Base 2 L/s · Requested 4.000000 L/s',
+            'J-02 · Base 3 L/s · Requested 6.000000 L/s','003 · Base 10 L/s · Requested 20.000000 L/s',
+            '+30.00000000 L/s','-26.00000000 reverse L/s','+20.00000000 L/s','97.943067','Survey datum'])
+            assert(svg.includes(part),part);
+          if(process.env.SIM_EVIDENCE)await writeFile(process.env.SIM_EVIDENCE+'/'+engine.name()+'-demands.svg',svg);
         }
         if(name==='route-series'&&i===1){
           const labels=await dialog.locator('svg > text').allTextContents();

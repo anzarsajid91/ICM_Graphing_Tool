@@ -33,3 +33,21 @@ for(const [bad,value] of [['002',20],['R-01',99],['003',12],['P-03',null],['001'
   assert.throws(()=>validateRoute({sample:(k,id,t)=>id===bad?value:sample(k,id,t)},model));
 }
 console.log('EPS series route PASS',checks.length+2,'invalid inputs, 8 invalid hydraulic replies');
+
+const distributed=await readFile(new URL('route-withdrawals.inp',folder),'utf8');
+const {source:line}=await prepare(distributed);
+const native=(await readFile(new URL('route-withdrawals.csv',folder),'utf8')).trim().split('\n').slice(1)
+  .map(r=>r.split(',').map(Number));
+assert.deepEqual(line.routes[0].pipes.map(p=>p.downstreamBase),[15,13,10]);
+function value(kind,id,stamp){
+  return native.find(r=>r[0]*1000===stamp)[1+line.series.findIndex(a=>a.kind===kind&&a.id===id)];
+}
+validateRoute({sample:value},line);
+for(const [id,bad] of [['P-01',20],['002',26],['002',-20],['P-03',30],['001',99.9]]){
+  assert.throws(()=>validateRoute({sample:(k,n,t)=>n===id&&t===3600000?bad:value(k,n,t)},line));
+}
+for(const text of [distributed.replace('10 P-main','0'),distributed.replace('2 P-main','500 P-main'),
+    distributed.replace('3 P-main','-3 P-main'),distributed.replace('2 P-main','2 other')]){
+  await assert.rejects(prepare(text));
+}
+console.log('EPS per-link withdrawals PASS, four invalid inputs and five incorrect replies rejected');

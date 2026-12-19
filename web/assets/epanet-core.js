@@ -67,17 +67,17 @@ export async function prepareRoute(input,datum){
   requireInput(id(pattern)&&factors.length===hours+1);
   const multipliers=factors.map(value=>number(value,0.01,10));
   const nodes=new Map([[id(reservoir[0]),null]]);
-  let demand,terminal;
+  const demands=new Map();
   for(const row of junctions){
     const [name,elevation,base,key]=row;
     const rate=number(base,0,500);
     if(rate>0){
-      requireInput(!terminal&&row.length===4&&key===pattern&&rate>=0.1);
-      demand=rate;terminal=name;
+      requireInput(row.length===4&&key===pattern&&rate>=0.1);
+      demands.set(name,rate);
     }else requireInput(row.length===3);
     nodes.set(id(name),number(elevation,-500,5000));
   }
-  requireInput(terminal&&new Set([...nodes.keys()].map(n=>n.toUpperCase())).size===links.length+1);
+  requireInput(demands.size&&new Set([...nodes.keys()].map(n=>n.toUpperCase())).size===links.length+1);
   const remaining=links.map(row=>{
     const [name,from,to,length,diameter,roughness,loss,status]=row;
     requireInput(row.length===8&&nodes.has(from)&&nodes.has(to)&&from!==to&&
@@ -98,16 +98,25 @@ export async function prepareRoute(input,datum){
     visited.add(to);remaining.splice(remaining.indexOf(pipe),1);
     pipes.push({...pipe,from,to});from=to;
   }
-  requireInput(from===terminal);
+  const terminal=from;
+  requireInput(demands.has(terminal));
+  // Only a single path has been admitted. Each pipe feeds its downstream
+  // withdrawals regardless of the direction used in the source PIPES row.
+  let downstream=0;
+  for(let i=pipes.length-1;i>=0;i--){
+    downstream+=demands.get(pipes[i].to)||0;
+    pipes[i].downstreamBase=downstream;
+  }
+  requireInput(downstream<=500);
   const assets=[...Array.from(visited,name=>({id:name,kind:'node',quantity:'head',unit:'m'})),
     ...pipes.map(p=>({kind:'link',id:p.id,from:p.sourceFrom,to:p.sourceTo,quantity:'flow',unit:'L/s'}))];
   const hash=await fingerprint(bytes);
   return {sourceHash:hash,solverHash:hash,source:{eps:true,hash,datum,assets,series:assets,
     seconds:multipliers.map((_,i)=>i*3600),step:3600000,first:0,count:hours+1,
-    expected:multipliers.map(f=>demand*f),boundary,nodes,routes:[{destination:terminal,pipes}]}};
+    demands,pattern,multipliers,boundary,nodes,routes:[{destination:terminal,pipes}]}};
 }
 
-// Independent contract for a single-demand line. Reject delivery shortfalls,
+// Independent contract for a series line with shared-pattern demands. Reject delivery shortfalls,
 // low-head solutions and reversed source conventions rather than reporting them.
 export function validateRoute(result,model){
   const pipes=model.routes[0].pipes;
@@ -122,12 +131,13 @@ export function validateRoute(result,model){
       const sign=pipe.sourceFrom===pipe.from?1:-1;
       // SI Hazen–Williams screen for positive series demand, no local losses.
       // Compare independently accumulated heads, never replace solver samples.
-      const loss=hwSI*pipe.icm.conduit_length*(model.expected[i]/1000/pipe.coefficient)**1.852/
+      const expectedFlow=pipe.downstreamBase*model.multipliers[i];
+      const loss=hwSI*pipe.icm.conduit_length*(expectedFlow/1000/pipe.coefficient)**1.852/
         (pipe.icm.conduit_width/1000)**4.871;
       expectedHead-=loss;
       requireInput(Number.isFinite(head)&&head>=model.nodes.get(pipe.to)&&head<previousHead&&
         Math.abs(head-expectedHead)<=0.01&&Number.isFinite(flow)&&
-        Math.abs(flow-sign*model.expected[i])<=1e-6);
+        Math.abs(flow-sign*expectedFlow)<=1e-6);
       previousHead=head;
     }
   });

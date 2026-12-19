@@ -56,7 +56,8 @@ def check_close(label, actual, expected, tolerance):
     return abs(actual - expected)
 
 
-def native_rows(library):
+def native_rows(library, withdrawals=False):
+    fixture = FIXTURE.with_name("route-withdrawals.inp") if withdrawals else FIXTURE
     api = c.CDLL(str(library.resolve()))
     project = c.c_void_p()
     version = c.c_int()
@@ -83,7 +84,7 @@ def native_rows(library):
     rows = []
     try:
         with TemporaryDirectory() as tmp:
-            call("open", bytes(FIXTURE), bytes(Path(tmp) / "route-series.rpt"), b"")
+            call("open", bytes(fixture), bytes(Path(tmp) / "route-series.rpt"), b"")
             require_equal("flow units", get_value("getflowunits", c.c_int()), EN_LPS)
             require_equal(
                 "node count", get_value("getcount", c.c_int(), EN_NODECOUNT), len(NODES)
@@ -124,7 +125,9 @@ def native_rows(library):
                         get_value("getlinkvalue", c.c_double(), pipes[pipe], EN_STATUS),
                         EN_OPEN,
                     )
-                    expected_flow = demand if start == NODES[route_index] else -demand
+                    # 2, 3, 10 L/s demands in traversal order share one pattern.
+                    rate = demand * (1.5, 1.3, 1)[route_index] if withdrawals else demand
+                    expected_flow = rate if start == NODES[route_index] else -rate
                     max_flow_error = max(
                         max_flow_error,
                         check_close(
@@ -132,7 +135,7 @@ def native_rows(library):
                         ),
                     )
                     expected_head -= (
-                        10.67 * length_m * (demand / 1000 / roughness) ** 1.852 / diameter_m ** 4.871
+                        10.67 * length_m * (rate / 1000 / roughness) ** 1.852 / diameter_m ** 4.871
                     )
                     next_node = route_index + 1
                     max_head_error = max(
@@ -159,7 +162,9 @@ def native_rows(library):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("library", type=Path)
-    rows = native_rows(parser.parse_args().library)
+    parser.add_argument("--withdrawals", action="store_true")
+    args = parser.parse_args()
+    rows = native_rows(args.library, args.withdrawals)
     writer = csv.writer(sys.stdout, lineterminator="\n")
     writer.writerow(["seconds", *(f"{node}_m" for node in NODES), *(f"{pipe[0]}_Lps" for pipe in PIPES)])
     writer.writerows(rows)

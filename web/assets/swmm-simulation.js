@@ -63,7 +63,7 @@ function rejectionHint(bytes,eps){
     ['[JUNCTIONS]','[OUTFALLS]','[CONDUITS]','[XSECTIONS]','[OPTIONS]','[REPORT]','[INFLOWS]','[TIMESERIES]'];
   const missing=required.filter(key=>!headers.has(key));
   if(missing.length)return 'Check the INP format. Required sections missing or unrecognised: '+missing.join(', ')+'.';
-  return eps?'Check the INP format, uppercase sections, OPEN pipes and one terminal demand. Include one pattern factor per hour from hour zero through the final hour.':
+  return eps?'Check the INP format, uppercase sections, OPEN pipes, a terminal demand and one shared pattern for every positive demand. Include one pattern factor per hour from hour zero through the final hour.':
     'Check the INP format, OPTIONS and REPORT settings. Use distinct inline FLOW series, one per loaded junction including the upstream end. Each must span 00:00 to the exact end with increasing HH:MM samples.';
 }
 
@@ -112,7 +112,7 @@ export function openSetup({drawProfile,longSection,settings}){
   const engine=dialog.querySelector('select');
   const help=dialog.querySelector('details');
   const swmmHelp=help.lastChild.textContent;
-  const epsHelp='One reservoir and 1–12 open pipes in series. One terminal demand and one inline pattern with a factor per saved hour, including the final hour. LPS, Hazen–Williams, 1–6 hours, hourly pattern and hydraulic steps. Maximum 4 KiB. No external files, controls, local losses or tanks. Times are elapsed from hydraulic start. A valid input may still fail pressure, head-loss or demand checks.';
+  const epsHelp='One reservoir and 1–12 open pipes in series. The last junction must have a demand. Intermediate withdrawals are optional. Use one shared pattern for all positive demands (each at least 0.1 L/s, total base up to 500 L/s), with a factor per saved hour including the final hour. LPS, Hazen–Williams, 1–6 hours, hourly pattern and hydraulic steps. Maximum 4 KiB. No external files, controls, local losses or tanks. Times are elapsed from hydraulic start. A valid input may still fail pressure, head-loss or demand checks.';
   const [file,datum,slider]=dialog.querySelectorAll('input');
   const [run,cancel,open,close,save,attach]=dialog.querySelectorAll('button');
   const status=dialog.querySelector('[role=status]'),panel=dialog.querySelector('section');
@@ -300,7 +300,15 @@ export function openSetup({drawProfile,longSection,settings}){
       panel.querySelector('p').textContent=basis+' · '+surface;
       lines.push(surface);
     }
-    if(eps)lines.push('Station order from reservoir · '+pipes[0].from+' to '+pipes.at(-1).to+' · Hazen–Williams');
+    if(eps){
+      lines.push('Station order from reservoir · '+pipes[0].from+' to '+pipes.at(-1).to+' · Hazen–Williams');
+      const factor=model.multipliers[Number(slider.value)];
+      const schedule='Demand pattern '+model.pattern+' · Factor '+factor;
+      const inputs=pipes.filter(p=>model.demands.has(p.to)).map(p=>
+        p.to+' · Base '+model.demands.get(p.to)+' L/s · Requested '+(model.demands.get(p.to)*factor).toFixed(6)+' L/s');
+      panel.querySelector('p').textContent=[basis,schedule,...inputs].join(' · ');
+      lines.push(schedule,...inputs);
+    }
     body.replaceChildren();
     pipes.forEach((pipe,i)=>{
       const flow=result.sample('link',pipe.id,stamp);
