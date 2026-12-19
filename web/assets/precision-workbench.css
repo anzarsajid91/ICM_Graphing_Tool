@@ -842,3 +842,41 @@ body.pw-route-about-security .panel:has(#reviewNotes){display:none!important}
 #hbRainCursor{position:absolute;border-left:1px dashed var(--hb-text,currentColor);pointer-events:none}
 #hbRainTime{display:block;width:100%;min-height:28px;cursor:pointer}
 #hbRainValues{font-variant-numeric:tabular-nums;margin-block:0 8px}
+
+/* At high zoom, leave the reading area available to the current keyboard task. */
+@media screen and (max-width:620px){
+  .precision-workbench .topbar{flex-direction:row;gap:12px;padding-block:8px}
+  .precision-workbench .topbar h1{white-space:nowrap}
+  .precision-workbench .engine-status{max-width:none;flex:1 1 auto}
+  .precision-workbench .engine-status>span:last-child{flex:1 1 0}
+}
+@media screen and (max-height:500px){
+  .precision-workbench .topbar{position:static}
+}
+.assignment-channel{display:none}
+@container (max-width:460px){
+  .precision-workbench .assignment-channel:not(:empty){
+    display:block;white-space:normal;overflow-wrap:anywhere;font-weight:400;color:var(--pw-muted)
+  }
+  .precision-workbench .pw-data-mapping-panel>.mapping-grid{grid-template-columns:minmax(0,1fr)}
+}
+
+/* Keep the model identity and the action for withheld evidence in view. */
+#v2CalibrationMetricsBody .table-wrap{container-type:inline-size}
+#v2CalibrationMetricsBody th:first-child{
+  width:clamp(104px,36cqi,280px);min-width:clamp(104px,36cqi,280px);
+  white-space:normal;overflow-wrap:anywhere;vertical-align:top
+}
+#v2CalibrationMetricsBody tbody th{top:auto}
+#v2CalibrationMetricsBody .calibration-reason{
+  white-space:normal;overflow-wrap:anywhere;
+  max-width:calc(100cqi - clamp(104px,36cqi,280px) - 26px)
+}
+#v2CalibrationMetricsBody .calibration-reason button{white-space:normal;margin-block:4px;max-width:100%}
+@container (min-width:320px){
+  #v2CalibrationMetricsBody th:first-child{left:0;z-index:2}
+  #v2CalibrationMetricsBody .calibration-reason{position:sticky;left:calc(clamp(104px,36cqi,280px) + 12px)}
+}
+/* Native list boxes vary. Allow scrolling where options cannot wrap. */
+#reportScenarioSelect{overflow-x:auto;max-height:15rem}
+#reportScenarioSelect option{white-space:normal;overflow-wrap:anywhere}

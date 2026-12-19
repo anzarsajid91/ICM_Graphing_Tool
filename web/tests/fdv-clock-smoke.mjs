@@ -51,6 +51,9 @@ try{
   await choose('#observedSelect','SYNTHETIC-CLOCK-FM.fdv');
   await page.selectOption('#modelSelect',[]);
   await choose('#rainSelect','SYNTHETIC-CLOCK-RG.csv');
+  const caption=await page.locator('#observedSelectChannel').textContent();
+  for(const quantity of ['flow','depth','velocity'])assert(caption.toLowerCase().includes(quantity),caption);
+  assert(!caption.includes('unresolved'),caption);
   await page.click('#applyMappingBtn');
   await page.waitForFunction(()=>window.__ICM_WORKBENCH__.lastPanelOrder?.length===4&&!window.__ICM_WORKBENCH__.uiV2.graphRefreshing,null,{timeout:90000});
   assert.deepEqual(await page.evaluate(()=>window.__ICM_WORKBENCH__.lastPanelOrder),['rainfall','flow','depth','velocity']);

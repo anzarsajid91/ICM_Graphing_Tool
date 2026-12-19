@@ -71,11 +71,37 @@ try{
     await verifiedRow.getByRole('cell').nth(3).waitFor({timeout:120000});
     const verifiedMetrics=await verifiedRow.getByRole('cell').allTextContents();
     assert.equal(Number(verifiedMetrics[0]),1,'Identical supported series have R² = 1');
+    assert.match(verifiedMetrics[2],/^≈?0 m$/,'An identical pair must not show a negative zero intercept');
     assert.equal(Number.parseFloat(verifiedMetrics[3]),0,'Identical mm/m series have RMSE = 0');
     assert.equal(Number(verifiedMetrics[6]),1,'Identical series have NSE = 1');
     const reviewRow=calibration.getByRole('row').filter({hasText:'-model-review'});
     await reviewRow.getByText(/Matching timestamps alone/).waitFor();
     assert.equal(await reviewRow.getByRole('cell').count(),1,'Unverified pairs show a reason in place of numerical statistics');
+    // Reflow at the CSS viewport of a 1024px window at 200% zoom.
+    await page.setViewportSize({width:512,height:330});
+    await page.evaluate(()=>document.fonts.ready);
+    await page.waitForFunction(()=>document.documentElement.scrollWidth===innerWidth,null,{timeout:5000});
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),512);
+    assert.equal(await page.locator('.topbar').evaluate(el=>getComputedStyle(el).position),'static');
+    assert(await page.locator('#observedSelect').evaluate(el=>el.clientWidth>300));
+    assert.equal(await page.locator('#observedSelectChannel').innerText(),'Column: Depth (mm) · Calculation unit: m');
+    const scroller=calibration.getByRole('region',{name:'Model scenario diagnostics table'});
+    const reviewAction=reviewRow.getByRole('button',{name:'Review comparison basis'});
+    for(const end of [false,true]){
+      await scroller.evaluate((el,end)=>el.scrollLeft=end?el.scrollWidth:0,end);
+      const visible=await reviewAction.evaluate(button=>{
+        const box=button.closest('[role=region]').getBoundingClientRect();
+        const heading=button.closest('tr').querySelector('th').getBoundingClientRect();
+        const action=button.getBoundingClientRect();
+        return heading.left>=box.left-1&&action.left>=heading.right-1&&action.right<=box.right+1;
+      });
+      assert(visible,'Scenario identity and clock review must remain visible together');
+    }
+    await reviewAction.focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await page.locator('#comparisonBasisNotice summary').evaluate(el=>el===document.activeElement),true);
+    await scroller.evaluate(el=>el.scrollLeft=0);
+    await page.setViewportSize({width:1280,height:900});
     const setupToggle=page.locator('#pwDataSetupSurface .tool-collapse-toggle').first();
     await setupToggle.click();
     assert.equal(await page.locator('#comparisonBasisNotice').isVisible(),false);
@@ -455,6 +481,16 @@ try{
     assert.doesNotMatch(await count.innerText(),/Green|Amber|Red/);
 
     // A rejected empty assignment must not destroy active mappings or results.
+    await route('verification','rating');
+    await page.selectOption('#ratingObsDepth',observedLevel);
+    await page.selectOption('#ratingModelDepth',firstLevel);
+    for(const role of ['Obs','Model']){
+      await page.selectOption('#rating'+role+'DepthUnit','m');
+      await page.selectOption('#rating'+role+'Flow','');
+    }
+    await page.locator('#runRatingBtn').click();
+    await page.waitForFunction(()=>state.rating?.kind==='depth-agreement',null,{timeout:12000});
+    const rated=await page.evaluate(()=>JSON.stringify(state.rating));
     await route('data','time-series');
     const before=await page.evaluate(()=>JSON.stringify(state.mapping));
     await page.selectOption('#observedSelect','');
@@ -463,6 +499,12 @@ try{
     await page.locator('#applyMappingBtn').click();
     await page.locator('#mappingStatus').getByText(/Select at least one observed/).waitFor({timeout:5000});
     assert.equal(await page.evaluate(()=>JSON.stringify(state.mapping)),before);
+
+    assert.equal(await page.evaluate(()=>JSON.stringify(state.rating)),rated,'Rejected assignment lost the depth fit');
+    await page.selectOption('#observedSelect',observedLevel);
+    await page.selectOption('#modelSelect',[firstLevel]);
+    await page.locator('#applyMappingBtn').click();
+    await page.waitForFunction(()=>state.mapping.models.length===1&&!state.rating);
 
     // A saved pool without a plot mapping can still support an independent spill report.
     const blank=await page.evaluate(()=>({...workspaceObject(),mapping:{observed:null,models:[],rain:null}}));

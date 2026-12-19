@@ -908,7 +908,11 @@
     }
     const metric=(metrics,key,unit='')=>{
       const value=metrics?.[key];
-      return value==null||!Number.isFinite(Number(value))?'—':fmt(Number(value),4)+(unit?' '+unit:'');
+      if(value==null||!Number.isFinite(Number(value)))return '—';
+      // Preserve the raw fit. Distinguish a residual below display precision from exact zero.
+      const n=Number(value);
+      const shown=n===0?'0':Math.abs(n)<0.00005?'≈0':fmt(n,4);
+      return shown+(unit?' '+unit:'');
     };
     const rows=comparisons.map(entry=>{
       const scenario=entry.model?.item?.displayName||'Model';
@@ -917,7 +921,7 @@
       if(!entry.result||entry.result.support_only){
         const reason=entry.error||entry.result?.reason||'No valid paired data';
         const modelKey=sourceKey(entry.model.id,entry.model.col);
-        return heading+'<td colspan="9">'+esc(reason)+' <button type="button" class="btn" data-calibration-readiness="'+esc(modelKey)+'">Review comparison basis</button></td></tr>';
+        return heading+'<td colspan="9"><div class="calibration-reason">'+esc(reason)+' <button type="button" class="btn" data-calibration-readiness="'+esc(modelKey)+'">Review comparison basis</button></div></td></tr>';
       }
       const q=entry.result.metrics||{},unit=entry.result.comparison_unit||'';
       return heading+'<td>'+metric(q,'regression_r2')+'</td>'+

@@ -787,6 +787,28 @@ function genericSeriesSemanticsRows(){
   return seriesSemanticsRowsFor([...observedKeys,...models.flat(),rainKey].filter(Boolean),roleFor);
 }
 function renderPendingAssignmentNotice(){
+  // A native picker can truncate the column after a long source name.
+  // Keep the original heading distinct from the unit used in calculations.
+  for(const id of ['observedSelect','rainSelect']){
+    const control=$(id);
+    let hint=$(id+'Channel');
+    if(!hint){
+      hint=document.createElement('small');
+      hint.className='assignment-channel';
+      hint.id=id+'Channel';
+      control.after(hint);
+    }
+    const source=mappingObject(control.value);
+    const channels=id==='observedSelect'&&source?.item.parsed?.format==='fdv_ascii'
+      ?hydraulicSeriesForItem(source.item):[];
+    if(channels.length>1){
+      hint.textContent='Calculation units: '+channels.map(({item,col})=>
+        col+' ('+(seriesUnit(item,col)||'unresolved')+')').join(' · ');
+    }else{
+      hint.textContent=source?'Column: '+source.col+' · Calculation unit: '+
+        (seriesUnit(source.item,source.col)||'unresolved'):'';
+    }
+  }
   const notice=$('pendingAssignmentNotice');
   if(!notice)return;
   const models=orderedSelectedModelKeys();

@@ -58,6 +58,8 @@ try {
   await page.selectOption('#modelSelect',[await option('#modelSelect','SYNTHETIC-EVENT-REVIEW-clean'),await option('#modelSelect','SYNTHETIC-EVENT-REVIEW-tied'),await option('#modelSelect','SYNTHETIC-EVENT-REVIEW-duplicate'),await option('#modelSelect','SYNTHETIC-EVENT-REVIEW-nonoverlap')]);
   await page.selectOption('#rainSelect',await option('#rainSelect','synthetic-event-rain'));
   await page.locator('#applyMappingBtn').click();
+  await page.waitForFunction(()=>state.mapping.models.length===4&&
+    !document.getElementById('applyMappingBtn').disabled&&!document.body.classList.contains('operation-busy'));
   await openTimeSeriesRainfallSettings(page);
   await page.locator('#rainCriteriaMode').selectOption('manual');
   for(const [id,value] of Object.entries({rainMinIntensity:'1',rainIntensityDuration:'1',rainEventDuration:'2',rainTotalDepth:'.1',rainDryGap:'2'})) await page.locator('#'+id).fill(value);
@@ -91,6 +93,20 @@ try {
   await page.locator('#reportTemplate').selectOption('verification');
   await page.locator('#reportIncludeTimeSeries').uncheck();
   const scenarios=page.locator('#reportScenarioSelect');
+  await page.setViewportSize({width:390,height:700});
+  await scenarios.focus();
+  const scenarioBox=await scenarios.evaluate(el=>{
+    const overflow=el.scrollWidth-el.clientWidth;
+    el.scrollLeft=el.scrollWidth;
+    const reached=el.scrollLeft;
+    el.scrollLeft=0;
+    return {overflow,reached,mode:getComputedStyle(el).overflowX};
+  });
+  if(scenarioBox.overflow>1){
+    assert.match(scenarioBox.mode,/auto|scroll/);
+    assert(scenarioBox.reached>=scenarioBox.overflow-1,'The end of a long scenario name must be reachable');
+  }
+  await page.setViewportSize({width:1280,height:950});
   const clean=await option('#reportScenarioSelect','SYNTHETIC-EVENT-REVIEW-clean');
   await scenarios.selectOption(clean);
   assert.match(await readiness.innerText(),/^Event Review included · 2026-01-01T00:01:00 to 2026-01-01T00:04:00 \(model clock\) · SYNTHETIC-EVENT-REVIEW-clean/);
