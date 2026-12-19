@@ -307,7 +307,9 @@ for(const engine of [chromium,firefox]){
       assert(distinct.includes(expected)&&shown.includes(expected));
     assert(distinct.includes('-0.12386391 reverse m³/s')&&!distinct.includes('Bracketing stage inputs'));
     await button('Use in report').click();
-    await page.keyboard.press('Escape');await dialog.waitFor({state:'detached'});
+    await button('Close').click();
+    await dialog.waitFor({state:'detached'});
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'nsSimulate');
     await page.locator('.pw-primary-nav [data-workspace="reports"]').click();
     await page.getByLabel('Report template',{exact:true}).selectOption('simulation');
     const [reportFile]=await Promise.all([page.waitForEvent('download'),page.locator('#downloadReportBtn').click()]);

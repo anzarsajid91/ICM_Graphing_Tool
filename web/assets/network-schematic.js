@@ -4742,15 +4742,20 @@ function mount(){
   const saveNetworkFile=()=>downloadBlob('hydra-network-schematic.json',JSON.stringify(snapshot(),null,2),'application/json');
   $('nsStartImport').onclick=openNetworkFile;
   $('nsSimulate').onclick=async function(){
-    this.disabled=true;
+    // Keep the trigger focusable while the local module loads. Native dialog
+    // dismissal restores the element focused when showModal() was called.
+    if(this.getAttribute('aria-disabled')==='true')return;
+    this.setAttribute('aria-disabled','true');
     try{
       const token=document.querySelector('meta[name="icm-build-sha"]')?.content||'local';
       if(!/^(?:[a-f0-9]{40}|local)$/.test(token))throw Error();
       const url=new URL('assets/swmm-simulation.js?v='+encodeURIComponent(token),document.baseURI);
       const simulation=await import(url.href);
+      if(!this.isConnected||!this.getClientRects().length)return;
+      this.focus({preventScroll:true});
       simulation.openSetup({drawProfile,longSection:R.longSection,settings:defaultProfileView});
     }catch{window.alert('Simulation setup unavailable. Reload the application and try again.');}
-    finally{this.disabled=false;}
+    finally{this.removeAttribute('aria-disabled');}
   };
   $('nsLoad').onclick=openNetworkFile;
   $('nsExportNetwork').onclick=saveNetworkFile;

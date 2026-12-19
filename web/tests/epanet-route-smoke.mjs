@@ -90,7 +90,10 @@ for(const engine of [chromium,firefox]){
     assert(await open.isDisabled());assert.equal(await dialog.locator('svg').count(),0);
     await selector.selectOption('epanet');await wait(/Validated/);
     await load(await readFile(fixtures+'tank.inp'));await wait(/Unsupported/);assert(await run.isDisabled());
-    await page.keyboard.press('Escape');guard.assertClean();assert.deepEqual(errors,[]);
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({state:'detached'});
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'nsSimulate');
+    guard.assertClean();assert.deepEqual(errors,[]);
     console.log(engine.name(),'EPS local run and export PASS');
   }finally{await browser.close();}
 }

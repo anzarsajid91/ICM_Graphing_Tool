@@ -1,4 +1,4 @@
-# Current draft review request · through SIM-62
+# Current draft review request · through SIM-63
 
 Pending maintainer review. All prior candidate digests below are historical. Verify each row against the exact release head before any decision. These hashes are evidence only. No live control or approval record is changed here.
 
@@ -10,11 +10,13 @@ Pending maintainer review. All prior candidate digests below are historical. Ver
 | web/assets/runtime.release.js | SC-03 | `c88393204f6cebbc91c14d4aac67c22fc8e457fe8a749a396493bbaa00cb5882` |
 | web/assets/project-home.js | Source only | `0091eb99c165df8842f437c8a03075c8790e0e2caf363be4e7142e14fb4e99bb` |
 | web/assets/precision-workbench.js | SC-03 | `9d265fcc6403f03f728d848f152ec24f04d4154712feb6ff41f5123a34657994` |
-| web/assets/network-schematic.js | SC-03 | `ca77ebd1f41c08263d70cbe6c0ed94b530bf51a23cb0e29c929fb06dda2e58fc` |
+| web/assets/network-schematic.js | SC-03 | `6662b94c603e3df6f3a100cd5398bbc6401f6f14cc5857f09af54535de3e0bf5` |
 | web/assets/simulation-results.js | Source only | `232935043fa811e9c6b260b3476f6766f1ab1764b1ef631559c3446da65f6933` |
 | web/assets/swmm-simulation.js | Source only | `0520a5047a953c951c5e5976589fe248f1f535a5b7948262d89731890710653b` |
 | web/assets/swmm-worker.js | Source only | `9a494a70d1ea4e6c437442aacd3070c4da62b43b726d3dff52bd3e38b031f042` |
 | web/vendor/manifest.json | SC-02, SC-05 | `8afec6959d30577aafafb2e6dc30adfee8446d10407a02f59b0c7e8d0681a123` |
+
+SIM-63 preserves focus on the simulation entry while retaining duplicate-open protection. No change to the approved-origin URL construction, data paths or resource set.
 
 SIM-62 explains unsupported SWMM unit systems and LID sections with fixed local messages after validation fails. No solver, file access or network change.
 
