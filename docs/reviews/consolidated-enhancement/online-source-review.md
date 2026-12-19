@@ -1,4 +1,4 @@
-# Current draft review request · through SPILL-60
+# Current draft review request · through REPORT-61
 
 Pending maintainer review. All prior candidate digests below are historical. Verify each row against the exact release head before any decision. These hashes are evidence only. No live control or approval record is changed here.
 
@@ -7,7 +7,7 @@ Pending maintainer review. All prior candidate digests below are historical. Ver
 | scripts/build_pages.py | SC-02, SC-06 | `039a2e692b5d2557d270cb3f3c4f1bcb295055a3bd4933acdac67ca03d189719` |
 | web/assets/hydraulic-design.js | SC-01, SC-03 | `c5aa4f9bab81c254c99be6eba6ec581f9e04a3d780a246f84f53fca31c048f1e` |
 | web/index.html | Source only | `e74b9d330a23dd26c0a9dd692cebe3d460b33009c235dcda0aa293a99a958142` |
-| web/assets/runtime.release.js | SC-03 | `0d780787780ccee0ce8ecba09dd3fb85efc962e5b86266d7f98ff55bc0d60f5d` |
+| web/assets/runtime.release.js | SC-03 | `c88393204f6cebbc91c14d4aac67c22fc8e457fe8a749a396493bbaa00cb5882` |
 | web/assets/project-home.js | Source only | `0091eb99c165df8842f437c8a03075c8790e0e2caf363be4e7142e14fb4e99bb` |
 | web/assets/precision-workbench.js | SC-03 | `9d265fcc6403f03f728d848f152ec24f04d4154712feb6ff41f5123a34657994` |
 | web/assets/network-schematic.js | SC-03 | `ca77ebd1f41c08263d70cbe6c0ed94b530bf51a23cb0e29c929fb06dda2e58fc` |
@@ -15,6 +15,8 @@ Pending maintainer review. All prior candidate digests below are historical. Ver
 | web/assets/swmm-simulation.js | Source only | `e6a608c8f1d1250f8bc736e93997d50d727b9fc1becfaf578de55e4fa2267757` |
 | web/assets/swmm-worker.js | Source only | `9a494a70d1ea4e6c437442aacd3070c4da62b43b726d3dff52bd3e38b031f042` |
 | web/vendor/manifest.json | SC-02, SC-05 | `8afec6959d30577aafafb2e6dc30adfee8446d10407a02f59b0c7e8d0681a123` |
+
+REPORT-61 permits current source-backed spill publication without unrelated plot mappings. The local HTML keeps its audit and prints that snapshot when expanded. workbench-v2.js validates blank assignments before mutating applied roles. No new request or storage surface.
 
 SPILL-60 binds report freshness before asynchronous preparation, escapes local source labels and discloses excluded hours. No new resource loading.
 

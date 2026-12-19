@@ -248,6 +248,10 @@ An exclusion is a reviewer decision that a known interval must not contribute to
 
 ### Reading the spill report
 
+Spill assessments can use channels from the imported source pool even when no plot series are assigned. Select the channels and thresholds in Spills, calculate, then include spill and storage evidence in Reports. A rejected empty plot assignment leaves applied roles intact. The spill section names the actual assessed series. Matched exclusions qualify the comparison and any provisional count. Recalculate after input changes.
+
+The downloaded HTML retains the calculation snapshot. Expand **Audit appendix** before printing to include it. Keep it closed for a shorter report. The snapshot can contain sensitive source information, so review it before sharing.
+
 The HTML report gives monthly count and duration separately for each calculated role. Annual values come from the yearly assessment. Durations display up to four decimal places in hours. A positive value below 0.0001 h is marked as such. A dash means evidence is unavailable or outside the assessed period. For paired results, the monthly comparison tables use the same support checks, configured tolerances and unrounded metrics as the application. With zero observed, percentage deviation is undefined. Matched zero counts can still coincide with positive spill duration. See the [synthetic cross-year example](reviews/consolidated-enhancement/evidence/spill-opened-report/README.md).
 
 ## Storage screening

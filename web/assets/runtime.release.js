@@ -2539,6 +2539,9 @@ function reportCss(landscape=false){
 .report-config table,.spill-annual{min-width:0}
 .report-config :is(th,td),.spill-source{overflow-wrap:anywhere;white-space:normal}
 .report-config th[scope=row]{width:35%}
+.report-config .card:first-child :is(th,td):first-child{white-space:nowrap}
+.audit-snapshot summary{cursor:pointer;padding:10px 0;font-weight:600}
+.audit-snapshot summary:focus-visible{outline:2px solid currentColor}
 .spill-qualified{display:block;font-size:inherit;font-weight:400}
 .spill-summary:has(>.card:only-child){grid-template-columns:minmax(0,1fr)}
 .spill-annual :is(th,td),.spill-matrix :is(th,td){padding:5px;text-align:right}
@@ -2554,6 +2557,14 @@ function reportCss(landscape=false){
   .report-footer{margin-top:8px;padding-top:5px;font-size:10px}
   h2,h3,h4{break-after:avoid}
   .report-grid{display:block}
+  .report-readiness{break-inside:avoid}
+  .audit-snapshot:not([open]){display:none}
+  .report-register th{overflow-wrap:normal}
+  .report-register :is(td,th):nth-child(2){min-width:65px}
+  .report-register td{overflow-wrap:break-word;word-break:normal}
+  .report-register table{table-layout:fixed}
+  .report-register .report-sources th:last-child{width:42%}
+  .report-register .report-sources th:first-child{width:34%}
   .card+.card{margin-top:8px}
   .table-wrap{overflow:visible;border-radius:0}
   table{min-width:0}
@@ -2968,7 +2979,7 @@ function reportExclusions(w){
 function reportSources(w){
   const rows=w.source_references||[];
   if(!rows.length)return '<p class="muted">No source fingerprints recorded.</p>';
-  return '<div class="table-wrap"><table><thead><tr><th>File</th><th>Format</th><th>Size</th><th>SHA-256</th></tr></thead><tbody>'+rows.map(x=>'<tr><td>'+esc(x.display_name||x.name||'—')+'</td><td>'+esc(x.format||'—')+'</td><td>'+esc(mb(x.size||0))+'</td><td class="hash">'+esc(x.sha256||'—')+'</td></tr>').join('')+'</tbody></table></div>';
+  return '<div class="table-wrap"><table class="report-sources"><thead><tr><th>File</th><th>Format</th><th>Size</th><th>SHA-256</th></tr></thead><tbody>'+rows.map(x=>'<tr><td>'+esc(x.display_name||x.name||'—')+'</td><td>'+esc(x.format||'—')+'</td><td>'+esc(mb(x.size||0))+'</td><td class="hash">'+esc(x.sha256||'—')+'</td></tr>').join('')+'</tbody></table></div>';
 }
 function reportYearlySpills(r){
   const rows=(r&&r.yearly_summary)||[];
@@ -3168,6 +3179,9 @@ async function compileAssessmentReport(){
       throw new Error('Inputs or sections changed during report generation. Generate it again.');
   }
   const mapped=Boolean(state.mapping.observed||state.mapping.models?.length||state.mapping.rain);
+  // A pool-only workspace can supply spill channels directly, without plot roles.
+  const spillEvidence=options.include_spills_storage&&state.spillSnapshot&&
+    ['observed','model'].some(role=>state.spills[role]&&workspaceSeries(state.spillSnapshot.evidenceSources?.[role]));
   const storageEvidence=options.include_spills_storage&&Boolean(state.storage&&state.storageSignature===storageInputSignature());
   const survey=options.include_survey?diagnostic.reportSurveyContents?.():null;
   const professional=options.include_survey?diagnostic.professionalSurveyReportHtml||'':'';
@@ -3189,7 +3203,7 @@ async function compileAssessmentReport(){
     if(!network)throw new Error('Import or create a network in Network Schematic to include its diagram.');
   }
   const surveyOnly=!mapped&&!network&&!sheets&&!profile&&survey;
-  if(!mapped&&!network&&!survey&&!professional&&!sheets&&!profile&&!storageEvidence)
+  if(!mapped&&!network&&!survey&&!professional&&!sheets&&!profile&&!storageEvidence&&!spillEvidence)
     throw new Error('Apply a series mapping or add current assessment evidence before exporting the report.');
   if(options.include_time_series&&mapped&&!$('timeChart')?.data?.length)await drawTimeChart();
   const period=!mapped&&storageEvidence?
@@ -3214,7 +3228,7 @@ async function compileAssessmentReport(){
     :'All finite authoritative paired values (linear view).';
 
   let body=standalone&&!sheets?'':standalone?'<div class="note">Each selected sheet records its reviewed inputs, calculation method, source evidence and build identity.</div>':
-    '<div class="note"><strong>Method note.</strong> Source files were processed locally in the browser. Results retain the current workspace time basis, exclusions, support/coverage status and source fingerprints. Mapped series document all applied sources. Comparison results and engineer reviews follow the report scenario selection. The audit retains the full calculation configuration for provenance.</div>'+
+    '<div class="note"><strong>Method note.</strong> Source files were processed locally in the browser. Results retain the current workspace time basis, exclusions, support/coverage status and source fingerprints. Mapped series document all applied sources. Comparison results and engineer reviews follow the report scenario selection. Open the audit appendix in the HTML report before printing to include the calculation snapshot.</div>'+
     '<h2>Assessment configuration</h2><div class="report-grid report-config"><div class="card"><h3>Mapped series</h3>'+reportMappingTable(w)+'</div><div class="card"><h3>Analysis settings</h3>'+reportSettingsTable(w)+'</div></div>';
 
   if(timeFigure)sections['time-series']='<h2>Full time-period graph</h2>'+timeFigure;
@@ -3269,19 +3283,19 @@ async function compileAssessmentReport(){
       ' · Standalone INP run, independent of schematic and mapped scenarios. ')+
     esc(profile.provenance)+'</figcaption></figure>'+(profile.mapped?mappedProfileSources(profile):'');
   if(sheets)sections.calculations='<h2>Engineering calculation sheets</h2>'+sheets.html;
-  body+=readiness;
+  if(readiness)body+='<section class="report-readiness">'+readiness+'</section>';
   body+=arrangeReportSections(sections,options.section_order);
   if(!standalone)body+='<h2>Exclusions</h2>'+reportExclusions(w);
   const notes=$('reviewNotes')&&$('reviewNotes').value||'';
   body+='<h2>Reviewer notes</h2><div class="card">'+(notes?'<p>'+esc(notes).replaceAll('\n','<br>')+'</p>':'<p class="muted">No reviewer notes recorded.</p>')+'</div>';
-  if(!standalone)body+='<h2>Project data context</h2>'+reportProjectRegistry()+'<h2>Source provenance</h2>'+reportSources(w);
+  if(!standalone)body+='<section class="report-register"><h2>Project data context</h2>'+reportProjectRegistry()+'<h2>Source provenance</h2>'+reportSources(w)+'</section>';
   if(engineerReviews.length){
     body+='<h2>Verification engineer review</h2>'+engineerReviews.map(review=>
       '<section><h3>'+esc(review.asset+' · '+review.scenario)+'</h3><p>'+esc(review.decision)+'</p>'+
       '<p>'+esc((review.period.start||'Start of common data')+' to '+(review.period.end||'end of common data'))+'</p>'+
       '<p>'+esc(review.support)+'</p><p>'+esc(review.comments)+'</p><p>'+esc(review.references)+'</p></section>').join('');
   }
-  if(!standalone)body+='<h2>Audit appendix</h2><details><summary>Calculation snapshot and workspace state</summary><pre>'+esc(JSON.stringify({
+  if(!standalone)body+='<details class="audit-snapshot"><summary>Audit appendix · Calculation snapshot and workspace state</summary><pre>'+esc(JSON.stringify({
     report_options:options,
     ...(options.include_spills_storage?{spills:reportCalculationSnapshot(state.spillSnapshot),storage:state.storage}:{}),
     ...(options.include_comparison?{comparison:scope.audit,verification_reviews:engineerReviews,rating_diagnostic:state.rating||null}:{}),

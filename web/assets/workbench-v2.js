@@ -629,9 +629,13 @@
     const previousComparisonKeys=JSON.stringify([state.mapping.observed,state.mapping.models]);
     const previousObservedContext=thresholdContext(observedThresholdSelection(state.mapping.observed));
     const previousModelContext=thresholdContext(modelThresholdSelection(state.mapping.models));
-    state.mapping.observed = $('observedSelect').value;
-    state.mapping.models = orderedSelectedModelKeys();
-    state.mapping.rain = $('rainSelect').value;
+    const nextObserved=$('observedSelect').value,nextRain=$('rainSelect').value;
+    const nextModels=orderedSelectedModelKeys();
+    if(!allowEmpty&&!mappingObject(nextObserved)&&!nextModels.some(key=>mappingObject(key))&&!nextRain)
+      throw new Error('Select at least one observed, modelled or rainfall series.');
+    state.mapping.observed=nextObserved;
+    state.mapping.models=nextModels;
+    state.mapping.rain=nextRain;
     renderPendingAssignmentNotice();
     const thresholdMessages=[
       reconcileThresholdContext('observed',previousObservedContext,thresholdContext(observedThresholdSelection())),
@@ -656,7 +660,6 @@
     }
     const obs = mappingObject(state.mapping.observed);
     const models = currentModels();
-    if (!allowEmpty && !obs && !models.length && !state.mapping.rain) throw new Error('Select at least one observed, modelled or rainfall series.');
     const mappingSummary = `Observed: ${obs?seriesLabel(obs.item, obs.col):'not mapped'} · ${models.length} comparison scenario(s) · rainfall ${state.mapping.rain ? 'mapped' : 'not mapped'}.`+(thresholdMessages.length?' '+thresholdMessages.join(' '):'');
     $('mappingStatus').textContent = 'Applying mapping and refreshing graph…';
     renderModelColourControls();

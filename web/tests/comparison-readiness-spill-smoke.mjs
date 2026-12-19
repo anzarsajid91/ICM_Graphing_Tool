@@ -298,6 +298,16 @@ try{
     const durationAssessment=opened.locator('table').filter({hasText:'Observed duration (h)'});
     assert.match(await durationAssessment.innerText(),/Withheld · The selected sources declare different project clocks/);
     assert.doesNotMatch(await durationAssessment.innerText(),/Green|Amber|Red/);
+    const audit=opened.locator('details.audit-snapshot');
+    assert.equal(await audit.isVisible(),true);
+    await opened.emulateMedia({media:'print'});
+    assert.equal(await audit.isVisible(),false);
+    await opened.emulateMedia({media:'screen'});
+    await audit.locator('summary').focus();
+    await opened.keyboard.press('Enter');
+    await opened.emulateMedia({media:'print'});
+    assert.equal(await audit.locator('pre').isVisible(),true);
+    assert.match(await audit.locator('pre').textContent(),/"report_options"/);
     await opened.close();
     await route('reports','workspace');
     const workspaceDownload=page.waitForEvent('download');
@@ -381,7 +391,7 @@ try{
       const configuration=page.locator('details.spill-assessment-configuration');
       if(!await configuration.evaluate(el=>el.open))await configuration.locator(':scope>summary').click();
     };
-    async function checkSingleSource(label,series){
+    async function checkSingleSource(label,series,hasPlotMapping=true){
       await route('reports','report-generation');
       await page.locator('#reportIncludeSpillsStorage').check();
       await page.locator('#reportIncludeTimeSeries').uncheck();
@@ -402,7 +412,8 @@ try{
           await view.setViewportSize({width,height:800});
           const widths=await view.locator('.report-config .table-wrap').evaluateAll(items=>
             items.map(item=>item.scrollWidth-item.clientWidth));
-          assert.deepEqual(widths,[0,0]);
+          assert.deepEqual(widths,hasPlotMapping?[0,0]:[0]);
+          assert.equal(await view.getByText('No mapped series.',{exact:true}).count(),hasPlotMapping?0:1);
         }
       }finally{await view.close();}
       await route('spills','assessment');
@@ -442,6 +453,30 @@ try{
     assert.match(await page.locator('.spill-matrix-comparison-note').innerText(),/Paired comparison withheld.*different vertical datums/i);
     assert.match(await page.locator('#spillComparisonReadiness summary').innerText(),/Incompatible/);
     assert.doesNotMatch(await count.innerText(),/Green|Amber|Red/);
+
+    // A rejected empty assignment must not destroy active mappings or results.
+    await route('data','time-series');
+    const before=await page.evaluate(()=>JSON.stringify(state.mapping));
+    await page.selectOption('#observedSelect','');
+    await page.selectOption('#modelSelect',[]);
+    await page.selectOption('#rainSelect','');
+    await page.locator('#applyMappingBtn').click();
+    await page.locator('#mappingStatus').getByText(/Select at least one observed/).waitFor({timeout:5000});
+    assert.equal(await page.evaluate(()=>JSON.stringify(state.mapping)),before);
+
+    // A saved pool without a plot mapping can still support an independent spill report.
+    const blank=await page.evaluate(()=>({...workspaceObject(),mapping:{observed:null,models:[],rain:null}}));
+    const previous=await page.evaluate(()=>__ICM_WORKBENCH__.workspaceRestore?.completedAt);
+    await page.locator('#workspaceInput').setInputFiles({name:'pool-only.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(blank))});
+    await page.waitForFunction(last=>__ICM_WORKBENCH__.workspaceRestore?.completedAt&&__ICM_WORKBENCH__.workspaceRestore.completedAt!==last,previous);
+    await route('spills','assessment');
+    await openConfiguration();
+    await observedOnly.selectOption(observedLevel);
+    await modelOnly.selectOption('');
+    await page.locator('#obsThreshold').fill('10.5');
+    await calculate();
+    assert.equal(await page.evaluate(()=>!!(state.mapping.observed||state.mapping.models.length||state.mapping.rain)),false);
+    await checkSingleSource('Observed / EDM','observed-level',false);
   }
   if(evidence)await writeFile(evidence+'/'+engine+'-'+(baseline?'baseline':'candidate')+'-numeric.json',
     JSON.stringify({observed:results.observed.yearly_summary,model:results.model.yearly_summary},null,2)+'\n');
