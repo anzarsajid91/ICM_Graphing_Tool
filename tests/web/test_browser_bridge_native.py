@@ -50,3 +50,19 @@ def test_exact_dense_native_values_and_timestamp_gap():
     r=json.loads(bridge.series_data('gap','level',max_gap_seconds=120))
     assert r['timestamp'][2] is None
     assert r['value'][2] is None
+
+
+def test_mismatch_guidance_distinguishes_quantity_and_vertical_reference(tmp_path):
+    import pytest
+    data = tmp_path / 'synthetic.csv'
+    data.write_text('Timestamp,Flow (m3/s),Depth (m),Level (m)\n'
+                    '2026-01-01T00:00:00,1,2,3\n2026-01-01T00:01:00,2,3,4\n')
+    columns = json.loads(bridge.parse_source(str(data)))['columns']
+    flow, depth, level = columns
+    with pytest.raises(ValueError) as mismatch:
+        bridge.compare_series(str(data), flow, str(data), depth)
+    message = str(mismatch.value)
+    assert 'observed flow (m' in message and 'modelled depth (m)' in message
+    assert 'absolute level' not in message
+    with pytest.raises(ValueError, match='different physical references'):
+        bridge.compare_series(str(data), depth, str(data), level)

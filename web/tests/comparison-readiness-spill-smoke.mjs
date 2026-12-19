@@ -66,8 +66,50 @@ try{
   await page.locator('#applyMappingBtn').click();
   await page.waitForFunction(()=>__ICM_WORKBENCH__.stateSummary().modelCount===3);
   if(!baseline){
+    const calibration=page.locator('#v2CalibrationMetricsBody');
+    const verifiedRow=calibration.getByRole('row').filter({hasText:'-model-baseline'});
+    await verifiedRow.getByRole('cell').nth(3).waitFor({timeout:120000});
+    const verifiedMetrics=await verifiedRow.getByRole('cell').allTextContents();
+    assert.equal(Number(verifiedMetrics[0]),1,'Identical supported series have R² = 1');
+    assert.match(verifiedMetrics[2],/^≈?0 m$/,'An identical pair must not show a negative zero intercept');
+    assert.equal(Number.parseFloat(verifiedMetrics[3]),0,'Identical mm/m series have RMSE = 0');
+    assert.equal(Number(verifiedMetrics[6]),1,'Identical series have NSE = 1');
+    const reviewRow=calibration.getByRole('row').filter({hasText:'-model-review'});
+    await reviewRow.getByText(/Matching timestamps alone/).waitFor();
+    assert.equal(await reviewRow.getByRole('cell').count(),1,'Unverified pairs show a reason in place of numerical statistics');
+    // Reflow at the CSS viewport of a 1024px window at 200% zoom.
+    await page.setViewportSize({width:512,height:330});
+    await page.evaluate(()=>document.fonts.ready);
+    await page.waitForFunction(()=>document.documentElement.scrollWidth===innerWidth,null,{timeout:5000});
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),512);
+    assert.equal(await page.locator('.topbar').evaluate(el=>getComputedStyle(el).position),'static');
+    assert(await page.locator('#observedSelect').evaluate(el=>el.clientWidth>300));
+    assert.equal(await page.locator('#observedSelectChannel').innerText(),'Column: Depth (mm) · Calculation unit: m');
+    const scroller=calibration.getByRole('region',{name:'Model scenario diagnostics table'});
+    const reviewAction=reviewRow.getByRole('button',{name:'Review comparison basis'});
+    for(const end of [false,true]){
+      await scroller.evaluate((el,end)=>el.scrollLeft=end?el.scrollWidth:0,end);
+      const visible=await reviewAction.evaluate(button=>{
+        const box=button.closest('[role=region]').getBoundingClientRect();
+        const heading=button.closest('tr').querySelector('th').getBoundingClientRect();
+        const action=button.getBoundingClientRect();
+        return heading.left>=box.left-1&&action.left>=heading.right-1&&action.right<=box.right+1;
+      });
+      assert(visible,'Scenario identity and clock review must remain visible together');
+    }
+    await reviewAction.focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await page.locator('#comparisonBasisNotice summary').evaluate(el=>el===document.activeElement),true);
+    await scroller.evaluate(el=>el.scrollLeft=0);
+    await page.setViewportSize({width:1280,height:900});
+    const setupToggle=page.locator('#pwDataSetupSurface .tool-collapse-toggle').first();
+    await setupToggle.click();
+    assert.equal(await page.locator('#comparisonBasisNotice').isVisible(),false);
+    await reviewRow.getByRole('button',{name:'Review comparison basis'}).click();
+    assert.equal(await page.locator('#comparisonBasisNotice summary').evaluate(el=>el===document.activeElement),true);
     const view=await readiness('#comparisonBasisNotice');
     const scenario=view.getByLabel('Comparison scenario');
+    assert.equal(await scenario.inputValue(),modelKeys[1],'Calibration opens the shared readiness panel for the affected comparison');
     await scenario.selectOption(modelKeys[0]);
     assert.equal(await view.locator('[data-readiness-confirm]').count(),0,'Explicit fixed project clocks need no attestation');
     assert.match(await view.innerText(),/Time basis · Verified/);
@@ -77,6 +119,8 @@ try{
     await scenario.selectOption(modelKeys[1]);
     await view.locator('[data-readiness-confirm="clock"]').click();
     assert.match(await view.innerText(),/Time basis · Engineer confirmed/);
+    await reviewRow.getByRole('cell').nth(3).waitFor({timeout:120000});
+    assert.ok(Number.parseFloat(await reviewRow.getByRole('cell').nth(3).textContent())>0,'Statistics refresh after confirmation for the exact pair');
     await page.setInputFiles('#fileInput',input('unrelated',[0,0,0,0,0],'m','synth-unrelated'));
     await waitReady(5);
     assert.match(await view.innerText(),/Time basis · Engineer confirmed/,'An unrelated source preserves the exact-pair record');
@@ -126,8 +170,30 @@ try{
     }
     const cell=page.locator('[data-matrix-field="spill_count"][data-matrix-year="2023"][data-matrix-month="12"]');
     assert.equal(await page.locator('#spillMatrixEvidence').isVisible(),false,'Evidence is closed by default');
+    await page.setViewportSize({width:768,height:850});
+    const region=page.locator('.spill-matrix-scroll').first();
+    const visibleMonth=async month=>{
+      const focus=await region.evaluate(el=>{
+        const active=document.activeElement,rect=active.getBoundingClientRect();
+        const left=el.querySelector('tbody th').getBoundingClientRect().right;
+        const right=el.getBoundingClientRect().left+el.clientLeft+el.clientWidth;
+        return {month:active.dataset.matrixMonth,clear:rect.left>=left-1&&rect.right<=right+1};
+      });
+      assert.deepEqual(focus,{month:String(month),clear:true},'Focused period clears the sticky year and right edge');
+    };
+    await region.evaluate(el=>el.scrollIntoView({block:'center'}));
     await cell.focus();
+    await page.keyboard.press('End');await visibleMonth(0);
+    for(let month=12;month>=1;month--){
+      await page.keyboard.press('ArrowLeft');await visibleMonth(month);
+    }
+    for(let month=2;month<=12;month++){
+      await page.keyboard.press('ArrowRight');await visibleMonth(month);
+    }
+    assert(await region.evaluate(el=>[...el.querySelectorAll('button span')].every(span=>span.scrollWidth<=span.parentElement.clientWidth+1)));
+    if(evidence)await page.screenshot({path:evidence+'/'+engine+'-keyboard-matrix.png'});
     await cell.press('Enter');
+    if(evidence)await page.screenshot({path:evidence+'/'+engine+'-keyboard-evidence.png'});
     assert.match(await page.locator('#spillMatrixEvidence').innerText(),/2023/);
     const linked=page.locator('[data-matrix-field="duration_hours"][data-matrix-year="2023"][data-matrix-month="12"]');
     assert.equal(await linked.getAttribute('aria-pressed'),'true','The matching duration cell shares the selected period');
@@ -136,6 +202,11 @@ try{
     await page.locator('#spillMatrixEvidenceClose').press('Escape');
     assert.equal(await page.locator('#spillMatrixEvidence').isVisible(),false);
     assert.equal(await cell.evaluate(el=>el===document.activeElement),true,'Closing evidence returns to the selected cell');
+    await visibleMonth(12);
+    const priorLeft=await region.evaluate(el=>el.scrollLeft);
+    await region.hover();await page.mouse.wheel(-120,0);
+    await page.waitForFunction(left=>document.querySelector('.spill-matrix-scroll').scrollLeft<left,priorLeft);
+    await page.setViewportSize({width:1280,height:900});
     await cell.click();
     await page.locator('#obsThreshold').fill('0.6');
     assert.equal(await page.locator('#spillMatrixEvidence').isVisible(),false,'Editing a threshold withdraws the previous evidence');
@@ -201,6 +272,9 @@ try{
       const pdf=await page.pdf({format:'A4',landscape:true,printBackground:true});
       assert.equal(pdf.subarray(0,5).toString(),'%PDF-');
       if(evidence)await writeFile(evidence+'/'+engine+'-matrix.pdf',pdf);
+      // The pinned Chromium writer emits one page dictionary per physical sheet.
+      assert.equal(pdf.toString('latin1').match(/\/Type\s*\/Page\b/g)?.length,1,
+        'The two-year A4 landscape fixture must fit one sheet without a trailing blank page');
     }
     await page.evaluate(()=>window.dispatchEvent(new Event('afterprint')));
     assert.equal(await printDocument.count(),0);
@@ -238,6 +312,29 @@ try{
     assert.match(comparison,/<td>2023<\/td><td>Dec<\/td><td>1<\/td><td>1<\/td><td>—<\/td><td>Withheld · The selected sources declare different project clocks/);
     assert.doesNotMatch(comparison,/<td>Matching|<td>Over-predicting|<td>Under-predicting/);
 
+    const opened=await context.newPage();
+    await opened.setContent(report,{waitUntil:'domcontentloaded'});
+    const durations=opened.locator('table.spill-matrix[data-metric="duration_hours"]');
+    assert.equal(await durations.count(),2);
+    for(const matrix of await durations.all()){
+      const calendar=await matrix.evaluate(table=>[...table.tBodies[0].rows].map(r=>[...r.cells].map(c=>c.textContent)));
+      assert.deepEqual(calendar.map(row=>[row[0],row[1],row[12],row[13]]),
+        [['2023','—','0.375','0.375'],['2024','0.125','—','0.125']]);
+    }
+    const durationAssessment=opened.locator('table').filter({hasText:'Observed duration (h)'});
+    assert.match(await durationAssessment.innerText(),/Withheld · The selected sources declare different project clocks/);
+    assert.doesNotMatch(await durationAssessment.innerText(),/Green|Amber|Red/);
+    const audit=opened.locator('details.audit-snapshot');
+    assert.equal(await audit.isVisible(),true);
+    await opened.emulateMedia({media:'print'});
+    assert.equal(await audit.isVisible(),false);
+    await opened.emulateMedia({media:'screen'});
+    await audit.locator('summary').focus();
+    await opened.keyboard.press('Enter');
+    await opened.emulateMedia({media:'print'});
+    assert.equal(await audit.locator('pre').isVisible(),true);
+    assert.match(await audit.locator('pre').textContent(),/"report_options"/);
+    await opened.close();
     await route('reports','workspace');
     const workspaceDownload=page.waitForEvent('download');
     await page.locator('#downloadWorkspaceBtn').click();
@@ -320,6 +417,33 @@ try{
       const configuration=page.locator('details.spill-assessment-configuration');
       if(!await configuration.evaluate(el=>el.open))await configuration.locator(':scope>summary').click();
     };
+    async function checkSingleSource(label,series,hasPlotMapping=true){
+      await route('reports','report-generation');
+      await page.locator('#reportIncludeSpillsStorage').check();
+      await page.locator('#reportIncludeTimeSeries').uncheck();
+      await page.locator('#reportIncludeComparison').uncheck();
+      const [file]=await Promise.all([page.waitForEvent('download'),page.locator('#downloadReportBtn').click()]);
+      const view=await context.newPage();
+      try{
+        await view.setContent(await readFile(await file.path(),'utf8'),{waitUntil:'domcontentloaded'});
+        const summary=view.locator('.spill-summary');
+        assert.equal(await summary.locator('.card').count(),1);
+        assert.equal(await summary.locator('h3').innerText(),label);
+        const text=await summary.locator('.spill-source').innerText();
+        for(const value of [series,'Threshold 10.5 m','Project datum A','2023-12-31T23:30:00','2024-01-01T00:30:00'])
+          assert(text.includes(value),value);
+        assert.equal(await view.locator('.spill-matrix').count(),2);
+        assert.equal(await view.getByText('Monthly spill duration comparison',{exact:true}).count(),0);
+        for(const width of [1280,1024,390]){
+          await view.setViewportSize({width,height:800});
+          const widths=await view.locator('.report-config .table-wrap').evaluateAll(items=>
+            items.map(item=>item.scrollWidth-item.clientWidth));
+          assert.deepEqual(widths,hasPlotMapping?[0,0]:[0]);
+          assert.equal(await view.getByText('No mapped series.',{exact:true}).count(),hasPlotMapping?0:1);
+        }
+      }finally{await view.close();}
+      await route('spills','assessment');
+    }
     const observedOnly=page.locator('#spillObservedSelect'),modelOnly=page.locator('#spillModelSelect');
     const count=page.locator('[data-matrix-field="spill_count"][data-matrix-year="2023"][data-matrix-month="12"]');
     await openConfiguration();
@@ -330,6 +454,7 @@ try{
     assert.match(await count.getAttribute('aria-label'),/Observed 1, modelled —/);
     assert.doesNotMatch(await count.innerText(),/Green|Amber|Red/);
     assert.deepEqual(await page.evaluate(()=>[Boolean(state.spills.observed),Boolean(state.spills.model)]),[true,false]);
+    await checkSingleSource('Observed / EDM','observed-level');
 
     await openConfiguration();
     await observedOnly.selectOption('');
@@ -339,6 +464,7 @@ try{
     assert.match(await count.getAttribute('aria-label'),/Observed —, modelled 1/);
     assert.doesNotMatch(await count.innerText(),/Green|Amber|Red/);
     assert.deepEqual(await page.evaluate(()=>[Boolean(state.spills.observed),Boolean(state.spills.model)]),[false,true]);
+    await checkSingleSource('Modelled','first-level-scenario');
 
     await openConfiguration();
     await modelOnly.selectOption(secondLevel);
@@ -353,6 +479,46 @@ try{
     assert.match(await page.locator('.spill-matrix-comparison-note').innerText(),/Paired comparison withheld.*different vertical datums/i);
     assert.match(await page.locator('#spillComparisonReadiness summary').innerText(),/Incompatible/);
     assert.doesNotMatch(await count.innerText(),/Green|Amber|Red/);
+
+    // A rejected empty assignment must not destroy active mappings or results.
+    await route('verification','rating');
+    await page.selectOption('#ratingObsDepth',observedLevel);
+    await page.selectOption('#ratingModelDepth',firstLevel);
+    for(const role of ['Obs','Model']){
+      await page.selectOption('#rating'+role+'DepthUnit','m');
+      await page.selectOption('#rating'+role+'Flow','');
+    }
+    await page.locator('#runRatingBtn').click();
+    await page.waitForFunction(()=>state.rating?.kind==='depth-agreement',null,{timeout:12000});
+    const rated=await page.evaluate(()=>JSON.stringify(state.rating));
+    await route('data','time-series');
+    const before=await page.evaluate(()=>JSON.stringify(state.mapping));
+    await page.selectOption('#observedSelect','');
+    await page.selectOption('#modelSelect',[]);
+    await page.selectOption('#rainSelect','');
+    await page.locator('#applyMappingBtn').click();
+    await page.locator('#mappingStatus').getByText(/Select at least one observed/).waitFor({timeout:5000});
+    assert.equal(await page.evaluate(()=>JSON.stringify(state.mapping)),before);
+
+    assert.equal(await page.evaluate(()=>JSON.stringify(state.rating)),rated,'Rejected assignment lost the depth fit');
+    await page.selectOption('#observedSelect',observedLevel);
+    await page.selectOption('#modelSelect',[firstLevel]);
+    await page.locator('#applyMappingBtn').click();
+    await page.waitForFunction(()=>state.mapping.models.length===1&&!state.rating);
+
+    // A saved pool without a plot mapping can still support an independent spill report.
+    const blank=await page.evaluate(()=>({...workspaceObject(),mapping:{observed:null,models:[],rain:null}}));
+    const previous=await page.evaluate(()=>__ICM_WORKBENCH__.workspaceRestore?.completedAt);
+    await page.locator('#workspaceInput').setInputFiles({name:'pool-only.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(blank))});
+    await page.waitForFunction(last=>__ICM_WORKBENCH__.workspaceRestore?.completedAt&&__ICM_WORKBENCH__.workspaceRestore.completedAt!==last,previous);
+    await route('spills','assessment');
+    await openConfiguration();
+    await observedOnly.selectOption(observedLevel);
+    await modelOnly.selectOption('');
+    await page.locator('#obsThreshold').fill('10.5');
+    await calculate();
+    assert.equal(await page.evaluate(()=>!!(state.mapping.observed||state.mapping.models.length||state.mapping.rain)),false);
+    await checkSingleSource('Observed / EDM','observed-level',false);
   }
   if(evidence)await writeFile(evidence+'/'+engine+'-'+(baseline?'baseline':'candidate')+'-numeric.json',
     JSON.stringify({observed:results.observed.yearly_summary,model:results.model.yearly_summary},null,2)+'\n');

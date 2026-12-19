@@ -246,6 +246,14 @@ A definitive count is shown only where unexcluded coverage is complete under the
 ## Exclusion periods
 An exclusion is a reviewer decision that a known interval must not contribute to calculations. Every exclusion requires start, end and reason. Multiple intervals are allowed and reversible. Overlaps merge for calculation while reasons are retained. Exclusions remain separate from source files in workspace/report provenance. Appropriate examples include a confirmed EDM logger fault, known model-result corruption or maintenance intervention. Poor model fit by itself is not a data-quality reason to exclude a period.
 
+### Reading the spill report
+
+Spill assessments can use channels from the imported source pool even when no plot series are assigned. Select the channels and thresholds in Spills, calculate, then include spill and storage evidence in Reports. A rejected empty plot assignment leaves applied roles intact. The spill section names the actual assessed series. Matched exclusions qualify the comparison and any provisional count. Recalculate after input changes.
+
+The downloaded HTML retains the calculation snapshot. Expand **Audit appendix** before printing to include it. Keep it closed for a shorter report. The snapshot can contain sensitive source information, so review it before sharing.
+
+The HTML report gives monthly count and duration separately for each calculated role. Annual values come from the yearly assessment. Durations display up to four decimal places in hours. A positive value below 0.0001 h is marked as such. A dash means evidence is unavailable or outside the assessed period. For paired results, the monthly comparison tables use the same support checks, configured tolerances and unrounded metrics as the application. With zero observed, percentage deviation is undefined. Matched zero counts can still coincide with positive spill duration. See the [synthetic cross-year example](reviews/consolidated-enhancement/evidence/spill-opened-report/README.md).
+
 ## Storage screening
 The first-release capability is **Idealised spill-volume screening**. All physical discharge volumes are aggregated into their 12/24 counting block and annual block volumes can be screened against a configurable target count. This is not dynamic routing and is not a guaranteed engineered storage size.
 
@@ -516,6 +524,15 @@ and 569.339451 mm. Those values use the exact circular equation before
 selecting a stock pipe. Keep local trials to compare assumptions and save
 the calculations with their source method and build.
 
+A pinned EPA SWMM 5.2.4 steady-flow benchmark for one synthetic gravity
+conduit at 220 L/s found a 0.034 mm difference in normal depth and a
+0.0173% difference in theoretical full-bore capacity. The case uses a
+free outfall and no local losses, tailwater or network interaction.
+The executable benchmark records the routing steps, assumptions and
+customary-unit constant differences. It covers this steady circular
+Manning case only.
+[Independent validation and inputs](reviews/consolidated-enhancement/evidence/swmm-steady-manning/README.md).
+
 ## Rectangular and trapezoidal gravity sizing
 
 The same SI Manning resistance screen supports one rectangular open channel,
@@ -599,6 +616,12 @@ efficiency. A local residual slope is an investigation cue. Manufacturer
 allowable operating region, controls and system dynamics govern suitability.
 The calculations use the supplied curve domain.
 
+On the duty plot the solid line shows system head. The dashed line shows
+the configured pump curve after applying the selected arrangement. Circles
+mark the solver’s intersections. The sheet separates supplied points,
+configured points and sampled system heads. Use the intersection table for
+duty values. Reading the plotted segments can introduce rounding error.
+
 For local curve import, use CSV headings plus at least two measured flow
 and head rows in increasing flow order. Review which columns and units the
 source uses. Supported flow units are m³/s, L/s and m³/h. Supported head
@@ -630,6 +653,19 @@ The screen withholds a duty when any branch's transition cannot be resolved
 by a supported regime. Gaps in the 41-sample display curve remain visible even
 if they fall between display samples. The separate pump intersection engine
 uses specified Darcy factors and its documented quadratic equation.
+
+Curve axes use rounded labels for readability. Use the calculation sheet or CSV for the stored sample values and units.
+
+In the system curve calculation sheet, read each stage and branch together.
+Parallel branches share the same head loss. Their flows add, so adding their
+head losses would overstate the required head. For example, two identical
+branches carrying half the total flow each have a quarter of the loss of
+one branch carrying the entire flow when Darcy and minor loss coefficients
+remain fixed. This shortcut does not apply to Reynolds-dependent friction.
+
+An unsupported calculated duty appears as ‘Unavailable’ in the sheet and
+an empty value in the CSV. A gap marker between supported curve samples
+indicates a break in the line. It is not a calculated operating point.
 
 A reference 600 mm pipe at 1.5 m/s, Darcy f of 0.020, length of 120 m and
 coefficient sum of 3.5 loses `7.5 × 1.5²/(2g)` m. The 240 m companion

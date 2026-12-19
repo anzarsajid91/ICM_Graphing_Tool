@@ -25,7 +25,8 @@
       "evidence": [
         "scripts/build_pages.py",
         "web/assets/analysis-worker.js",
-        "web/vendor/manifest.json"
+        "web/vendor/manifest.json",
+        "web/assets/network-coordinate-worker.js"
       ],
       "scope": "Production Pages build; same-origin assets.",
       "limitation": "Offline operation after a cold start is not guaranteed; caches are browser managed.",
@@ -43,7 +44,8 @@
         "web/assets/analysis-worker.js",
         "web/assets/simulation-results-worker.js",
         "web/assets/local-security-diagnostics.js",
-        "web/assets/hydraulic-design.js"
+        "web/assets/hydraulic-design.js",
+        "web/assets/network-coordinate-worker.js"
       ],
       "scope": "Browser storage calls in the reviewed source.",
       "limitation": "Clearing site data can also clear other applications on the same origin. Closing a tab does not erase downloads, caches or saved layouts.",
@@ -68,7 +70,7 @@
     {
       "id": "SC-05",
       "title": "Software dependencies",
-      "statement": "Runtime components include Pyodide for Python execution, NumPy and pandas for analysis, Plotly for charts, SheetJS for association workbooks and Inter for typography. Their maintained inventory records versions, hashes and licence files. Dependency changes require security and compatibility review.",
+      "statement": "Runtime components include Pyodide, NumPy, pandas, Plotly, SheetJS, Inter and the fixed local coordinate conversion resources. The maintained inventory identifies versions, checksums and licence files. Dependency changes require security, licence and compatibility review.",
       "evidence": [
         "web/vendor/manifest.json",
         "scripts/verify_vendor.py"
@@ -123,21 +125,22 @@
     "web/assets/analysis-worker.js": "adb36e7e3384a0dd171b11964fe4502851c479c777f3c7c5f8dc6a553111a2eb",
     "web/assets/fastpath-worker.js": "3ceb0560eca8035a05c1d45c5687bd094740e13e3d3a3a96cc550c1cbbe516ef",
     "SECURITY.md": "480b6a91a72ec28bb80f0a92d05e77d24d01e7fdf370f1270c41cc30a4f1bcdb",
-    "scripts/build_pages.py": "d13a240a46d61ace1c3a2308586175f70406c1e1a4cdc89f2b5b2846ff5767a3",
-    "web/vendor/manifest.json": "bb70a1f4497a0f6307f836828522015ebb60293e91df66ac3778f986f2d96b82",
-    "web/assets/runtime.release.js": "bcfa205b85df48f8fbb59bef9cc10bf67730d72e25d9959320cf69ea497f22d5",
-    "web/assets/network-schematic.js": "735cc6567f31d6efc4e12dc1f4a86af7d8dd7ff82e10a4ec61a7ed7b827828e2",
-    "web/assets/precision-workbench.js": "d4731ed01627b94ae91b329ab233cc375dc70ebc455fdc8fa2ed08c09b5dbf00",
+    "scripts/build_pages.py": "c9f0a02b2ee346453815ec1746b31d6ce59c44ec8076cd01dd7ea166b69ddfc3",
+    "web/vendor/manifest.json": "09bd4ee30ffa0951b6fea96c1c9c1cbc1aaf08f84105cad4a69251cfaa7f22e4",
+    "web/assets/runtime.release.js": "cb6b643d1ca8fda2ff6c265ce5ba81e001e5ade709d775f87afc3e93967c5843",
+    "web/assets/network-schematic.js": "bac77eceb6d896b7d05a283511b5f24da6e72037fb69f0d28e7a5f9714efa82e",
+    "web/assets/precision-workbench.js": "732cd5b5c347855eee5d9219090679311938ad0dbf64466578cafdd6d4f980e1",
     "web/assets/simulation-results-worker.js": "aef08a754d01c9a520fab236f18c1a8dea1070145c9ab820bc1c7531d61ab9b0",
-    "scripts/verify_data_confidentiality.py": "6aac0bd0fbd78f84f49c39be4f2ecd08b6812dd0974579df9178fd61c27801cb",
+    "scripts/verify_data_confidentiality.py": "d46a297722d214d5704380bc58732c955eda241bd9f7dd72bc585e958fb3ab73",
     "scripts/verify_vendor.py": "26272a33a524532c21d591a917a45096f79eccd7761690dcf73499804f8824c2",
     "web/tests/privacy-network.mjs": "d9de1960118a7d97938e7bbcb0f577079f7d1b123826f20a4f9e14da46711ef5",
-    "tests/privacy/test_source_gate.py": "d684e98611d756764ef5f268a1bb0c808b52e7ddb5e5f47939017c4c0b735c1b",
+    "tests/privacy/test_source_gate.py": "a6f28f3d408452d132a87553ba30f616cbb36ddcccea1aec4a6f49567942c094",
     "scripts/app_version.py": "45c418c82f06d01abe96d5700dc357ad07d0a1cdc93212d6cced854dd843abe9",
     "docs/security-audit.md": "252e1499ae41235e4f0ad0059c3ffbc6b00d446b81986f34324e15c6cf4a99a3",
     "AGENTS.md": "aa6f56d68ba2071ec185ba46b4da31f360a3927466bdfc0cd68e57fcb70b4c9d",
     "docs/security-governance.md": "e6e73035833f2f63ec2ab891456e65cbb2da054570b1d888c45c633b946de27b",
     "web/assets/local-security-diagnostics.js": "caa3d49528be5aaee2dc72b7056092a0231baced75d33b6df6660f510d9f8b25",
-    "web/assets/hydraulic-design.js": "b64dbde9d54674df6622eb3f1d827cf4e54a3542c25e34a67c507616592e9f06"
+    "web/assets/hydraulic-design.js": "b64dbde9d54674df6622eb3f1d827cf4e54a3542c25e34a67c507616592e9f06",
+    "web/assets/network-coordinate-worker.js": "9dae2262cbdd37b81d906ecf336ef3cb7c2ba139045bae9f50174670b139d52f"
   }
 }

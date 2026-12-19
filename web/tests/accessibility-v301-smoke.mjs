@@ -110,6 +110,17 @@ for(const name of browsers){
    const samples=[await readout.innerText()];assert.match(samples[0],/project clock.*Keyboard-observed.csv.*\| 0 mm/);
    await next.focus();await next.press('Enter');await page.waitForFunction(()=>window.__ICM_WORKBENCH__.lastExactPoint?.index===1);assert.equal(await page.locator(':focus').getAttribute('id'),'v2PointNext');samples.push(await readout.innerText());assert.match(samples[1],/00:07:00.*Missing mm/);
    await next.press('Enter');await page.waitForFunction(()=>window.__ICM_WORKBENCH__.lastExactPoint?.index===2);samples.push(await readout.innerText());assert.match(samples[2],/00:15:00.*-400 mm/);
+   const seek=page.locator('#v2PointClock');
+   await seek.fill('2026-01-01T00:16');
+   await seek.press('Tab');
+   await page.waitForFunction(()=>document.querySelector('#v2PointInspectorValue').textContent.includes('No recorded sample at or after'));
+   assert.equal(await page.evaluate(()=>window.__ICM_WORKBENCH__.lastExactPoint),null);
+   assert(await page.locator('#v2PointInspectorCopy').isDisabled());
+   assert(await next.isDisabled());
+   assert.equal(await position.inputValue(),'');
+   await page.locator('#v2PointPrevious').press('Enter');
+   await page.waitForFunction(()=>window.__ICM_WORKBENCH__.lastExactPoint?.index===2);
+   assert.match(await readout.innerText(),/00:15:00.*-400 mm/);
    await page.evaluate(()=>{
      const call=engine.call.bind(engine);
      engine.call=(...args)=>{

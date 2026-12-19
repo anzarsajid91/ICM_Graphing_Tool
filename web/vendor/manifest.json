@@ -24,6 +24,45 @@
       "version": "4.1",
       "source": "https://github.com/rsms/inter/tree/e3a3d4c57d5ecc01453a575621882a384c1995a3",
       "license": "SIL Open Font License 1.1"
+    },
+    "Proj4js": {
+      "version": "2.23.0",
+      "source": "https://registry.npmjs.org/proj4/-/proj4-2.23.0.tgz",
+      "license": "MIT",
+      "npm_name": "proj4"
+    },
+    "MGRS": {
+      "version": "1.0.0",
+      "source": "https://registry.npmjs.org/mgrs/-/mgrs-1.0.0.tgz",
+      "license": "MIT",
+      "npm_name": "mgrs"
+    },
+    "WKT Parser": {
+      "version": "1.9.0",
+      "source": "https://registry.npmjs.org/wkt-parser/-/wkt-parser-1.9.0.tgz",
+      "license": "MIT",
+      "npm_name": "wkt-parser"
+    },
+    "OSTN15": {
+      "version": "2016",
+      "source": "https://www.ordnancesurvey.co.uk/documents/resources/OSTN15-NTv2.zip",
+      "license": "BSD-2-Clause",
+      "type": "data"
+    },
+    "EPA SWMM": {
+      "version": "5.2.4",
+      "source": "https://github.com/USEPA/Stormwater-Management-Model/tree/7952ca837988b1c32f791812eccc9fd64547e093",
+      "license": "US EPA public domain solver source, see bundled notices"
+    },
+    "Emscripten SWMM runtime": {
+      "version": "4.0.9",
+      "source": "https://github.com/emscripten-core/emscripten/tree/4.0.9",
+      "license": "MIT with bundled C runtime and compiler notices in swmm-5.2.4/NOTICES.txt"
+    },
+    "OWA EPANET": {
+      "version": "2.2",
+      "source": "https://github.com/OpenWaterAnalytics/EPANET/tree/4d8d82ddc260fce216af9321fc3d9a4646ac6827",
+      "license": "MIT, see epanet-2.2/NOTICES.txt including Emscripten 4.0.9 runtime terms"
     }
   },
   "files": [
@@ -136,6 +175,66 @@
       "path": "inter-4.1/LICENSE.txt",
       "bytes": 4380,
       "sha256": "262481e844521b326f5ecd053e59b98c8b2da78c8ee1bdbb6e8174305e54935a"
+    },
+    {
+      "path": "proj4js-2.23.0/LICENSE.md",
+      "bytes": 1454,
+      "sha256": "d514fd8b286fc00a5c97a29f8a99b73f1a4053bbdd00c400aee5f24a1b6b301e"
+    },
+    {
+      "path": "proj4js-2.23.0/licenses/mgrs-1.0.0.md",
+      "bytes": 1153,
+      "sha256": "069adb09f8be7a8d31415c476b5e25ea2da2f5150e69e32ac69179826f9d33b5"
+    },
+    {
+      "path": "proj4js-2.23.0/licenses/wkt-parser-1.9.0.md",
+      "bytes": 1454,
+      "sha256": "d514fd8b286fc00a5c97a29f8a99b73f1a4053bbdd00c400aee5f24a1b6b301e"
+    },
+    {
+      "path": "proj4js-2.23.0/proj4.js",
+      "bytes": 135971,
+      "sha256": "3c800c9082229fe58fef68ed458b720ec81d9e9a398e71908275aeaecd76b437"
+    },
+    {
+      "path": "ostn15-2016/LICENSE.txt",
+      "bytes": 1321,
+      "sha256": "728ee5107b2e25e9ed59fb19193a911ee0247795b14cc8cbdf49808934c2b039"
+    },
+    {
+      "path": "ostn15-2016/OSTN15_NTv2_OSGBtoETRS.gsb.gz",
+      "bytes": 6650509,
+      "sha256": "cf4d4efcad15b74c1f3755edeb23cf05344ae4a1bdc80dd135b6483daef57cea"
+    },
+    {
+      "path": "swmm-5.2.4/NOTICES.txt",
+      "bytes": 32671,
+      "sha256": "d79b6150a1a5df9b2e30eacdf084865c838c3adcf89b1495a19e9dc9c11daecd"
+    },
+    {
+      "path": "swmm-5.2.4/swmm-5.2.4.js",
+      "bytes": 57217,
+      "sha256": "21ef672b73b96e41ddd18456b059247d8045fc07dc076c18c1d95b6f64700b70"
+    },
+    {
+      "path": "swmm-5.2.4/swmm-5.2.4.wasm",
+      "bytes": 455121,
+      "sha256": "f1e9dfcd40c1fddd041787dbe30c05487e1f5316a3fa01bb408a7fc9b5acff50"
+    },
+    {
+      "path": "epanet-2.2/NOTICES.txt",
+      "bytes": 31045,
+      "sha256": "e3124ffb0543b7be54af618353aa555f79470607009119706dee333a785e0431"
+    },
+    {
+      "path": "epanet-2.2/epanet.js",
+      "bytes": 55783,
+      "sha256": "08b56426a2032a6aac28580e9b5f22b6ee2bd5e0b40154205c33bf2e5928f792"
+    },
+    {
+      "path": "epanet-2.2/epanet.wasm",
+      "bytes": 154553,
+      "sha256": "381da92e890ebe9794461120c35f84923768f71fb12bf96adf8013d4a76c6fec"
     }
   ]
 }

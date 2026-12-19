@@ -1,0 +1,56 @@
+[
+  {
+    "engine": "chromium",
+    "browser": "140.0.7339.186",
+    "sha": "local",
+    "files": 162,
+    "installRequestsObserved": 162,
+    "networkNodes": 101,
+    "offlineCoordinate": {
+      "reference": "OSTN15 TP01",
+      "source": "EPSG:27700",
+      "target": "EPSG:4258",
+      "sourcePreserved": true
+    },
+    "spill": [
+      [
+        1,
+        0.25
+      ],
+      [
+        1,
+        0.25
+      ]
+    ],
+    "result": "pass",
+    "guardedRequests": 148,
+    "guardViolations": 0
+  },
+  {
+    "engine": "firefox",
+    "browser": "141.0",
+    "sha": "local",
+    "files": 162,
+    "installRequestsObserved": 162,
+    "networkNodes": 101,
+    "offlineCoordinate": {
+      "reference": "OSTN15 TP01",
+      "source": "EPSG:27700",
+      "target": "EPSG:4258",
+      "sourcePreserved": true
+    },
+    "spill": [
+      [
+        1,
+        0.25
+      ],
+      [
+        1,
+        0.25
+      ]
+    ],
+    "result": "pass",
+    "guardedRequests": 144,
+    "guardViolations": 0
+  }
+]

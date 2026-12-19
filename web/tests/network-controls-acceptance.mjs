@@ -1,4 +1,5 @@
 // Synthetic desktop acceptance for controls lacking direct outcome assertions.
+import { annualCsv } from "./network-annual-fixture.mjs";
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -564,24 +565,6 @@ try {
     ["Updated_2024.csv", 2024, 5],
     ["ZeroFlow_2024.csv", 2024, 6],
   ];
-  const annualCsv = (year, count, flow) => {
-    const rows = ["timestamp," + (flow ? "Flow (m3/s)" : "Depth (m)")];
-    for (
-      let time = Date.UTC(year - 1, 11, 1);
-      time <= Date.UTC(year + 1, 0, 1);
-      time += 3600000
-    ) {
-      const hours = (time - Date.UTC(year, 0, 2)) / 3600000;
-      const spill =
-        hours >= 0 &&
-        Math.floor(hours / (12 * 24)) < count &&
-        hours % (12 * 24) < 6;
-      rows.push(
-        new Date(time).toISOString().slice(0, 19) + "," + (spill ? 2 : 0),
-      );
-    }
-    return Buffer.from(rows.join("\n"));
-  };
   await page.setInputFiles(
     "#fileInput",
     sourceSpecs.map(([name, year, count]) => ({
@@ -814,6 +797,76 @@ try {
       "Exact binding removed; all remaining bindings and unrelated bound asset preserved; six imported sources unchanged; applied rows retained but marked stale.",
     );
   }
+  // Reuse a different depth file from the existing pool. No fresh import.
+  await assign("observed", ["Updated_2024.csv"]);
+  const evidence = async (current) => {
+    const menu = page.locator(".ns-export-menu");
+    const openMenu = async () => {
+      if (!(await menu.evaluate((el) => el.open)))
+        await menu.locator(":scope > summary").click();
+    };
+    await openMenu();
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      page.locator("#nsCsv").click(),
+    ]);
+    const csv = await fs.readFile(await download.path(), "utf8");
+    const lines = csv.trim().split(/\r?\n/).slice(1);
+    assert.equal(lines.length, current ? 1 : 6);
+    assert(lines.every(line=>line.endsWith('"'+current+'"')), "CSV freshness flag");
+    await openMenu();
+    const [report] = await Promise.all([
+      context.waitForEvent("page"),
+      page.locator("#nsReportExport").click(),
+    ]);
+    const section = report.locator("section").filter({
+      has: report.getByRole("heading", { name: "Synthetic bound control asset", exact: true }),
+    });
+    await section.waitFor();
+    const text = await section.innerText();
+    const counts = await section.locator("tbody tr").evaluateAll(rows=>rows.map(row=>row.cells[2].textContent));
+    if (process.env.ICM_EVIDENCE_DIR)
+      await report.screenshot({path:directory+"/annual-"+(current?"current":"stale")+".png",fullPage:true});
+    const layout = await report.locator("svg").first().evaluate(svg=>{
+      const [a,b]=[...svg.querySelectorAll("[data-ns-node]")].map(node=>node.getBoundingClientRect());
+      const frame=svg.getBoundingClientRect();
+      const legend=[...svg.querySelectorAll("text")].find(t=>t.textContent.includes("Topology only"));
+      return {
+        separate:a.right<=b.left||b.right<=a.left||a.bottom<=b.top||b.bottom<=a.top,
+        legendInside:legend.getBoundingClientRect().right<=frame.right
+      };
+    });
+    assert.deepEqual(layout,{separate:true,legendInside:true});
+    if(current){
+      assert.doesNotMatch(text,/Previous assessment basis/);
+      assert.deepEqual(counts, ["5"]);
+      assert.match(text,/Updated_2024.csv/);
+      assert.doesNotMatch(text,/Observed_2023.csv|Baseline_2024.csv/);
+      assert.match(csv,/Updated_2024.csv/);
+    }else{
+      assert(counts.length && counts.every(count=>count==="—"));
+      assert.match(text,/Recalculate/);
+      assert.match(text,/Previous assessment basis/);
+    }
+    await report.close();
+    await page.bringToFront();
+  };
+  await evidence(false);
+  await page.locator("#nsCalculate").click();
+  await page.waitForFunction(()=>ICMNetworkSchematic.debug().fresh[0].fresh,null,{timeout:90000});
+  const reassigned=(await snapshot()).nodes[0];
+  assert.equal(reassigned.applied.rows.length,1);
+  const [row]=reassigned.applied.rows;
+  assert.equal(row.role,"observed");
+  assert.equal(row.year,2024);
+  assert.equal(row.spill_count,5);
+  // Five hours between first and last high samples plus two 0.4 h shoulders.
+  assert(Math.abs(row.duration_hours - 5 * (5 + 0.4 + 0.4)) < 1e-9);
+  assert.equal(row.source_sha256,importedPool.find(file=>file.name==="Updated_2024.csv").hash);
+  assert.deepEqual(await sourcePool(),importedPool);
+  assert.deepEqual((await snapshot()).nodes[1],unrelated);
+  await evidence(true);
+  record("Annual report and CSV after reassignment","Withhold outdated counts and replace prior sources after calculation","Six stale rows, then one fresh 2024 count of five on the new observed assignment.");
   privacy.assertClean();
   assert.deepEqual(errors, []);
   await page.screenshot({

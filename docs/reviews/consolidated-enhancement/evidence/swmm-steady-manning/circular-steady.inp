@@ -1,0 +1,42 @@
+[TITLE]
+Synthetic one-pipe uniform gravity benchmark
+
+[OPTIONS]
+FLOW_UNITS           CMS
+FLOW_ROUTING         STEADY
+LINK_OFFSETS         DEPTH
+ALLOW_PONDING        NO
+SKIP_STEADY_STATE    NO
+START_DATE           01/01/2000
+START_TIME           00:00:00
+REPORT_START_DATE    01/01/2000
+REPORT_START_TIME    00:00:00
+END_DATE             01/01/2000
+END_TIME             01:00:00
+REPORT_STEP          00:01:00
+WET_STEP             00:01:00
+DRY_STEP             00:01:00
+ROUTING_STEP         00:00:30
+THREADS              1
+
+[JUNCTIONS]
+J1    0.5    2.0    0    0    0
+
+[OUTFALLS]
+OUT   0.0    FREE        NO
+
+[CONDUITS]
+PIPE  J1     OUT     100    0.013   0    0    0    0
+
+[XSECTIONS]
+PIPE  CIRCULAR  0.6  0  0  0  1
+
+[DWF]
+J1    FLOW    0.220
+
+[REPORT]
+INPUT  YES
+CONTROLS  NO
+SUBCATCHMENTS  NONE
+NODES  ALL
+LINKS  ALL

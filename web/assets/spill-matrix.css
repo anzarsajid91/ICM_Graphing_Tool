@@ -42,6 +42,7 @@
 .spill-matrix-stale,.spill-matrix-comparison-note{background:#fff4d7;color:#6b4000;padding:8px;border-inline-start:3px solid #a15b00}
 #spillComparison.spill-matrix-expanded{position:fixed;inset:0;z-index:1000;padding:16px;background:#fff;overflow:auto}
 @media print{
+  body.spill-matrix-printing{min-height:0;height:auto;margin:0;background:white}
   body.spill-matrix-printing> :not(#spillMatrixPrintDocument){display:none!important}
   body.spill-matrix-printing #spillMatrixPrintDocument{display:block;color:#172a39;background:#fff}
   #spillMatrixPrintDocument .spill-matrix-publication{display:block;overflow-wrap:anywhere}
@@ -53,4 +54,17 @@
   #spillMatrixPrintDocument .spill-matrix-table thead{display:table-header-group}
   #spillMatrixPrintDocument .spill-matrix-cell button span{white-space:normal}
   #spillMatrixPrintDocument .spill-matrix-table tr{break-inside:avoid}
+}
+
+/* Generic table padding shrinks targets and clips the annual column.
+   Keep the print document's page-fit rules independent of the screen layout. */
+@media screen{
+  #spillComparison .spill-matrix-table{min-width:900px}
+  #spillComparison .spill-matrix-table th{padding-inline:4px}
+  #spillComparison .spill-matrix-table .spill-matrix-cell{padding:0;vertical-align:middle}
+  #spillComparison .spill-matrix-cell button span{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+  #spillComparison .spill-matrix-cell button:focus-visible{
+    outline:3px solid var(--hb-focus);
+    outline-offset:-3px;
+  }
 }

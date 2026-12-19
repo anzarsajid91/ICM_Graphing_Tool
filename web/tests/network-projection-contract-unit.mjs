@@ -72,3 +72,22 @@ assert.equal(mixedReach.routeKind,'mixed');
 assert.deepEqual(mixedReach.memberKinds,['pumped','gravity','overflow']);
 assert.equal(mixedReach.sourceEdges.length,3);
 console.log('NETWORK_PROJECTION_CONTRACT_PASS: matched101-node ownership, monitor retention, controls-in-reaches, nominal reachability and crossing-reducing hierarchy');
+
+const overlappingClassifications=C.importNativeContext([{name:'synthetic-pumped-overflow.csv',text:`**** hw_node
+node_id,node_type,x,y
+A,Manhole,0,0
+B,Outfall,100,0
+**** hw_conduit
+us_node_id,ds_node_id,link_suffix,route_type,hydraulic_type,flow_direction
+A,B,1,Overflow,Pumped,Unconfirmed
+`}]).network;
+const overlappingInitial=structuredClone(overlappingClassifications);
+for(const mode of ['simplified','engineering','strategic','system']){
+  const reach=D.project(overlappingClassifications,mode).edges[0];
+  assert.equal(reach.routeKind,'mixed');
+  assert.deepEqual(reach.routeKinds,['pumped','overflow']);
+  assert.deepEqual(reach.memberRouteKinds,[['pumped','overflow']]);
+  assert.equal(reach.direction,'unknown','Route classification cannot confirm direction');
+  assert.deepEqual(reach.sourceEdges,[overlappingClassifications.edges[0].id]);
+}
+assert.deepEqual(overlappingClassifications,overlappingInitial);

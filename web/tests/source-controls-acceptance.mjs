@@ -78,6 +78,24 @@ try {
   const count = await page.locator("#modelSelect option").count();
   assert.ok(count >= names.length);
   await page.locator("#modelPickerTrigger").click();
+  const trigger = page.locator("#modelPickerTrigger");
+  const popover = page.locator("#modelPickerPopover");
+  const desktop = page.viewportSize();
+  for (const size of [desktop, { width: 390, height: 844 }, desktop]) {
+    await page.setViewportSize(size);
+    await page.evaluate(() => Promise.all(document.getAnimations().filter(a =>
+      a.effect?.target?.id === 'modelPickerPopover').map(a => a.finished)));
+    const box = await popover.boundingBox(), button = await trigger.boundingBox();
+    assert(box.y >= button.y + button.height - 1, "Picker must not cover its trigger");
+    assert(box.x >= 0 && box.x + box.width <= size.width + 1, "Picker fits the screen");
+  }
+  const first = popover.locator('.pw-scenario-list input').first();
+  await first.focus();
+  await page.keyboard.press("Space");
+  assert(await first.evaluate(el => document.activeElement === el), "Keyboard selection retains focus");
+  await page.keyboard.press("Escape");
+  assert(await trigger.evaluate(el => document.activeElement === el));
+  await trigger.press("Enter");
   await page.locator('#modelPickerPopover [data-action="all"]').click();
   assert.equal(
     await page

@@ -1,0 +1,67 @@
+{
+  "engine": "chromium",
+  "browser": "140.0.7339.186",
+  "version": "v3.1.1",
+  "build": "115fcf0c29b1f8d7f7070166e062c28b1d7d8cb4",
+  "fixture": "101-node synthetic reference",
+  "modes": {
+    "detailed": {
+      "points": 101,
+      "links": 101,
+      "monitors": 2,
+      "coveredSourceLinks": 101,
+      "svgPixels": [
+        1242,
+        624
+      ],
+      "pngBytes": 1185038
+    },
+    "simplified": {
+      "points": 14,
+      "links": 14,
+      "monitors": 2,
+      "coveredSourceLinks": 101,
+      "svgPixels": [
+        1234,
+        615
+      ],
+      "pngBytes": 454785
+    },
+    "engineering": {
+      "points": 14,
+      "links": 14,
+      "monitors": 2,
+      "coveredSourceLinks": 101,
+      "svgPixels": [
+        1532,
+        379
+      ],
+      "pngBytes": 281785
+    },
+    "strategic": {
+      "points": 11,
+      "links": 11,
+      "monitors": 2,
+      "coveredSourceLinks": 101,
+      "svgPixels": [
+        1363,
+        389
+      ],
+      "pngBytes": 286744
+    },
+    "system": {
+      "points": 9,
+      "links": 9,
+      "monitors": 2,
+      "coveredSourceLinks": 101,
+      "svgPixels": [
+        1180,
+        379
+      ],
+      "pngBytes": 244288
+    }
+  },
+  "sourcePreserved": true,
+  "workflow": "web/tests/network-publication-review.mjs",
+  "assertionsPassed": true
+}

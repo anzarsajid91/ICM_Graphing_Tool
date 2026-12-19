@@ -470,6 +470,9 @@ def series_point(path, column=None, start=None, end=None, index=0, timestamp=Non
     if timestamp is not None:
         target = _model_clock_timestamp(timestamp)
         index = int(np.searchsorted(stamps, target.to_datetime64(), side="left")) - lo
+        # A clock seek promises at-or-after support. Only ordinal navigation clamps.
+        if index >= count:
+            return json.dumps({"count": count, "index": None, "timestamp": None, "value": None})
     selected = max(0, min(int(index), count - 1))
     row = source.iloc[lo + selected]
     clock = pd.Timestamp(row["timestamp"])
@@ -689,10 +692,19 @@ def compare_series(obs_path, obs_col, model_path, model_col, max_gap_seconds=900
             raise ValueError("Absolute Level comparison requires the same vertical datum; convert the sources before assessing calibration.")
     generic_numeric_comparison = oq is None or mq is None
     if oq is not None and mq is not None and oq != mq:
+        def describe(quantity, path, column, override):
+            contract = _series_contract(path, column)
+            unit = contract["canonical_unit"] or override or contract["original_unit"] or "unit unresolved"
+            name = "absolute level" if quantity == "level" else quantity
+            return f"{name} ({unit})"
+
+        guidance = (" Depth and absolute level have different physical references."
+                    if {oq, mq} == {"depth", "level"} else "")
         raise ValueError(
-            f"Comparison requires matching declared quantities (or safely inferred quantities); "
-            f"selected channels resolve to {oq!r} and {mq!r}. "
-            "Depth and absolute level remain distinct."
+            f"Comparison requires matching declared quantities (or safely inferred quantities). "
+            f"The observed {describe(oq, obs_path, obs_col, obs_unit)} is incompatible with "
+            f"modelled {describe(mq, model_path, model_col, model_unit)}.{guidance} "
+            "Select like-for-like quantities."
         )
     obs_contract = _series_contract(obs_path, obs_col, unit_override=obs_unit)
     model_contract = _series_contract(model_path, model_col, unit_override=model_unit)

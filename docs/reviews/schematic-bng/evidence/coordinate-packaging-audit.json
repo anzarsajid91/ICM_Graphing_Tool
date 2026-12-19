@@ -1,0 +1,71 @@
+[
+  {
+    "ecosystem": "npm",
+    "name": "plotly.js",
+    "version": "3.1.0",
+    "findings": []
+  },
+  {
+    "ecosystem": "npm",
+    "name": "xlsx",
+    "version": "0.20.3",
+    "findings": [
+      {
+        "id": "GHSA-4r6h-8v6p-xvw6",
+        "disposition": "not_affected"
+      },
+      {
+        "id": "GHSA-5pgg-2g8v-p4x9",
+        "disposition": "not_affected"
+      }
+    ]
+  },
+  {
+    "ecosystem": "npm",
+    "name": "proj4",
+    "version": "2.23.0",
+    "findings": []
+  },
+  {
+    "ecosystem": "npm",
+    "name": "mgrs",
+    "version": "1.0.0",
+    "findings": []
+  },
+  {
+    "ecosystem": "npm",
+    "name": "wkt-parser",
+    "version": "1.9.0",
+    "findings": []
+  },
+  {
+    "ecosystem": "PyPI",
+    "name": "numpy",
+    "version": "2.2.5",
+    "findings": []
+  },
+  {
+    "ecosystem": "PyPI",
+    "name": "pandas",
+    "version": "2.3.3",
+    "findings": []
+  },
+  {
+    "ecosystem": "PyPI",
+    "name": "python-dateutil",
+    "version": "2.9.0.post0",
+    "findings": []
+  },
+  {
+    "ecosystem": "PyPI",
+    "name": "pytz",
+    "version": "2025.2",
+    "findings": []
+  },
+  {
+    "ecosystem": "PyPI",
+    "name": "six",
+    "version": "1.17.0",
+    "findings": []
+  }
+]

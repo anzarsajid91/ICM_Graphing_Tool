@@ -1,0 +1,96 @@
+[
+  {
+    "browser": "chromium",
+    "browserVersion": "140.0.7339.186",
+    "fixtureBuild": "coordinate-local-prototype",
+    "sourceDigests": {
+      "network-schematic.js": "3ea9f28c516278fc86525537e0948816bc9214d86d3529832947130697ace3ac",
+      "network-schematic-core.js": "1a73302c076fe6092fbf6c7ac11c4642fa22df12f2663318d23424d8ec4366a3",
+      "network-review-core.js": "36fefe45985f930fc6268111e67f83a979b32322e326c16cc2795df59f4e2ef5",
+      "network-diagram-core.js": "424a083996276eaa4da1f4e374d4a4c50eefc2de5956936ceb965f3be50a979d",
+      "network-schematic.css": "99c37c679ff09f88b1bd8e09eed59c31bb943e8603005485792c176354ce9bda"
+    },
+    "requests": 44,
+    "violations": 0,
+    "sourcePreserved": true,
+    "modes": {
+      "detailed": {
+        "nodes": 101,
+        "edges": 101,
+        "monitors": 2,
+        "sourceLinks": 101
+      },
+      "simplified": {
+        "nodes": 14,
+        "edges": 14,
+        "monitors": 2,
+        "sourceLinks": 101
+      },
+      "engineering": {
+        "nodes": 14,
+        "edges": 14,
+        "monitors": 2,
+        "sourceLinks": 101
+      },
+      "strategic": {
+        "nodes": 11,
+        "edges": 11,
+        "monitors": 2,
+        "sourceLinks": 101
+      },
+      "system": {
+        "nodes": 9,
+        "edges": 9,
+        "monitors": 2,
+        "sourceLinks": 101
+      }
+    }
+  },
+  {
+    "browser": "firefox",
+    "browserVersion": "141.0",
+    "fixtureBuild": "coordinate-local-prototype",
+    "sourceDigests": {
+      "network-schematic.js": "3ea9f28c516278fc86525537e0948816bc9214d86d3529832947130697ace3ac",
+      "network-schematic-core.js": "1a73302c076fe6092fbf6c7ac11c4642fa22df12f2663318d23424d8ec4366a3",
+      "network-review-core.js": "36fefe45985f930fc6268111e67f83a979b32322e326c16cc2795df59f4e2ef5",
+      "network-diagram-core.js": "424a083996276eaa4da1f4e374d4a4c50eefc2de5956936ceb965f3be50a979d",
+      "network-schematic.css": "99c37c679ff09f88b1bd8e09eed59c31bb943e8603005485792c176354ce9bda"
+    },
+    "requests": 35,
+    "violations": 0,
+    "sourcePreserved": true,
+    "modes": {
+      "detailed": {
+        "nodes": 101,
+        "edges": 101,
+        "monitors": 2,
+        "sourceLinks": 101
+      },
+      "simplified": {
+        "nodes": 14,
+        "edges": 14,
+        "monitors": 2,
+        "sourceLinks": 101
+      },
+      "engineering": {
+        "nodes": 14,
+        "edges": 14,
+        "monitors": 2,
+        "sourceLinks": 101
+      },
+      "strategic": {
+        "nodes": 11,
+        "edges": 11,
+        "monitors": 2,
+        "sourceLinks": 101
+      },
+      "system": {
+        "nodes": 9,
+        "edges": 9,
+        "monitors": 2,
+        "sourceLinks": 101
+      }
+    }
+  }
+]

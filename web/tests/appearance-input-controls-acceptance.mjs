@@ -1,3 +1,4 @@
+import {openTimeSeriesRainfallSettings} from "./readiness-controls.mjs";
 // Real synthetic native sources; verify presentation changes preserve hydraulic data.
 import assert from "node:assert/strict";
 import { chromium, firefox } from "playwright";
@@ -250,6 +251,7 @@ try {
     beforeFactor.rain.map((value) => value * 2),
   );
   assert.equal(afterFactor.hydraulic, beforeFactor.hydraulic);
+  await openTimeSeriesRainfallSettings(page);
   await page.locator("#refreshCumulativeRainBtn").click();
   await page.waitForFunction(
     () =>

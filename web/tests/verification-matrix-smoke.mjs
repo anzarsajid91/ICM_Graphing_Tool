@@ -1,4 +1,4 @@
-import {confirmReviewedClock} from "./readiness-controls.mjs";
+import {confirmReviewedClock,openTimeSeriesRainfallSettings} from "./readiness-controls.mjs";
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import {chromium,firefox} from 'playwright';
@@ -28,6 +28,7 @@ try{
   const selectRain=page.locator('#rainSelect');
   await selectRain.selectOption(await selectRain.locator('option').filter({hasText:'matrix-rain.R'}).getAttribute('value'));
   const apply=page.locator('#applyMapping');if(await apply.count())await apply.click();
+  await openTimeSeriesRainfallSettings(page);
   await page.locator('#rainCriteriaMode').selectOption('manual');
   for(const [id,value] of Object.entries({rainMinIntensity:'1',rainIntensityDuration:'1',rainEventDuration:'2',rainTotalDepth:'.1',rainDryGap:'2'}))
     await page.locator('#'+id).fill(value);

@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'scripts'))
-from build_pages import copy_browser_sources
+from build_pages import copy_browser_sources, stage_bulk_coordinates
 
 
 class BrowserStagingTests(unittest.TestCase):
@@ -26,3 +26,41 @@ class BrowserStagingTests(unittest.TestCase):
                       for p in (root / 'site').rglob('*') if p.is_file()}
             self.assertEqual(actual, {'index.html', '.nojekyll', 'python_bridge.py',
                                       'assets/runtime.js'})
+
+    def test_versions_fixed_coordinate_converter_resources(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            site = Path(tmp)
+            home = site / 'index.html'
+            entry = 'href="bulk/index.html"'
+            home.write_text(f'<a {entry}>Convert coordinate workbook</a>')
+            bulk = site / 'bulk' / 'index.html'
+            bulk.parent.mkdir()
+            assets = (
+                'bulk.css', 'bulk.js', '../assets/workbook-reader.js',
+                '../vendor/sheetjs-0.20.3/xlsx.full.min.js',
+            )
+            for asset in (*assets, '../assets/network-coordinate-worker.js'):
+                path = bulk.parent / asset
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.touch()
+            marker = '<meta name="icm-build-sha" content="local">'
+            pristine = marker + '\n'.join(f'"{asset}?v=local"' for asset in assets)
+            bulk.write_text(pristine)
+
+            with self.assertRaisesRegex(ValueError, 'release token'):
+                stage_bulk_coordinates(site, 'untrusted-token')
+            self.assertIn(entry, home.read_text())
+
+            bulk.write_text(pristine.replace('"bulk.js?v=local"', ''))
+            with self.assertRaisesRegex(ValueError, 'missing or ambiguous'):
+                stage_bulk_coordinates(site, 'a' * 40)
+            self.assertIn(entry, home.read_text())
+
+            bulk.write_text(pristine)
+            revision = 'a' * 40
+            stage_bulk_coordinates(site, revision)
+            self.assertIn(f'href="bulk/index.html?v={revision}"', home.read_text())
+            staged = bulk.read_text()
+            self.assertIn(f'name="icm-build-sha" content="{revision}"', staged)
+            for asset in assets:
+                self.assertIn(f'"{asset}?v={revision}"', staged)

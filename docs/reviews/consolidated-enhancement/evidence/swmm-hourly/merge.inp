@@ -1,0 +1,52 @@
+[TITLE]
+Synthetic dynamic-wave reversal reference
+
+[OPTIONS]
+FLOW_UNITS           CMS
+FLOW_ROUTING         DYNWAVE
+LINK_OFFSETS         DEPTH
+ALLOW_PONDING        YES
+START_DATE           01/01/2000
+START_TIME           00:00:00
+REPORT_START_DATE    01/01/2000
+REPORT_START_TIME    00:00:00
+END_DATE             01/01/2000
+END_TIME             06:00:00
+REPORT_STEP          00:00:10
+WET_STEP              00:00:05
+DRY_STEP              00:00:05
+ROUTING_STEP          00:00:01
+THREADS               1
+
+[JUNCTIONS]
+B.02    0.2    3.0    0    0    0
+00127    0.4    3.0    0    0    0
+
+NORTH 0.45 3 0 0 0
+[OUTFALLS]
+OUT   0.0    FREE NO
+
+[CONDUITS]
+north-3 NORTH B.02 135 0.015 0 0.02 0 0
+east-2    B.02     OUT     80     0.013   0    0    0    0
+00127    00127     B.02      100    0.013   0    0.05 0    0
+
+[XSECTIONS]
+north-3 CIRCULAR 0.45 0 0 0 1
+east-2    CIRCULAR    0.9    0    0    0    1
+00127    CIRCULAR    0.9    0    0    0    1
+
+[DWF]
+NORTH FLOW 0.003
+00127 FLOW 0.012 Day_A
+[PATTERNS]
+Day_A HOURLY 0.5 1.5 1 0.75 1.25 1
+Day_A 1 1 1 1 1 1
+Day_A 1 1 1 1 1 1
+Day_A 1 1 1 1 1 1
+[REPORT]
+INPUT  YES
+CONTROLS  YES
+SUBCATCHMENTS  NONE
+NODES  ALL
+LINKS  ALL

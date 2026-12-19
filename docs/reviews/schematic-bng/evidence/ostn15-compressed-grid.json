@@ -1,0 +1,22 @@
+[
+  {
+    "engine": "chromium",
+    "browser": "140.0.7339.186",
+    "requests": 0,
+    "bytes": 15240384,
+    "unpackMs": 101.60000000149012,
+    "digest": "bcb9c6b3b2760e2740fd80e2182fd2eec4e79038165bac703a9415ed1813dee2",
+    "truncatedRejected": true,
+    "capacityRejected": true
+  },
+  {
+    "engine": "firefox",
+    "browser": "141.0",
+    "requests": 0,
+    "bytes": 15240384,
+    "unpackMs": 56,
+    "digest": "bcb9c6b3b2760e2740fd80e2182fd2eec4e79038165bac703a9415ed1813dee2",
+    "truncatedRejected": true,
+    "capacityRejected": true
+  }
+]

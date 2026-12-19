@@ -117,15 +117,24 @@
     if (confirmed) return check(CONFIRMED, 'The engineer confirmed this source pair and its applied model time offset.');
     const reason = offsetMinutes
       ? 'Review the common project clock and confirm the applied model time offset for this pair.'
-      : 'Confirm a common model-clock time basis for this pair using source records, including the handling of daylight-saving changes.';
+      : 'The source records do not establish a shared clock. Check how each source records time, including any daylight-saving changes. Confirm only if the clocks align. Matching timestamps alone cannot establish this.';
     return check(REVIEW, reason, {confirmable:true});
+  }
+
+  function quantityWithUnit(source, quantity) {
+    const name = quantity === 'level' ? 'absolute level' : quantity;
+    return name + ' (' + (declared(source.unit) || 'unit unresolved') + ')';
   }
 
   function quantityCheck(observed, model) {
     const a = word(observed.quantity);
     const b = word(model.quantity);
     if (declared(a) && declared(b) && a !== b) {
-      return check(INCOMPATIBLE, 'Select like-for-like quantities. Depth and absolute level have different physical references.');
+      const depthAgainstLevel = [a, b].includes('depth') && [a, b].includes('level');
+      const guidance = depthAgainstLevel
+        ? 'Depth and absolute level have different physical references. Select like-for-like quantities.'
+        : 'Select like-for-like quantities.';
+      return check(INCOMPATIBLE, `Observed ${quantityWithUnit(observed, a)} is incompatible with modelled ${quantityWithUnit(model, b)}. ${guidance}`);
     }
     if (!quantities.includes(a) || !quantities.includes(b)) {
       return check(INSUFFICIENT, 'Assign a supported engineering quantity to both sources.');
