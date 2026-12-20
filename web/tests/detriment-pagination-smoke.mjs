@@ -58,7 +58,7 @@ try{
   await next.press('Enter');
   assert.equal(await range.textContent(),'Showing 76–150 of 1000 assets');
   assert(await focused(next));
-  const first=rows.first().getByRole('button',{name:'Inspect'});
+  const first=rows.first().getByRole('button',{name:'Inspect '+asset(75)});
   await first.press('Enter');
   await drawer.getByRole('heading',{name:asset(75),exact:true}).waitFor();
   assert.match(await drawer.textContent(),/Δ \+9 m³/);
@@ -68,9 +68,18 @@ try{
     const box=await drawer.boundingBox();
     assert(box && box.y>=0 && box.y+box.height<=height && box.height>=200 &&
       box.x>=0 && box.x+box.width<=width, JSON.stringify({width,height,box}));
-    assert(await focused(closeEvidence));
+    assert(await focused(drawer));
     await closeEvidence.click({trial:true,timeout:3000});
   }
+  await page.keyboard.press('PageDown');
+  await page.waitForTimeout(300);
+  assert(await drawer.evaluate(el=>el.scrollTop>0),'Keyboard scrolls the evidence drawer');
+  await page.keyboard.press('Tab');
+  assert(await focused(closeEvidence));
+  await page.keyboard.press('Tab');
+  assert(await drawer.isHidden());
+  assert(await focused(first));
+  await first.press('Enter');
   await page.keyboard.press('Escape');
   assert(await drawer.isHidden());
   assert(await focused(first));
@@ -110,7 +119,7 @@ try{
   await drawer.getByRole('heading',{name:asset(1000),exact:true}).waitFor();
   assert.equal(await range.textContent(),'Showing 976–1001 of 1001 assets');
   assert(await next.isDisabled());
-  const last=rows.last().getByRole('button',{name:'Inspect'});
+  const last=rows.last().getByRole('button',{name:'Inspect '+asset(1000)});
   await page.keyboard.press('Escape');
   assert(await focused(last));
   const applied=Array.from({length:78},(_,index)=>asset(1000-index));

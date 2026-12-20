@@ -34,7 +34,8 @@ try{
   assert.equal(row.requested_seconds,240);near(row.requested_coverage_fraction,seconds/240);
   const rendered=await page.locator('#surveyBalancePanel').innerText();assert.match(rendered,new RegExp(seconds+' / 240 requested s'));
   assert.match(rendered,rag==='Grey'?/formal RAG withheld/:/Retained-period screening/);
-  const report=await page.evaluate(()=>window.__ICM_WORKBENCH__.reportSurveyContents());assert.match(report,new RegExp(seconds+' / 240 requested s'));
+  if(seconds===0){assert.match(rendered,/No continuity diagnostic available/);assert.doesNotMatch(rendered,/Diagnostic only;|Same common valid intervals/);}
+  const report=await page.evaluate(()=>window.__ICM_WORKBENCH__.reportSurveyContents());assert.match(report,new RegExp(seconds+' / 240 requested s'));if(seconds===0){assert.match(report,/No continuity diagnostic available/);assert.doesNotMatch(report,/Diagnostic only;/);}
   proof.scenarios[label]={row,monitor_weeks:result.monitor_weeks,rendered,reportSupport:true};
   return row;
  };
@@ -61,6 +62,10 @@ try{
  await scope('survey:monitor:FM01:flow');await page.click('#addExclusionBtn');const second=page.locator('#exclusionRows .ex-row').last();
  for(const [field,value] of [['start','2026-01-05T00:02'],['end','2026-01-05T00:04'],['reason','DE02-synthetic downstream outage']]){await second.locator('[data-field="'+field+'"]').fill(value);await second.locator('[data-field="'+field+'"]').press('Tab');}
  await second.locator('[data-field="scope"]').selectOption('survey:monitor:FM02:flow');await run('disjoint',0,null,'Grey');
+ await writeEvidence(evidence+'/de02-'+name+'-disjoint.png',await page.screenshot({fullPage:true}));
+ // Previous saved rows may contain the old diagnostic recommendation.
+ await page.evaluate(()=>{const wb=window.__ICM_WORKBENCH__;wb.survey.balance.rows[0].recommendation='Common valid intervals support a diagnostic only';wb.workflow26.render();});
+ const savedReport=await page.evaluate(()=>window.__ICM_WORKBENCH__.reportSurveyContents());assert.match(savedReport,/No continuity diagnostic available/);assert.doesNotMatch(savedReport,/Common valid intervals support a diagnostic only/);
  // Compatibility reproduction: old saved evidence/review is retained, never current.
  proof.oldEvidence=await page.evaluate(()=>{const wb=window.__ICM_WORKBENCH__,s=wb.survey,row=s.balance.rows[0],signature=JSON.parse(s.balanceSignature);delete signature.volume_balance_method;s.balanceSignature=JSON.stringify(signature);wb.workflow26.applyReview('balance',wb.workflow26.balanceRowKey(row),row.rag,'Green','Synthetic historical judgement','DE02 reviewer');const state=wb.workflow26.reviewedBalanceState(row);wb.workflow26.render();return {fresh:wb.surveyFresh('balance'),review_current:state.review_current,historical:state.historical_review,reported:state.reviewed,calculated:state.calculated};});
  assert.deepEqual(proof.oldEvidence,{fresh:false,review_current:false,historical:true,reported:'Grey',calculated:'Grey'});

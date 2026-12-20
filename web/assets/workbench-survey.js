@@ -740,6 +740,14 @@
       '<div class="pool-summary">No qualified Event Response rows were generated.</div>';
   }
 
+  function balanceRecommendation(row) {
+    return row.common_valid_seconds === 0 ? 'No common valid support; no continuity diagnostic is available. Review source data and exclusions.' : (row.recommendation || '—');
+  }
+
+  function balanceSupportSuffix(row) {
+    return row.common_valid_seconds === 0 ? 'No continuity diagnostic available; formal RAG withheld.' : (row.formal_decision_eligible ? 'Retained-period screening.' : 'Diagnostic only; formal RAG withheld.');
+  }
+
   function renderVolumeBalance(result) {
     const summary = document.getElementById('surveyBalanceSummary');
     const table = document.getElementById('surveyBalanceTable');
@@ -767,16 +775,16 @@
       const downstreamVolume = row.downstream_volume_m3 == null ? '—' : fmt(row.downstream_volume_m3, 1) + ' m³';
       const upstreamVolume = row.upstream_sum_m3 == null ? '—' : fmt(row.upstream_sum_m3, 1) + ' m³';
       const coverage = row.requested_coverage_fraction == null ? '—' : fmt(row.requested_coverage_fraction * 100, 1) + '%';
-      const basis = row.common_valid_seconds == null ? 'Recalculate for common-support evidence.' : fmt(row.common_valid_seconds, 0) + ' / ' + fmt(row.requested_seconds, 0) + ' requested s; ' + fmt(row.eligible_retained_seconds, 0) + ' eligible retained s. ' + (row.formal_decision_eligible ? 'Retained-period screening.' : 'Diagnostic only; formal RAG withheld.');
+      const basis = row.common_valid_seconds == null ? 'Recalculate for common-support evidence.' : fmt(row.common_valid_seconds, 0) + ' / ' + fmt(row.requested_seconds, 0) + ' requested s; ' + fmt(row.eligible_retained_seconds, 0) + ' eligible retained s. ' + balanceSupportSuffix(row);
       const qa = (row.qa_evidence || []).map(x => x.monitor + ' ' + x.rag).join('; ') || '—';
       return '<tr role="row">' +
         cell(0, 'balance-week') + esc(row.week_ending || '—') + '</td>' +
         cell(1, 'balance-path') + '<strong>' + esc(downstream) + '</strong><span>Upstream: ' + esc(upstream) + '</span></td>' +
-        cell(2, 'balance-volumes') + '<span><strong>Downstream</strong> ' + esc(downstreamVolume) + '</span><span><strong>Upstream</strong> ' + esc(upstreamVolume) + '</span><small>Same common valid intervals. ' + esc(basis) + '</small></td>' +
+        cell(2, 'balance-volumes') + '<span><strong>Downstream</strong> ' + esc(downstreamVolume) + '</span><span><strong>Upstream</strong> ' + esc(upstreamVolume) + '</span><small>' + (row.common_valid_seconds > 0 ? 'Same common valid intervals. ' : '') + esc(basis) + '</small></td>' +
         cell(3, 'balance-status') + '<strong>' + (row.balance_ratio == null ? '—' : fmt(row.balance_ratio, 3)) + '</strong><span>FSAT: ' + esc(row.legacy_fsat_status || 'NA') + '</span></td>' +
         cell(4, 'balance-rag') + '<span class="rag-pill ' + ragClass(row.rag) + '">' + esc(row.rag || 'Grey') + '</span><span>' + esc(coverage) + ' requested support</span></td>' +
         cell(5, 'likely-source') + '<strong>' + esc(row.likely_source || '—') + '</strong><span>QA: ' + esc(qa) + '</span></td>' +
-        cell(6, 'recommendation-cell') + esc(row.recommendation || '—') + '</td>' +
+        cell(6, 'recommendation-cell') + esc(balanceRecommendation(row)) + '</td>' +
       '</tr>';
     }).join('');
     table.innerHTML = '<div class="survey-table-wrap tall balance-table-wrap"><table role="table" class="data-table survey-table balance-table">' +
@@ -798,7 +806,7 @@
     if (balance && (balance.rows || []).length) {
       html += '<h3>Flow continuity / volume balance</h3><div class="note">' + esc(balance.caveat || '') + '</div>';
       const rows = balance.rows.map(row =>
-        '<tr><td>' + esc(row.week_ending || '—') + '</td><td>' + esc(row.downstream_monitor) + '</td><td>' + esc((row.upstream_monitors || []).join(', ')) + '</td><td>' + (row.downstream_volume_m3 == null ? '—' : fmt(row.downstream_volume_m3, 1)) + '</td><td>' + (row.upstream_sum_m3 == null ? '—' : fmt(row.upstream_sum_m3, 1)) + '</td><td>' + (row.balance_ratio == null ? '—' : fmt(row.balance_ratio, 3)) + '</td><td>' + esc(row.legacy_fsat_status || 'NA') + '</td><td>' + esc(row.rag || 'Grey') + '</td><td>' + esc(row.likely_source || '—') + '</td><td>' + esc((row.qa_evidence || []).map(x => x.monitor + ' ' + x.rag).join('; ') || '—') + '</td><td>' + esc(row.recommendation || '—') + (row.common_valid_seconds == null ? '' : '<small>Common valid support ' + fmt(row.common_valid_seconds,0) + ' / ' + fmt(row.requested_seconds,0) + ' requested s; ' + fmt(row.eligible_retained_seconds,0) + ' eligible retained s. ' + (row.formal_decision_eligible ? 'Retained-period screening.' : 'Diagnostic only; formal RAG withheld.') + '</small>') + '</td></tr>'
+        '<tr><td>' + esc(row.week_ending || '—') + '</td><td>' + esc(row.downstream_monitor) + '</td><td>' + esc((row.upstream_monitors || []).join(', ')) + '</td><td>' + (row.downstream_volume_m3 == null ? '—' : fmt(row.downstream_volume_m3, 1)) + '</td><td>' + (row.upstream_sum_m3 == null ? '—' : fmt(row.upstream_sum_m3, 1)) + '</td><td>' + (row.balance_ratio == null ? '—' : fmt(row.balance_ratio, 3)) + '</td><td>' + esc(row.legacy_fsat_status || 'NA') + '</td><td>' + esc(row.rag || 'Grey') + '</td><td>' + esc(row.likely_source || '—') + '</td><td>' + esc((row.qa_evidence || []).map(x => x.monitor + ' ' + x.rag).join('; ') || '—') + '</td><td>' + esc(balanceRecommendation(row)) + (row.common_valid_seconds == null ? '' : '<small>Common valid support ' + fmt(row.common_valid_seconds,0) + ' / ' + fmt(row.requested_seconds,0) + ' requested s; ' + fmt(row.eligible_retained_seconds,0) + ' eligible retained s. ' + balanceSupportSuffix(row) + '</small>') + '</td></tr>'
       ).join('');
       html += '<div class="table-wrap"><table><thead><tr><th>Week</th><th>Downstream</th><th>Upstream</th><th>Downstream m³</th><th>Upstream m³</th><th>Ratio</th><th>Legacy</th><th>RAG</th><th>First check</th><th>QA evidence</th><th>Recommendation</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
     }

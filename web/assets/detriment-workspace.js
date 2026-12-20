@@ -197,7 +197,7 @@ function renderResults(){
     drawerReturnFocus=button;
     selected=button.dataset.asset;
     renderDrawer();
-    $('dtClose')?.focus({preventScroll:true});
+    $('dtDrawer')?.focus({preventScroll:true});
   };
   renderResultPage(rows);
   drawCharts(active?{...r,rows}:r);renderDrawer();
@@ -211,7 +211,7 @@ function resultRowHtml(row){
   return '<tr><td><strong>'+escape(row.asset_id)+'</strong></td><td>'+badge(row)+'</td><td>'+number(row.a)+
     '</td><td>'+number(row.b)+'</td><td class="dt-delta">'+number(row.delta,true)+' '+escape(row.unit)+'</td>'+criteriaCells+
     '<td>'+spillCriteriaText(row)+escape(row.flags.map(flag=>flag.replaceAll('_',' ')).join(' · '))+
-    '</td><td><button type="button" data-asset="'+escape(row.asset_id)+'">Inspect</button></td></tr>';
+    '</td><td><button type="button" data-asset="'+escape(row.asset_id)+'" aria-label="Inspect '+escape(row.asset_id)+'">Inspect</button></td></tr>';
 }
 function renderResultPage(rows){
   const pageCount=Math.ceil(rows.length/RESULT_PAGE_SIZE);
@@ -256,7 +256,13 @@ function renderDrawer(){
   drawer.innerHTML='<button class="dt-close" id="dtClose" type="button" aria-label="Close asset evidence">×</button><small>ASSET EVIDENCE</small><h2>'+escape(row.asset_id)+'</h2>'+badge(row)+'<p>'+spillCriteriaText(row)+escape(row.flags.map(x=>x.replaceAll('_',' ')).join(' · '))+'</p><p><strong>Δ '+number(row.delta,true)+' '+escape(row.unit)+'</strong></p>'+(kind==='level'?'<p>Ground A / B: '+number(row.ground_a)+' / '+number(row.ground_b)+' m<br>Freeboard A / B: '+number(row.freeboard_a)+' / '+number(row.freeboard_b)+' m</p>':'')+(kind==='level'?'<h3>A / B elevation section</h3><div id="dtSectionChart"></div>':kind==='spill'?'<h3>Exceedance timeline · model clock</h3><div id="dtTimelineChart"></div><p class="dt-muted">Bars show exported start/end spans. Actual exceedance duration is retained independently; a spill-block span can include non-spilling intervals.</p>':'')+'<h3>Scenario A · raw report</h3>'+rawEvidence(row.evidence_a)+'<h3>Scenario B · raw report</h3>'+rawEvidence(row.evidence_b)+(kind==='spill'?['a','b'].map(s=>'<h3>Scenario '+s.toUpperCase()+' · exceedance details</h3>'+((row['details_'+s]||[]).length?'<div class="dt-scroll"><table><thead><tr><th>Start</th><th>End</th><th>Actual duration (h)</th></tr></thead><tbody>'+row['details_'+s].map(e=>'<tr><td>'+escape(e.start)+'</td><td>'+escape(e.end)+'</td><td>'+number(e.duration_hours)+'</td></tr>').join('')+'</tbody></table></div>':'<p class="dt-muted">No detail report linked.</p>')).join(''):'')+'<p class="dt-muted">Display values use up to six decimal places. CSV retains calculated numeric precision and raw source evidence.</p>';
   drawEvidenceCharts(row);resizeAssessmentCharts();
   $('dtClose').onclick=()=>{const id=selected;selected=null;drawer.hidden=true;resizeAssessmentCharts();const target=drawerReturnFocus?.isConnected?drawerReturnFocus:$('dtResults')?.querySelector('[data-asset="'+CSS.escape(id||'')+'"]');(target||$('dtResults')?.querySelector('[data-key="filter"]'))?.focus({preventScroll:true});drawerReturnFocus=null;};
-  drawer.onkeydown=event=>{if(event.key==='Escape'){event.preventDefault();$('dtClose')?.click();}};
+  drawer.onkeydown=event=>{
+    if(event.key==='Escape'){event.preventDefault();$('dtClose')?.click();return;}
+    if(event.key!=='Tab'||getComputedStyle(drawer).position!=='fixed')return;
+    const controls=[drawer,...drawer.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])')].filter(el=>el.getClientRects().length);
+    const index=controls.indexOf(document.activeElement);
+    if((event.shiftKey&&index===0)||(!event.shiftKey&&index===controls.length-1)){event.preventDefault();$('dtClose')?.click();}
+  };
 }
 function resizeAssessmentCharts(){if(!window.Plotly)return;requestAnimationFrame(()=>{for(const id of ['dtChart','dtPairedChart','dtDurationChart']){const el=$(id);if(el?.data)Promise.resolve(Plotly.Plots.resize(el)).catch(()=>{});}});}
 function drawEvidenceCharts(row){displayFigures(assetFigures(results[kind],row));}
@@ -384,7 +390,7 @@ function installPersistence(){
 }
 function mount(){
   const panel=document.createElement('section');panel.id='tab-detriment';panel.className='tab-panel';panel.hidden=true;
-  panel.innerHTML='<div class="panel dt-workspace"><div class="dt-top"><div><small>Scenario comparison</small><h2 id="dtTitle">Flooding detriment</h2></div><div class="dt-actions"><button id="dtExportCsv" type="button" disabled title="All assessed assets in the applied ID scope">Assessment CSV</button><button id="dtExportHtml" type="button" disabled title="All assessed assets in the applied ID scope">Assessment HTML</button><button id="dtExportViewCsv" type="button" disabled title="Only rows matching the table filters and search">Filtered CSV</button><button id="dtExportViewHtml" type="button" disabled title="Only rows matching the table filters and search">Filtered HTML</button><button id="runDetrimentBtn" type="button" class="primary">Calculate detriment</button></div></div><p id="dtStatus" class="dt-status" role="status">Upload ICM reports in Data Sources to begin.</p><div class="dt-layout"><aside id="dtForm" aria-label="Comparison setup"></aside><div id="dtResults"></div><aside id="dtDrawer" class="dt-drawer" hidden aria-label="Asset evidence"></aside></div></div>';
+  panel.innerHTML='<div class="panel dt-workspace"><div class="dt-top"><div><small>Scenario comparison</small><h2 id="dtTitle">Flooding detriment</h2></div><div class="dt-actions"><button id="dtExportCsv" type="button" disabled title="All assessed assets in the applied ID scope">Assessment CSV</button><button id="dtExportHtml" type="button" disabled title="All assessed assets in the applied ID scope">Assessment HTML</button><button id="dtExportViewCsv" type="button" disabled title="Only rows matching the table filters and search">Filtered CSV</button><button id="dtExportViewHtml" type="button" disabled title="Only rows matching the table filters and search">Filtered HTML</button><button id="runDetrimentBtn" type="button" class="primary">Calculate detriment</button></div></div><p id="dtStatus" class="dt-status" role="status">Upload ICM reports in Data Sources to begin.</p><div class="dt-layout"><aside id="dtForm" aria-label="Comparison setup"></aside><div id="dtResults"></div><aside id="dtDrawer" class="dt-drawer" hidden tabindex="0" aria-label="Asset evidence"></aside></div></div>';
   document.querySelector('main.shell').appendChild(panel);
   const upload=document.createElement('details');upload.id='dtReportUpload';upload.className='dt-upload';upload.innerHTML='<summary>ICM assessment reports · upload or paste</summary><p>Worst-case flooding/level reports, ground levels, or exceedance summary/detail. Reports share the source pool and remain separate from time-series mappings.</p><div class="dt-upload-controls">'+label('Report type','<select id="dtReportType"><option value="auto">Detect report type</option><option value="flooding">Flooding worst case</option><option value="level">Level worst case</option><option value="ground">Ground levels</option><option value="spill_summary">Spill / exceedance summary</option><option value="spill_detail">Exceedance detail</option><option value="generic">Other report (map columns)</option></select>')+'<button id="dtUploadBtn" type="button">Add report files</button><input id="dtFileInput" type="file" multiple accept=".csv,.tsv,.txt" hidden></div><div class="dt-paste">'+label('Pasted report name','<input id="dtPasteName" placeholder="e.g. Baseline flooding">')+label('Paste copied grid with headings','<textarea id="dtPasteGrid" rows="4" placeholder="Copy the ICM or spreadsheet report including its header row"></textarea>')+'<button id="dtPasteBtn" type="button">Add pasted report</button><span id="dtUploadStatus" role="status"></span></div>';
   document.querySelector('.source-panel').appendChild(upload);
@@ -422,7 +428,7 @@ function openSchematicEvidence(page,id){
   selected=id;
   drawerReturnFocus=null;
   renderDrawer();
-  $('dtClose')?.focus();
+  $('dtDrawer')?.focus();
 }
 function assessmentPairs(){
   return Object.entries(results).filter(([page,result])=>result&&result.scenario_a.sha256&&result.scenario_b.sha256)

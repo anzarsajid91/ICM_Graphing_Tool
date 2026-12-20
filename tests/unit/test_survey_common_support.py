@@ -65,6 +65,17 @@ def test_disjoint_support_has_no_ratio():
     assert row['balance_ratio'] is None
     assert row['downstream_volume_m3'] is None
     assert row['rag']=='Grey'
+    assert 'no continuity diagnostic' in row['recommendation'].lower()
+    assert row['legacy_fsat_status'] != 'NA'
+
+
+def test_zero_flow_with_valid_support_is_not_missing():
+    row=run(flows={'UP':frame([0,60,120,180,240],0.0),'DOWN':frame([0,60,120,180,240],0.0)})['rows'][0]
+    assert row['common_valid_seconds']==240
+    assert row['downstream_volume_m3']==0
+    assert row['upstream_sum_m3']==0
+    assert row['legacy_fsat_status']=='OK*'
+    assert 'no common valid support' not in row['recommendation'].lower()
 
 
 def test_multiple_tributaries_unequal_steps_linear_interpolation_and_missing_downstream():

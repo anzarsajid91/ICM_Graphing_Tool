@@ -1,4 +1,4 @@
-# Current draft review request · through UX-69
+# Current draft review request · through REVIEW-71
 
 Pending maintainer review. All prior candidate digests below are historical. Verify each row against the exact release head before any decision. These hashes are evidence only. No live control or approval record is changed here.
 
@@ -6,6 +6,7 @@ Pending maintainer review. All prior candidate digests below are historical. Ver
 | --- | --- | --- |
 | scripts/build_pages.py | SC-02, SC-06 | `039a2e692b5d2557d270cb3f3c4f1bcb295055a3bd4933acdac67ca03d189719` |
 | web/assets/hydraulic-design.js | SC-01, SC-03 | `e7104a021c896d7c68a51155e2c9e51a8627f6cb17c5226be00055f38be8b729` |
+| web/assets/workflow-26.js | Source only | `7103fb7b9a052db3974864eb7d2e592a572c770d6e6606760ea3b2636ef1ca88` |
 | web/index.html | Source only | `e74b9d330a23dd26c0a9dd692cebe3d460b33009c235dcda0aa293a99a958142` |
 | web/assets/runtime.release.js | SC-03 | `59124c38e4f282f21f17fd0e2ed86eac27da66010355708a13541a484456b1c5` |
 | web/assets/project-home.js | Source only | `0091eb99c165df8842f437c8a03075c8790e0e2caf363be4e7142e14fb4e99bb` |
@@ -70,7 +71,7 @@ Historical notes follow. SIM-23 and SIM-24 add validated inline surface inputs a
 
 DATA-26 changes local focus restoration in the model checklist. It matches a previously focused option by direct value equality within the local list. No dynamic selector, persistence, permission or network path was introduced. This is a proposed SC-03 review input only.
 
-REPORT-28 changes the HTML report and preview only. The scenario filter now scopes result rows in the embedded comparison audit and current review records alongside the visible table. Local project saves keep the complete reviews. The report continues to identify applied sources, including unselected series, and other report sections have their own settings. The new error text is escaped. No additional input channels, requests, persistence or third-party components. Review both SC-03 sources together with web/assets/workbench-survey.js (SHA-256 e340dcf9b88a535b336e8c721c2be31d2689a283c12dee58d9f92e48b7fe2c10), which uses the captured local result scope for readiness. Chart export requires a matching completed render and current result identity. This assessment grants no approval.
+REPORT-28 changes the HTML report and preview only. The scenario filter now scopes result rows in the embedded comparison audit and current review records alongside the visible table. Local project saves keep the complete reviews. The report continues to identify applied sources, including unselected series, and other report sections have their own settings. The new error text is escaped. No additional input channels, requests, persistence or third-party components. Review both SC-03 sources together with web/assets/workbench-survey.js (SHA-256 948a2527f4c061fb3c8565b7c28c12a411d4c96c1439b8b6aec7af9cf6090d96), which uses the captured local result scope for readiness. Chart export requires a matching completed render and current result identity. This assessment grants no approval.
 
 ## Historical checkpoints
 
@@ -80,6 +81,7 @@ Historical scope was the three inputs below. Use the current review table above 
 
 | Changed input | SHA-256 | Review requested |
 |---|---|---|
+| web/assets/workflow-26.js | Source only | `7103fb7b9a052db3974864eb7d2e592a572c770d6e6606760ea3b2636ef1ca88` |
 | web/index.html | `351b16990c65f3ef389f373d36b56453d3d69ead07f99a5d4b545f919c2ed1a4` | Network-capable source. The only change since c086b9f removes the Home offline controls and explanatory text. |
 | scripts/build_pages.py | `039a2e692b5d2557d270cb3f3c4f1bcb295055a3bd4933acdac67ca03d189719` | SC-02 and SC-06 evidence. Drops the offline controls script, version binding for that script and offline staging. Existing integrity manifest production and confidentiality checks stay in place. |
 | web/assets/precision-workbench.js | `f5b1b635bb35727a760b579a18052ffd705b9deaa4e32da7e02e4bdec4f93643` | Network-capable source and SC-03 evidence. Report options now use applied models, typed source keys and Option text. No request, upload, persistence or worker transport was added. |
@@ -144,3 +146,5 @@ Simulation setup offers two fixed engine choices. EPANET uses a separate strict 
 ```
 
 SURVEY-68 changes the local weekly balance table presentation. Narrow panels repeat the same seven fixed column titles beside the escaped values. Existing calculation, report, network and persistence paths are unchanged. Review proposal only.
+
+REVIEW-71 changes local review, action and report wording when common support is zero. The workflow-26.js changes use existing local rows and escaped text. No new requests, storage, source identifiers or URL construction. Detriment keyboard handling uses existing local focus targets and escaped asset names. No approval granted.
