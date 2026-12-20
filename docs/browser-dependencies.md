@@ -37,3 +37,29 @@ unchanged. For Pyodide's MPL 2.0-covered source, see the
 [Pyodide 0.29.4 upstream source](https://github.com/pyodide/pyodide/tree/0.29.4).
 The pinned browser inventory lists the separate Python packages. Inter is
 distributed under the SIL Open Font License with its bundled notice.
+
+## Local simulation and coordinates in v3.2
+
+The route tools use first-party JavaScript and WebAssembly in a dedicated worker.
+The selected model, datum and output arrays stay on the local worker channel.
+The worker checks the engine selection, model fingerprints and the packaged
+WASM digest. Unsupported files cannot trigger downloads of model references.
+There is no offline installer. Opening the application and loading an engine
+for the first time require access to the application origin.
+
+| Engine | Source and distribution | Reproduction |
+| --- | --- | --- |
+| EPA SWMM 5.2.4 | [Public-domain EPA solver](https://github.com/USEPA/Stormwater-Management-Model/tree/7952ca837988b1c32f791812eccc9fd64547e093) with [runtime notices](../web/vendor/swmm-5.2.4/NOTICES.txt) | [SWMM build](../validation/swmm/build.sh) |
+| OWA EPANET 2.2 | [MIT solver](https://github.com/OpenWaterAnalytics/EPANET/tree/4d8d82ddc260fce216af9321fc3d9a4646ac6827) with [runtime notices](../web/vendor/epanet-2.2/NOTICES.txt) | [EPANET build](../validation/epanet/build.sh) |
+
+Both builds use [Emscripten 4.0.9](../validation/solver-sdk.sh) under its MIT option.
+Preserve the full bundled notices for the runtime, C library and compiler support.
+The [package check](../validation/swmm/package-candidate.py) compares generated
+assets and the inventory. Retain the build sources, modifications and licence
+notices with the corresponding release revision. Package-manager scans alone
+do not cover vulnerabilities in these compiled components.
+
+The optional British National Grid workflow uses the fixed local Proj4js
+distribution and the official OSTN15 grid. The worker bounds decompression
+and checks the exact grid size and digest. No tiles or geocoding services are
+used. Explicitly confirm the source CRS, axis order and units before conversion.

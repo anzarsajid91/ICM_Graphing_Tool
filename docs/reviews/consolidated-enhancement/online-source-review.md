@@ -1,6 +1,14 @@
-# Current draft review request · through SIM-80
+# SEC-81 · Reviewed draft inputs through SIM-80
 
-Pending maintainer review. All prior candidate digests below are historical. Verify each row against the exact release head before any decision. These hashes are evidence only. No live control or approval record is changed here.
+The maintainer authorised proceeding with the recommended scope in the existing Codex thread after the 13 inputs for d90f46efa581f25bf7a5b1ad9328ea978b112227 were presented. This record applies only to the following bytes. It conveys no alert disposition, production certification or permission to skip protected checks. Review notes below the table from earlier checkpoints are historical.
+
+The lead checked the source delta, build staging, worker channel and local export paths. Separate Sol 6.2 High agents reviewed the eight client inputs and the solver distribution. These were scoped AI reviews, not independent human approval or final release verdicts. The resulting source inventory records file-specific limits. No user data may be sent over a network.
+
+- SC-01 and SC-03. Hydraulic sheets render local text and SVG. Worker messages and local files carry results. Named workspaces, recovery and layout copies can retain project data. Recent route state is distinct from project content. Exports can contain identifiers, source values and coordinates. The revised register discloses local retention.
+- SC-02. The builder stages fixed paths, validates the build token and omits offline installation. Only fixed application resources may load. Coordinate conversion checks grid size and digest and restricts messages to the dedicated owner channel. The solver imports fixed engine-specific modules and validates WASM hashes. Attached models cannot select request URLs.
+- SC-05. All 34 inventory entries passed byte and hash verification. EPA public-domain solver code, OWA MIT terms, Emscripten MIT option and additional C library, compiler and math notices were reviewed against the packaged files and build recipes. Retain the exact-source link, recipes and notices. No ELK distribution. See [dependency scope](../../browser-dependencies.md). An npm audit alone cannot assess native binaries.
+- SC-06. The builder retains neutral build and source identity only. No release verification assertion has been added. The version milestone proposal is separate from this review.
+
 
 | Input | Affected claims | Proposed SHA-256 |
 | --- | --- | --- |

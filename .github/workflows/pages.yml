@@ -499,6 +499,10 @@ jobs:
           ICM_BROWSER=chromium node web/tests/method-library-smoke.mjs
           ICM_BROWSER=chromium node web/tests/deferred-workspaces-smoke.mjs
           export ICM_BASE_URL=http://127.0.0.1:8000/
+          # Each suite exercises both browsers against this job's staged build.
+          node web/tests/swmm-route-smoke.mjs
+          node web/tests/epanet-route-smoke.mjs
+          node web/tests/simulation-report-smoke.mjs
           for engine in chromium firefox; do
             ICM_BROWSER="$engine" node web/tests/verification-overview-smoke.mjs
             ICM_BROWSER="$engine" node web/tests/survey-common-support-smoke.mjs
