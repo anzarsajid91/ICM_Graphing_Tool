@@ -115,6 +115,8 @@ try {
     assert(pixels>=4,'Mapped link must contain the exact legend colour in the downloaded PNG');
   };
   const baseline=await capture(),{svg}=baseline;
+  assert.match(baseline.visibleText,/1\. Link 00127\.1/);
+  assert.match(svg,/data-ns-capture-reference="1"/);
   await assertWireColor(baseline.download,[51,119,125]);
   assert.match(svg,/SYNTHETIC-PRIVATE-SIM/);assert.match(svg,/Capacity proposal/);
   assert.match(svg,/2025-01-01 00:15:00/);assert.match(svg,/Flow · Baseline \(m³\/s\)/);
@@ -154,6 +156,20 @@ try {
   assert.match(missing.svg,/Flow · Proposal \(m³\/s\)/);
   assert(missing.results.some(result=>result.band==='missing'&&
     result.text?.includes('Baseline Missing sample · Proposal Missing sample')));
+  // An offscreen diagonal can have a bounding box that overlaps the viewport.
+  await page.evaluate(()=>{
+    const path=document.querySelector('#nsSvg [data-ns-edge][data-ns-sample] [data-ns-wire]');
+    const v=document.querySelector('#nsSvg').getBoundingClientRect();
+    path.getScreenCTM=()=>new DOMMatrix();path.getTotalLength=()=>170;
+    path.getPointAtLength=t=>new DOMPoint(v.left-100+t,v.top+70-t);
+  });
+  const offscreen=await capture();
+  assert.doesNotMatch(offscreen.svg,/data-ns-capture-reference=/);
+  assert.doesNotMatch(offscreen.visibleText,/Link 00127\.1 · Flow/);
+  await page.evaluate(()=>{
+    const path=document.querySelector('#nsSvg [data-ns-edge][data-ns-sample] [data-ns-wire]');
+    delete path.getScreenCTM;delete path.getTotalLength;delete path.getPointAtLength;
+  });
   // A horizontal or vertical link can have a zero-sized bounding dimension.
   // Long unbroken identifiers and readings must wrap without losing characters.
   const longReading='W'.repeat(600);
@@ -175,6 +191,18 @@ try {
     await baseline.download.saveAs(process.env.ICM_EVIDENCE_DIR+'/simulation-publication-'+engine+'.png');
     await page.locator('#nsCanvas').screenshot({path:process.env.ICM_EVIDENCE_DIR+'/simulation-viewport-'+engine+'.png'});
   }
+  // The reviewed direction changes arrows and must not be described as topology only.
+  await playback.getByRole('button',{name:'Remove results layer'}).click();
+  await playback.getByLabel('Positive link flow points',{exact:true}).selectOption('upstream-to-downstream');
+  await playback.getByLabel('I reviewed the model revision',{exact:false}).check();
+  await playback.getByLabel('The proposal uses these same assets',{exact:false}).check();
+  await playback.getByRole('button',{name:'Apply results layer'}).click();
+  await playback.getByRole('slider',{name:'Simulation sample'}).press('End');
+  await page.locator('#nsSvg [data-ns-flow-direction="reverse"]').first().waitFor();
+  const directional=await capture();
+  assert.match(directional.visibleText,/reviewed sign convention/);
+  assert.doesNotMatch(directional.visibleText,/Connections show topology only/);
+  assert.match(directional.visibleText,/recorded downstream to upstream/);
   assert.deepEqual(errors,[]);
   console.log('NETWORK_SIMULATION_PUBLICATION_PASS '+engine);
 }finally{guard.assertClean();await browser.close();}

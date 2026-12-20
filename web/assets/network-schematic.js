@@ -1728,29 +1728,68 @@ async function capture(){
     scene.removeAttribute('id');scene.setAttribute('x',0);scene.setAttribute('y',0);
     scene.setAttribute('width',d.width);scene.setAttribute('height',d.height);
     // SVG titles are not rasterized. Publish the readings for visible mapped assets as text.
-    const viewport=live.getBoundingClientRect(),limit=12;
-    const visible=[...live.querySelectorAll('[data-ns-sample]')].filter(group=>{
-      const bounds=group.getBoundingClientRect(),style=getComputedStyle(group);
-      return group.querySelector('[data-ns-result-value]')&&style.display!=='none'&&style.visibility!=='hidden'&&
-        bounds.right>=viewport.left&&bounds.left<=viewport.right&&
-        bounds.bottom>=viewport.top&&bounds.top<=viewport.bottom;
+    const viewport=live.getBoundingClientRect(),limit=12,markerRadius=10;
+    const groups=[...live.querySelectorAll('[data-ns-sample]')].filter(group=>{
+      const style=getComputedStyle(group);
+      return group.querySelector('[data-ns-result-value]')&&style.display!=='none'&&style.visibility!=='hidden';
     });
     // Node and link IDs may coincide. Prioritise only the selected typed asset.
-    const selectedIndex=visible.findIndex(group=>
+    const selectedIndex=groups.findIndex(group=>
       (selectionKind==='edge'?group.dataset.nsEdge:group.dataset.nsNode)===selected);
-    if(selectedIndex>0)visible.unshift(...visible.splice(selectedIndex,1));
-    const edgeNames=new Map(network.edges.map(edge=>[edge.id,edge.name]));
-    const readings=visible.slice(0,limit).map(group=>{
-      const isEdge=group.hasAttribute('data-ns-edge'),id=isEdge?group.dataset.nsEdge:group.dataset.nsNode;
-      return (isEdge?'Link ':'Node ')+(isEdge?edgeNames.get(id)||id:id)+' · '+group.querySelector('[data-ns-result-value]').textContent;
+    if(selectedIndex>0)groups.unshift(...groups.splice(selectedIndex,1));
+    const edgeNames=new Map(network.edges.map(edge=>[edge.id,edge.name])),markers=[],readings=[];
+    const arrows=[...live.querySelectorAll('[data-ns-direction],[data-ns-recorded-direction]')].filter(arrow=>getComputedStyle(arrow).display!=='none').map(arrow=>{
+      const bounds=arrow.getBoundingClientRect();return {left:bounds.left-viewport.left,right:bounds.right-viewport.left,top:bounds.top-viewport.top,bottom:bounds.bottom-viewport.top};
     });
-    const readingHeading=visible.length?'Visible mapped readings'+(visible.length>limit?
-      ' · showing '+limit+' of '+visible.length+'; inspect other assets in the app':''):'No mapped readings in this viewport.';
+    let omitted=0,limited=false;
+    for(const group of groups){
+      if(readings.length===limit){limited=true;break;}
+      const isEdge=group.hasAttribute('data-ns-edge'),wire=isEdge?group.querySelector('[data-ns-wire]'):null;
+      let candidates=[];
+      if(wire){
+        // Reject wholly off-page paths cheaply. Overlapping bounds alone never qualify.
+        const box=wire.getBoundingClientRect();
+        if(box.right<viewport.left||box.left>viewport.right||box.bottom<viewport.top||box.top>viewport.bottom)continue;
+        const matrix=wire.getScreenCTM(),length=wire.getTotalLength();
+        if(matrix&&length){
+          // Sample the path itself, never its bounding box: diagonal routes can
+          // have overlapping bounds without entering the viewport.
+          const count=Math.min(512,Math.max(2,Math.ceil(length/4)));
+          for(let i=0;i<=count;i++){
+            const point=wire.getPointAtLength(length*i/count).matrixTransform(matrix);
+            candidates.push({x:point.x-viewport.left,y:point.y-viewport.top});
+          }
+        }
+      }else if(!isEdge){
+        const bounds=group.getBoundingClientRect();
+        candidates=[{x:(bounds.left+bounds.right)/2-viewport.left,y:(bounds.top+bounds.bottom)/2-viewport.top}];
+      }
+      candidates=candidates.filter(point=>point.x>=markerRadius&&point.y>=markerRadius&&
+        point.x<=d.width-markerRadius&&point.y<=d.height-markerRadius);
+      if(!candidates.length)continue;
+      // Prefer the middle of the visible geometry, then find a clear spot.
+      const middle=(candidates.length-1)/2;
+      candidates=candidates.map((point,index)=>({...point,distance:Math.abs(index-middle)})).sort((a,b)=>a.distance-b.distance);
+      const point=candidates.find(candidate=>markers.every(marker=>Math.hypot(marker.x-candidate.x,marker.y-candidate.y)>=markerRadius*2+4)&&
+        arrows.every(arrow=>candidate.x+markerRadius<arrow.left||candidate.x-markerRadius>arrow.right||
+          candidate.y+markerRadius<arrow.top||candidate.y-markerRadius>arrow.bottom));
+      if(!point){omitted++;continue;}
+      const id=isEdge?group.dataset.nsEdge:group.dataset.nsNode,number=readings.length+1;
+      markers.push({...point,number});
+      readings.push(number+'. '+(isEdge?'Link ':'Node ')+(isEdge?edgeNames.get(id)||id:id)+' · '+group.querySelector('[data-ns-result-value]').textContent);
+    }
+    const readingHeading=readings.length?'Visible mapped readings · Numbers mark the corresponding geometry'+(limited?
+      ' · Up to '+limit+' readings shown. Inspect other assets in the app.':omitted?
+      ' · '+omitted+' additional mapped reading(s) omitted; inspect in the app':''):omitted?'No room for markers. Inspect mapped readings in the app.':'No mapped readings marked in this viewport.';
     const lines=[...simulation.lines,readingHeading,...readings].flatMap(line=>wrapDiagramWords(line,d.width-48,'12px Inter, system-ui'));
     const legendLines=simulation.legend.flatMap(item=>wrapDiagramWords(item.text,d.width-64,'12px Inter, system-ui').map((text,index)=>({text,band:index?null:item.band})));
     const height=d.height+36+lines.length*18+legendLines.length*18;
     const paper=svgElement('svg',{xmlns:NS,width:d.width,height,viewBox:`0 0 ${d.width} ${height}`,'font-family':'Inter, system-ui, sans-serif'});
     paper.append(svgElement('rect',{width:d.width,height,fill:'#fff'}),scene);
+    for(const marker of markers){
+      paper.append(svgElement('circle',{'data-ns-capture-reference':marker.number,cx:marker.x,cy:marker.y,r:markerRadius,fill:'#fff',stroke:'#182732','stroke-width':1.5}),
+        svgElement('text',{x:marker.x,y:marker.y+4,'text-anchor':'middle','font-size':11,'font-weight':700,fill:'#182732'},String(marker.number)));
+    }
     let y=d.height+20;
     for(const line of lines){paper.append(svgElement('text',{x:16,y,'font-size':12,fill:'#182732'},line));y+=18;}
     const colors=['#265c9e','#33777d','#5d7021','#a76116','#a32853'];
@@ -4090,10 +4129,11 @@ function mountSimulationView(){
       ' · Revision '+source.modelRevision+' · Event '+source.event;
     return {lines:[sourceLine('Baseline',layer.source),...(layer.proposal?[sourceLine('Proposal',layer.proposal.source)]:[]),
       'Viewport scope · Connections and assets may be clipped at the edges.',
+      ...($('nsSvg').querySelector('[data-ns-compact]')?['Grey compact geometry summarizes the network and does not represent individual readings.']:[]),
       'Displayed layer · '+(display.value==='sample'?(layer.proposal?shade.selectedOptions[0].textContent:'Baseline')+' · Instantaneous sample':
         'Baseline · '+display.selectedOptions[0].textContent),
       stamp.textContent.replace(' Zoom in or select an asset to load its reading.',''),
-      note.textContent.replace(' Signs are available in asset labels.',''),'Connections show topology only.'],legend:[...legend.children].map(item=>({
+      note.textContent.replace(' Signs are available in asset labels.',''),...(layer.flowDirection&&display.value==='sample'&&shade.value!=='difference'?[]:['Connections show topology only.'])],legend:[...legend.children].map(item=>({
         text:item.textContent,band:item.dataset.nsSample===undefined?null:Number(item.dataset.nsSample)}))};
   },refreshProfile:()=>{
     if(!layer?.geometryDatum)return;
