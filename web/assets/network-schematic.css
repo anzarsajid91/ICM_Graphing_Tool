@@ -227,7 +227,7 @@
 #nsWorkbench .ns-profile-tools :is(input[type="range"],input[type="checkbox"]){accent-color:var(--hb-action)}
 #nsWorkbench .ns-model-overlay{margin-block:16px}
 #nsWorkbench .ns-view-controls label{display:inline-flex}
-#nsWorkbench #nsSvg [data-ns-route-member] [data-ns-wire]{stroke:#057783;stroke-width:4}
+#nsWorkbench #nsSvg:not([data-ns-simulation-active]) [data-ns-route-member] [data-ns-wire]{stroke:#057783;stroke-width:4}
 #nsWorkbench .ns-simulation-legend{display:flex;flex-wrap:wrap;align-items:center;gap:5px 14px;font-size:13px}
 #nsWorkbench [data-ns-sample="0"]{--ns-sample-ink:#265c9e}
 #nsWorkbench [data-ns-sample="1"]{--ns-sample-ink:#33777d}
@@ -236,6 +236,7 @@
 #nsWorkbench [data-ns-sample="4"]{--ns-sample-ink:#a32853}
 #nsWorkbench [data-ns-sample="missing"]{--ns-sample-ink:#627385}
 #nsWorkbench .ns-simulation-legend [data-ns-sample]::before{display:inline-block;width:.7em;height:.7em;margin-inline-end:.4em;border-radius:50%;background:var(--ns-sample-ink);content:""}
+#nsWorkbench #nsSvg[data-ns-simulation-active] [data-ns-sample]{opacity:1!important}
 #nsWorkbench #nsSvg [data-ns-sample] [data-ns-wire]{stroke:var(--ns-sample-ink);stroke-width:4}
 #nsWorkbench #nsSvg [data-ns-edge][data-ns-sample="missing"] [data-ns-wire]{stroke-dasharray:3 4}
 #nsWorkbench #nsSvg [data-ns-result-marker]{fill:var(--ns-sample-ink);stroke:#fff;stroke-width:1.6;pointer-events:none}
@@ -352,3 +353,16 @@
 .ns-simulation .sim-times strong {color:#075d71}
 
 #nsAnalysisBasis,#nsAnalysisAudit { overflow-wrap:anywhere; }
+
+/* Keep collapsed layers compact so the imported network has room below its controls. */
+#nsWorkbench :is(#nsGeometryView,#nsSimulation):not([open]){padding:4px 12px}
+@media (min-width:851px){
+  #nsWorkbench:not(.ns-fullscreen) #nsCanvas{min-height:340px;max-height:calc(100vh - 360px)}
+}
+@media (min-width:851px) and (max-width:1199px){
+  #nsWorkbench:not(.ns-fullscreen) #nsCanvas{max-height:calc(100vh - 420px)}
+}
+
+@media (min-width:851px){
+  #nsWorkbench:has(#nsGeometryView:not([open])):has(#nsSimulation:not([open])) :is(#nsGeometryView,#nsSimulation){display:inline-block;width:50%;vertical-align:top}
+}

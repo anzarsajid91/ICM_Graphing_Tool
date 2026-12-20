@@ -1,4 +1,4 @@
-# Current draft review request · through REVIEW-71
+# Current draft review request · through NET-72
 
 Pending maintainer review. All prior candidate digests below are historical. Verify each row against the exact release head before any decision. These hashes are evidence only. No live control or approval record is changed here.
 
@@ -11,7 +11,7 @@ Pending maintainer review. All prior candidate digests below are historical. Ver
 | web/assets/runtime.release.js | SC-03 | `59124c38e4f282f21f17fd0e2ed86eac27da66010355708a13541a484456b1c5` |
 | web/assets/project-home.js | Source only | `0091eb99c165df8842f437c8a03075c8790e0e2caf363be4e7142e14fb4e99bb` |
 | web/assets/precision-workbench.js | SC-03 | `9d265fcc6403f03f728d848f152ec24f04d4154712feb6ff41f5123a34657994` |
-| web/assets/network-schematic.js | SC-03 | `6662b94c603e3df6f3a100cd5398bbc6401f6f14cc5857f09af54535de3e0bf5` |
+| web/assets/network-schematic.js | SC-03 | `befeb33c55fb91f0a35c4b201691d4f4ff395f4dbd796aa5590e9cbd36365d2c` |
 | web/assets/simulation-results.js | Source only | `232935043fa811e9c6b260b3476f6766f1ab1764b1ef631559c3446da65f6933` |
 | web/assets/swmm-simulation.js | Source only | `0520a5047a953c951c5e5976589fe248f1f535a5b7948262d89731890710653b` |
 | web/assets/swmm-worker.js | Source only | `9a494a70d1ea4e6c437442aacd3070c4da62b43b726d3dff52bd3e38b031f042` |
@@ -148,3 +148,5 @@ Simulation setup offers two fixed engine choices. EPANET uses a separate strict 
 SURVEY-68 changes the local weekly balance table presentation. Narrow panels repeat the same seven fixed column titles beside the escaped values. Existing calculation, report, network and persistence paths are unchanged. Review proposal only.
 
 REVIEW-71 changes local review, action and report wording when common support is zero. The workflow-26.js changes use existing local rows and escaped text. No new requests, storage, source identifiers or URL construction. Detriment keyboard handling uses existing local focus targets and escaped asset names. No approval granted.
+
+NET-72 review proposal. The PNG path clones the existing in-page diagram, reads sample styles, adds provenance as SVG text nodes, uses existing first-party font support and creates temporary Blob URLs for a local image and explicit download. Both URLs have cleanup paths. No imported strings form executable content or network destinations. Captures contain project information and must be treated like their sources. Display routes and camera fitting do not update imported asset coordinates. No new dependencies, storage, external services or CSP changes. The Pages interaction suite adds the synthetic capture regression under both existing browsers with unchanged permissions. Requires workflow and SC-03 maintainer review.

@@ -58,6 +58,13 @@ try{
   await page.locator('#nsContextUnits').check();
   await page.locator('#nsContextApply').click();
   await page.locator('#nsContextApply').waitFor({state:'hidden'});
+  for(const selector of ['#nsAssetSearch','#nsDetailed','#nsGeometryView summary','#nsSimulation summary','#nsFit']){
+    const unobscured=await page.locator(selector).evaluate(el=>{
+      const rect=el.getBoundingClientRect(),target=document.elementFromPoint(rect.left+rect.width/2,rect.top+rect.height/2);
+      return target===el||el.contains(target);
+    });
+    assert(unobscured,selector+' is accessible after import');
+  }
   await page.locator('#nsOpenMonitorImport').click();
   const monitors=new URL('../../docs/reviews/v3.0.1/evidence/monitor-locations.csv',import.meta.url);
   await page.setInputFiles('#nsMonitorFile',{name:'monitor-locations.csv',mimeType:'text/csv',buffer:await readFile(monitors)});

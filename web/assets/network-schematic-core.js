@@ -42,7 +42,7 @@ function cameraZoom(value,contextFormat){return Math.max(contextFormat ? .002 : 
 function symbolScale(zoom){return Math.max(1,zoom)**(-.2);}
 // Keep each connection independently attached to its scaled asset boundary.
 function bounds(type){return type==='manhole'?{x:8,y:8,circle:true}:type==='label'?{x:3,y:3,circle:true}:type==='junction'?{x:24,y:24}:{x:38,y:28};}
-function connectionRoutes(nodes,edges,project=v=>v,scale=1){
+function connectionRoutes(nodes,edges,project=v=>v,scale=1,separate=true){
   const byId=new Map(nodes.map(n=>[n.id,n])),positions=new Map(nodes.map(n=>[n.id,project(n)])),bins=new Map(),ports=new Map(),routes=new Map();
   const waypoints=new Map(edges.map(e=>[e.id,(e.bends||[]).map(project)]));
   function face(n,target){const p=positions.get(n.id),box=bounds(n.type),dx=target.x-p.x,dy=target.y-p.y;return Math.abs(dx)/box.x>=Math.abs(dy)/box.y?(dx>=0?'right':'left'):(dy>=0?'bottom':'top');}
@@ -64,11 +64,26 @@ function connectionRoutes(nodes,edges,project=v=>v,scale=1){
       if(!ports.has(x.e.id))ports.set(x.e.id,new Map());ports.get(x.e.id).set(x.n.id,port);
     });
   }
+  // Parallel links receive display-only lateral separation; source bends stay intact.
+  const parallel=new Map();
+  const pairKey=e=>JSON.stringify([String(e.from),String(e.to)].sort());
+  for(const e of edges){const key=pairKey(e);if(!parallel.has(key))parallel.set(key,[]);parallel.get(key).push(e);}
+  const offsets=new Map();
+  for(const group of parallel.values()){
+    group.sort((a,b)=>String(a.id).localeCompare(String(b.id)));
+    const spacing=Math.min(36,144/Math.max(1,group.length-1));
+    group.forEach((e,i)=>offsets.set(e.id,(i-(group.length-1)/2)*spacing*(String(e.from)<String(e.to)?1:-1)));
+  }
   for(const e of edges){
     const pair=ports.get(e.id);if(!pair)continue;
     let start=pair.get(e.from),end=pair.get(e.to);
     const bends=waypoints.get(e.id),pa=positions.get(e.from),pb=positions.get(e.to);
     let points=[start,...bends,end];
+    const offset=offsets.get(e.id);
+    if(separate&&offset&&!bends.length){
+      const dx=end.x-start.x,dy=end.y-start.y,span=Math.hypot(dx,dy);
+      if(span)points=[start,{x:(start.x+end.x)/2-dy/span*offset,y:(start.y+end.y)/2+dx/span*offset},end];
+    }
     const segmentLengths=()=>points.slice(1).map((p,i)=>({a:points[i],b:p,length:Math.hypot(p.x-points[i].x,p.y-points[i].y)}));
     let segments=segmentLengths(),length=segments.reduce((s,p)=>s+p.length,0);
     if(length<12||(!bends.length&&((end.x-start.x)*(pb.x-pa.x)+(end.y-start.y)*(pb.y-pa.y))<=0)){

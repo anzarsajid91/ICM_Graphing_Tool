@@ -159,7 +159,7 @@ function separateCoincidentRoute(points,offset){
   }),end];
 }
 function schematicRoutes(graph,edges,scale){
-  if(!graph.routes)return C.connectionRoutes(graph.nodes,edges,n=>point(n.x,n.y),scale);
+  if(!graph.routes)return C.connectionRoutes(graph.nodes,edges,n=>point(n.x,n.y),scale,!editing);
   const routes=new Map();
   for(const edge of edges){
     const projected=graph.routes.get(edge.id)?.map(p=>point(p.x,p.y));if(!projected||projected.length<2)continue;
@@ -547,6 +547,18 @@ function renderScene(includeHandles=true,publicationRoutes=null){
     const p=point(part.point.x,part.point.y);
     scene.append(svgElement('text',{x:p.x,y:p.y,fill:'#546775','font-size':12,'font-weight':600},part.label));
   }
+  // Place detailed link names away from strokes and other names in screen space.
+  const edgeLabelBoxes=[];
+  const placeEdgeLabels=!diagram&&includeLabels&&displayEdges.length<=180&&routes.size<=180;
+  const edgeSegments=placeEdgeLabels?[...routes.values()].flatMap(route=>route.points.slice(1).map((b,i)=>[route.points[i],b])):[];
+  const intersectsBox=(a,b,box)=>{
+    let lo=0,hi=1;
+    for(const [p,d,min,max] of [[a.x,b.x-a.x,box.left,box.right],[a.y,b.y-a.y,box.top,box.bottom]]){
+      if(!d){if(p<min||p>max)return false;continue;}
+      const x=(min-p)/d,y=(max-p)/d;lo=Math.max(lo,Math.min(x,y));hi=Math.min(hi,Math.max(x,y));if(lo>hi)return false;
+    }
+    return true;
+  };
   for(const e of displayEdges){
     const route=routes.get(e.id);if(!route)continue;
     publicationRoutes?.set(e.id,route.points);
@@ -604,8 +616,18 @@ function renderScene(includeHandles=true,publicationRoutes=null){
       }
     }
     if(e.name&&showLinkLabel&&includeLabels&&!mixedPlaced){
-      group.append(svgElement('text',{'data-ns-edge-label':'',x:route.label.x+Number(e.labelOffset?.x||0),
-        y:route.label.y+Number(e.labelOffset?.y||0),fill:colour,'font-size':13},e.name));
+      let label={x:route.label.x+Number(e.labelOffset?.x||0),y:route.label.y+Number(e.labelOffset?.y||0)};
+      if(placeEdgeLabels&&!e.labelOffset){
+        const width=diagramTextContext('13px Inter, system-ui').measureText(e.name).width;
+        const candidates=[];
+        for(const dy of [-15,20,-30,35,-45,50])for(const dx of [0,-20,20,-40,40])candidates.push({x:route.label.x+dx,y:route.label.y+dy});
+        for(const candidate of candidates){
+          const box={left:candidate.x-3,right:candidate.x+width+3,top:candidate.y-14,bottom:candidate.y+4};
+          if(edgeSegments.some(([a,b])=>intersectsBox(a,b,box))||edgeLabelBoxes.some(other=>countOverlap(box,other)))continue;
+          label=candidate;edgeLabelBoxes.push(box);break;
+        }
+      }
+      group.append(svgElement('text',{'data-ns-edge-label':'',x:label.x,y:label.y,fill:colour,'font-size':13},e.name));
     }
     const badge=detrimentLayer&&detrimentBadge(e,comparison,route.label.x-10,route.label.y-5);
     if(badge)group.append(badge);
@@ -795,6 +817,19 @@ function traceSelection(direction){
   highlight=R.trace(network.nodes,network.edges.filter(link=>!D.describeLink(link).uncertain),start,direction);
   traceOwner=selectionKind+':'+selected;
   if(e){highlight.ids.add(e.from);highlight.ids.add(e.to);highlight.wires.add(e.id);}
+  const traced=network.nodes.filter(n=>highlight.ids.has(n.id));
+  const tracePoints=[...traced,...network.edges.filter(link=>highlight.wires.has(link.id)).flatMap(link=>link.bends||[])];
+  const d=dimensions(),margin=65;
+  const map=$('nsMinimap'),canvasRect=$('nsCanvas').getBoundingClientRect(),mapRect=map&&!map.hidden?map.getBoundingClientRect():null;
+  if(!inOverview()&&tracePoints.some(p=>{const v=point(p.x,p.y);return v.x<margin||v.x>d.width-margin||v.y<margin||v.y>d.height-margin||
+    mapRect&&v.x>mapRect.left-canvasRect.left-45&&v.x<mapRect.right-canvasRect.left+45&&v.y>mapRect.top-canvasRect.top-45&&v.y<mapRect.bottom-canvasRect.top+45;})){
+    let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity;
+    for(const p of tracePoints){left=Math.min(left,p.x);right=Math.max(right,p.x);top=Math.min(top,p.y);bottom=Math.max(bottom,p.y);}
+    const minZoom=network.contextFormat ? .002 : .2;
+    const leftMargin=mapRect&&d.width>450?Math.min(d.width/2,Math.max(margin,mapRect.right-canvasRect.left+45)):margin, rightMargin=margin;
+    const z=Math.max(minZoom,Math.min(network.camera.zoom,(d.width-leftMargin-rightMargin)/Math.max(1,right-left),(d.height-2*margin)/Math.max(1,bottom-top)));
+    network.camera={zoom:z,x:(leftMargin+d.width-rightMargin)/2-(left+right)*z/2,y:d.height/2-(top+bottom)*z/2};
+  }
   persist();renderCanvas();renderReview();
   status((direction==='up'?'Upstream':'Downstream')+' trace · '+highlight.ids.size+' points and '+highlight.wires.size+' links.');
 }
@@ -1654,6 +1689,45 @@ function exportPopupSvg(){
   return output+'</g>';
 }
 async function capture(){
+  const simulation=simulationView?.captureState();
+  if(simulation){
+    const d=dimensions(),live=$('nsSvg'),scene=live.cloneNode(true);
+    // Resolve the live SVG's styles before detaching it from the workbench CSS.
+    const originals=[live,...live.querySelectorAll('*')],copies=[scene,...scene.querySelectorAll('*')];
+    const properties=['fill','stroke','stroke-width','stroke-dasharray','opacity','visibility','display','paint-order'];
+    originals.forEach((original,index)=>{
+      const style=getComputedStyle(original),copy=copies[index];
+      for(const property of properties)copy.style.setProperty(property,style.getPropertyValue(property));
+    });
+    prepareStaticDiagram(scene);
+    for(const item of scene.querySelectorAll('[data-ns-bend],[data-ns-add-bend]'))item.remove();
+    scene.removeAttribute('id');scene.setAttribute('x',0);scene.setAttribute('y',0);
+    scene.setAttribute('width',d.width);scene.setAttribute('height',d.height);
+    const lines=simulation.lines.flatMap(line=>wrapDiagramWords(line,d.width-48,'12px Inter, system-ui'));
+    const legendLines=simulation.legend.flatMap(item=>wrapDiagramWords(item.text,d.width-64,'12px Inter, system-ui').map((text,index)=>({text,band:index?null:item.band})));
+    const height=d.height+36+lines.length*18+legendLines.length*18;
+    const paper=svgElement('svg',{xmlns:NS,width:d.width,height,viewBox:`0 0 ${d.width} ${height}`,'font-family':'Inter, system-ui, sans-serif'});
+    paper.append(svgElement('rect',{width:d.width,height,fill:'#fff'}),scene);
+    let y=d.height+20;
+    for(const line of lines){paper.append(svgElement('text',{x:16,y,'font-size':12,fill:'#182732'},line));y+=18;}
+    const colors=['#265c9e','#33777d','#5d7021','#a76116','#a32853'];
+    for(const item of legendLines){
+      if(item.band!==null)paper.append(svgElement('circle',{cx:21,cy:y-4,r:4,fill:colors[item.band]}));
+      paper.append(svgElement('text',{x:item.band===null?16:32,y,'font-size':12,fill:'#182732'},item.text));y+=18;
+    }
+    await window.HydraDesign.prepareReportFont();
+    const defs=svgElement('defs');defs.append(svgElement('style',{},window.HydraDesign.reportFontCss()));paper.prepend(defs);
+    const url=URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(paper)],{type:'image/svg+xml'}));
+    try{
+      await document.fonts?.ready;const image=new Image();image.src=url;await image.decode();
+      const canvas=document.createElement('canvas');canvas.width=d.width*2;canvas.height=height*2;
+      const ctx=canvas.getContext('2d');ctx.scale(2,2);ctx.drawImage(image,0,0);
+      const png=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));if(!png)throw new Error('Could not create screenshot.');
+      const link=document.createElement('a'),pngUrl=URL.createObjectURL(png);link.href=pngUrl;link.download='hydra-simulation-capture.png';link.click();
+      setTimeout(()=>URL.revokeObjectURL(pngUrl),1000);status('Simulation PNG captured.');
+    }finally{URL.revokeObjectURL(url);}
+    return;
+  }
   const d=dimensions(),n=popupVisible&&!editing?node():null;let overlay='';
   const layout=$('nsLayout').getBoundingClientRect();
   const width=n?Math.ceil(layout.width):d.width,height=n?Math.ceil(layout.height):d.height;
@@ -3449,7 +3523,7 @@ function mountSimulationView(){
     'flood-depth':'Flood depth','flood-volume':'Flood volume','storage-volume':'Storage volume','surcharge-state':'Surcharge state'};
   const shade=$('nsSimulationShade'),display=$('nsSimulationDisplay'),cancelExtrema=$('nsSimulationCancelExtrema');
   let layer=null,profile=null,generation=0,playing=0,timer=null,groups=new Map(),sampleWindow=null,layerChoices=new Map(),companions=new Map(),proposals=new Map(),proposalEnds=new Map(),extremaJob=null;
-  let viewportPaint=null;
+  let viewportPaint=null,completedGeneration=-1;
   const session=()=>window.HydraResultsWorkspace?.session;
   const sources=()=>session()?.sources()||[];
   const sourceOptions=(items,label)=>items.length?window.HydraResultsWorkspace.sourceOptions(items,label):[];
@@ -3576,6 +3650,7 @@ function mountSimulationView(){
     const wasApplied=Boolean(profile);
     if(viewportPaint!==null){cancelAnimationFrame(viewportPaint);viewportPaint=null;}
     stop();cancelScan();++generation;layer=null;profile=null;removeMarks();
+    $('nsSvg').removeAttribute('data-ns-simulation-active');
     sampleWindow?.setSource(null);
     transport.hidden=true;legend.hidden=true;stamp.textContent='';clear.disabled=true;shade.value='primary';display.value='sample';
     fields.confirm.checked=false;fields.verifyProposal.checked=false;fields.verifyProfileGeometry.checked=false;
@@ -3755,6 +3830,7 @@ function mountSimulationView(){
         ' of '+needed.length+' assets have an exact comparison.';
       time.setAttribute('aria-valuetext',timestamp+' project clock');
       decorate();
+      completedGeneration=request;
       profile=null;
       if(datum){
         const levels=values=>current.columns.flatMap((column,index)=>{
@@ -3812,7 +3888,7 @@ function mountSimulationView(){
     if(instant){cancelScan();layer.values=null;removeMarks();void drawFrame();return;}
     back.disabled=next.disabled=play.disabled=true;
     if(profile){invalidateMappedProfile();profile=null;redrawProfile();}
-    if(layer.envelopes){showExtrema();return;}
+    if(layer.envelopes){showExtrema();completedGeneration=generation;return;}
     if(extremaJob)return;
     removeMarks();
     const current=layer,window=sampleWindow.current();
@@ -3824,7 +3900,7 @@ function mountSimulationView(){
     try{
       const result=await job.result;
       if(extremaJob!==job)return;
-      current.envelopes=result;showExtrema();
+      current.envelopes=result;showExtrema();completedGeneration=generation;
     }catch(error){
       if(extremaJob===job){display.value='sample';note.textContent=error.message;void reviewMap();}
     }finally{
@@ -3841,6 +3917,7 @@ function mountSimulationView(){
     const unit=layer.capacities?(display.value==='sample'&&shade.value==='difference'?'percentage points':'%'):first.unit;
     renderBandLegend(legend,quantity+description+' ('+unit+')',low,high,
       'Dashed link or hollow marker: missing sample');
+    legend.append(inspectorElement('span','A trace fades unmatched assets outside it. Mapped results retain full colour.'));
     if(layer.flowDirection&&display.value==='sample'&&shade.value!=='difference')legend.append(inspectorElement('span',
       'Bold arrows show recorded link flow. Faded arrows show nominal topology.'));
     if(layer.grounds)legend.append(inspectorElement('span','Calculated margin uses source ground minus recorded level. Negative means level above ground.'));
@@ -3929,6 +4006,7 @@ function mountSimulationView(){
     fields.verifyProfileGeometry.checked=geometryReviewed;
     const flowDirection=first.asset.kind==='link'&&first.quantity==='flow'?fields.flowDirection.value:'';
     const columnsByAsset=new Map(columns.map((column,index)=>[R.refKey(matches.get(column.series)),index]));
+    $('nsSvg').setAttribute('data-ns-simulation-active','');
     layer={source,columns,matches,columnsByAsset,low,high,values:null,envelopes:null,companion,proposal,flowDirection,grounds,capacities,proposalCapacities,
       geometryDatum:first.quantity==='level'?datum:'',profileRouteRevision:geometryReviewed?routeRevision:null};
     const resultsWorkspace=window.HydraResultsWorkspace;
@@ -3961,7 +4039,19 @@ function mountSimulationView(){
   panel.addEventListener('toggle',()=>{if(panel.open)refreshSources();else stop();});
   window.addEventListener('icm:simulation-sources-changed',refreshSources);
   window.addEventListener('icm:route-changed',({detail})=>{if(detail.page!=='schematic')stop();else if(panel.open)refreshSources();});
-  simulationView={decorate,reset,refreshSources,profile:()=>profile,refreshProfile:()=>{
+  simulationView={decorate,reset,refreshSources,profile:()=>profile,captureState:()=>{
+    if(!layer)return null;
+    if(completedGeneration!==generation||viewportPaint!==null||extremaJob)
+      throw new Error('Wait for simulation results to finish loading before capturing.');
+    const sourceLine=(role,source)=>role+' · '+source.scenario+' · Simulation '+source.simulation+
+      ' · Revision '+source.modelRevision+' · Event '+source.event;
+    return {lines:[sourceLine('Baseline',layer.source),...(layer.proposal?[sourceLine('Proposal',layer.proposal.source)]:[]),
+      'Viewport scope · Connections and assets may be clipped at the edges.',
+      'Displayed layer · '+(display.value==='sample'?(layer.proposal?shade.selectedOptions[0].textContent:'Baseline')+' · Instantaneous sample':
+        'Baseline · '+display.selectedOptions[0].textContent),
+      stamp.textContent,note.textContent,'Connections show topology only.'],legend:[...legend.children].map(item=>({
+        text:item.textContent,band:item.dataset.nsSample===undefined?null:Number(item.dataset.nsSample)}))};
+  },refreshProfile:()=>{
     if(!layer?.geometryDatum)return;
     if(layer.profileRouteRevision!==routeRevision)fields.verifyProfileGeometry.checked=false;
     if(routeDraft.steps.length)void drawFrame();
@@ -4795,6 +4885,10 @@ function mount(){
       simulationView?.refreshSources();render();if(first)fit();persist();
       status('Model context import: '+network.nodes.length+' nodes and '+network.edges.length+' links. Arrows follow nominal topology.');
       importDialog.close();
+      $('nsWorkbench').scrollIntoView({block:'start',behavior:'instant'});
+      const topbar=document.querySelector('.topbar');
+      const inset=topbar&&getComputedStyle(topbar).position==='sticky'?Math.max(0,topbar.getBoundingClientRect().bottom):0;
+      window.scrollBy({top:-inset-8,behavior:'instant'});
     }catch(error){$('nsContextMessage').textContent=error.message;}
   };
   $('nsLoadInput').onchange=async event=>{
