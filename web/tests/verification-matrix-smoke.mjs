@@ -57,6 +57,37 @@ try{
   const table=root.getByRole('table',{name:'Verification matrix',exact:true});
   assert.equal(await table.locator('tbody tr').count(),20);
   const row=table.locator('tbody tr').first();
+  await page.setViewportSize({width:512,height:330});
+  const scroller=root.getByRole('region',{name:'Verification matrix results'});
+  await scroller.scrollIntoViewIfNeeded();await scroller.focus();
+  assert(await scroller.evaluate(el=>el===document.activeElement),'Matrix scroll region accepts keyboard focus');
+  await page.keyboard.press('ArrowRight');
+  await page.waitForFunction(el=>el.scrollLeft>0,await scroller.elementHandle());
+  const sticky=await scroller.evaluate(el=>{
+    const bounds=el.getBoundingClientRect(),cells=el.querySelectorAll('tbody tr:first-child td');
+    const event=cells[0].getBoundingClientRect(),pair=cells[1].getBoundingClientRect();
+    return {scroll:el.scrollLeft,event:event.left-bounds.left,pair:pair.left-bounds.left,width:bounds.width};
+  });
+  assert(sticky.scroll>0,'Keyboard scrolls horizontally to the metrics');
+  assert(Math.abs(sticky.event-1)<3&&Math.abs(sticky.pair-151)<3,'Event and pairing remain pinned while scrolling');
+  assert(sticky.width>300,'Metric area remains available beside the pinned identity');
+  // Each metric and its heading must fit in the visible area beside the pinned identity.
+  for(let column=2;column<=5;column++){
+    const metric=row.locator('td').nth(column),heading=table.locator('thead th').nth(column);
+    await metric.evaluate((el,scroller)=>{scroller.scrollLeft=el.offsetLeft-290;scroller.scrollTop=el.offsetTop;},await scroller.elementHandle());
+    const visible=await metric.evaluate((el,scroller)=>{const cell=el.getBoundingClientRect(),box=scroller.getBoundingClientRect();
+      return {left:cell.left-(box.left+290),right:box.right-cell.right,overflow:el.scrollWidth-el.clientWidth};},await scroller.elementHandle());
+    assert(visible.left>=-2&&visible.right>=-2&&visible.overflow<=1,'Metric '+column+' fits beside pinned columns');
+    assert(await heading.evaluate((el,scroller)=>{const h=el.getBoundingClientRect(),box=scroller.getBoundingClientRect();return h.top>=box.top-1&&h.bottom<=box.bottom;},await scroller.elementHandle()),'Metric heading stays visible');
+  }
+  await scroller.evaluate(el=>{el.scrollTop=0;});
+  if(process.env.ICM_EVIDENCE_DIR&&engine==='chromium')await page.screenshot({path:process.env.ICM_EVIDENCE_DIR+'/verification-zoom.png'});
+  await page.setViewportSize({width:400,height:330});
+  assert(await scroller.evaluate(el=>el.clientWidth-240>=70),'Metrics remain reachable at 400px');
+  await scroller.focus();await page.keyboard.press('Tab');
+  const review=row.getByRole('button',{name:/Review SYNTHETIC-model-A/});
+  assert(await review.evaluate(el=>{const r=el.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return document.activeElement===el&&(hit===el||el.contains(hit));}),'Tab reaches an unobscured review action');
+  await page.setViewportSize({width:1280,height:950});
   assert.match(await row.innerText(),/100% · Meets.*10% · Meets.*6\.66667% · Outside tolerance.*0 min · Meets/s);
   assert.equal(await row.getByRole('button',{name:/Review SYNTHETIC-model-A/}).evaluate(button=>getComputedStyle(button).whiteSpace),'nowrap');
   await root.getByRole('button',{name:'Next page',exact:true}).click();assert.equal(await table.locator('tbody tr').count(),4);

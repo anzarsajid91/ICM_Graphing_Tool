@@ -910,3 +910,19 @@ body.pw-route-about-security .panel:has(#reviewNotes){display:none!important}
 @media(max-width:600px){
   #hbLocalSecurity .data-table :is(th,td){padding:7px 5px}
 }
+
+/* Keep matrix context visible while scrolling at high browser zoom. */
+@media (max-width:650px){
+  #tab-verification-matrix #hbVerifyView .table-wrap{max-height:60vh;scroll-padding-left:290px;scroll-padding-top:48px}
+  #tab-verification-matrix #hbVerifyView .table-wrap>table{table-layout:fixed;width:1050px}
+  #tab-verification-matrix #hbVerifyView .table-wrap :is(th,td):nth-child(1){position:sticky;left:0;width:150px;z-index:2;background:var(--hb-surface,#fff)}
+  #tab-verification-matrix #hbVerifyView .table-wrap :is(th,td):nth-child(2){position:sticky;left:150px;width:140px;z-index:2;background:var(--hb-surface,#fff);box-shadow:2px 0 3px rgba(0,0,0,.12)}
+  #tab-verification-matrix #hbVerifyView .table-wrap thead th{position:sticky;top:0;z-index:3;background:var(--hb-soft)}
+  #tab-verification-matrix #hbVerifyView .table-wrap thead :is(th:nth-child(1),th:nth-child(2)){z-index:4}
+  #tab-verification-matrix #hbVerifyView .table-wrap:focus-visible{outline:3px solid var(--hb-focus);outline-offset:2px}
+}
+@media (max-width:450px){
+  #tab-verification-matrix #hbVerifyView .table-wrap :is(th,td):nth-child(1){width:130px}
+  #tab-verification-matrix #hbVerifyView .table-wrap :is(th,td):nth-child(2){left:130px;width:110px}
+  #tab-verification-matrix #hbVerifyView .table-wrap{scroll-padding-left:240px}
+}
