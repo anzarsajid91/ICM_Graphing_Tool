@@ -40,13 +40,25 @@ function download(svg,eps){
 // Only explain an existing rejection. Never edit the INP, retry a subset or
 // display parser errors, source records or file paths.
 function rejectionHint(bytes,eps){
-  const lines=new TextDecoder().decode(bytes).split(/\r?\n/).map(line=>line.split(';')[0].trim());
+  const raw=new TextDecoder().decode(bytes).split(/\r?\n/);
+  const icm=!eps&&raw.some(line=>/^\s*;;\s*Exported from InfoWorks ICM\b/i.test(line));
+  const lines=raw.map(line=>line.split(';')[0].trim());
+  const populated=new Set();
+  let currentSection='',stage=false;
+  for(const line of lines){
+    if(/^\[[^\]]+\]$/.test(line))currentSection=line.toUpperCase();
+    else if(line&&currentSection){
+      populated.add(currentSection);
+      if(currentSection==='[OUTFALLS]'&&/^\S+\s+\S+\s+TIMESERIES\s+/i.test(line))stage=true;
+    }
+  }
+  const finish=hint=>(icm?'This file is marked as an InfoWorks ICM SWMM export. ':'')+hint;
   const headers=new Set(lines.filter(line=>line.startsWith('[')).map(line=>line.toUpperCase()));
-  const rain=!eps&&['[RAINGAGES]','[SUBCATCHMENTS]','[SUBAREAS]','[INFILTRATION]'].some(key=>headers.has(key));
-  const external=headers.has('[FILES]')||lines.some(line=>/^(?:\S+\s+FILE\s+|HYDRAULICS\s+(?:USE|SAVE)\s+|MAP\s+\S+|\S+\s+(?:INTENSITY|VOLUME|CUMULATIVE)\s+\S+\s+\S+\s+FILE\s+)/i.test(line));
+  const rain=!eps&&['[RAINGAGES]','[SUBCATCHMENTS]','[SUBAREAS]','[INFILTRATION]'].some(key=>populated.has(key));
+  const external=populated.has('[FILES]')||lines.some(line=>/^(?:\S+\s+FILE\s+|HYDRAULICS\s+(?:USE|SAVE)\s+|MAP\s+\S+|\S+\s+(?:INTENSITY|VOLUME|CUMULATIVE)\s+\S+\s+\S+\s+FILE\s+)/i.test(line));
   if(eps&&headers.has('[CONDUITS]'))return 'Check the hydraulic engine. Select SWMM for a drainage route with conduits.';
-  if(!eps&&headers.has('[PIPES]'))return 'Check the hydraulic engine. Select EPANET for a reservoir and pipes in series.';
-  const hasAny=(...sections)=>sections.some(section=>headers.has('['+section+']'));
+  if(!eps&&headers.has('[PIPES]'))return finish('Check the hydraulic engine. Select EPANET for a reservoir and pipes in series.');
+  const hasAny=(...sections)=>sections.some(section=>populated.has('['+section+']'));
   const blockers=[];
   if(external)blockers.push('External files are unsupported.');
   if(!eps){
@@ -58,25 +70,28 @@ function rejectionHint(bytes,eps){
         break;
       }
     }
+    if(icm&&!populated.has('[CONDUITS]'))blockers.push('No conduit records were found. This route requires conduits.');
+    if([...headers].some(section=>section.startsWith('[INNOVYZE_')))
+      blockers.push('ICM-specific INNOVYZE sections are unsupported, including empty sections.');
     if(hasAny('LID_CONTROLS','LID_USAGE'))
       blockers.push('Low-impact development (LID) controls and their runoff effects are unsupported.');
   }
-  if(!eps&&hasAny('DWF','PATTERNS'))blockers.push('Dry-weather flow requires one FLOW rate per loaded junction including the upstream end. Use constant rates or one named HOURLY pattern per load with 24 factors (0.01–10). Check matching IDs, base and scaled rates (0.000001–10 m³/s). No rainfall or inline series. For two free outfalls, load only the shared trunk up to the split. For a merge, supply both inlets.');
-  if(!eps&&lines.some(line=>/^\S+\s+\S+\s+TIMESERIES\s+/i.test(line)))
+  if(!eps&&hasAny('DWF'))blockers.push('Dry-weather flow requires one FLOW rate per loaded junction including the upstream end. Use constant rates or one named HOURLY pattern per load with 24 factors (0.01–10). Check matching IDs, base and scaled rates (0.000001–10 m³/s). No rainfall or inline series. For two free outfalls, load only the shared trunk up to the split. For a merge, supply both inlets.');
+  if(!eps&&stage)
     blockers.push('Use a single inline outfall stage series with a distinct ID, direct FLOW loading and complete model-clock support. Enter elevations in metres in the model datum from invert to 50 m above it (maximum 2000 m). No flap gate.');
   if(!eps&&hasAny('RDII','HYDROGRAPHS'))blockers.push('RDII hydrographs are unsupported.');
   if(!eps&&hasAny('STORAGE','WEIRS','ORIFICES','OUTLETS'))
     blockers.push('Storage, weirs, orifices and outlet structures are unsupported.');
   if(hasAny('CONTROLS','RULES','PUMPS','TANKS','VALVES'))
     blockers.push('This route cannot model controls, pumps, tanks or valves.');
-  if(blockers.length)return blockers.join(' ')+' Use a solver that preserves the complete model. Do not remove required inputs to run here.';
-  if(rain)return 'Rainfall and catchments must match the supported one-hour surface and gauge settings. Check for missing five-minute samples and additional inflows.';
+  if(blockers.length)return finish(blockers.join(' ')+' Use a solver that preserves the complete model. Do not remove required inputs to run here.');
+  if(rain)return finish('Rainfall and catchments must match the supported one-hour surface and gauge settings. Check for missing five-minute samples and additional inflows.');
   const required=eps?['[JUNCTIONS]','[RESERVOIRS]','[PIPES]','[PATTERNS]','[OPTIONS]','[TIMES]','[END]']:
     ['[JUNCTIONS]','[OUTFALLS]','[CONDUITS]','[XSECTIONS]','[OPTIONS]','[REPORT]','[INFLOWS]','[TIMESERIES]'];
   const missing=required.filter(key=>!headers.has(key));
-  if(missing.length)return 'Check the INP format. Required sections missing or unrecognised: '+missing.join(', ')+'.';
-  return eps?'Check the INP format, uppercase sections, OPEN pipes, a terminal demand and one shared pattern for every positive demand. Include one pattern factor per hour from hour zero through the final hour.':
-    'Check the INP format, OPTIONS and REPORT settings. Use distinct inline FLOW series, one per loaded junction including the upstream end. Each must span 00:00 to the exact end with increasing HH:MM samples.';
+  if(missing.length)return finish('Check the INP format. Required sections missing or unrecognised: '+missing.join(', ')+'.');
+  return finish(eps?'Check the INP format, uppercase sections, OPEN pipes, a terminal demand and one shared pattern for every positive demand. Include one pattern factor per hour from hour zero through the final hour.':
+    'Check the INP format, OPTIONS and REPORT settings. Use distinct inline FLOW series, one per loaded junction including the upstream end. Each must span 00:00 to the exact end with increasing HH:MM samples.');
 }
 
 export function openSetup({drawProfile,longSection,settings}){

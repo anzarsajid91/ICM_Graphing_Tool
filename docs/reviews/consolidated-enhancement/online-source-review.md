@@ -1,4 +1,4 @@
-# Current draft review request · through SEC-79
+# Current draft review request · through SIM-80
 
 Pending maintainer review. All prior candidate digests below are historical. Verify each row against the exact release head before any decision. These hashes are evidence only. No live control or approval record is changed here.
 
@@ -14,7 +14,7 @@ Pending maintainer review. All prior candidate digests below are historical. Ver
 | web/assets/network-coordinate-worker.js | SC-02, SC-03 | `e7d17bb387a7df8101c8391547bd08e47360d333b0df6da0ed7b807fd7e6a09b` |
 | web/assets/network-schematic.js | SC-03 | `4b841083f9fb92367385605a387f1a33f84a4bc998f5853a8187aef24fdf338b` |
 | web/assets/simulation-results.js | Source only | `232935043fa811e9c6b260b3476f6766f1ab1764b1ef631559c3446da65f6933` |
-| web/assets/swmm-simulation.js | Source only | `0520a5047a953c951c5e5976589fe248f1f535a5b7948262d89731890710653b` |
+| web/assets/swmm-simulation.js | Source only | `a9b012abb9e48baaa05bd2488b02e32aa1058facddf4c5e8c7eda286debfd74b` |
 | web/assets/swmm-worker.js | Source only | `9a494a70d1ea4e6c437442aacd3070c4da62b43b726d3dff52bd3e38b031f042` |
 | web/vendor/manifest.json | SC-02, SC-05 | `8afec6959d30577aafafb2e6dc30adfee8446d10407a02f59b0c7e8d0681a123` |
 
@@ -163,3 +163,5 @@ NET-77 uses the on-screen result circle and its colour for node keys, and consid
 NET-78 reserves result marker space during automatic label placement on adding and removing the node layer. No change to source geometry, calculations, local storage or resource access. Awaiting review.
 
 SEC-79 addresses the message handling concern in [PR comment 4827610085](https://github.com/anzarsajid91/ICM_Graphing_Tool/pull/127#discussion_r4827610085). This dedicated worker has no window or shared-worker message channel. The worker requires a browser-trusted MessageEvent on DedicatedWorkerGlobalScope, rejects foreign nonempty origins, non-null sources and transferred ports before reading coordinates. Empty origins are normal for the dedicated channel. Only the two existing first-party resource paths are used. The grid retains same-origin mode, no credentials, no redirects, no referrer, size and digest checks. No new persistence or data-bearing request. The previous worker approval does not cover this edit. Reassess SC-02 and SC-03 and check alert 48 on the exact revision. No suppression or alert dismissal.
+
+SIM-80 changes only local explanations after an INP rejection. Fixed messages distinguish a declared exporter, vendor section syntax and populated model sections. No file content, names or parser exceptions are interpolated. File limits, native validation, worker loading, URLs and export handling are unchanged. The two public reference inputs were checked outside the distribution. No runtime resource or dependency added.

@@ -55,6 +55,31 @@ for(const engine of [chromium,firefox]){
     assert(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth));
     await slider.press('ArrowRight');assert.match(await slider.getAttribute('aria-valuetext'),/00:40:10/);
     await datum.fill('Revised datum');assert.equal(await dialog.locator('svg').count(),0);
+    await wait(/Validated/);
+    await run.click();await wait(/359 saved frames/);await open.click();
+    await button('Use in report').click();
+    const emptySections=['LID_CONTROLS','LID_USAGE','DWF','PATTERNS','RDII','HYDROGRAPHS',
+      'STORAGE','WEIRS','ORIFICES','OUTLETS','CONTROLS','RULES','PUMPS','TANKS','VALVES','FILES',
+      'RAINGAGES','SUBCATCHMENTS','SUBAREAS','INFILTRATION'].map(name=>'['+name+']\n ; PRIVATE-HYDROLOGY').join('\n');
+    const icm=';; Exported from InfoWorks ICM 2024.5.0 encoding=UTF8\n'+
+      '[OPTIONS]\nFLOW_UNITS MGD\n[CONDUITS]\n; empty\n'+emptySections+
+      '\n[INFLOWS]\nPRIVATE-HYDROLOGY 1 TIMESERIES PRIVATE-HYDROLOGY';
+    await load(icm);await wait(/marked as an InfoWorks ICM SWMM export.*No conduit records/);
+    let message=await status.textContent();
+    assert.doesNotMatch(message,/LID|Dry-weather|RDII|Storage|controls, pumps|External files|stage series|PRIVATE-HYDROLOGY/);
+    assert(await run.isDisabled()&&await open.isDisabled());
+    assert.equal(await dialog.locator('svg').count(),0);
+    assert.equal(await dialog.locator('small').textContent(),'');
+    for(const extension of ['[INNOVYZE_TEST]\n; empty','[INNOVYZE_TEST]\nPRIVATE-HYDROLOGY value']){
+      await load(icm+'\n'+extension);await wait(/INNOVYZE sections are unsupported/);
+      assert.doesNotMatch(await status.textContent(),/PRIVATE-HYDROLOGY/);
+    }
+    await load('[INNOVYZE_TEST]\n; empty');await wait(/INNOVYZE sections are unsupported/);
+    assert.doesNotMatch(await status.textContent(),/marked as an InfoWorks ICM/);
+    await load('[OPTIONS]\nFLOW_UNITS MGD\n[PATTERNS]\nPRIVATE-HYDROLOGY HOURLY 1');
+    await wait(/Only CMS/);assert.doesNotMatch(await status.textContent(),/Dry-weather|PRIVATE-HYDROLOGY/);
+    await load('[OPTIONS]\nFLOW_UNITS MGD\n[OUTFALLS]\nX 0 TIMESERIES PRIVATE-HYDROLOGY');
+    await wait(/stage series/);assert.doesNotMatch(await status.textContent(),/PRIVATE-HYDROLOGY/);
     await load('[FILES]\nUSE HOTSTART example.hsf');await wait(/External files are unsupported/);assert(await run.isDisabled());
     for(const [model,reason] of [
       [control+'\n[DWF]\nJ1 FLOW 0.010',/Dry-weather flow/],
