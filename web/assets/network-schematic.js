@@ -753,6 +753,12 @@ function declutterLabels(svg){
   }
   const overlaps=(a,b)=>a.left<b.right+padding&&a.right>b.left-padding&&a.top<b.bottom+padding&&a.bottom>b.top-padding;
   const obstacles=Array.from(svg.querySelectorAll('[data-ns-symbol], [data-ns-monitor], [data-ns-structure], [data-ns-verification], [data-ns-survey], [data-ns-detriment]'),el=>el.getBoundingClientRect());
+  // Reserve the published number radius as well as the smaller live dot.
+  for(const dot of svg.querySelectorAll('[data-ns-result-marker]')){
+    const {left,right,top,bottom}=dot.getBoundingClientRect();
+    const x=(left+right)/2,y=(top+bottom)/2;
+    obstacles.push({left:x-10,right:x+10,top:y-10,bottom:y+10,width:20});
+  }
   for(const box of obstacles){
     if(!box.width||!overlaps(box,viewport))continue;
     for(const key of buckets(box)){
@@ -3640,7 +3646,13 @@ function mountSimulationView(){
     if(focused)[...$('nsProfilePlot').querySelectorAll('[tabindex="0"]')].find(item=>item.dataset[kind]===focused.dataset[kind]&&
       item.closest('[data-ns-profile-variant]')?.dataset.nsProfileVariant===variant)?.focus({preventScroll:true});
   }
+  function refreshResultLabels(){
+    const svg=$('nsSvg');
+    for(const label of svg.querySelectorAll('[data-ns-label-suppressed]'))label.removeAttribute('data-ns-label-suppressed');
+    declutterLabels(svg);
+  }
   function removeMarks(){
+    const hadDots=$('nsSvg').querySelector('[data-ns-result-marker]');
     for(const group of groups.values()){
       group.removeAttribute('data-ns-sample');
       showRecordedDirection(group,undefined);
@@ -3649,6 +3661,7 @@ function mountSimulationView(){
       if(group.dataset.nsSimulationLabel){group.setAttribute('aria-label',group.dataset.nsSimulationLabel);delete group.dataset.nsSimulationLabel;}
     }
     groups.clear();
+    if(hadDots)refreshResultLabels();
   }
   function readGroups(){
     groups.clear();
@@ -3679,6 +3692,7 @@ function mountSimulationView(){
     });
   }
   function decorate(rebuild=false){
+    let addedDot=false;
     if(!layer){if(rebuild)groups.clear();return;}
     const extrema=display.value!=='sample';
     if(rebuild||!groups.size)readGroups();
@@ -3729,10 +3743,14 @@ function mountSimulationView(){
       if(!annotation){
         annotation=svgElement('title',{'data-ns-result-value':''});
         group.prepend(annotation);
-        if(match.kind==='node')group.append(svgElement('circle',{'data-ns-result-marker':'',cx:-23,cy:-18,r:6}));
+        if(match.kind==='node'){
+          group.append(svgElement('circle',{'data-ns-result-marker':'',cx:-23,cy:-18,r:6}));
+          addedDot=true;
+        }
       }
       annotation.textContent=text;
     }
+    if(addedDot)refreshResultLabels();
   }
   function reset(message=''){
     invalidateMappedProfile();

@@ -1,4 +1,4 @@
-# Current draft review request · through NET-77
+# Current draft review request · through NET-78
 
 Pending maintainer review. All prior candidate digests below are historical. Verify each row against the exact release head before any decision. These hashes are evidence only. No live control or approval record is changed here.
 
@@ -11,7 +11,7 @@ Pending maintainer review. All prior candidate digests below are historical. Ver
 | web/assets/runtime.release.js | SC-03 | `59124c38e4f282f21f17fd0e2ed86eac27da66010355708a13541a484456b1c5` |
 | web/assets/project-home.js | Source only | `0091eb99c165df8842f437c8a03075c8790e0e2caf363be4e7142e14fb4e99bb` |
 | web/assets/precision-workbench.js | SC-03 | `9d265fcc6403f03f728d848f152ec24f04d4154712feb6ff41f5123a34657994` |
-| web/assets/network-schematic.js | SC-03 | `56eb3c25f0b78df163d83649d68358d16f557cd69b447a7fb68746ba86d34a0b` |
+| web/assets/network-schematic.js | SC-03 | `4b841083f9fb92367385605a387f1a33f84a4bc998f5853a8187aef24fdf338b` |
 | web/assets/simulation-results.js | Source only | `232935043fa811e9c6b260b3476f6766f1ab1764b1ef631559c3446da65f6933` |
 | web/assets/swmm-simulation.js | Source only | `0520a5047a953c951c5e5976589fe248f1f535a5b7948262d89731890710653b` |
 | web/assets/swmm-worker.js | Source only | `9a494a70d1ea4e6c437442aacd3070c4da62b43b726d3dff52bd3e38b031f042` |
@@ -158,3 +158,5 @@ NET-75 adds local editable hit targets and visibly renders up to twelve on-scree
 NET-76 limits the local PNG key to twelve numbered markers on the actual visible geometry, avoids arrows, clarifies direction and neutral compact paths. No new input, destination, persistence or network API. Review still required.
 
 NET-77 uses the on-screen result circle and its colour for node keys, and considers label clearance when placing link keys. These are local SVG presentation changes. Review pending.
+
+NET-78 reserves result marker space during automatic label placement on adding and removing the node layer. No change to source geometry, calculations, local storage or resource access. Awaiting review.
