@@ -69,6 +69,15 @@ def test_disjoint_support_has_no_ratio():
     assert row['legacy_fsat_status'] != 'NA'
 
 
+def test_missing_source_preserves_mapping_instruction():
+    row=run(flows={'DOWN':frame([0,60,120,180,240])})['rows'][0]
+    assert row['common_valid_seconds']==0
+    assert row['balance_ratio'] is None
+    assert row['likely_source']=='UP'
+    assert row['recommendation']=='Map/load the missing flow monitor source(s) before interpreting continuity.'
+    assert row['legacy_fsat_status']=='NA'
+
+
 def test_zero_flow_with_valid_support_is_not_missing():
     row=run(flows={'UP':frame([0,60,120,180,240],0.0),'DOWN':frame([0,60,120,180,240],0.0)})['rows'][0]
     assert row['common_valid_seconds']==240

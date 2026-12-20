@@ -66,6 +66,13 @@ try{
  // Previous saved rows may contain the old diagnostic recommendation.
  await page.evaluate(()=>{const wb=window.__ICM_WORKBENCH__;wb.survey.balance.rows[0].recommendation='Common valid intervals support a diagnostic only';wb.workflow26.render();});
  const savedReport=await page.evaluate(()=>window.__ICM_WORKBENCH__.reportSurveyContents());assert.match(savedReport,/No continuity diagnostic available/);assert.doesNotMatch(savedReport,/Common valid intervals support a diagnostic only/);
+ // Missing-source advice must survive both current and saved zero-support rows.
+ const missingAdvice='Map/load the missing flow monitor source(s) before interpreting continuity.';
+ for(const oldSaved of [false,true]){
+  const result=await page.evaluate(oldSaved=>{const wb=window.__ICM_WORKBENCH__,row=wb.survey.balance.rows[0];row.recommendation='Map/load the missing flow monitor source(s) before interpreting continuity.';row.likely_source='FM01';if(oldSaved)row.rag_reason='Incomplete/unsupported calculation';wb.workflow26.render();const previous=wb.survey.batch,signature=wb.survey.batchSignature;wb.survey.batch={};wb.survey.batchSignature=wb.surveyDependencySignature('complete');const monthly=wb.workflow26.monthlyReportHtml();wb.survey.batch=previous;wb.survey.batchSignature=signature;return {survey:wb.reportSurveyContents(),monthly,screen:document.getElementById('surveyBalanceReviewTable').textContent};},oldSaved);
+  for(const [surface,value] of Object.entries(result))assert(value.includes(missingAdvice),surface+' must preserve missing-source advice');
+  proof.scenarios[oldSaved?'savedMissingSource':'missingSource']={advicePreserved:true};
+ }
  // Compatibility reproduction: old saved evidence/review is retained, never current.
  proof.oldEvidence=await page.evaluate(()=>{const wb=window.__ICM_WORKBENCH__,s=wb.survey,row=s.balance.rows[0],signature=JSON.parse(s.balanceSignature);delete signature.volume_balance_method;s.balanceSignature=JSON.stringify(signature);wb.workflow26.applyReview('balance',wb.workflow26.balanceRowKey(row),row.rag,'Green','Synthetic historical judgement','DE02 reviewer');const state=wb.workflow26.reviewedBalanceState(row);wb.workflow26.render();return {fresh:wb.surveyFresh('balance'),review_current:state.review_current,historical:state.historical_review,reported:state.reviewed,calculated:state.calculated};});
  assert.deepEqual(proof.oldEvidence,{fresh:false,review_current:false,historical:true,reported:'Grey',calculated:'Grey'});

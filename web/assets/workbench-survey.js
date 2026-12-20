@@ -741,7 +741,7 @@
   }
 
   function balanceRecommendation(row) {
-    return row.common_valid_seconds === 0 ? 'No common valid support; no continuity diagnostic is available. Review source data and exclusions.' : (row.recommendation || '—');
+    return row.common_valid_seconds === 0 && /^Common valid intervals support a diagnostic only\b/i.test(row.recommendation || '') ? 'No common valid support; no continuity diagnostic is available. Review source data and exclusions.' : (row.recommendation || '—');
   }
 
   function balanceSupportSuffix(row) {

@@ -1,4 +1,4 @@
-# Current draft review request · through NET-72
+# Current draft review request · through SURVEY-73
 
 Pending maintainer review. All prior candidate digests below are historical. Verify each row against the exact release head before any decision. These hashes are evidence only. No live control or approval record is changed here.
 
@@ -6,7 +6,7 @@ Pending maintainer review. All prior candidate digests below are historical. Ver
 | --- | --- | --- |
 | scripts/build_pages.py | SC-02, SC-06 | `039a2e692b5d2557d270cb3f3c4f1bcb295055a3bd4933acdac67ca03d189719` |
 | web/assets/hydraulic-design.js | SC-01, SC-03 | `e7104a021c896d7c68a51155e2c9e51a8627f6cb17c5226be00055f38be8b729` |
-| web/assets/workflow-26.js | Source only | `7103fb7b9a052db3974864eb7d2e592a572c770d6e6606760ea3b2636ef1ca88` |
+| web/assets/workflow-26.js | Source only | `da9fb89fb30cd0729e236e2adfc89b9dcf2891800e5faa7ac37e57b1fb055704` |
 | web/index.html | Source only | `e74b9d330a23dd26c0a9dd692cebe3d460b33009c235dcda0aa293a99a958142` |
 | web/assets/runtime.release.js | SC-03 | `59124c38e4f282f21f17fd0e2ed86eac27da66010355708a13541a484456b1c5` |
 | web/assets/project-home.js | Source only | `0091eb99c165df8842f437c8a03075c8790e0e2caf363be4e7142e14fb4e99bb` |
@@ -71,7 +71,7 @@ Historical notes follow. SIM-23 and SIM-24 add validated inline surface inputs a
 
 DATA-26 changes local focus restoration in the model checklist. It matches a previously focused option by direct value equality within the local list. No dynamic selector, persistence, permission or network path was introduced. This is a proposed SC-03 review input only.
 
-REPORT-28 changes the HTML report and preview only. The scenario filter now scopes result rows in the embedded comparison audit and current review records alongside the visible table. Local project saves keep the complete reviews. The report continues to identify applied sources, including unselected series, and other report sections have their own settings. The new error text is escaped. No additional input channels, requests, persistence or third-party components. Review both SC-03 sources together with web/assets/workbench-survey.js (SHA-256 948a2527f4c061fb3c8565b7c28c12a411d4c96c1439b8b6aec7af9cf6090d96), which uses the captured local result scope for readiness. Chart export requires a matching completed render and current result identity. This assessment grants no approval.
+REPORT-28 changes the HTML report and preview only. The scenario filter now scopes result rows in the embedded comparison audit and current review records alongside the visible table. Local project saves keep the complete reviews. The report continues to identify applied sources, including unselected series, and other report sections have their own settings. The new error text is escaped. No additional input channels, requests, persistence or third-party components. Review both SC-03 sources together with web/assets/workbench-survey.js (SHA-256 bb981abd76f8a5afc1fbbef306f8222a945395289af5628b10811ac03a6b8cec), which uses the captured local result scope for readiness. Chart export requires a matching completed render and current result identity. This assessment grants no approval.
 
 ## Historical checkpoints
 
@@ -81,7 +81,7 @@ Historical scope was the three inputs below. Use the current review table above 
 
 | Changed input | SHA-256 | Review requested |
 |---|---|---|
-| web/assets/workflow-26.js | Source only | `7103fb7b9a052db3974864eb7d2e592a572c770d6e6606760ea3b2636ef1ca88` |
+| web/assets/workflow-26.js | Source only | `da9fb89fb30cd0729e236e2adfc89b9dcf2891800e5faa7ac37e57b1fb055704` |
 | web/index.html | `351b16990c65f3ef389f373d36b56453d3d69ead07f99a5d4b545f919c2ed1a4` | Network-capable source. The only change since c086b9f removes the Home offline controls and explanatory text. |
 | scripts/build_pages.py | `039a2e692b5d2557d270cb3f3c4f1bcb295055a3bd4933acdac67ca03d189719` | SC-02 and SC-06 evidence. Drops the offline controls script, version binding for that script and offline staging. Existing integrity manifest production and confidentiality checks stay in place. |
 | web/assets/precision-workbench.js | `f5b1b635bb35727a760b579a18052ffd705b9deaa4e32da7e02e4bdec4f93643` | Network-capable source and SC-03 evidence. Report options now use applied models, typed source keys and Option text. No request, upload, persistence or worker transport was added. |
@@ -150,3 +150,5 @@ SURVEY-68 changes the local weekly balance table presentation. Narrow panels rep
 REVIEW-71 changes local review, action and report wording when common support is zero. The workflow-26.js changes use existing local rows and escaped text. No new requests, storage, source identifiers or URL construction. Detriment keyboard handling uses existing local focus targets and escaped asset names. No approval granted.
 
 NET-72 review proposal. The PNG path clones the existing in-page diagram, reads sample styles, adds provenance as SVG text nodes, uses existing first-party font support and creates temporary Blob URLs for a local image and explicit download. Both URLs have cleanup paths. No imported strings form executable content or network destinations. Captures contain project information and must be treated like their sources. Display routes and camera fitting do not update imported asset coordinates. No new dependencies, storage, external services or CSP changes. The Pages interaction suite adds the synthetic capture regression under both existing browsers with unchanged permissions. Requires workflow and SC-03 maintainer review.
+
+SURVEY-73 narrows the historical wording repair to zero-support rows with an obsolete diagnostic recommendation. Other engine advice, in particular missing-source instructions, remains escaped and intact. The added match uses a fixed anchored literal. No new destinations or data channels.
