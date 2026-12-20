@@ -38,8 +38,15 @@ async function initialize() {
   return proj4(bng, etrs89);
 }
 
-addEventListener('message', async ({data}) => {
-  const points = data?.points;
+addEventListener('message', async (event) => {
+  // Only the dedicated worker's owner may supply coordinates. Dedicated worker
+  // messages normally have an empty origin and no source or transferred ports.
+  if (typeof DedicatedWorkerGlobalScope === 'undefined' ||
+      !(self instanceof DedicatedWorkerGlobalScope) ||
+      !(event instanceof MessageEvent) || !event.isTrusted ||
+      (event.origin !== '' && event.origin !== self.location.origin) ||
+      event.source !== null || event.ports.length !== 0) return;
+  const points = event.data?.points;
   if (!(points instanceof Float64Array) || points.length < 2 || points.length > 12000 || points.length % 2) {
     postMessage({error:'Invalid coordinate batch.'});
     return;

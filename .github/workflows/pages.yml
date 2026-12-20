@@ -32,6 +32,8 @@ jobs:
           node-version: '22'
       - name: Install reference engine dependencies
         run: python -m pip install -e . pytest
+      - name: Verify dedicated coordinate worker isolation
+        run: node web/tests/coordinate-worker-unit.mjs
       - name: Enforce mandatory data confidentiality
         run: |
           python scripts/verify_data_confidentiality.py
