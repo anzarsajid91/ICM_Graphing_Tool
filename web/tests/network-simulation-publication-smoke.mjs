@@ -12,7 +12,7 @@ const guard=installPrivacyGuard(context,base,{canaries:['SYNTHETIC-PRIVATE-SIM',
 const page=await context.newPage(),errors=[];
 page.on('pageerror',error=>errors.push(error.message));
 const panel=page.locator('#tab-simulation-results'),status=page.locator('#hbResultImportStatus');
-const fixture='Time,00127.B,00129.C\r\n,L/s,L/s\r\n2025-01-01 00:00:00,0,1200\r\n'+
+const fixture='Time,00127.B,B.1\r\n,L/s,L/s\r\n2025-01-01 00:00:00,0,1200\r\n'+
   '2025-01-01 00:07:00,#N/A,500\r\n2025-01-01 00:15:00,-400,1000\r\n';
 const upload=(name,text)=>panel.getByLabel('Local results CSV').setInputFiles({name,mimeType:'text/csv',buffer:Buffer.from(text)});
 
@@ -57,8 +57,8 @@ try {
   await panel.getByRole('button',{name:'Mapping 2 Remove'}).click();
   await panel.getByRole('button',{name:'Add mapped column'}).click();
   await panel.getByLabel('Mapping 3 CSV column number').fill('3');
-  await panel.getByLabel('Mapping 3 Node or upstream ID').fill('00129');
-  await panel.getByLabel('Mapping 3 Link suffix').fill('C');
+  await panel.getByLabel('Mapping 3 Node or upstream ID').fill('B');
+  await panel.getByLabel('Mapping 3 Link suffix').fill('1');
   const submit=panel.getByRole('button',{name:'Index simulation results'});
   await submit.click();
   await status.filter({hasText:'3 timestamps indexed for 2 result series'}).waitFor();
@@ -117,6 +117,28 @@ try {
   const baseline=await capture(),{svg}=baseline;
   assert.match(baseline.visibleText,/1\. Link 00127\.1/);
   assert.match(svg,/data-ns-capture-reference="1"/);
+  assert.match(baseline.visibleText,/2\. Link B\.1 · Flow · Baseline 1 m³\/s · Proposal 1 m³\/s/);
+  const references=await page.evaluate(text=>{
+    const doc=new DOMParser().parseFromString(text,'image/svg+xml');
+    const viewport=document.querySelector('#nsSvg').getBoundingClientRect();
+    const refs=[...doc.querySelectorAll('[data-ns-capture-reference]')].map(mark=>({
+      number:mark.getAttribute('data-ns-capture-reference'),x:Number(mark.getAttribute('cx')),y:Number(mark.getAttribute('cy'))
+    }));
+    const groups=[...document.querySelectorAll('#nsSvg [data-ns-edge][data-ns-sample]')];
+    return refs.map(ref=>({ ...ref, distances:groups.map(group=>{
+      const wire=group.querySelector('[data-ns-wire]'),matrix=wire.getScreenCTM(),length=wire.getTotalLength();
+      let distance=Infinity;
+      for(let i=0;i<=1000;i++){
+        const point=wire.getPointAtLength(length*i/1000).matrixTransform(matrix);
+        distance=Math.min(distance,Math.hypot(point.x-viewport.left-ref.x,point.y-viewport.top-ref.y));
+      }
+      return {reading:group.querySelector('[data-ns-result-value]').textContent,distance};
+    })}));
+  },svg);
+  assert.equal(references.length,2);
+  assert(Math.hypot(references[0].x-references[1].x,references[0].y-references[1].y)>=24);
+  assert(references[0].distances.some(item=>item.distance<2&&item.reading.includes('Baseline -0.4 m³/s')));
+  assert(references[1].distances.some(item=>item.distance<2&&item.reading.includes('Baseline 1 m³/s')));
   await assertWireColor(baseline.download,[51,119,125]);
   assert.match(svg,/SYNTHETIC-PRIVATE-SIM/);assert.match(svg,/Capacity proposal/);
   assert.match(svg,/2025-01-01 00:15:00/);assert.match(svg,/Flow · Baseline \(m³\/s\)/);
@@ -164,7 +186,7 @@ try {
     path.getPointAtLength=t=>new DOMPoint(v.left-100+t,v.top+70-t);
   });
   const offscreen=await capture();
-  assert.doesNotMatch(offscreen.svg,/data-ns-capture-reference=/);
+  assert.equal((offscreen.svg.match(/data-ns-capture-reference=/g)||[]).length,1);
   assert.doesNotMatch(offscreen.visibleText,/Link 00127\.1 · Flow/);
   await page.evaluate(()=>{
     const path=document.querySelector('#nsSvg [data-ns-edge][data-ns-sample] [data-ns-wire]');
@@ -189,6 +211,7 @@ try {
   if(process.env.ICM_EVIDENCE_DIR){
     await fs.mkdir(process.env.ICM_EVIDENCE_DIR,{recursive:true});
     await baseline.download.saveAs(process.env.ICM_EVIDENCE_DIR+'/simulation-publication-'+engine+'.png');
+    await baseline.download.saveAs(process.env.ICM_EVIDENCE_DIR+'/simulation-multiple-readings-'+engine+'.png');
     await page.locator('#nsCanvas').screenshot({path:process.env.ICM_EVIDENCE_DIR+'/simulation-viewport-'+engine+'.png'});
   }
   // The reviewed direction changes arrows and must not be described as topology only.

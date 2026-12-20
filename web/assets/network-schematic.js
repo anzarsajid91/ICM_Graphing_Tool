@@ -1738,8 +1738,11 @@ async function capture(){
       (selectionKind==='edge'?group.dataset.nsEdge:group.dataset.nsNode)===selected);
     if(selectedIndex>0)groups.unshift(...groups.splice(selectedIndex,1));
     const edgeNames=new Map(network.edges.map(edge=>[edge.id,edge.name])),markers=[],readings=[];
-    const arrows=[...live.querySelectorAll('[data-ns-direction],[data-ns-recorded-direction]')].filter(arrow=>getComputedStyle(arrow).display!=='none').map(arrow=>{
-      const bounds=arrow.getBoundingClientRect();return {left:bounds.left-viewport.left,right:bounds.right-viewport.left,top:bounds.top-viewport.top,bottom:bounds.bottom-viewport.top};
+    const obstacles=[...live.querySelectorAll('[data-ns-direction],[data-ns-recorded-direction],[data-ns-label],[data-ns-edge-label]')].filter(item=>{
+      const style=getComputedStyle(item);
+      return style.display!=='none'&&style.visibility!=='hidden';
+    }).map(item=>{
+      const bounds=item.getBoundingClientRect();return {label:item.tagName==='text',left:bounds.left-viewport.left,right:bounds.right-viewport.left,top:bounds.top-viewport.top,bottom:bounds.bottom-viewport.top};
     });
     let omitted=0,limited=false;
     for(const group of groups){
@@ -1761,8 +1764,12 @@ async function capture(){
           }
         }
       }else if(!isEdge){
-        const bounds=group.getBoundingClientRect();
-        candidates=[{x:(bounds.left+bounds.right)/2-viewport.left,y:(bounds.top+bounds.bottom)/2-viewport.top}];
+        // Labels and leaders can extend arbitrarily far from the asset.
+        const dot=group.querySelector('[data-ns-result-marker]');
+        if(!dot)continue;
+        const bounds=dot.getBoundingClientRect(),style=getComputedStyle(dot);
+        candidates=[{x:(bounds.left+bounds.right)/2-viewport.left,y:(bounds.top+bounds.bottom)/2-viewport.top,
+          fill:style.fill,stroke:style.stroke,ink:group.dataset.nsSample==='missing'?'#182732':'#fff'}];
       }
       candidates=candidates.filter(point=>point.x>=markerRadius&&point.y>=markerRadius&&
         point.x<=d.width-markerRadius&&point.y<=d.height-markerRadius);
@@ -1771,8 +1778,8 @@ async function capture(){
       const middle=(candidates.length-1)/2;
       candidates=candidates.map((point,index)=>({...point,distance:Math.abs(index-middle)})).sort((a,b)=>a.distance-b.distance);
       const point=candidates.find(candidate=>markers.every(marker=>Math.hypot(marker.x-candidate.x,marker.y-candidate.y)>=markerRadius*2+4)&&
-        arrows.every(arrow=>candidate.x+markerRadius<arrow.left||candidate.x-markerRadius>arrow.right||
-          candidate.y+markerRadius<arrow.top||candidate.y-markerRadius>arrow.bottom));
+        obstacles.every(box=>(!isEdge&&box.label)||candidate.x+markerRadius<box.left||candidate.x-markerRadius>box.right||
+          candidate.y+markerRadius<box.top||candidate.y-markerRadius>box.bottom));
       if(!point){omitted++;continue;}
       const id=isEdge?group.dataset.nsEdge:group.dataset.nsNode,number=readings.length+1;
       markers.push({...point,number});
@@ -1787,8 +1794,8 @@ async function capture(){
     const paper=svgElement('svg',{xmlns:NS,width:d.width,height,viewBox:`0 0 ${d.width} ${height}`,'font-family':'Inter, system-ui, sans-serif'});
     paper.append(svgElement('rect',{width:d.width,height,fill:'#fff'}),scene);
     for(const marker of markers){
-      paper.append(svgElement('circle',{'data-ns-capture-reference':marker.number,cx:marker.x,cy:marker.y,r:markerRadius,fill:'#fff',stroke:'#182732','stroke-width':1.5}),
-        svgElement('text',{x:marker.x,y:marker.y+4,'text-anchor':'middle','font-size':11,'font-weight':700,fill:'#182732'},String(marker.number)));
+      paper.append(svgElement('circle',{'data-ns-capture-reference':marker.number,cx:marker.x,cy:marker.y,r:markerRadius,fill:marker.fill||'#fff',stroke:marker.stroke||'#182732','stroke-width':1.5}),
+        svgElement('text',{x:marker.x,y:marker.y+4,'text-anchor':'middle','font-size':11,'font-weight':700,fill:marker.ink||'#182732'},String(marker.number)));
     }
     let y=d.height+20;
     for(const line of lines){paper.append(svgElement('text',{x:16,y,'font-size':12,fill:'#182732'},line));y+=18;}
