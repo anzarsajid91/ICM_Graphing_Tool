@@ -33,6 +33,7 @@ try {
   await page.click('#nsLongSection');await page.selectOption('#nsRouteStart','00127');await page.selectOption('#nsRouteEnd','E');
   await page.selectOption('#nsRouteBranch select',await page.evaluate(()=>ICMNetworkSchematic.snapshot().edges.find(e=>e.name==='B.1').id));await page.click('#nsOpenProfile');
   assert.match(await page.locator('#nsProfileRows').innerText(),/100 → 220/);await page.locator('#nsProfilePlot').scrollIntoViewIfNeeded();
+  if(process.env.ICM_EVIDENCE_DIR)await page.locator('#nsProfilePlot').screenshot({path:process.env.ICM_EVIDENCE_DIR+'/simulation-profile-'+engine+'.png'});
   await page.getByRole('tab',{name:'Simulation results'}).click();
   await upload('synthetic-link-flow.csv',fixture.replaceAll('00127.B','00127.1'));
   await panel.getByText('Preview ready.',{exact:false}).waitFor();
@@ -90,13 +91,14 @@ try {
     },svg);
     assert.equal(download.suggestedFilename(),'hydra-simulation-capture.png');
     assert((await fs.stat(await download.path())).size>0);
-    return {download,svg,results};
+    const visibleText=await page.evaluate(text=>[...new DOMParser().parseFromString(text,'image/svg+xml').querySelectorAll('text')].map(node=>node.textContent).join(' '),svg);
+    return {download,svg,results,visibleText};
   };
   // Inspect pixels in the mapped link's actual geometry, independent of SVG attributes.
   const wire=page.locator('[data-ns-edge]').filter({has:page.locator('[data-ns-result-value]',{hasText:'Baseline -0.4 m³/s · Proposal -0.9 m³/s'})}).locator('[data-ns-wire]').first();
   const bounds=await wire.boundingBox(),viewport=await page.locator('#nsCanvas').boundingBox();
   assert(bounds&&viewport);
-  const assertWireColor=async(download,rgb)=>{
+  const assertWireColor=async(download,rgb,area=bounds,canvasBounds=viewport)=>{
     const encoded=(await fs.readFile(await download.path())).toString('base64');
     const pixels=await page.evaluate(async({encoded,bounds,viewport,rgb})=>{
       const img=new Image();img.src='data:image/png;base64,'+encoded;await img.decode();
@@ -109,7 +111,7 @@ try {
       const data=ctx.getImageData(x,y,right-x,bottom-y).data;let count=0;
       for(let i=0;i<data.length;i+=4)if(data[i]===rgb[0]&&data[i+1]===rgb[1]&&data[i+2]===rgb[2])count++;
       return count;
-    },{encoded,bounds,viewport,rgb});
+    },{encoded,bounds:area,viewport:canvasBounds,rgb});
     assert(pixels>=4,'Mapped link must contain the exact legend colour in the downloaded PNG');
   };
   const baseline=await capture(),{svg}=baseline;
@@ -118,6 +120,13 @@ try {
   assert.match(svg,/2025-01-01 00:15:00/);assert.match(svg,/Flow · Baseline \(m³\/s\)/);
   assert.match(svg,/matched assets have a sample/);assert.match(svg,/Displayed layer · Baseline · Instantaneous sample/);
   assert.match(svg,/A trace fades unmatched assets outside it/);
+  assert.match(baseline.visibleText,/Link 00127\.1 · Flow · Baseline -0\.4 m³\/s · Proposal -0\.9 m³\/s/);
+  assert.match(baseline.visibleText,/Grey links have no displayed result/);
+  assert.doesNotMatch(baseline.visibleText,/retain their schematic styling|Signs are available in asset labels/);
+  assert.doesNotMatch(baseline.visibleText,/Signs are available in asset labels/);
+  const unmatched=page.locator('#nsSvg [data-ns-edge]:not([data-ns-sample])').filter({has:page.locator('[data-ns-wire]')});
+  const neutral=await unmatched.evaluateAll(groups=>groups.map(group=>({opacity:getComputedStyle(group).opacity,wire:group.querySelector('[data-ns-wire]')})).filter(item=>item.opacity==='1').map(item=>{const r=item.wire.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};}).find(r=>r.width>10));
+  assert(neutral);await assertWireColor(baseline.download,[131,146,155],neutral,await page.locator('#nsCanvas').boundingBox());
   assert.match(svg,/Viewport scope/);assert.doesNotMatch(svg,/Asset properties|nsDrawer|nsPopup/);assert.doesNotMatch(svg,/All years · Observed/);
   assert.doesNotMatch(svg,/data-ns-selection|data-ns-bend|data-ns-add-bend/);
   assert.match(svg,/data-ns-sample="[0-4]"/);assert.match(svg,/stroke: rgb\(/);
@@ -128,6 +137,7 @@ try {
   await assertWireColor(proposal.download,[38,92,158]);
   assert.match(proposal.svg,/2025-01-01 00:15:00/);
   assert.match(proposal.svg,/Displayed layer · Proposal · Instantaneous sample/);
+  assert.match(proposal.visibleText,/Link 00127\.1 · Flow · Baseline -0\.4 m³\/s · Proposal -0\.9 m³\/s/);
   assert.match(proposal.svg,/Flow · Proposal \(m³\/s\)/);
   assert(proposal.results.some(result=>measured(result)&&result.band==='0'));
   if(process.env.ICM_EVIDENCE_DIR){
@@ -138,11 +148,28 @@ try {
   await page.locator('#nsSimulationStamp').getByText('2025-01-01 00:07:00',{exact:false}).waitFor();
   const missing=await capture();
   assert.match(missing.svg,/2025-01-01 00:07:00/);
+  assert.match(missing.visibleText,/Link 00127\.1 · Flow · Baseline Missing sample · Proposal Missing sample/);
   assert.doesNotMatch(missing.svg,/2025-01-01 00:15:00/);
   assert.match(missing.svg,/Displayed layer · Proposal · Instantaneous sample/);
   assert.match(missing.svg,/Flow · Proposal \(m³\/s\)/);
   assert(missing.results.some(result=>result.band==='missing'&&
     result.text?.includes('Baseline Missing sample · Proposal Missing sample')));
+  // A horizontal or vertical link can have a zero-sized bounding dimension.
+  // Long unbroken identifiers and readings must wrap without losing characters.
+  const longReading='W'.repeat(600);
+  await page.evaluate(value=>{
+    const group=document.querySelector('#nsSvg [data-ns-edge][data-ns-sample]');
+    group.querySelector('[data-ns-result-value]').textContent=value;
+    const viewport=document.querySelector('#nsSvg').getBoundingClientRect();
+    group.getBoundingClientRect=()=>({left:viewport.left+10,right:viewport.left+100,top:viewport.top+10,bottom:viewport.top+10,width:90,height:0});
+  },longReading);
+  const longCapture=await capture();
+  assert(longCapture.visibleText.replaceAll(' ','').includes(longReading));
+  const wrapped=await page.evaluate(text=>{
+    const doc=new DOMParser().parseFromString(text,'image/svg+xml');
+    return [...doc.querySelectorAll('text')].filter(node=>node.textContent.includes('WWWW')).map(node=>node.textContent);
+  },longCapture.svg);
+  assert(wrapped.length>1,'Long unbroken reading must wrap across lines');
   if(process.env.ICM_EVIDENCE_DIR){
     await fs.mkdir(process.env.ICM_EVIDENCE_DIR,{recursive:true});
     await baseline.download.saveAs(process.env.ICM_EVIDENCE_DIR+'/simulation-publication-'+engine+'.png');

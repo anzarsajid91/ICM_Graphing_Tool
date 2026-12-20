@@ -1,4 +1,4 @@
-# Current draft review request · through SURVEY-73
+# Current draft review request · through NET-75
 
 Pending maintainer review. All prior candidate digests below are historical. Verify each row against the exact release head before any decision. These hashes are evidence only. No live control or approval record is changed here.
 
@@ -11,7 +11,7 @@ Pending maintainer review. All prior candidate digests below are historical. Ver
 | web/assets/runtime.release.js | SC-03 | `59124c38e4f282f21f17fd0e2ed86eac27da66010355708a13541a484456b1c5` |
 | web/assets/project-home.js | Source only | `0091eb99c165df8842f437c8a03075c8790e0e2caf363be4e7142e14fb4e99bb` |
 | web/assets/precision-workbench.js | SC-03 | `9d265fcc6403f03f728d848f152ec24f04d4154712feb6ff41f5123a34657994` |
-| web/assets/network-schematic.js | SC-03 | `befeb33c55fb91f0a35c4b201691d4f4ff395f4dbd796aa5590e9cbd36365d2c` |
+| web/assets/network-schematic.js | SC-03 | `a17388c6a4e3cbc9818414c989f2c7d7424a049b1a943d205e0f174c01b61484` |
 | web/assets/simulation-results.js | Source only | `232935043fa811e9c6b260b3476f6766f1ab1764b1ef631559c3446da65f6933` |
 | web/assets/swmm-simulation.js | Source only | `0520a5047a953c951c5e5976589fe248f1f535a5b7948262d89731890710653b` |
 | web/assets/swmm-worker.js | Source only | `9a494a70d1ea4e6c437442aacd3070c4da62b43b726d3dff52bd3e38b031f042` |
@@ -152,3 +152,5 @@ REVIEW-71 changes local review, action and report wording when common support is
 NET-72 review proposal. The PNG path clones the existing in-page diagram, reads sample styles, adds provenance as SVG text nodes, uses existing first-party font support and creates temporary Blob URLs for a local image and explicit download. Both URLs have cleanup paths. No imported strings form executable content or network destinations. Captures contain project information and must be treated like their sources. Display routes and camera fitting do not update imported asset coordinates. No new dependencies, storage, external services or CSP changes. The Pages interaction suite adds the synthetic capture regression under both existing browsers with unchanged permissions. Requires workflow and SC-03 maintainer review.
 
 SURVEY-73 narrows the historical wording repair to zero-support rows with an obsolete diagnostic recommendation. Other engine advice, in particular missing-source instructions, remains escaped and intact. The added match uses a fixed anchored literal. No new destinations or data channels.
+
+NET-75 adds local editable hit targets and visibly renders up to twelve on-screen mapped readings in the downloaded PNG. The capture uses SVG text nodes and existing local object URLs. The explicit file now shows values formerly confined to tooltips. Treat exported data as confidential. No new runtime requests or storage. The browser workflow also exercises an actual label drag using synthetic local inputs. Source and workflow approval still required.

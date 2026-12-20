@@ -509,6 +509,7 @@ jobs:
             ICM_BROWSER="$engine" node web/tests/network-publication-review.mjs
             ICM_BROWSER="$engine" node web/tests/network-detail-levels-smoke.mjs
             ICM_BROWSER="$engine" node web/tests/network-simulation-publication-smoke.mjs
+            ICM_BROWSER="$engine" node web/tests/network-edit-label-smoke.mjs
             ICM_BROWSER="$engine" node web/tests/per-series-units-smoke.mjs
             ICM_BROWSER="$engine" node web/tests/network-alternate-route-regression.mjs
             ICM_BROWSER="$engine" node web/tests/detriment-decision-export-smoke.mjs

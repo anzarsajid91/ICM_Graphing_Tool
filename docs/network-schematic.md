@@ -172,9 +172,21 @@ saved views, snapshots and evidence. Imported source files and exported copies
 remain available. Use **Edit network → Undo** to restore the cleared map before
 reloading. Unlock a locked map under **Tools → Layout** before clearing it.
 
-**Capture PNG** exports the visible canvas at twice its screen resolution, including
-the currently visible portion of the open evidence table. Pan/zoom/Fit first to
-frame the desired overview. **Export evidence CSV** includes source fingerprints,
+**Save as PNG** captures the visible canvas at twice its screen resolution.
+Use Fit or pan and zoom to frame the relevant assets before saving. With no
+simulation layer, the capture includes the visible part of the evidence table.
+
+With simulation playback active, choose the displayed layer and sample first.
+Wait for loading to finish. The PNG identifies the scenario, revision, clock
+or envelope, legend and coverage. It omits the inspector and lists up to 12
+visible mapped readings. Check the printed scope when a link extends beyond
+the viewport. A solid grey link has no displayed result. A missing sample on a
+mapped link uses a dashed line. Neither means zero flow. When comparing runs,
+read the signed values and the plotted layer together. A negative sample alone
+does not establish the modeller’s sign convention. Nominal arrows describe
+connectivity unless a reviewed flow direction is explicitly shown.
+
+**Export evidence CSV** includes source fingerprints,
 thresholds, counting basis, coverage and original applied calculation settings;
 stale results are explicitly marked as previous evidence.
 

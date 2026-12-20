@@ -236,6 +236,7 @@
 #nsWorkbench [data-ns-sample="4"]{--ns-sample-ink:#a32853}
 #nsWorkbench [data-ns-sample="missing"]{--ns-sample-ink:#627385}
 #nsWorkbench .ns-simulation-legend [data-ns-sample]::before{display:inline-block;width:.7em;height:.7em;margin-inline-end:.4em;border-radius:50%;background:var(--ns-sample-ink);content:""}
+#nsWorkbench #nsSvg[data-ns-simulation-active] [data-ns-edge]:not([data-ns-sample]) [data-ns-wire]{stroke:#83929b}
 #nsWorkbench #nsSvg[data-ns-simulation-active] [data-ns-sample]{opacity:1!important}
 #nsWorkbench #nsSvg [data-ns-sample] [data-ns-wire]{stroke:var(--ns-sample-ink);stroke-width:4}
 #nsWorkbench #nsSvg [data-ns-edge][data-ns-sample="missing"] [data-ns-wire]{stroke-dasharray:3 4}
