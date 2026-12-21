@@ -17,7 +17,11 @@ try {
   await page.click('#nsEdit');
   const id=await page.evaluate(()=>ICMNetworkSchematic.snapshot().edges.find(e=>e.name==='B.1').id);
   const edge=page.locator('[data-ns-edge]').filter({has:page.locator('[data-ns-edge-label]',{hasText:'B.1'})});
-  const label=edge.locator('[data-ns-edge-label]');await label.scrollIntoViewIfNeeded();
+  const label=edge.locator('[data-ns-edge-label]');
+  // Edit mode rebuilds the SVG. Resolve the current hit target through Playwright's
+  // actionability checks so a redraw during scrolling cannot leave a detached label.
+  const target=await page.evaluate(id=>'[data-ns-edge-label-hit="'+CSS.escape(id)+'"]',id);
+  await page.locator(target).hover({trial:true});
   const read=()=>page.evaluate(id=>{const edge=[...document.querySelectorAll('[data-ns-edge]')].find(e=>e.dataset.nsEdge===id),label=edge.querySelector('[data-ns-edge-label]');return {x:Number(label.getAttribute('x')),y:Number(label.getAttribute('y')),path:edge.querySelector('[data-ns-wire]').getAttribute('d')};},id);
   const before=await read(),box=await label.boundingBox();assert(box);
   const hit={x:box.x+box.width/2,y:box.y+box.height/2};
