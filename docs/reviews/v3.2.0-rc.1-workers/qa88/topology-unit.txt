@@ -1,0 +1,1 @@
+NETWORK_PROJECTION_CONTRACT_PASS: matched101-node ownership, monitor retention, controls-in-reaches, nominal reachability and crossing-reducing hierarchy

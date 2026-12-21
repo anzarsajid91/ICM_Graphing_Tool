@@ -1,0 +1,2 @@
+DATA_CONFIDENTIALITY_NETWORK_PASS: 37 requests; zero violations.
+NETWORK DETAIL LEVELS PASS {"detailed":101,"simplified":14,"engineering":14,"strategic":11,"system":9}
