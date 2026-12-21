@@ -133,6 +133,12 @@ async function handle(message){
 }
 
 self.addEventListener('message',event=>{
+  // Dedicated worker messages can have an empty origin. Reject other channels before reading data.
+  if (typeof DedicatedWorkerGlobalScope === 'undefined' ||
+      !(self instanceof DedicatedWorkerGlobalScope) ||
+      !(event instanceof MessageEvent) || !event.isTrusted ||
+      (event.origin !== '' && event.origin !== self.location.origin) ||
+      event.source !== null || event.ports.length !== 0) return;
   const message=event.data||{};
   queue=queue.then(()=>handle(message)).catch(error=>fail(message.id,error));
 });

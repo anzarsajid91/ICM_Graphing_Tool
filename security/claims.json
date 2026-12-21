@@ -128,8 +128,8 @@
     }
   ],
   "evidence_sha256": {
-    "web/assets/analysis-worker.js": "adb36e7e3384a0dd171b11964fe4502851c479c777f3c7c5f8dc6a553111a2eb",
-    "web/assets/fastpath-worker.js": "3ceb0560eca8035a05c1d45c5687bd094740e13e3d3a3a96cc550c1cbbe516ef",
+    "web/assets/analysis-worker.js": "9db44d9eeeb1278a1306a87740e84154bf362f0bf94d58d7ffcf0ce1f912a3e3",
+    "web/assets/fastpath-worker.js": "b39bc669acb6cc2041d4660335e5c6ccbc3f01100229dee001b2f680a70e8c60",
     "SECURITY.md": "480b6a91a72ec28bb80f0a92d05e77d24d01e7fdf370f1270c41cc30a4f1bcdb",
     "scripts/build_pages.py": "039a2e692b5d2557d270cb3f3c4f1bcb295055a3bd4933acdac67ca03d189719",
     "web/vendor/manifest.json": "8afec6959d30577aafafb2e6dc30adfee8446d10407a02f59b0c7e8d0681a123",

@@ -14,6 +14,12 @@ function reply(id,result){self.postMessage({type:'result',id:id,ok:true,result:r
 function fail(id,error){self.postMessage({type:'result',id:id,ok:false,error:String(error&&error.message||error),stack:String(error&&error.stack||'')});}
 
 self.addEventListener('message',function(event){
+  // Dedicated worker messages can have an empty origin. Reject other channels before reading data.
+  if (typeof DedicatedWorkerGlobalScope === 'undefined' ||
+      !(self instanceof DedicatedWorkerGlobalScope) ||
+      !(event instanceof MessageEvent) || !event.isTrusted ||
+      (event.origin !== '' && event.origin !== self.location.origin) ||
+      event.source !== null || event.ports.length !== 0) return;
   const message=event.data||{},id=message.id;
   try{
     if(message.type==='ping')return reply(id,{ready:Boolean(self.ICMFastPathCore),buildToken:BUILD_TOKEN});

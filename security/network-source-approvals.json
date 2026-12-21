@@ -9,16 +9,16 @@
       "review": "SEC-81 at d90f46e. The fixed relative bulk converter link opens an isolated tab. CSP and the first-party staged asset list remain. No imported content is part of the link."
     },
     "web/assets/analysis-worker.js": {
-      "sha256": "adb36e7e3384a0dd171b11964fe4502851c479c777f3c7c5f8dc6a553111a2eb",
-      "review": "Reviewed fetch/importScripts load only the same-origin pinned Python runtime, fixed manifest and fixed Python module paths. Input bytes are written to browser-local Pyodide FS; results use worker postMessage."
+      "sha256": "9db44d9eeeb1278a1306a87740e84154bf362f0bf94d58d7ffcf0ce1f912a3e3",
+      "review": "SEC-87, 731b6f8. Before reading data, require a trusted dedicated worker event with empty or same origin, null source and no ports. No new destinations or retention. Reviewed fetch/importScripts load only the same-origin pinned Python runtime, fixed manifest and fixed Python module paths. Input bytes are written to browser-local Pyodide FS; results use worker postMessage."
     },
     "web/assets/app.js": {
       "sha256": "8529e0675902bfaf5670b5cd24e288ce2f0aeb828a8c25c76b063835c7d43b6e",
       "review": "Legacy unused source downloads Python runtime and fixed engine files only and uses local blob exports. It is not referenced by the deployed index."
     },
     "web/assets/fastpath-worker.js": {
-      "sha256": "3ceb0560eca8035a05c1d45c5687bd094740e13e3d3a3a96cc550c1cbbe516ef",
-      "review": "Reviewed importScripts resolves the fixed fastpath-core.js asset with release token; parsing and results remain within browser workers."
+      "sha256": "b39bc669acb6cc2041d4660335e5c6ccbc3f01100229dee001b2f680a70e8c60",
+      "review": "SEC-87, 731b6f8. Before reading data, require a trusted dedicated worker event with empty or same origin, null source and no ports. No new destinations or retention. Reviewed importScripts resolves the fixed fastpath-core.js asset with release token; parsing and results remain within browser workers."
     },
     "web/assets/simulation-results.js": {
       "sha256": "232935043fa811e9c6b260b3476f6766f1ab1764b1ef631559c3446da65f6933",
