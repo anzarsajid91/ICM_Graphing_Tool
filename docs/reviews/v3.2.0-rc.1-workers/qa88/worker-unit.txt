@@ -1,0 +1,2 @@
+fastpath-worker.js channel checks passed
+analysis-worker.js channel checks passed

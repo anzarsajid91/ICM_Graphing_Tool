@@ -1,0 +1,133 @@
+DATA_CONFIDENTIALITY_NETWORK_PASS: 176 requests; zero violations.
+{
+  "browserName": "firefox",
+  "browser": "141.0",
+  "url": "http://127.0.0.1:8987/",
+  "version": "f6748739f1198c459389bbf894bdee9d682e1174",
+  "workerResources": [
+    "/assets/fastpath-worker.js?v=f6748739f1198c459389bbf894bdee9d682e1174",
+    "/assets/analysis-worker.js?v=f6748739f1198c459389bbf894bdee9d682e1174"
+  ],
+  "source": [
+    {
+      "name": "SYNTHETIC-ENGINEERING-SEC87.csv",
+      "hash": "7a755d3b788931c1d57102f1429a788ad96260609558d89ca43d5b14545a1e02",
+      "format": "tabular_csv",
+      "rows": 3,
+      "reconciliation": {
+        "status": "matched",
+        "mismatches": []
+      },
+      "canonical": {
+        "flow": {
+          "values": [
+            0.125,
+            0.25,
+            0.375
+          ],
+          "unit": "m\u00b3/s"
+        }
+      },
+      "preview": {
+        "flow": {
+          "values": [
+            0.125,
+            0.25,
+            0.375
+          ],
+          "unit": "m\u00b3/s"
+        }
+      },
+      "timing": {
+        "t0": 822,
+        "t1": 855,
+        "t2": 906,
+        "t3": 906,
+        "t4": 1701,
+        "t5": 1707,
+        "t6": 32129
+      }
+    },
+    {
+      "name": "SYNTHETIC-ENGINEERING-SEC87.fdv",
+      "hash": "d58e71e3321575f8f1887e021447e04d7e5678b8c0002c477d9c104e449c5a8d",
+      "format": "fdv_ascii",
+      "rows": 3,
+      "reconciliation": {
+        "status": "matched",
+        "mismatches": []
+      },
+      "canonical": {
+        "flow": {
+          "values": [
+            0.125,
+            0.25,
+            0.375
+          ],
+          "unit": "m\u00b3/s"
+        },
+        "depth": {
+          "values": [
+            0.25,
+            0.5,
+            0.75
+          ],
+          "unit": "m"
+        },
+        "velocity": {
+          "values": [
+            0.75,
+            1.5,
+            2.25
+          ],
+          "unit": "m/s"
+        }
+      },
+      "preview": {
+        "flow": {
+          "values": [
+            0.125,
+            0.25,
+            0.375
+          ],
+          "unit": "m\u00b3/s"
+        },
+        "depth": {
+          "values": [
+            0.25,
+            0.5,
+            0.75
+          ],
+          "unit": "m"
+        },
+        "velocity": {
+          "values": [
+            0.75,
+            1.5,
+            2.25
+          ],
+          "unit": "m/s"
+        }
+      },
+      "timing": {
+        "t0": 1799,
+        "t1": 1811,
+        "t2": 1813,
+        "t3": 1813,
+        "t6": 32246
+      }
+    }
+  ],
+  "execution": "web-worker",
+  "recovery": {
+    "values": [
+      0.125,
+      0.25,
+      0.375
+    ],
+    "hashes": [
+      "7a755d3b788931c1d57102f1429a788ad96260609558d89ca43d5b14545a1e02",
+      "d58e71e3321575f8f1887e021447e04d7e5678b8c0002c477d9c104e449c5a8d"
+    ]
+  }
+}

@@ -1,4 +1,4 @@
-# PR 127 · Data worker release reassessment
+# PR 127 · SEC-87 worker evidence before QA-88
 
 Review target [dfacd9ccc8b449b43b966ea43fbaa73807038048](https://github.com/anzarsajid91/ICM_Graphing_Tool/commit/dfacd9ccc8b449b43b966ea43fbaa73807038048) identifies v3.2.0-rc.1, iteration 85. The PR test merge 8275071ba6102a43612797fd8c91132eb217d8dc and that source both have tree 0c24748506452d5b6724a34668646de0f35a7733. The local release-integrity.json SHA-256 is 375154ab679f1432e6e836d997ec35c3f27645589aac4e385ab02c8b6cc5c24a. Build tokens differ between PR merge and branch builds.
 

@@ -1,0 +1,133 @@
+DATA_CONFIDENTIALITY_NETWORK_PASS: 180 requests; zero violations.
+{
+  "browserName": "chromium",
+  "browser": "140.0.7339.186",
+  "url": "http://127.0.0.1:8987/",
+  "version": "f6748739f1198c459389bbf894bdee9d682e1174",
+  "workerResources": [
+    "/assets/fastpath-worker.js?v=f6748739f1198c459389bbf894bdee9d682e1174",
+    "/assets/analysis-worker.js?v=f6748739f1198c459389bbf894bdee9d682e1174"
+  ],
+  "source": [
+    {
+      "name": "SYNTHETIC-ENGINEERING-SEC87.csv",
+      "hash": "7a755d3b788931c1d57102f1429a788ad96260609558d89ca43d5b14545a1e02",
+      "format": "tabular_csv",
+      "rows": 3,
+      "reconciliation": {
+        "status": "matched",
+        "mismatches": []
+      },
+      "canonical": {
+        "flow": {
+          "values": [
+            0.125,
+            0.25,
+            0.375
+          ],
+          "unit": "m\u00b3/s"
+        }
+      },
+      "preview": {
+        "flow": {
+          "values": [
+            0.125,
+            0.25,
+            0.375
+          ],
+          "unit": "m\u00b3/s"
+        }
+      },
+      "timing": {
+        "t0": 535.6999999955297,
+        "t1": 564.6999999955297,
+        "t2": 609.3999999985099,
+        "t3": 609.3999999985099,
+        "t4": 2810.2999999970198,
+        "t5": 2863.7999999970198,
+        "t6": 12254.19999999553
+      }
+    },
+    {
+      "name": "SYNTHETIC-ENGINEERING-SEC87.fdv",
+      "hash": "d58e71e3321575f8f1887e021447e04d7e5678b8c0002c477d9c104e449c5a8d",
+      "format": "fdv_ascii",
+      "rows": 3,
+      "reconciliation": {
+        "status": "matched",
+        "mismatches": []
+      },
+      "canonical": {
+        "flow": {
+          "values": [
+            0.125,
+            0.25,
+            0.375
+          ],
+          "unit": "m\u00b3/s"
+        },
+        "depth": {
+          "values": [
+            0.25,
+            0.5,
+            0.75
+          ],
+          "unit": "m"
+        },
+        "velocity": {
+          "values": [
+            0.75,
+            1.5,
+            2.25
+          ],
+          "unit": "m/s"
+        }
+      },
+      "preview": {
+        "flow": {
+          "values": [
+            0.125,
+            0.25,
+            0.375
+          ],
+          "unit": "m\u00b3/s"
+        },
+        "depth": {
+          "values": [
+            0.25,
+            0.5,
+            0.75
+          ],
+          "unit": "m"
+        },
+        "velocity": {
+          "values": [
+            0.75,
+            1.5,
+            2.25
+          ],
+          "unit": "m/s"
+        }
+      },
+      "timing": {
+        "t0": 2905.10000000149,
+        "t1": 2911.1999999955297,
+        "t2": 2919.10000000149,
+        "t3": 2919.10000000149,
+        "t6": 12331.10000000149
+      }
+    }
+  ],
+  "execution": "web-worker",
+  "recovery": {
+    "values": [
+      0.125,
+      0.25,
+      0.375
+    ],
+    "hashes": [
+      "7a755d3b788931c1d57102f1429a788ad96260609558d89ca43d5b14545a1e02",
+      "d58e71e3321575f8f1887e021447e04d7e5678b8c0002c477d9c104e449c5a8d"
+    ]
+  }
+}
