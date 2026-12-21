@@ -1,0 +1,42 @@
+{
+  "epanet": {
+    "sourceFlowsLps": [
+      30,
+      -26,
+      20
+    ],
+    "conventionalHazenWilliamsHeadsM": [
+      100.0,
+      99.4221272618139,
+      98.24052683363455,
+      97.94243480999707
+    ],
+    "flowToleranceLps": 1e-06,
+    "headToleranceM": 0.01,
+    "chromium": {
+      "exportRows": [
+        "Heads 100.000000 → 99.422305 m     Flow +30.00000000 L/s",
+        "Heads 98.241067 → 99.422305 m     Flow -26.00000000 reverse L/s",
+        "Heads 98.241067 → 97.943067 m     Flow +20.00000000 L/s"
+      ],
+      "maximumHeadDifferenceM": 0.0006321900029320204
+    },
+    "firefox": {
+      "exportRows": [
+        "Heads 100.000000 → 99.422305 m     Flow +30.00000000 L/s",
+        "Heads 98.241067 → 99.422305 m     Flow -26.00000000 reverse L/s",
+        "Heads 98.241067 → 97.943067 m     Flow +20.00000000 L/s"
+      ],
+      "maximumHeadDifferenceM": 0.0006321900029320204
+    }
+  },
+  "event": {
+    "supportS": 180,
+    "rainDepthMm": 3.0,
+    "peakLagMin": 1,
+    "obsPeakM3s": 2,
+    "modelPeakM3s": 2.2,
+    "observedM3": 240.0,
+    "modelledM3": 252.0
+  }
+}
