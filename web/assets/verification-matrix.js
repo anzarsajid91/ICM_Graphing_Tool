@@ -496,7 +496,7 @@ function mountCalibration(root, context, plan){
     timing:'Peak delay',recovery:'Recovery flow above preceding mean',hydraulic_context:'Paired depth peaks'};
   const supportNames={storm:'Storm flow',preceding:'Preceding flow',recovery:'Recovery flow',depth:'Storm depth'};
   let sequence=0,record=null,available=[];
-  function clear(message){++sequence;record=null;report.hidden=true;status.textContent=message||'';}
+  function clear(message){++sequence;record=null;report.hidden=true;status.textContent=message||'';depthReadiness.refresh();}
   function reset(){clear();form.reset();root.hidden=true;submit.disabled=false;}
   function refresh(){
     available=allSeries().filter(({item,col})=>item.status==='ready'&&item.hash&&item.parsed?.metadata?.time_basis!=='timezone-aware/unresolved'&&
@@ -565,11 +565,23 @@ function mountCalibration(root, context, plan){
       [mappingObject(fields.rain.value)],result.input.offset_minutes);
   });
   fields.model_depth.closest('label').after(depthBasis);
+  function assessedDepthSupport(){
+    if(!record)return null;
+    try{if(record.signature!==JSON.stringify(inputs()))return null;}catch{return null;}
+    const depth=record.result.support.depth;
+    if(!depth)return null;
+    // Calibration requires the entire event, even when all non-excluded time is covered.
+    const {requested_seconds:requested,common_support_seconds:common,excluded_seconds:excluded}=depth;
+    const comparable=depth.status==='complete'&&excluded===0&&Number.isFinite(requested)&&requested>0&&
+      Number.isFinite(common)&&Math.abs(common-requested)<=Math.max(1e-6,1e-12*requested);
+    return {comparable,reason:'Storm depth '+print(common)+' of '+print(requested)+' s supported · '+print(excluded)+' s excluded. '+
+      (comparable?'The selected depth pair covers the entire event.':'Calibration requires full event support without exclusions.')};
+  }
   const depthReadiness=diagnostic.mountComparisonReadiness(depthBasis,()=>{
     const {activeCell:cell,result}=context();
     if(!cell||!result)return [];
     return [{key:fields.obs_depth.value+'|'+fields.model_depth.value,observed:mappingObject(fields.obs_depth.value),
-      model:mappingObject(fields.model_depth.value),options:{start:cell.window.start,end:cell.window.end,
+      model:mappingObject(fields.model_depth.value),getAssessmentSupport:assessedDepthSupport,options:{start:cell.window.start,end:cell.window.end,
         offsetMinutes:result.input.offset_minutes,maxGapSeconds:result.input.max_gap_seconds}}];
   });
   form.addEventListener('change',()=>{depthReadiness.refresh();rainReadiness.refresh();});
@@ -581,7 +593,7 @@ function mountCalibration(root, context, plan){
       const result=await engine.call('verification_calibration_diagnostics',current.worker);
       if(run!==sequence)return;
       if(signature!==JSON.stringify(inputs()))throw new Error('Inputs changed during calculation. Review the current evidence again.');
-      record={current,result,signature};body.replaceChildren();
+      record={current,result,signature};depthReadiness.refresh();body.replaceChildren();
       for(const [key,item] of Object.entries(result.findings)){
         const row=node('tr'),unit=item.unit||'';
         const format=(value,units)=>typeof value==='string'?value.replace('T',' '):Number.isFinite(value)?

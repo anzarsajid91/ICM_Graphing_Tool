@@ -140,12 +140,36 @@ try{
   assert.match(await evidence.getByRole('row',{name:/Storm volume above preceding mean/}).innerText(),/60 m³.*72 m³.*12 m³.*Review difference/s);
   assert.match(await evidence.getByRole('row',{name:/Paired depth peaks/}).innerText(),/0\.6 m.*0\.8 m.*0\.2 m.*Review difference/s);
   assert.match(await evidence.getByRole('row',{name:/Recovery flow above preceding mean/}).innerText(),/0 m³\/s.*Within review range/s);
+  const depthBasis=calibration.locator('label:has([name="model_depth"]) + .comparison-readiness');
+  assert.match(await depthBasis.textContent(),/Common support · Verified.*Storm depth 120 of 120 s supported/);
   const calibrationRequested=page.waitForEvent('download');await calibration.getByRole('button',{name:'Download calibration evidence CSV',exact:true}).click();
   const calibrationAudit=await fs.readFile(await (await calibrationRequested).path(),'utf8');
   assert.match(calibrationAudit,/verification-phase-investigation-v1/);assert.match(calibrationAudit,/'=SYNTHETIC-VERIFY-MONITOR-A\.csv/);
   assert.match(calibrationAudit,/"Preceding flow","60","60","0"/);
   assert.match(calibrationAudit,/"Storm volume above preceding mean","60","72","m³","12","m³","10","Review difference"/);
   if(process.env.ICM_EVIDENCE_DIR)await calibration.screenshot({path:process.env.ICM_EVIDENCE_DIR+'/v3-calibration-investigation-'+engine+'.png'});
+  if(process.env.ICM_EVIDENCE_DIR)await evidence.screenshot({path:process.env.ICM_EVIDENCE_DIR+'/calibration-table-'+engine+'.png'});
+  const calibrationLayout=()=>evidence.evaluate(table=>{
+    const region=table.parentElement;
+    return {overflow:region.scrollWidth-region.clientWidth,label:table.rows[0].cells[0].offsetWidth,
+      clipped:[...table.querySelectorAll('th,td')].some(cell=>cell.scrollWidth>cell.clientWidth+1)};
+  });
+  const desktop=await calibrationLayout();
+  assert(desktop.overflow<=1&&desktop.label>=144&&!desktop.clipped,'Calibration names and guidance fit together at 1280px '+JSON.stringify(desktop));
+  await page.setViewportSize({width:512,height:420});
+  const narrow=await calibrationLayout();
+  assert(narrow.overflow>0&&narrow.label>=144&&!narrow.clipped,'Calibration keeps readable columns in its scroll region at high zoom '+JSON.stringify(narrow));
+  const resultsRegion=calibration.getByRole('region',{name:'Calibration evidence results'});
+  await resultsRegion.focus();
+  await page.keyboard.press('ArrowRight');
+  await page.waitForFunction(()=>document.querySelector('#hbCalibrationEvidence .table-wrap').scrollLeft>0,null,{timeout:3000});
+  assert(await resultsRegion.evaluate(el=>Math.abs(el.querySelector('tbody tr > :first-child').getBoundingClientRect().left-el.getBoundingClientRect().left)<3),'Calibration evidence identity remains visible when scrolling');
+  await resultsRegion.evaluate(el=>el.scrollLeft=0);
+  await page.setViewportSize({width:1280,height:950});
+  await calibration.locator('[name=depth_difference_m]').fill('.15');
+  assert(await evidence.isHidden());
+  assert.match(await depthBasis.textContent(),/Calculate the comparison to establish paired support/);
+  assert.doesNotMatch(await depthBasis.textContent(),/Storm depth 120 of 120/);
   await calibration.getByRole('button',{name:'Close investigation',exact:true}).click();
   assert(await calibration.isHidden());assert(await investigate.evaluate(button=>button===document.activeElement));
 
