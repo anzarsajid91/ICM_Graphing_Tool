@@ -29,3 +29,9 @@ Use the staged build with TARGET_SHA and GITHUB_SHA set to its exact source. Run
 Preserve the existing detailed-view crowding caveat, the restriction to qualified native solver cases, no ICM equivalence and the absence of offline installation. The authenticated alert discussions for 48 and 49 were marked resolved and outdated by Advanced Security. The individual alert endpoints return 403. [CodeQL](https://github.com/anzarsajid91/ICM_Graphing_Tool/runs/156936651475) found no new alerts on changed code. The status of 25 and 26 on main must be checked after scanning the merged revision. This record does not assert closure of an inaccessible alert.
 
 The two handoff extracts omit redundant worker revision fields after verifying the initial and restarted workers matched the full head above. The secret scanner flagged these public SHA values because of the field names. Scanner rules were not changed.
+
+## Decision and supplemental persistence verification
+
+Both specialists approved f6748739f1198c459389bbf894bdee9d682e1174 in the qualified scope after cross-review. No unresolved disagreement. Their drag test covered live edit state. The lead separately exported B.1 after moving the label, inspected the JSON, opened the actual file via Save / Export / Load in a fresh browser context, and confirmed the same ID, x=8 and y=4 offset, and no bends. Initial same-tab reload did not return to Home, so the test uses a second clean session. Both guarded contexts passed in [Chromium](reopen-chromium.txt) and [Firefox](reopen-firefox.txt).
+
+Release still requires the protected checks, maintainer review and post-merge administrative verification. This is an evidence-only branch. Do not merge it as a separate release.
