@@ -708,3 +708,9 @@ Next executable step is SIM-05, independently qualify a branched network with tw
 
 - Exact release source f6748739f1198c459389bbf894bdee9d682e1174. [Dossier](../v3.2.0-rc.1-workers/qa88/README.md) on the evidence branch. Both specialist approvals recorded after cross-review. Separate fresh-context network label save and reopen passed Chromium and Firefox.
 - Next verify final CI results, record the two verdicts on #127, confirm maintainer review and effective controls, and proceed through the authorised release process only. No deployment from the evidence branch.
+
+### QA-90 · Protected checks on f6748739f1198c459389bbf894bdee9d682e1174
+
+- All 14 mandatory contexts passed. [Interaction run](https://github.com/anzarsajid91/ICM_Graphing_Tool/actions/runs/50847641411/job/156936004464) completed in 50 min 8 s. Chromium and Firefox label tests passed. 135 guard summaries totalled 15,364 request observations and no violations. Production-only build/deploy skipped as expected. Historical first-graph medians (ms) on three runs were 1013 → 1852 small FDV, 6205 → 1763 EDM, 4678 → 1086 rainfall and 52729 → 3954 modelled data. Small FDV remains a performance limitation versus pre-FastPath, not a measured difference against live.
+- Effective active ruleset 25314721 showed an empty bypass list, strict checks bound to GitHub Actions 15368. Both discussions resolved and outdated. Main-only pages-release, admin bypass disabled. No alert was manually dismissed. Both AI verdicts and prior evidence linked on #127. Production remained 115fcf0 at checkpoint.
+- Next maintainer action under docs/release-controls.md is review the dossier and authorise the exact head for the protected merge. Recheck identity, protection and dispositions at merge. Follow docs/security-release-acknowledgement.md with fresh administrative evidence after merge, then verify deployment. This review branch is not a release.
