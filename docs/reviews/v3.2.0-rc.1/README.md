@@ -24,3 +24,15 @@ The local preflight passed 578 tests with 126 subtests, 31,799 warnings and 30 p
 Against historical 497fde3, Chromium three-run median first graph in milliseconds was 1013 → 1772 for the small FDV, 5930 → 1726 for EDM, 4730 → 1081 for rainfall and 51358 → 3980 for modelled data. Preserve the small-file cost in future comparisons. These timings do not compare directly with live v3.1.1.
 
 [CodeQL](https://github.com/anzarsajid91/ICM_Graphing_Tool/runs/156559356806) reported no new alerts in changed code. The coordinate worker restricts origin, source and transferred ports and passed negative controls. The offline worker is absent. The alert APIs returned 403. Require authenticated dispositions for 48 and 49, protected release authority and fresh post-merge owner verification. Do not infer alert states or deploy from this evidence branch.
+
+## Review sequence and cross-review
+
+[Engineering first pass](technical-first.md) · [Design first pass](design-first.md) · [Design correction](design-addendum.md) · [Engineering verdict](technical-final.md) · [Design verdict](design-final.md)
+
+The first passes and the correction are sealed in a23aa704c182d2c804e5c9ab76fc4c11aa0e626b. SHA-256 for engineering is a1005a0affac2a45b07ed2b1ebc0193076cd5aa388fa61dedfba2d1f6ed46dbe and for design is 9d2c2f75088a7f9554e9fef164010b942c60d78264f60b59ebda26a55fdef0ff. Local scratch references identify the reviewers' runs. Representative outputs have been copied here. The solver report parity checks attributed to the maintainer in the addendum were executed by the independent technical AI reviewer. The designer inspected corroborating evidence separately. No human sign-off is implied.
+
+The reviewers reconciled D85-01 after inspecting the existing warning and scoped output. Both retain the full-sheet limitation. The lead separately reran the negative depth case on 99dd806 after direct review of the versioned matrix. In verification-matrix-smoke.mjs leave the model A depth at i=3 blank, holding flow and other observations constant. Both [Chromium](solver-publications/partial-chromium.png) and [Firefox](solver-publications/partial-firefox.png) retained 120 s flow support, showed only 60 of 120 s paired depth support and withheld depth comparisons. Request observations were 107 and 105 respectively with no violations.
+
+## Next executable action
+
+Verify the owner-visible GitHub dispositions of CodeQL alerts 48 and 49. If either remains actionable, return it for correction, focused regression, fresh independent verdicts and protected checks. Otherwise validate effective protection and authorisation on the unchanged PR head before protected merge. Follow the [owner release record procedure](../../security-release-acknowledgement.md) for the actual merge SHA. Check deployed build identity, integrity, network guards, representative calculations and reports afterward. Do not merge this evidence branch separately.
