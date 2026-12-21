@@ -141,7 +141,7 @@
     "scripts/verify_vendor.py": "26272a33a524532c21d591a917a45096f79eccd7761690dcf73499804f8824c2",
     "web/tests/privacy-network.mjs": "d9de1960118a7d97938e7bbcb0f577079f7d1b123826f20a4f9e14da46711ef5",
     "tests/privacy/test_source_gate.py": "a6f28f3d408452d132a87553ba30f616cbb36ddcccea1aec4a6f49567942c094",
-    "scripts/app_version.py": "45c418c82f06d01abe96d5700dc357ad07d0a1cdc93212d6cced854dd843abe9",
+    "scripts/app_version.py": "f8d217cccf4c1b3f9e70d0d8f497fc9793b0c2809d577763527c32c9af8b11e8",
     "docs/security-audit.md": "252e1499ae41235e4f0ad0059c3ffbc6b00d446b81986f34324e15c6cf4a99a3",
     "AGENTS.md": "aa6f56d68ba2071ec185ba46b4da31f360a3927466bdfc0cd68e57fcb70b4c9d",
     "docs/security-governance.md": "e6e73035833f2f63ec2ab891456e65cbb2da054570b1d888c45c633b946de27b",

@@ -102,3 +102,40 @@ def test_integrated_network_milestone(monkeypatch):
     assert module.release_version()['app_version'] == 'v3.1.0'
     commits.append('Subsequent patch (#124)')
     assert module.release_version()['app_version'] == 'v3.1.1'
+
+
+def test_v32_milestone_preview_and_merge_count_once(monkeypatch):
+    import json
+    import scripts.app_version as module
+
+    ledger = json.loads((module.ROOT / 'release-history.json').read_text())
+    commits = ['Hydra Bench 3.1 (#123)', 'Subsequent patch (#124)']
+    monkeypatch.setattr(module, 'git', lambda *args: '\n'.join(commits) if args[0] == 'log' else '')
+    monkeypatch.setenv('GITHUB_EVENT_NAME', 'pull_request')
+    monkeypatch.setenv('GITHUB_REF', 'refs/pull/127/merge')
+    before = module.release_version()
+    assert before['app_version'] == 'v3.2.0-rc.1'
+
+    commits.append('Merge pull request #127 from feature/v3.2')
+    assert module.release_version() == before
+    monkeypatch.setenv('GITHUB_EVENT_NAME', 'push')
+    monkeypatch.setenv('GITHUB_REF', 'refs/heads/main')
+    merged = module.release_version()
+    assert merged['app_version'] == 'v3.2.0'
+    assert merged['release_iteration'] == before['release_iteration']
+    assert merged['release_iteration'] == len(ledger['merged_prs']) + 3
+    commits.extend(['Subsequent patch (#128)', 'Duplicate (#128)'])
+    assert module.release_version()['app_version'] == 'v3.2.1'
+
+
+def test_regular_preview_synthetic_merge_counts_once(monkeypatch):
+    import scripts.app_version as module
+
+    commits = ['Milestone (#123)', 'Patch (#124)']
+    monkeypatch.setattr(module, 'git', lambda *args: '\n'.join(commits) if args[0] == 'log' else '')
+    monkeypatch.setenv('GITHUB_EVENT_NAME', 'pull_request')
+    monkeypatch.setenv('GITHUB_REF', 'refs/pull/125/merge')
+    before = module.release_version()
+    assert before['app_version'] == 'v3.1.2-preview'
+    commits.append('Merge pull request #125 from feature/patch')
+    assert module.release_version() == before
