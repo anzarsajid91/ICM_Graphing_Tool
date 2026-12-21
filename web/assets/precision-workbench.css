@@ -799,7 +799,7 @@ body.pw-route-about-security .panel:has(#reviewNotes){display:none!important}
   min-height:48px;padding-block:6px;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:4px 12px
 }
 .precision-workbench #pwDataSetupSurface :is(#poolSummary,#mappingStatus){
-  padding:6px 10px;font-size:13px;line-height:1.45;overflow-wrap:anywhere
+  padding:8px 12px;font-size:13px;line-height:1.45;overflow-wrap:anywhere
 }
 #appliedMappingHeading{margin:12px 0 4px;font-size:14px}
 #appliedMappingHeading:not(:has(+ #mappingStatus > .applied-mapping-summary)){display:none}
@@ -883,9 +883,9 @@ body.pw-route-about-security .panel:has(#reviewNotes){display:none!important}
 
 /* Tables with vertical parameter/value records need no desktop width floor. */
 .precision-workbench .hb-calculation-sheet .table-wrap table{min-width:0;width:100%;border-collapse:collapse}
-.hb-calculation-sheet .table-wrap :is(th,td){padding:5px 6px;white-space:normal;vertical-align:top;border-bottom:1px solid var(--pw-border)}
+.hb-calculation-sheet .table-wrap :is(th,td){padding:4px 8px;white-space:normal;vertical-align:top;border-bottom:1px solid var(--pw-border)}
 .hb-calculation-sheet .table-wrap :is(th,caption){text-align:left;font-weight:600}
-.hb-calculation-sheet .table-wrap caption{padding:8px 6px;background:var(--hb-soft)}
+.hb-calculation-sheet .table-wrap caption{padding:8px;background:var(--hb-soft)}
 .hb-calculation-sheet .table-wrap td{font-variant-numeric:tabular-nums}
 .hb-calculation-sheet .branch-losses :is(th,td):nth-child(-n+2){width:1%;white-space:nowrap}
 .hb-calculation-sheet .branch-losses :is(th,td):last-child{width:42%}
@@ -898,7 +898,7 @@ body.pw-route-about-security .panel:has(#reviewNotes){display:none!important}
 }
 @media screen and (max-height:500px){
   .hb-calculation-sheet>.actions{position:static}
-  .hb-calculation-sheet main{padding:8px 10px}
+  .hb-calculation-sheet main{padding:8px}
 }
 
 /* Keep the storage scope beside each quantity at high browser zoom. */
@@ -908,7 +908,7 @@ body.pw-route-about-security .panel:has(#reviewNotes){display:none!important}
   vertical-align:top;white-space:normal;overflow-wrap:anywhere;text-align:left
 }
 @media(max-width:600px){
-  #hbLocalSecurity .data-table :is(th,td){padding:7px 5px}
+  #hbLocalSecurity .data-table :is(th,td){padding:8px 4px}
 }
 
 /* Keep matrix context visible while scrolling at high browser zoom. */

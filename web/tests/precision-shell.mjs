@@ -43,8 +43,11 @@ try{
   await homeLink.focus();
   await page.keyboard.press('Enter');
   await page.waitForFunction(()=>window.__ICM_PRECISION_WORKBENCH__.route().workspace==='data');
-  if(await page.locator('#tab-home').isVisible()||
-     ((await page.locator('#dropzone').boundingBox())?.height??0)<102)throw new Error('Data must show the enlarged drop area with Home hidden.');
+  // Firefox's protocol can lose precision subtracting fractional viewport
+  // coordinates. Measure the rendered DOMRect directly in CSS pixels.
+  const dropzone=page.locator('#dropzone');
+  if(await page.locator('#tab-home').isVisible()||!await dropzone.isVisible()||
+     await dropzone.evaluate(el=>el.getBoundingClientRect().height)<102)throw new Error('Data must show the enlarged drop area with Home hidden.');
   await page.goBack({waitUntil:'commit'});
   await page.waitForFunction(()=>window.__ICM_PRECISION_WORKBENCH__.route().workspace==='home');
   if(new URL(page.url()).hash)throw new Error('Back must restore the ordinary Home URL.');

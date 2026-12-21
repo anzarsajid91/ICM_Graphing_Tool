@@ -71,6 +71,13 @@ try{
   assert(sticky.scroll>0,'Keyboard scrolls horizontally to the metrics');
   assert(Math.abs(sticky.event-1)<3&&Math.abs(sticky.pair-151)<3,'Event and pairing remain pinned while scrolling');
   assert(sticky.width>300,'Metric area remains available beside the pinned identity');
+  // Wait for the browser's keyboard scrolling animation to settle before positioning cells.
+  await scroller.evaluate(el=>new Promise((resolve,reject)=>{
+    let previous=el.scrollLeft,stable=0,frames=0;
+    function check(){const current=el.scrollLeft;stable=current===previous?stable+1:0;previous=current;
+      if(stable>=6)resolve();else if(++frames>=180)reject(new Error('Keyboard scrolling did not settle'));else requestAnimationFrame(check);}
+    requestAnimationFrame(check);
+  }));
   // Each metric and its heading must fit in the visible area beside the pinned identity.
   for(let column=2;column<=5;column++){
     const metric=row.locator('td').nth(column),heading=table.locator('thead th').nth(column);
