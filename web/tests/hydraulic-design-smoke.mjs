@@ -32,6 +32,15 @@ try{
   const systemForm=system.locator('form');
   await set(systemForm,{static_head_m:-1,flow_m3_s:.05,curve_max_m3_s:.15,diameter_m:.3,length_m:1000,
     darcy_factor:.02,minor_k:2,entrance_k:.5,exit_k:1});
+  // Exercise the admitted numeric limit, not a proposed operating lift.
+  await set(systemForm,{static_head_m:-100000});
+  await submit(system);await status(system,/System curve calculated/);
+  const headTicks=await system.locator('.hydraulic-curve text[text-anchor="end"]').allTextContents();
+  assert.equal(new Set(headTicks).size,5,'Offset head ticks must remain distinct');
+  const fullSpeed=0.15/(Math.PI*0.3**2/4);
+  const offsetLoss=(0.02*1000/0.3+3.5)*fullSpeed**2/(2*9.80665);
+  headTicks.forEach((label,i)=>assert(Math.abs(Number(label)-(-100000+offsetLoss*i/4))<=0.05,label));
+  await set(systemForm,{static_head_m:-1});
   await submit(system);await status(system,/System curve calculated/);
   const sheet=await downloaded(system);
   assert.match(sheet,/Total required head/);assert.match(sheet,/steady-fixed-darcy-v1/);
@@ -49,6 +58,20 @@ try{
   assert.match(printSheet,/Pipe head loss and system curves/);
   assert.match(printSheet,/Total required head \(m\)/);
   assert.match(printSheet,/steady-fixed-darcy-v1/);
+  await page.setViewportSize({width:512,height:330});
+  const dimensions=await worksheet.evaluate(dialog=>{
+    const plot=dialog.querySelector('.hydraulic-curve svg');
+    const bounds=plot.getBoundingClientRect();
+    const labels=[...plot.querySelectorAll('text')].map(t=>t.getBoundingClientRect());
+    return {
+      tables:[...dialog.querySelectorAll('.table-wrap')].map(w=>w.scrollWidth-w.clientWidth),
+      inside:labels.every(t=>t.left>=bounds.left-1&&t.right<=bounds.right+1&&t.top>=bounds.top-1&&t.bottom<=bounds.bottom+1),
+      smallest:Math.min(...labels.map(t=>t.height)),
+    };
+  });
+  assert(dimensions.tables.length>=6&&dimensions.tables.every(extra=>extra<=1),JSON.stringify(dimensions));
+  assert(dimensions.inside&&dimensions.smallest>=10,JSON.stringify(dimensions));
+  await page.setViewportSize({width:1440,height:1000});
   assert.doesNotMatch(printSheet,/<script\b/);
   if(process.env.ICM_EVIDENCE_DIR){
     await fs.mkdir(process.env.ICM_EVIDENCE_DIR,{recursive:true});
@@ -66,6 +89,29 @@ try{
     worksheet.getByRole('button',{name:'Print calculation sheet',exact:true}).click()]);
   await printTab.locator('body[data-printed="yes"]').waitFor({state:'attached'});
   assert.equal(printTab.url(),'about:blank');
+  const audit=await printTab.locator('main table').evaluateAll(tables=>tables.map(t=>({
+    title:t.caption?.textContent,
+    header:[...t.tHead.rows[0].cells].map(c=>c.textContent),
+    rows:[...t.tBodies[0].rows].map(row=>[...row.cells].map(c=>c.textContent))
+  })));
+  const branches=audit.find(t=>t.title==='Pipe loss contributions');
+  assert.deepEqual(branches.header,['Stage','Branch','Parameter','Value']);
+  const velocity=0.05/(Math.PI*0.3**2/4);
+  const loss=(0.02*1000/0.3+2+0.5+1)*velocity**2/(2*9.80665);
+  assert(Math.abs(Number(branches.rows.find(r=>r[2]==='Branch head loss (m)')[3])-loss)<1e-12);
+  const dutyBasis=audit.find(t=>t.header[0]==='Basis');
+  assert(Math.abs(Number(dutyBasis.rows.find(r=>r[0]==='Total required head (m)')[1])-(loss-1))<1e-12);
+  const curve=audit.find(t=>t.title==='System curve');
+  assert.deepEqual(curve.header,['Curve flow (m³/s)','Curve head (m)']);
+  assert.equal(curve.rows.length,41);
+  assert.deepEqual(curve.rows[0],['0','-1']);
+  curve.rows.forEach(([flow,head],i)=>{
+    const q=0.15*i/40;
+    const speed=q/(Math.PI*0.3**2/4);
+    const expected=-1+(0.02*1000/0.3+3.5)*speed**2/(2*9.80665);
+    assert(Math.abs(Number(flow)-q)<1e-15,'Flow at curve point '+i);
+    assert(Math.abs(Number(head)-expected)<1e-12,'Head at curve point '+i);
+  });
   assert.match(await printTab.locator('main').innerText(),/Total required head \(m\)/);
   if(engine==='chromium'&&process.env.ICM_EVIDENCE_DIR){
     const pdf=await printTab.pdf({preferCSSPageSize:true,path:process.env.ICM_EVIDENCE_DIR+'/v3-calculation-sheet.pdf'});
@@ -140,6 +186,37 @@ try{
   await includedSheets.getByRole('button',{name:'Open hydraulic calculations',exact:true}).click();
   await page.locator('#tab-hydraulics').waitFor();
   await openSystem();
+  // Two identical parallel pipes share duty flow but experience the same loss.
+  const branchesInput=systemForm.locator('tbody tr');
+  await set(branchesInput.nth(1),{stage:1,diameter_m:.3,length_m:1000,darcy_factor:.02,minor_k:2,entrance_k:.5,exit_k:1});
+  await submit(system);await status(system,/System curve calculated/);
+  const parallelCsv=await downloaded(system);
+  await openSheet.click();
+  const contributions=worksheet.locator('table').filter({has:page.locator('caption',{hasText:'Pipe loss contributions'})});
+  assert.equal(await contributions.locator('tbody').count(),2);
+  const parallelRows=await contributions.locator('tbody tr').evaluateAll(rs=>rs.map(r=>[...r.cells].map(c=>c.textContent)));
+  const csvLines=parallelCsv.split(/\r?\n/);
+  const header=csvLines.findIndex(line=>line.startsWith('"Stage","Branch",'));
+  assert(header>=0);
+  const cells=line=>line.slice(1,-1).split('","');
+  const fields=cells(csvLines[header]).slice(2);
+  assert.equal(parallelRows.length,2*fields.length);
+  for(const id of ['1','2']){
+    const values=cells(csvLines[header+Number(id)]);
+    const record=parallelRows.filter(row=>row[1]===id);
+    assert.deepEqual(record,fields.map((field,i)=>['1',id,field,values[i+2]]));
+    const value=field=>Number(record.find(r=>r[2]===field)[3]);
+    assert(Math.abs(value('Flow (m³/s)')-.025)<1e-12);
+    assert(Math.abs(value('Branch head loss (m)')-loss/4)<1e-12);
+  }
+  if(engine==='chromium'&&process.env.ICM_EVIDENCE_DIR){
+    const [parallelPrint]=await Promise.all([context.waitForEvent('page'),
+      worksheet.getByRole('button',{name:'Print calculation sheet',exact:true}).click()]);
+    await parallelPrint.locator('body[data-printed="yes"]').waitFor({state:'attached'});
+    await parallelPrint.pdf({preferCSSPageSize:true,path:process.env.ICM_EVIDENCE_DIR+'/parallel.pdf'});
+    await parallelPrint.close();
+  }
+  await worksheet.getByRole('button',{name:'Close',exact:true}).click();
   await system.getByRole('button',{name:'Remove pipe branches row 2',exact:true}).click();
   await page.getByRole('tab',{name:'Pump duty',exact:true}).click();
   const pump=page.locator('#tab-pump-duty'), pumpForm=pump.locator('form');
@@ -149,13 +226,38 @@ try{
   await pumpForm.locator('[name=flow]').nth(1).fill('0.2');
   await pumpForm.locator('[name=head]').nth(1).fill('1');
   await submit(pump);await status(pump,/1 supported intersection/);
-  assert.match(await downloaded(pump),/Hydraulic power \(kW\)/);
+  const dutyCsv=await downloaded(pump);
+  assert.match(dutyCsv,/Hydraulic power \(kW\)/);
+  // Intersect H = 10 - 45Q with H = -1 + RQ² independently.
+  const resistance=loss/.05**2;
+  const dutyFlow=22/(45+Math.sqrt(45**2+44*resistance));
+  const dutyHead=10-45*dutyFlow;
+  const waterPower=9.80665*dutyFlow*dutyHead;
+  await pump.getByRole('button',{name:'Review calculation sheet'}).click();
+  const dutyDialog=pump.getByRole('dialog',{name:/calculation sheet/});
+  const dutyTable=dutyDialog.locator('table').filter({has:page.locator('caption',{hasText:'Duty point values'})});
+  const dutyRows=await dutyTable.locator('tbody tr').evaluateAll(rs=>rs.map(r=>r.cells[2].textContent));
+  for(const [i,expected] of [dutyFlow,dutyHead,waterPower,waterPower/.75].entries()){
+    assert(Math.abs(Number(dutyRows[i])-expected)<1e-11);
+    assert(dutyCsv.includes('"'+dutyRows[i]+'"'));
+  }
+  assert.equal(await dutyDialog.locator('svg circle').count(),1);
+  assert.equal(await dutyDialog.locator('svg polyline[stroke-dasharray="7 4"]').count(),1);
+  if(engine==='chromium'&&process.env.ICM_EVIDENCE_DIR){
+    const [dutyPrint]=await Promise.all([context.waitForEvent('page'),
+      dutyDialog.getByRole('button',{name:'Print calculation sheet',exact:true}).click()]);
+    await dutyPrint.locator('body[data-printed="yes"]').waitFor({state:'attached'});
+    await dutyPrint.pdf({preferCSSPageSize:true,path:process.env.ICM_EVIDENCE_DIR+'/pump.pdf'});
+    await dutyPrint.close();
+  }
+  await dutyDialog.getByRole('button',{name:'Close',exact:true}).click();
   await pump.getByRole('button',{name:'Edit pipe system'}).click();
   await systemForm.locator('[name=static_head_m]').fill('50');
   await page.getByRole('tab',{name:'Pump duty',exact:true}).click();
   assert.equal(await pump.getByRole('button',{name:'Download calculation CSV'}).isDisabled(),true);
   await submit(pump);await status(pump,/No intersection within/);
 
+  assert.equal(await pump.locator('svg circle').count(),0,'No residual duty marker after a non-intersecting run');
   const importPump=pump.getByRole('button',{name:'Import pump curve CSV',exact:true});
   await importPump.click({timeout:5000});
   const pumpImport=pump.getByRole('dialog',{name:'Review pump curve CSV'});
@@ -186,10 +288,54 @@ try{
   assert.match(pumpAudit,/Pwater = ρgQH/);
   assert.match(pumpAudit,/"Flow source column","Rate","m³\/h"/);
   assert.match(pumpAudit,/"Head source column","Head","ft"/);
+  const reviewPump=async()=>{
+    await pump.getByRole('button',{name:'Review calculation sheet'}).click();
+    const result=await dutyDialog.evaluate(dialog=>({
+      marks:dialog.querySelectorAll('svg circle').length,
+      tables:Object.fromEntries([...dialog.querySelectorAll('.system-audit table')].map(t=>[
+        t.caption?.textContent||'basis',[...t.querySelectorAll('tbody tr')].map(r=>[...r.cells].map(c=>c.textContent))
+      ]))
+    }));
+    await dutyDialog.getByRole('button',{name:'Close',exact:true}).click();
+    return result;
+  };
+  const arrangement=pumpForm.locator('[name=arrangement]');
+  for(const mode of ['series','parallel']){
+    await arrangement.selectOption(mode);
+    await set(pumpForm,{pump_count:2});
+    await submit(pump);await status(pump,/No intersection within/);
+    const checked=await reviewPump();
+    assert.equal(checked.marks,0);
+    assert(!checked.tables['Duty point values']);
+    const provenance=Object.fromEntries(checked.tables.basis);
+    assert.equal(provenance['Flow source column'],'Rate (m³/h)');
+    assert.equal(provenance['Head source column'],'Head (ft)');
+    assert.equal(provenance['Curve input'],'As imported');
+    const raw=[[0,12*.3048],[.2,5*.3048]];
+    assert.deepEqual(checked.tables['Single-pump inputs'].map(r=>r.map(Number)),raw);
+    assert.deepEqual(checked.tables['Configured pump curve'].map(r=>r.map(Number)),
+      raw.map(([q,h])=>mode==='series'?[q,2*h]:[2*q,h]));
+  }
+  await arrangement.selectOption('single');
+  await set(pumpForm,{pump_count:1});
   await pumpForm.locator('[name=head]').nth(1).fill('2');
   await submit(pump);await status(pump,/No intersection within/);
   assert.match(await downloaded(pump),/Edited after import/);
 
+  await pump.getByRole('button',{name:'Edit pipe system'}).click();
+  // Choose a rising pump segment whose residual is -R(Q-0.04)(Q-0.10).
+  await systemForm.locator('[name=static_head_m]').fill(String(1+resistance*.004));
+  await page.getByRole('tab',{name:'Pump duty',exact:true}).click();
+  await pumpForm.locator('[name=head]').nth(0).fill('1');
+  await pumpForm.locator('[name=head]').nth(1).fill(String(1+.2*.14*resistance));
+  await submit(pump);await status(pump,/2 supported intersection/);
+  const multiple=await reviewPump();
+  assert.equal(multiple.marks,2);
+  const roots=multiple.tables['Duty point values'].filter(r=>r[1]==='Flow (m³/s)');
+  assert.equal(roots.length,2);
+  for(const [i,q] of [.04,.1].entries())assert(Math.abs(Number(roots[i][2])-q)<1e-11);
+  assert.deepEqual(multiple.tables['Duty point values'].filter(r=>r[1]==='Local slope indication').map(r=>r[2]),
+    ['rising residual','falling residual']);
   await pump.getByRole('button',{name:'Edit pipe system'}).click();
   const friction=systemForm.getByRole('combobox',{name:'Friction method',exact:true});
   await friction.selectOption('calculated',{timeout:5000});
@@ -206,7 +352,21 @@ try{
   assert(Math.abs(Number(turbulentRow?.[1])-900000)<1e-7);
   await set(systemForm,{diameter_m:.01,length_m:2,roughness_mm:0,flow_m3_s:.3*Math.PI*.01**2/4,curve_max_m3_s:.01});
   await submit(system);await status(system,/Duty withheld/);
-  assert.match(await downloaded(system),/Supported-flow limits/);
+  const transitionCsv=await downloaded(system);
+  assert.match(transitionCsv,/Supported-flow limits/);
+  assert.match(transitionCsv,/"Total required head \(m\)",""/);
+  await openSheet.click();
+  const gapSheet=await worksheet.locator('.system-audit table').evaluateAll(tables=>tables.map(t=>
+    [...t.tBodies[0].rows].map(r=>[...r.cells].map(c=>c.textContent))));
+  assert.equal(gapSheet.length,2,'No branch result table for unsupported duty');
+  assert.equal(gapSheet[0].find(r=>r[0]==='Total required head (m)')[1],'Unavailable');
+  const gaps=gapSheet[1].filter(r=>r[1]==='Unavailable');
+  assert.equal(gaps.length,1);
+  const gapRe=4*Number(gaps[0][0])/(Math.PI*.01*1e-6);
+  assert(gapRe>=2000&&gapRe<=4000);
+  assert(transitionCsv.includes('"'+gaps[0][0]+'",""'));
+  assert.equal(gapSheet[1][0][1],'-2');
+  await worksheet.getByRole('button',{name:'Close',exact:true}).click();
   assert(await system.getByRole('img',{name:'System head'}).locator('circle').count()>0);
   await page.getByRole('tab',{name:'Pump duty',exact:true}).click();
   await submit(pump);await status(pump,/Select fixed Darcy friction/);

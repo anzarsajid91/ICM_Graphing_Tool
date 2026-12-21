@@ -34,11 +34,23 @@ try{
   assert.equal(row.requested_seconds,240);near(row.requested_coverage_fraction,seconds/240);
   const rendered=await page.locator('#surveyBalancePanel').innerText();assert.match(rendered,new RegExp(seconds+' / 240 requested s'));
   assert.match(rendered,rag==='Grey'?/formal RAG withheld/:/Retained-period screening/);
-  const report=await page.evaluate(()=>window.__ICM_WORKBENCH__.reportSurveyContents());assert.match(report,new RegExp(seconds+' / 240 requested s'));
+  if(seconds===0){assert.match(rendered,/No continuity diagnostic available/);assert.doesNotMatch(rendered,/Diagnostic only;|Same common valid intervals/);}
+  const report=await page.evaluate(()=>window.__ICM_WORKBENCH__.reportSurveyContents());assert.match(report,new RegExp(seconds+' / 240 requested s'));if(seconds===0){assert.match(report,/No continuity diagnostic available/);assert.doesNotMatch(report,/Diagnostic only;/);}
   proof.scenarios[label]={row,monitor_weeks:result.monitor_weeks,rendered,reportSupport:true};
   return row;
  };
  await run('full',240,24,'Green');
+ const balance=page.locator('#surveyBalanceTable .balance-table');
+ const headers=await balance.getByRole('columnheader').allTextContents();
+ assert.equal(headers.length,7);
+ for(const [width,height] of [[512,330],[768,500],[1440,1000]]){
+   await page.setViewportSize({width,height});
+   const row=balance.locator('tbody tr').first();
+   assert.equal(await row.getByRole('cell').count(),7);
+   assert.deepEqual(await row.locator('.balance-label:visible').allTextContents(),width===1440?[]:headers);
+   assert(await row.locator('td').evaluateAll(cells=>cells.every(c=>c.scrollWidth<=c.clientWidth+1 && c.clientWidth>=80)));
+   assert(await balance.evaluate(el=>el.parentNode.scrollWidth<=el.parentNode.clientWidth+1));
+ }
  await page.locator('.pw-primary-nav [data-workspace="spills"]').click();await openSpillExclusions(page);await page.click('#addExclusionBtn');
  const exclusion=page.locator('#exclusionRows .ex-row').last();
  for(const [field,value] of [['start','2026-01-05T00:00'],['end','2026-01-05T00:02'],['reason','DE02-synthetic approved outage']]){await exclusion.locator('[data-field="'+field+'"]').fill(value);await exclusion.locator('[data-field="'+field+'"]').press('Tab');}
@@ -50,6 +62,17 @@ try{
  await scope('survey:monitor:FM01:flow');await page.click('#addExclusionBtn');const second=page.locator('#exclusionRows .ex-row').last();
  for(const [field,value] of [['start','2026-01-05T00:02'],['end','2026-01-05T00:04'],['reason','DE02-synthetic downstream outage']]){await second.locator('[data-field="'+field+'"]').fill(value);await second.locator('[data-field="'+field+'"]').press('Tab');}
  await second.locator('[data-field="scope"]').selectOption('survey:monitor:FM02:flow');await run('disjoint',0,null,'Grey');
+ await writeEvidence(evidence+'/de02-'+name+'-disjoint.png',await page.screenshot({fullPage:true}));
+ // Previous saved rows may contain the old diagnostic recommendation.
+ await page.evaluate(()=>{const wb=window.__ICM_WORKBENCH__;wb.survey.balance.rows[0].recommendation='Common valid intervals support a diagnostic only';wb.workflow26.render();});
+ const savedReport=await page.evaluate(()=>window.__ICM_WORKBENCH__.reportSurveyContents());assert.match(savedReport,/No continuity diagnostic available/);assert.doesNotMatch(savedReport,/Common valid intervals support a diagnostic only/);
+ // Missing-source advice must survive both current and saved zero-support rows.
+ const missingAdvice='Map/load the missing flow monitor source(s) before interpreting continuity.';
+ for(const oldSaved of [false,true]){
+  const result=await page.evaluate(oldSaved=>{const wb=window.__ICM_WORKBENCH__,row=wb.survey.balance.rows[0];row.recommendation='Map/load the missing flow monitor source(s) before interpreting continuity.';row.likely_source='FM01';if(oldSaved)row.rag_reason='Incomplete/unsupported calculation';wb.workflow26.render();const previous=wb.survey.batch,signature=wb.survey.batchSignature;wb.survey.batch={};wb.survey.batchSignature=wb.surveyDependencySignature('complete');const monthly=wb.workflow26.monthlyReportHtml();wb.survey.batch=previous;wb.survey.batchSignature=signature;return {survey:wb.reportSurveyContents(),monthly,screen:document.getElementById('surveyBalanceReviewTable').textContent};},oldSaved);
+  for(const [surface,value] of Object.entries(result))assert(value.includes(missingAdvice),surface+' must preserve missing-source advice');
+  proof.scenarios[oldSaved?'savedMissingSource':'missingSource']={advicePreserved:true};
+ }
  // Compatibility reproduction: old saved evidence/review is retained, never current.
  proof.oldEvidence=await page.evaluate(()=>{const wb=window.__ICM_WORKBENCH__,s=wb.survey,row=s.balance.rows[0],signature=JSON.parse(s.balanceSignature);delete signature.volume_balance_method;s.balanceSignature=JSON.stringify(signature);wb.workflow26.applyReview('balance',wb.workflow26.balanceRowKey(row),row.rag,'Green','Synthetic historical judgement','DE02 reviewer');const state=wb.workflow26.reviewedBalanceState(row);wb.workflow26.render();return {fresh:wb.surveyFresh('balance'),review_current:state.review_current,historical:state.historical_review,reported:state.reviewed,calculated:state.calculated};});
  assert.deepEqual(proof.oldEvidence,{fresh:false,review_current:false,historical:true,reported:'Grey',calculated:'Grey'});

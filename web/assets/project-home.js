@@ -63,11 +63,14 @@ function mount(navigate,routes){
   const heading=node("h2","Project dashboard");heading.id="hbProjectDashboardHeading";
   items.className="hb-project-status";
   const actions=node("ul");actions.className="hb-project-actions";
-  dashboard.append(heading,items,actions);
+  const assignments=node("details"),assigned=node("ul");
+  assignments.id="hbAppliedSeries";
+  assignments.append(node("summary","Applied series"),assigned);
+  dashboard.append(heading,actions,items,assignments);
   recent.id="hbRecentWork";recent.className="panel";recent.setAttribute("aria-labelledby","hbRecentHeading");
   const recentHeading=node("h2","Resume work");recentHeading.id="hbRecentHeading";
   const recentList=node("div");
-  recent.append(recentHeading,node("p","Reopen recent pages. An active network investigation or verification event can resume in this tab while its evidence is still available."),recentList);
+  recent.append(recentHeading,node("p","Recent pages reopen in this tab. Network and event reviews resume only while their evidence is available."),recentList);
   workflows.className="panel";workflows.id="hbGuidedWorkflows";
   workflows.append(node("h2","Guided workflows"));
   for(const [workspace,page,title,requires,output,next] of guides){
@@ -80,10 +83,11 @@ function mount(navigate,routes){
   }
   const panels=node("div");panels.className="hb-project-home";
   const old=home.querySelector(".hb-home-workflows");
-  const reports=old.querySelector('a[href="#/reports/report-generation"]');
-  const reportActions=node("div");reportActions.className="actions";
-  reportActions.append(reports);dashboard.append(reportActions);
-  panels.append(dashboard,recent,workflows,exportToolkit());
+  const welcome=home.querySelector(".hb-welcome");
+  const reportLink=old.querySelector('a[href="#/reports/report-generation"]');
+  const reportCard=node("article");
+  reportCard.append(reportLink,node("p","Review and export results"));
+  panels.append(welcome,dashboard,recent,workflows,exportToolkit());
   old.replaceWith(panels);
 
   function routeValid(value){
@@ -119,7 +123,13 @@ function mount(navigate,routes){
         }));
       list.append(item);
     }
-    recentList.append(list,button("Clear recent pages",()=>{records=[];resumeContexts.clear();persist();renderRecent();}));
+    const clear=button("Clear recent pages",()=>{
+      records=[];resumeContexts.clear();persist();renderRecent();
+      recentHeading.tabIndex=-1;recentHeading.focus();
+    });
+    clear.className="btn quiet";
+    list.querySelectorAll("button").forEach((el,index)=>{el.className=index?"btn":"btn primary";});
+    recentList.append(list,clear);
   }
   function renderStatus(){
     const wb=window.__ICM_WORKBENCH__,summary=wb.stateSummary(),registry=window.ICMProjectRegistry;
@@ -132,13 +142,15 @@ function mount(navigate,routes){
     const storageCurrent=Boolean(state.storage&&state.storageSignature&&state.storageSignature===storageInputSignature());
     const detrimentCount=["flooding","level","spill"].filter(kind=>window.ICMDetriment?.schematicEvidence?.(kind)).length;
     const stale=(present,fresh)=>present?(fresh?"Current result available":"Review or recalculate"):"Awaiting assessment";
+    // Keep the visible order and keyboard order together when returning to a project.
+    const active=Boolean(summary.files||schematic?.nodes?.length||reports||survey?.batch||state.spillSnapshot||state.storage||detrimentCount);
+    if(active&&panels.firstElementChild!==recent)panels.prepend(recent,dashboard);
+    if(!active&&panels.firstElementChild!==welcome)panels.prepend(welcome,dashboard);
     const values=[
       ["Imported sources",summary.readyFiles+" ready of "+summary.files,"data","time-series"],
-      ["Flow monitors",monitoredAssets.length+" registered","survey","fdv-check"],
-      ["Model series",summary.modelCount+" mapped","data","time-series"],
+      ["Flow survey",monitoredAssets.length+" monitors · "+stale(survey?.batch,surveyCurrent),"survey","fdv-check"],
       ["Network",schematic?.nodes?.length?schematic.nodes.length+" points · "+schematic.edges.length+" links":"Open schematic to check","network","schematic"],
       ["Verification",stale(reports,reports?.freshness==="current"),"verification","overview"],
-      ["Flow survey",stale(survey?.batch,surveyCurrent),"survey","fdv-check"],
       ["Spills",stale(state.spillSnapshot,spillCurrent),"spills","assessment"],
       ["Storage",stale(state.storage,storageCurrent),"spills","storage"],
       ["Detriment",detrimentCount?detrimentCount+" assessments available":"Awaiting assessment","detriment","flooding"]
@@ -150,14 +162,35 @@ function mount(navigate,routes){
       open.setAttribute("aria-label","Open workspace for "+label);
       item.append(open,node("p",value));items.append(item);
     }
-    const models=state.mapping.models.map(key=>mappingObject(key)).filter(Boolean);
-    if(models.length){
-      const list=node("ul"),details=node("details");
-      for(const model of models)list.append(node("li",model.item.displayName+" · "+model.col));
-      details.append(node("summary","Mapped model series"),list);
-      items.append(details);
+    items.append(reportCard);
+    assigned.replaceChildren();
+    const roles=[["Observed",state.mapping.observed],
+      ...state.mapping.models.map((key,index)=>["Model "+(index+1),key]),
+      ["Rainfall",state.mapping.rain]];
+    for(const [role,key] of roles){
+      if(!key)continue;
+      const mapped=mappingObject(key);
+      const entry=node("li");
+      entry.append(node("strong",role),node("span",mapped?seriesLabel(mapped.item,mapped.col):"Source unavailable"));
+      assigned.append(entry);
     }
+    assignments.hidden=!assigned.childElementCount;
+    assignments.querySelector("summary").textContent="Applied series · "+(summary.observedMapped?"1":"0")+" observed · "+
+      summary.modelCount+" modelled · "+(summary.rainfallMapped?"1":"0")+" rainfall";
     actions.replaceChildren();
+    if(summary.readyFiles&&!document.getElementById("pendingAssignmentNotice").hidden){
+      const pending=node("li","Series selections are pending. ");
+      pending.append(button("Review assignments in Data / time series",()=>{
+        navigate("data","time-series",true);
+        // Follow the route's saved scroll position with the requested section.
+        requestAnimationFrame(()=>{
+          const target=document.getElementById("observedSelect");
+          target.focus({preventScroll:true});
+          target.scrollIntoView({block:"center"});
+        });
+      }));
+      actions.append(pending);
+    }
     if(!summary.readyFiles)actions.append(node("li","Import sources to start a data-based assessment."));
     if(summary.readyFiles<summary.files)actions.append(node("li","Review source readiness in Data / time series."));
     if(summary.modelCount&&!summary.observedMapped)actions.append(node("li","Assign an observed series to run model verification."));
@@ -167,7 +200,7 @@ function mount(navigate,routes){
     if(state.storage&&!storageCurrent)actions.append(node("li","Recalculate storage for the current inputs."));
     actions.hidden=!actions.childNodes.length;
   }
-  for(const event of ["icm:source-pool-changed","icm:assessment-published"])
+  for(const event of ["icm:source-pool-changed","icm:assessment-published","icm:comparison-mapping-changed"])
     window.addEventListener(event,()=>{if(!home.hidden)renderStatus();});
   window.addEventListener("icm:assessment-context-restored",()=>resumeContexts.clear());
   window.addEventListener("icm:source-pool-changed",({detail})=>{

@@ -1,0 +1,31 @@
+[TITLE]
+Synthetic pressurised pipe benchmark. Length m, diameter and Darcy roughness mm, flow L/s.
+
+[JUNCTIONS]
+;ID       Elevation   Demand
+ Split      0           0
+ Demand     0          75
+
+[RESERVOIRS]
+;ID       Total head
+ Supply   100
+
+[PIPES]
+;ID       From     To      Length  Diameter  Roughness   K     Status
+ Inlet    Supply   Split     180      280       0.20    1.5    Open
+ BarrelA  Split    Demand    350      200       0.30    2.4    Open
+ BarrelB  Split    Demand    500      240       0.45    0.7    Open
+
+[OPTIONS]
+ Units         LPS
+ Headloss      D-W
+ Viscosity     1
+ Trials        200
+ Accuracy      0.000001
+ Headerror     0.0001
+ Flowchange    0.0001
+
+[TIMES]
+ Duration 0:00
+
+[END]

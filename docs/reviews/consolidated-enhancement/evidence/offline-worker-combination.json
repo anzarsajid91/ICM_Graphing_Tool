@@ -1,0 +1,81 @@
+{
+  "scope": "synthetic loopback overlay with actual offline staging helper",
+  "manifestSha256": "1319fbfbb94c81370bac6592f64e4dbe14573375aa676faa2b7f877db3d78888",
+  "results": {
+    "chromium": {
+      "engine": "chromium",
+      "browser": "140.0.7339.186",
+      "sha": "local",
+      "files": 183,
+      "installRequestsObserved": 183,
+      "networkNodes": 101,
+      "offlineCoordinate": {
+        "reference": "OSTN15 TP01",
+        "source": "EPSG:27700",
+        "target": "EPSG:4258",
+        "sourcePreserved": true
+      },
+      "spill": [
+        [
+          1,
+          0.25
+        ],
+        [
+          1,
+          0.25
+        ]
+      ],
+      "offlineBulk": {
+        "versionMatched": true,
+        "sourceReference": "001",
+        "workbookPassed": true
+      },
+      "offlineCyclicPreview": {
+        "workerOnly": true,
+        "defaultLayoutRestored": true,
+        "sourcePreserved": true
+      },
+      "result": "pass"
+    },
+    "firefox": {
+      "engine": "firefox",
+      "browser": "141.0",
+      "sha": "local",
+      "files": 183,
+      "installRequestsObserved": 183,
+      "networkNodes": 101,
+      "offlineCoordinate": {
+        "reference": "OSTN15 TP01",
+        "source": "EPSG:27700",
+        "target": "EPSG:4258",
+        "sourcePreserved": true
+      },
+      "spill": [
+        [
+          1,
+          0.25
+        ],
+        [
+          1,
+          0.25
+        ]
+      ],
+      "offlineBulk": {
+        "versionMatched": true,
+        "sourceReference": "001",
+        "workbookPassed": true
+      },
+      "offlineCyclicPreview": {
+        "workerOnly": true,
+        "defaultLayoutRestored": true,
+        "sourcePreserved": true
+      },
+      "result": "pass"
+    }
+  },
+  "browserRequests": {
+    "chromium": 187,
+    "firefox": 183
+  },
+  "requestViolations": 0
+}

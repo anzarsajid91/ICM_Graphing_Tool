@@ -1,4 +1,4 @@
-import {confirmReviewedClock} from "./readiness-controls.mjs";
+import {confirmReviewedClock,openTimeSeriesRainfallSettings} from "./readiness-controls.mjs";
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import {chromium,firefox} from 'playwright';
@@ -28,6 +28,7 @@ try{
   const selectRain=page.locator('#rainSelect');
   await selectRain.selectOption(await selectRain.locator('option').filter({hasText:'matrix-rain.R'}).getAttribute('value'));
   const apply=page.locator('#applyMapping');if(await apply.count())await apply.click();
+  await openTimeSeriesRainfallSettings(page);
   await page.locator('#rainCriteriaMode').selectOption('manual');
   for(const [id,value] of Object.entries({rainMinIntensity:'1',rainIntensityDuration:'1',rainEventDuration:'2',rainTotalDepth:'.1',rainDryGap:'2'}))
     await page.locator('#'+id).fill(value);
@@ -56,6 +57,44 @@ try{
   const table=root.getByRole('table',{name:'Verification matrix',exact:true});
   assert.equal(await table.locator('tbody tr').count(),20);
   const row=table.locator('tbody tr').first();
+  await page.setViewportSize({width:512,height:330});
+  const scroller=root.getByRole('region',{name:'Verification matrix results'});
+  await scroller.scrollIntoViewIfNeeded();await scroller.focus();
+  assert(await scroller.evaluate(el=>el===document.activeElement),'Matrix scroll region accepts keyboard focus');
+  await page.keyboard.press('ArrowRight');
+  await page.waitForFunction(el=>el.scrollLeft>0,await scroller.elementHandle());
+  const sticky=await scroller.evaluate(el=>{
+    const bounds=el.getBoundingClientRect(),cells=el.querySelectorAll('tbody tr:first-child td');
+    const event=cells[0].getBoundingClientRect(),pair=cells[1].getBoundingClientRect();
+    return {scroll:el.scrollLeft,event:event.left-bounds.left,pair:pair.left-bounds.left,width:bounds.width};
+  });
+  assert(sticky.scroll>0,'Keyboard scrolls horizontally to the metrics');
+  assert(Math.abs(sticky.event-1)<3&&Math.abs(sticky.pair-151)<3,'Event and pairing remain pinned while scrolling');
+  assert(sticky.width>300,'Metric area remains available beside the pinned identity');
+  // Wait for the browser's keyboard scrolling animation to settle before positioning cells.
+  await scroller.evaluate(el=>new Promise((resolve,reject)=>{
+    let previous=el.scrollLeft,stable=0,frames=0;
+    function check(){const current=el.scrollLeft;stable=current===previous?stable+1:0;previous=current;
+      if(stable>=6)resolve();else if(++frames>=180)reject(new Error('Keyboard scrolling did not settle'));else requestAnimationFrame(check);}
+    requestAnimationFrame(check);
+  }));
+  // Each metric and its heading must fit in the visible area beside the pinned identity.
+  for(let column=2;column<=5;column++){
+    const metric=row.locator('td').nth(column),heading=table.locator('thead th').nth(column);
+    await metric.evaluate((el,scroller)=>{scroller.scrollLeft=el.offsetLeft-290;scroller.scrollTop=el.offsetTop;},await scroller.elementHandle());
+    const visible=await metric.evaluate((el,scroller)=>{const cell=el.getBoundingClientRect(),box=scroller.getBoundingClientRect();
+      return {left:cell.left-(box.left+290),right:box.right-cell.right,overflow:el.scrollWidth-el.clientWidth};},await scroller.elementHandle());
+    assert(visible.left>=-2&&visible.right>=-2&&visible.overflow<=1,'Metric '+column+' fits beside pinned columns');
+    assert(await heading.evaluate((el,scroller)=>{const h=el.getBoundingClientRect(),box=scroller.getBoundingClientRect();return h.top>=box.top-1&&h.bottom<=box.bottom;},await scroller.elementHandle()),'Metric heading stays visible');
+  }
+  await scroller.evaluate(el=>{el.scrollTop=0;});
+  if(process.env.ICM_EVIDENCE_DIR&&engine==='chromium')await page.screenshot({path:process.env.ICM_EVIDENCE_DIR+'/verification-zoom.png'});
+  await page.setViewportSize({width:400,height:330});
+  assert(await scroller.evaluate(el=>el.clientWidth-240>=70),'Metrics remain reachable at 400px');
+  await scroller.focus();await page.keyboard.press('Tab');
+  const review=row.getByRole('button',{name:/Review SYNTHETIC-model-A/});
+  assert(await review.evaluate(el=>{const r=el.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return document.activeElement===el&&(hit===el||el.contains(hit));}),'Tab reaches an unobscured review action');
+  await page.setViewportSize({width:1280,height:950});
   assert.match(await row.innerText(),/100% · Meets.*10% · Meets.*6\.66667% · Outside tolerance.*0 min · Meets/s);
   assert.equal(await row.getByRole('button',{name:/Review SYNTHETIC-model-A/}).evaluate(button=>getComputedStyle(button).whiteSpace),'nowrap');
   await root.getByRole('button',{name:'Next page',exact:true}).click();assert.equal(await table.locator('tbody tr').count(),4);
@@ -101,12 +140,36 @@ try{
   assert.match(await evidence.getByRole('row',{name:/Storm volume above preceding mean/}).innerText(),/60 m³.*72 m³.*12 m³.*Review difference/s);
   assert.match(await evidence.getByRole('row',{name:/Paired depth peaks/}).innerText(),/0\.6 m.*0\.8 m.*0\.2 m.*Review difference/s);
   assert.match(await evidence.getByRole('row',{name:/Recovery flow above preceding mean/}).innerText(),/0 m³\/s.*Within review range/s);
+  const depthBasis=calibration.locator('label:has([name="model_depth"]) + .comparison-readiness');
+  assert.match(await depthBasis.textContent(),/Common support · Verified.*Storm depth 120 of 120 s supported/);
   const calibrationRequested=page.waitForEvent('download');await calibration.getByRole('button',{name:'Download calibration evidence CSV',exact:true}).click();
   const calibrationAudit=await fs.readFile(await (await calibrationRequested).path(),'utf8');
   assert.match(calibrationAudit,/verification-phase-investigation-v1/);assert.match(calibrationAudit,/'=SYNTHETIC-VERIFY-MONITOR-A\.csv/);
   assert.match(calibrationAudit,/"Preceding flow","60","60","0"/);
   assert.match(calibrationAudit,/"Storm volume above preceding mean","60","72","m³","12","m³","10","Review difference"/);
   if(process.env.ICM_EVIDENCE_DIR)await calibration.screenshot({path:process.env.ICM_EVIDENCE_DIR+'/v3-calibration-investigation-'+engine+'.png'});
+  if(process.env.ICM_EVIDENCE_DIR)await evidence.screenshot({path:process.env.ICM_EVIDENCE_DIR+'/calibration-table-'+engine+'.png'});
+  const calibrationLayout=()=>evidence.evaluate(table=>{
+    const region=table.parentElement;
+    return {overflow:region.scrollWidth-region.clientWidth,label:table.rows[0].cells[0].offsetWidth,
+      clipped:[...table.querySelectorAll('th,td')].some(cell=>cell.scrollWidth>cell.clientWidth+1)};
+  });
+  const desktop=await calibrationLayout();
+  assert(desktop.overflow<=1&&desktop.label>=144&&!desktop.clipped,'Calibration names and guidance fit together at 1280px '+JSON.stringify(desktop));
+  await page.setViewportSize({width:512,height:420});
+  const narrow=await calibrationLayout();
+  assert(narrow.overflow>0&&narrow.label>=144&&!narrow.clipped,'Calibration keeps readable columns in its scroll region at high zoom '+JSON.stringify(narrow));
+  const resultsRegion=calibration.getByRole('region',{name:'Calibration evidence results'});
+  await resultsRegion.focus();
+  await page.keyboard.press('ArrowRight');
+  await page.waitForFunction(()=>document.querySelector('#hbCalibrationEvidence .table-wrap').scrollLeft>0,null,{timeout:3000});
+  assert(await resultsRegion.evaluate(el=>Math.abs(el.querySelector('tbody tr > :first-child').getBoundingClientRect().left-el.getBoundingClientRect().left)<3),'Calibration evidence identity remains visible when scrolling');
+  await resultsRegion.evaluate(el=>el.scrollLeft=0);
+  await page.setViewportSize({width:1280,height:950});
+  await calibration.locator('[name=depth_difference_m]').fill('.15');
+  assert(await evidence.isHidden());
+  assert.match(await depthBasis.textContent(),/Calculate the comparison to establish paired support/);
+  assert.doesNotMatch(await depthBasis.textContent(),/Storm depth 120 of 120/);
   await calibration.getByRole('button',{name:'Close investigation',exact:true}).click();
   assert(await calibration.isHidden());assert(await investigate.evaluate(button=>button===document.activeElement));
 

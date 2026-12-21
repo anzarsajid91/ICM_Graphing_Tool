@@ -29,6 +29,20 @@ function csvPreview(rows,caption){
 let session=null;
 const announceSources=()=>window.dispatchEvent(new Event("icm:simulation-sources-changed"));
 
+// Preserve the concise label for unique sources. A file name and scenario
+// can recur across revisions, events, or even different mappings of one file.
+function sourceOptions(sources,label=source=>source.scenario+" · "+source.filename){
+  const labels=sources.map(label),counts=new Map();
+  for(const text of labels)counts.set(text,(counts.get(text)||0)+1);
+  return sources.map((source,i)=>{
+    const text=labels[i];
+    const detail=counts.get(text)>1?
+      "Revision "+source.modelRevision+" · "+source.event+" · "+text+
+      " · "+source.simulation+" · Source "+source.sourceId:text;
+    return option(detail,source.sourceId);
+  });
+}
+
 function eventSources(select,sources){
   const existing=select.value,events=[...new Set(sources.map(source=>source.event))].sort((a,b)=>a.localeCompare(b));
   select.replaceChildren(option("All indexed events",""),...events.map(event=>option(event,event)));
@@ -384,7 +398,7 @@ function mount() {
   function stop(announce=false) {if(announce)$("hbResultSampleAnnouncement").textContent="Paused. "+(time.getAttribute("aria-valuetext")||"");++playbackGeneration;if (playback!==null) clearTimeout(playback);playback=null;play.textContent="Play";play.setAttribute("aria-pressed","false");}
   function refreshSources() {
     const filtered=eventSources(eventFilter,Array.from(datasets.values()));
-    source.replaceChildren(option("Select a results source",""),...filtered.map(d=>option(d.scenario+" · "+d.filename,d.sourceId)));
+    source.replaceChildren(option("Select a results source",""),...sourceOptions(filtered));
     source.value=preferredSource;if (!source.value) source.selectedIndex=0;
     updateSource();
   }
@@ -468,5 +482,5 @@ function mount() {
   return root;
 }
 
-window.HydraResultsWorkspace={mount,mountResultWindow,eventSources,setSliderWindow,get session(){return session;}};
+window.HydraResultsWorkspace={mount,mountResultWindow,eventSources,sourceOptions,setSliderWindow,get session(){return session;}};
 })();

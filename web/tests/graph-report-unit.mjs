@@ -5,9 +5,9 @@ const source=fs.readFileSync('web/assets/runtime.release.js','utf8').replace(/st
 const sandbox={window:{},document:{getElementById:()=>null,querySelector:()=>null},console,setTimeout,clearTimeout};
 vm.createContext(sandbox);vm.runInContext(source,sandbox);
 const run=code=>vm.runInContext(code,sandbox);
-assert.deepEqual(Array.from(run('reportSectionOrder(null)')),['time-series','spill-storage','comparison','survey','network','calculations']);
+assert.deepEqual(Array.from(run('reportSectionOrder(null)')),['time-series','spill-storage','comparison','survey','network','calculations','simulation']);
 assert.deepEqual(Array.from(run("reportSectionOrder(['network','comparison','network','obsolete',null])")),
-  ['network','comparison','time-series','spill-storage','survey','calculations']);
+  ['network','comparison','time-series','spill-storage','survey','calculations','simulation']);
 assert.equal(run("arrangeReportSections({survey:'Survey',network:'Network',comparison:'Comparison'},['network','comparison'])"),
   'NetworkComparisonSurvey');
 assert.equal(run("arrangeReportSections({network:'Network',calculations:'Calculations'},['calculations','network'])"),
@@ -30,6 +30,12 @@ assert.equal(layout.yaxis2.range[1],0);
 assert.equal(layout.xaxis.rangeslider.visible,false);
 assert.equal(layout.yaxis3.title.text,'Flow (m³/s)');
 assert(!layout.yaxis3.overlaying);
+assert.equal(layout.xaxis.anchor,'y4');
+const mixed=run("hydraulicGraphLayout({fdvMode:true,quantities:['depth','level'],statistics:[{role:'Observed',statistics:{quantity:'depth',unit:'m'}},{role:'Model 1',reference:'AD',statistics:{quantity:'level',unit:'m'}}]})");
+assert.equal(mixed.yaxis.title.text,'Depth (m)');
+assert.equal(mixed.yaxis5.title.text,'Level (m) · AD');
+assert(mixed.yaxis5.domain[1]<mixed.yaxis.domain[0]);
+assert.equal(mixed.xaxis.anchor,'y5');
 const levelLayout=run(`hydraulicGraphLayout({fdvMode:true,quantities:['level'],statistics:[{role:'Observed',statistics:{quantity:'level',unit:'m'}}]})`);
 assert.equal(levelLayout.yaxis.title.text,'Level (m)');
 const absoluteLevelLayout=run(`hydraulicGraphLayout({fdvMode:false,quantities:['level'],statistics:[{role:'Observed',reference:'AD',statistics:{quantity:'level',unit:'m'}}]})`);
@@ -136,3 +142,26 @@ run(`{
 }`);
 assert.equal(sandbox.window.levelFdvPicker,'Level.fdv · FDV (Flow / Level / Velocity)');
 console.log('FDV source caption reflects actual Level channels.');
+
+// Same model file, two channels. Preserve the selected failure for audit,
+// even if a new automatic comparison replaces the active snapshot mid-export.
+sandbox.document.getElementById=id=>id==='reportScenarioSelect'?{selectedOptions:[{value:run("sourceKey('model','B')")}]}:null;
+const captured=run(`(()=>{
+  const config={analysis:{max_gap:300},verification_reviews:[{comments:'old'}],report_options:{scenarios:[]}};
+  const rows=[{model:{id:'model',col:'A'},result:{metrics:{pairs:4}}},
+    {model:{id:'model',col:'B'},error:'No common support'}];
+  state.comparisons=rows;
+  state.comparisonSnapshot={config,results:rows};
+  const scope=reportComparisonScope();
+  state.comparisons=[];
+  state.comparisonSnapshot=null;
+  return {scope,config};
+})()`);
+assert.equal(captured.scope.results.length,0);
+assert.equal(captured.scope.allSelected,false);
+assert.equal(captured.scope.unavailable[0].model.col,'B');
+assert.equal(captured.scope.audit.results.length,1);
+assert.equal(captured.scope.audit.results[0].error,'No common support');
+assert.deepEqual(Object.keys(captured.scope.audit.config),['analysis']);
+assert.equal(captured.config.verification_reviews[0].comments,'old');
+console.log('Comparison audit retained only the selected channel and preserved the saved workspace.');

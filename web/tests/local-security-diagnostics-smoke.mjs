@@ -32,6 +32,18 @@ try{
   await page.waitForFunction(()=>window.__ICM_WORKBENCH__.stateSummary().readyFiles===1,null,{timeout:90000});
 
   await open();assert.match(await report(),/Ready source files.*1 ready \/ 1 total/);
+  for(const [width,height] of [[512,330],[1240,950]]){
+    await page.setViewportSize({width,height});
+    const inventory=dialog.getByRole('table');
+    assert.equal(await inventory.getByRole('columnheader').count(),3);
+    assert(await inventory.evaluate(t=>t.parentElement.scrollWidth<=t.parentElement.clientWidth+1 &&
+      [...t.querySelectorAll('th,td')].every(c=>c.scrollWidth<=c.clientWidth+1)));
+  }
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({state:'hidden'});
+  assert(await page.getByRole('button',{name:'Open local data diagnostics',exact:true}).evaluate(el=>document.activeElement===el));
+  await page.keyboard.press('Enter');
+  await dialog.waitFor();
   await dialog.getByRole('button',{name:'Manage indexed simulation results'}).click();
   const inputs=page.locator('#hbResultsImport');
   await inputs.getByLabel('Local results CSV').setInputFiles(csv('SYNTHETIC-LOCAL-LEVEL.csv',

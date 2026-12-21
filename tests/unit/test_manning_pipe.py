@@ -1,6 +1,8 @@
 # SPDX-FileCopyrightText: 2026 Anzar Sajid and other applicable rights holders
 # SPDX-License-Identifier: AGPL-3.0-only
+import json
 import math
+from pathlib import Path
 
 import pytest
 
@@ -104,3 +106,24 @@ def test_prismatic_critical_depth_and_explicit_unsupported_outcomes():
     assert prismatic_manning_screen("capacity", depth_fraction=1, **{**inputs, "gradient": 0})["status"] == "zero gradient"
     with pytest.raises(ValueError, match="positive bottom width|bottom width"):
         prismatic_manning_screen("capacity", depth_fraction=.5, **{**inputs, "width_m": 0})
+
+
+def test_circular_manning_matches_pinned_epa_swmm_steady_case():
+    reference = (Path(__file__).resolve().parents[2] / "docs/reviews/consolidated-enhancement"
+                 / "evidence/swmm-steady-manning/results.json")
+    benchmark = json.loads(reference.read_text(encoding="utf-8"))
+    inputs = benchmark["synthetic_inputs"]
+    limits = benchmark["pilot_limits"]
+    actual = circular_manning_screen(
+        "depth", inputs["manning_n"], inputs["hydra_viscosity_m2_s"],
+        inputs["diameter_m"], inputs["slope_m_per_m"],
+        discharge_m3_s=inputs["target_m3_s"],
+    )
+    assert len(actual["solutions"]) == 1
+    for reference_run in benchmark["swmm"]:
+        assert actual["solutions"][0]["depth_m"] == pytest.approx(
+            reference_run["depth_m"], abs=limits["depth_absolute_m"]
+        )
+        assert actual["full_bore"]["discharge_m3_s"] == pytest.approx(
+            reference_run["full_bore_m3_s"], rel=limits["capacity_relative_pct"] / 100
+        )

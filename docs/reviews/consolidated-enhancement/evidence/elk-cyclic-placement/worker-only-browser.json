@@ -1,0 +1,34 @@
+{
+  "chromium": {
+    "browser": "140.0.7339.186",
+    "sourceHashes": {
+      "assets/network-schematic.js": "45e50061043e7b17a22093b43aae3324118b6421534663e78fe803131b658560",
+      "assets/network-diagram-core.js": "ac4c9d2802db0ea3f883ee37d358774a9689b76b1b8ae49889091f594c93ad10",
+      "vendor/elkjs-0.12.2/elk-worker.min.js": "0b27266047bd20476d4edff701d5c111b9c2f7c398e0bd69d5b0e5a7fd4bc6e1"
+    },
+    "nativeCrossings": 254,
+    "candidateCrossings": 12,
+    "publishedNominalArrows": 106,
+    "publishedLabelHits": 0,
+    "exportSha256": "46acbacb9ba806286e97280872f8ffb9d585c31842ea2a320d592641b82db155",
+    "observedRequests": 35,
+    "violations": 0,
+    "previewElapsedMs": 661.6150769999999
+  },
+  "firefox": {
+    "browser": "141.0",
+    "sourceHashes": {
+      "assets/network-schematic.js": "45e50061043e7b17a22093b43aae3324118b6421534663e78fe803131b658560",
+      "assets/network-diagram-core.js": "ac4c9d2802db0ea3f883ee37d358774a9689b76b1b8ae49889091f594c93ad10",
+      "vendor/elkjs-0.12.2/elk-worker.min.js": "0b27266047bd20476d4edff701d5c111b9c2f7c398e0bd69d5b0e5a7fd4bc6e1"
+    },
+    "nativeCrossings": 254,
+    "candidateCrossings": 12,
+    "publishedNominalArrows": 106,
+    "publishedLabelHits": 0,
+    "exportSha256": "46acbacb9ba806286e97280872f8ffb9d585c31842ea2a320d592641b82db155",
+    "observedRequests": 36,
+    "violations": 0,
+    "previewElapsedMs": 720.9045140000017
+  }
+}

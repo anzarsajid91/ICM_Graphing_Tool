@@ -2,9 +2,15 @@
 import json
 from pathlib import Path
 manifest = json.loads(Path('web/vendor/manifest.json').read_text())
-components = [{'type': 'library', 'name': name, 'version': value['version'],
-               'externalReferences': [{'type': 'distribution', 'url': value['source']}]}
-              for name, value in manifest['dependencies'].items()]
+components = []
+for name, value in manifest['dependencies'].items():
+    component = {'type': value.get('type', 'library'), 'name': name, 'version': value['version'],
+                 'externalReferences': [{'type': 'distribution', 'url': value['source']}]}
+    if value.get('npm_name'):
+        component['purl'] = 'pkg:npm/' + value['npm_name'] + '@' + value['version']
+    if value.get('license'):
+        component['licenses'] = [{'license': {'name': value['license']}}]
+    components.append(component)
 for item in manifest['files']:
     if item['path'].endswith('.whl'):
         name, version = item['path'].rsplit('/', 1)[-1].split('-')[:2]

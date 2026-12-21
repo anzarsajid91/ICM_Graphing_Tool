@@ -19,6 +19,10 @@ class SourceGateTests(unittest.TestCase):
                      "form.submit()", "navigator.share({files})", "importScripts(url)",
                      "document.createElement('script')", "window.location.href=url",
                      "window.open(url)", "element.setAttribute('src',url)",
+                     "navigator.serviceWorker.register('offline-worker.js')",
+                     "offlineCache.add('/fixed-resource')",
+                     "targetStore.addAll(['/fixed-resource'])",
+                     "registration.navigationPreload.enable()",
                      "import(url)", "new Function('payload')"]:
             with self.subTest(code=code):self.assertTrue(network_capable(code,'.js'))
 

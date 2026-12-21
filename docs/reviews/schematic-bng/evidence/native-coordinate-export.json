@@ -1,0 +1,7 @@
+{
+  "verifiedControl": "TP01",
+  "sourceCrs": "EPSG:27700",
+  "derivedCrs": "EPSG:4258",
+  "originalVerticesRecovered": 37,
+  "sourceNetworkUnchanged": true
+}

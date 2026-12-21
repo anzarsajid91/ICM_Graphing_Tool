@@ -1,0 +1,50 @@
+[
+  {
+    "engine": "chromium",
+    "browser": "140.0.7339.186",
+    "buildToken": "local",
+    "version": "v3.1.2-preview",
+    "sourceDigests": {
+      "network-schematic.js": "f2264dc1431446841d7637d71d8b16e5a08d61a4a9bfb6b30207c8e511a0d5da",
+      "network-schematic-core.js": "1a73302c076fe6092fbf6c7ac11c4642fa22df12f2663318d23424d8ec4366a3",
+      "network-review-core.js": "36fefe45985f930fc6268111e67f83a979b32322e326c16cc2795df59f4e2ef5",
+      "network-diagram-core.js": "424a083996276eaa4da1f4e374d4a4c50eefc2de5956936ceb965f3be50a979d",
+      "network-schematic.css": "99c37c679ff09f88b1bd8e09eed59c31bb943e8603005485792c176354ce9bda"
+    },
+    "sourcePreserved": true,
+    "mixedClassificationsViewport": {
+      "sourcePreserved": true,
+      "legend": "A.1 \u00b7 Pumped route / Overflow route"
+    },
+    "coordinateExport": {
+      "operation": "OSTN15",
+      "control": "OSTN15 TP01",
+      "originalVertices": 37,
+      "result": "PASS"
+    }
+  },
+  {
+    "engine": "firefox",
+    "browser": "141.0",
+    "buildToken": "local",
+    "version": "v3.1.2-preview",
+    "sourceDigests": {
+      "network-schematic.js": "f2264dc1431446841d7637d71d8b16e5a08d61a4a9bfb6b30207c8e511a0d5da",
+      "network-schematic-core.js": "1a73302c076fe6092fbf6c7ac11c4642fa22df12f2663318d23424d8ec4366a3",
+      "network-review-core.js": "36fefe45985f930fc6268111e67f83a979b32322e326c16cc2795df59f4e2ef5",
+      "network-diagram-core.js": "424a083996276eaa4da1f4e374d4a4c50eefc2de5956936ceb965f3be50a979d",
+      "network-schematic.css": "99c37c679ff09f88b1bd8e09eed59c31bb943e8603005485792c176354ce9bda"
+    },
+    "sourcePreserved": true,
+    "mixedClassificationsViewport": {
+      "sourcePreserved": true,
+      "legend": "A.1 \u00b7 Pumped route / Overflow route"
+    },
+    "coordinateExport": {
+      "operation": "OSTN15",
+      "control": "OSTN15 TP01",
+      "originalVertices": 37,
+      "result": "PASS"
+    }
+  }
+]

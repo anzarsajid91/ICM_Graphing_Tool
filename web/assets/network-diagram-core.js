@@ -18,12 +18,15 @@ function describeLink(edge){
   const fields=edge.sourceAttributes?.fields || [];
   const uncertain=C.directionInfo(edge).uncertain;
   const kinds=fields.filter(field=>kindFields.has(normalise(field.name))).map(field=>normalise(field.value));
-  let kind='ordinary';
-  if(table==='hw_pump'||kinds.some(value=>['rising main','pressure main','pumped','force main'].includes(value)))kind='pumped';
-  else if(kinds.some(value=>['overflow','spill','spill route','spill discharge'].includes(value)))kind='overflow';
-  else if(kinds.some(value=>['storm return','storage return','return flow'].includes(value)))kind='return';
-  else if(kinds.includes('gravity'))kind='gravity';
-  return {kind,uncertain,structure:table&&table!=='hw_conduit',primary:primaryLinks.has(table)};
+  const classifications=[];
+  if(table==='hw_pump'||kinds.some(value=>['rising main','pressure main','pumped','force main'].includes(value)))classifications.push('pumped');
+  if(kinds.some(value=>['overflow','spill','spill route','spill discharge'].includes(value)))classifications.push('overflow');
+  if(kinds.some(value=>['storm return','storage return','return flow'].includes(value)))classifications.push('return');
+  if(kinds.includes('gravity'))classifications.push('gravity');
+  if(!classifications.length)classifications.push('ordinary');
+  // Operational purpose and conveyance mode can both be recorded for the same link.
+  const kind=classifications.length===1?classifications[0]:'mixed';
+  return {kind,classifications,uncertain,structure:table&&table!=='hw_conduit',primary:primaryLinks.has(table)};
 }
 
 function branchGroups(graph,protectedNodes,protectedLinks){
@@ -163,7 +166,8 @@ function project(network,mode,settings={},showMonitors=true){
     const first=sourceEdges.get(members[0]),single=members.length===1;
     const descriptionsInOrder=members.map(id=>descriptions.get(id));
     const memberKinds=descriptionsInOrder.map(item=>item.kind);
-    const routeKinds=[...new Set(memberKinds)];
+    const memberRouteKinds=descriptionsInOrder.map(item=>item.classifications);
+    const routeKinds=[...new Set(memberRouteKinds.flat())];
     const classifiedKinds=routeKinds.filter(kind=>kind!=='ordinary');
     const routeKind=classifiedKinds.length>1?'mixed':classifiedKinds[0]||'ordinary';
     const structures=members.flatMap((id,index)=>{const edge=sourceEdges.get(id);return descriptions.get(id).structure?[{id,table:edge.icm.table,index,from:edge.from,to:edge.to}]:[];});
@@ -171,7 +175,7 @@ function project(network,mode,settings={},showMonitors=true){
       from:sourceNodes[0],to:sourceNodes.at(-1),sourceNodes,sourceEdges:members,
       sourceRefs:sourceNodes.flatMap((id,index)=>index<members.length?[{kind:'node',id},{kind:'edge',id:members[index]}]:[{kind:'node',id}]),key,
       name:single?first.name||first.id:members.length+' source links',bends:[],labelOffset:undefined,
-      structures,memberKinds,routeKinds,routeKind,direction:descriptionsInOrder.some(item=>item.uncertain)?'unknown':'nominal',arrow:first.arrow!==false};
+      structures,memberKinds,memberRouteKinds,routeKinds,routeKind,direction:descriptionsInOrder.some(item=>item.uncertain)?'unknown':'nominal',arrow:first.arrow!==false};
   }
   const exposed=new Set();
   for(const start of retain)for(const first of graph.down.get(start)){

@@ -466,11 +466,18 @@ async function inspectReportHtml(html,minFigures=1){
         overflow:root.scrollWidth-root.clientWidth,
         zero:figures.filter(x=>x.getBoundingClientRect().width<=0||x.getBoundingClientRect().height<=0).length,
         tableEscapes,
+        unscaledLayers:[...document.querySelectorAll('.report-plot .svg-container > .main-svg')].filter(svg=>
+          svg.viewBox.baseVal.width!==svg.width.baseVal.value||svg.viewBox.baseVal.height!==svg.height.baseVal.value).length,
         pageRule:[...document.styleSheets].some(sheet=>{try{return [...sheet.cssRules].some(rule=>rule.type===CSSRule.PAGE_RULE);}catch{return false;}}),
       };
     });
-    if(print.overflow>2||print.zero||print.tableEscapes)throw new Error('Print-layout containment failed: '+JSON.stringify(print));
-    if(dir)await p.pdf({path:path.join(dir,`report-${minFigures}-figures-print.pdf`),format:'A4',landscape:minFigures>=4,printBackground:true});
+    if(print.overflow>2||print.zero||print.tableEscapes||print.unscaledLayers||!print.pageRule)throw new Error('Print-layout containment failed: '+JSON.stringify(print));
+    const periods=await p.locator('.report-page').count();
+    if(dir||periods){
+      const pdf=await p.pdf({path:dir?path.join(dir,`report-${minFigures}-figures-print.pdf`):undefined,preferCSSPageSize:true,printBackground:true});
+      const pages=pdf.toString('latin1').match(/\/Type\s*\/Page\b/g)?.length;
+      if(periods&&pages!==periods)throw new Error(`Expected one A4 print page per period (${periods}), got ${pages}`);
+    }
     await p.emulateMedia({media:'screen'});
     return {...result,print};
   }finally{await p.close();}

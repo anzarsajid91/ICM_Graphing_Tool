@@ -1,0 +1,108 @@
+diff --git a/scripts/audit_browser_dependencies.py b/scripts/audit_browser_dependencies.py
+index 2f915b1..55a9c2b 100644
+--- a/scripts/audit_browser_dependencies.py
++++ b/scripts/audit_browser_dependencies.py
+@@ -30,6 +30,8 @@ def main():
+     manifest = json.loads((ROOT/'web/vendor/manifest.json').read_text())
+     packages = [('npm', 'plotly.js', manifest['dependencies']['Plotly']['version']),
+                 ('npm', 'xlsx', manifest['dependencies']['SheetJS']['version'])]
++    packages.extend(('npm', item['npm_name'], item['version'])
++                    for item in manifest['dependencies'].values() if 'npm_name' in item)
+     for item in manifest['files']:
+         if item['path'].endswith('.whl'):
+             name, version = item['path'].rsplit('/', 1)[-1].split('-')[:2]
+diff --git a/scripts/browser_sbom.py b/scripts/browser_sbom.py
+index f95ef97..733bb44 100644
+--- a/scripts/browser_sbom.py
++++ b/scripts/browser_sbom.py
+@@ -2,9 +2,15 @@
+ import json
+ from pathlib import Path
+ manifest = json.loads(Path('web/vendor/manifest.json').read_text())
+-components = [{'type': 'library', 'name': name, 'version': value['version'],
+-               'externalReferences': [{'type': 'distribution', 'url': value['source']}]}
+-              for name, value in manifest['dependencies'].items()]
++components = []
++for name, value in manifest['dependencies'].items():
++    component = {'type': value.get('type', 'library'), 'name': name, 'version': value['version'],
++                 'externalReferences': [{'type': 'distribution', 'url': value['source']}]}
++    if value.get('npm_name'):
++        component['purl'] = 'pkg:npm/' + value['npm_name'] + '@' + value['version']
++    if value.get('license'):
++        component['licenses'] = [{'license': {'name': value['license']}}]
++    components.append(component)
+ for item in manifest['files']:
+     if item['path'].endswith('.whl'):
+         name, version = item['path'].rsplit('/', 1)[-1].split('-')[:2]
+diff --git a/web/vendor/manifest.json b/web/vendor/manifest.json
+index eca4d45..5f42924 100644
+--- a/web/vendor/manifest.json
++++ b/web/vendor/manifest.json
+@@ -24,6 +24,30 @@
+       "version": "4.1",
+       "source": "https://github.com/rsms/inter/tree/e3a3d4c57d5ecc01453a575621882a384c1995a3",
+       "license": "SIL Open Font License 1.1"
++    },
++    "Proj4js": {
++      "version": "2.23.0",
++      "source": "https://registry.npmjs.org/proj4/-/proj4-2.23.0.tgz",
++      "license": "MIT",
++      "npm_name": "proj4"
++    },
++    "MGRS": {
++      "version": "1.0.0",
++      "source": "https://registry.npmjs.org/mgrs/-/mgrs-1.0.0.tgz",
++      "license": "MIT",
++      "npm_name": "mgrs"
++    },
++    "WKT Parser": {
++      "version": "1.9.0",
++      "source": "https://registry.npmjs.org/wkt-parser/-/wkt-parser-1.9.0.tgz",
++      "license": "MIT",
++      "npm_name": "wkt-parser"
++    },
++    "OSTN15": {
++      "version": "2016",
++      "source": "https://www.ordnancesurvey.co.uk/documents/resources/OSTN15-NTv2.zip",
++      "license": "BSD-2-Clause",
++      "type": "data"
+     }
+   },
+   "files": [
+@@ -136,6 +160,36 @@
+       "path": "inter-4.1/LICENSE.txt",
+       "bytes": 4380,
+       "sha256": "262481e844521b326f5ecd053e59b98c8b2da78c8ee1bdbb6e8174305e54935a"
++    },
++    {
++      "path": "proj4js-2.23.0/LICENSE.md",
++      "bytes": 1454,
++      "sha256": "d514fd8b286fc00a5c97a29f8a99b73f1a4053bbdd00c400aee5f24a1b6b301e"
++    },
++    {
++      "path": "proj4js-2.23.0/licenses/mgrs-1.0.0.md",
++      "bytes": 1153,
++      "sha256": "069adb09f8be7a8d31415c476b5e25ea2da2f5150e69e32ac69179826f9d33b5"
++    },
++    {
++      "path": "proj4js-2.23.0/licenses/wkt-parser-1.9.0.md",
++      "bytes": 1454,
++      "sha256": "d514fd8b286fc00a5c97a29f8a99b73f1a4053bbdd00c400aee5f24a1b6b301e"
++    },
++    {
++      "path": "proj4js-2.23.0/proj4.js",
++      "bytes": 135971,
++      "sha256": "3c800c9082229fe58fef68ed458b720ec81d9e9a398e71908275aeaecd76b437"
++    },
++    {
++      "path": "ostn15-2016/LICENSE.txt",
++      "bytes": 1321,
++      "sha256": "728ee5107b2e25e9ed59fb19193a911ee0247795b14cc8cbdf49808934c2b039"
++    },
++    {
++      "path": "ostn15-2016/OSTN15_NTv2_OSGBtoETRS.gsb.gz",
++      "bytes": 6650509,
++      "sha256": "cf4d4efcad15b74c1f3755edeb23cf05344ae4a1bdc80dd135b6483daef57cea"
+     }
+   ]
+ }

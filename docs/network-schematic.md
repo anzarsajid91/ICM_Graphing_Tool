@@ -63,6 +63,13 @@ for plots, and thresholds are converted back to stored units for calculation.
 Changing a known unit also converts its effective threshold; unresolved source units
 are assigned without changing values or thresholds. Level data also has a datum field. File bindings and
 semantic choices here do not update shared mappings or other assessments.
+After reopening a workspace, use **Data / Time Series** to reload the original
+files. Matching filenames alone do not restore results. The annual inspector
+checks source fingerprints and the applied settings. It displays dashes while
+the evidence is stale and identifies the missing source above the table.
+For replacement data, review the assignment and recalculate. The previous
+audit record remains available under **Assessment details** until recalculation.
+
 One authoritative source per observed/scenario reporting year is required;
 duplicate assignments are blocked rather than silently double-counted.
 
@@ -129,6 +136,9 @@ neither changes shared mappings, thresholds or the regular Spill Assessment.
 The optional **Common-period comparison** uses the date intersection of one
 observed/model scenario pair within one year. It reuses the native detector with
 preceding counting context and does not overwrite annual totals or annual RAG.
+Changing the comparison year or scenario clears the displayed overlap and
+discards pending replies. Choose **Calculate overlap** for the new pair.
+After changing a channel or threshold, recalculate annual spills first.
 
 **Find asset** centres a named point. **Tools** contains scenario visibility, asset
 type, evidence-state and result filters. Upstream/downstream tracing follows the
@@ -162,9 +172,21 @@ saved views, snapshots and evidence. Imported source files and exported copies
 remain available. Use **Edit network → Undo** to restore the cleared map before
 reloading. Unlock a locked map under **Tools → Layout** before clearing it.
 
-**Capture PNG** exports the visible canvas at twice its screen resolution, including
-the currently visible portion of the open evidence table. Pan/zoom/Fit first to
-frame the desired overview. **Export evidence CSV** includes source fingerprints,
+**Save as PNG** captures the visible canvas at twice its screen resolution.
+Use Fit or pan and zoom to frame the relevant assets before saving. With no
+simulation layer, the capture includes the visible part of the evidence table.
+
+With simulation playback active, choose the displayed layer and sample first.
+Wait for loading to finish. The PNG identifies the scenario, revision, clock
+or envelope, legend and coverage. It omits the inspector and lists up to 12
+visible mapped readings. Check the printed scope when a link extends beyond
+the viewport. A solid grey link has no displayed result. A missing sample on a
+mapped link uses a dashed line. Neither means zero flow. When comparing runs,
+read the signed values and the plotted layer together. A negative sample alone
+does not establish the modeller’s sign convention. Nominal arrows describe
+connectivity unless a reviewed flow direction is explicitly shown.
+
+**Export evidence CSV** includes source fingerprints,
 thresholds, counting basis, coverage and original applied calculation settings;
 stale results are explicitly marked as previous evidence.
 
@@ -350,6 +372,30 @@ recorded endpoints and reviewed direction. See the [simulation results
 guide](simulation-results.md#compare-reviewed-revision-geometry) for exact
 sample playback and the local saved review.
 
+## Export British National Grid coordinates
+
+For a native InfoWorks ICM import with reviewed British National Grid
+coordinates, open **Save / Export / Load** and select **Export ETRS89
+coordinates**. Review the included asset counts and confirm that the
+original values are EPSG:27700 eastings and northings in metres. Plausible
+local coordinates or reversed axes can pass numeric range checks. Use
+the ICM model or survey documentation to verify the source CRS and
+axis order.
+
+The separate JSON download preserves the original coordinate values
+alongside ETRS89 longitude and latitude in decimal degrees
+(EPSG:4258). It represents the imported node positions and original
+packed link vertices retained by the native importer. Manual geometry
+and schematic positions are excluded. The export does not change the
+editable project, elevations, hydraulic lengths, chainage or direction.
+It does not write RFC 7946 GeoJSON or perform a vertical transformation.
+
+The first conversion loads the pinned OSTN15 grid from the application
+origin when the user requests the export. The browser converts locally.
+An out-of-area point produces no file. Enable the export only for an
+explicitly verified source CRS and areas covered by OSTN15.
+[Ordnance Survey transformation guidance](https://www.ordnancesurvey.co.uk/geodesy-positioning/coordinate-transformations/resources).
+
 ## Network review
 
 Use the five buttons in **Network detail** to choose a representation.
@@ -373,7 +419,10 @@ branch** to fold it individually. **Collapse expanded branches** folds them all.
 Engineering, Strategic and System positions are diagram coordinates. Arrows show the nominal connection
 direction, with dotted routes and no arrow where direction is uncertain. Pump
 links and routes with explicit pumped, overflow or storage-return metadata have
-distinct line styles. Junction symbols mark actual joins. Parallel links, loops
+distinct line styles. A reach can retain more than one declared classification.
+Mixed classifications appear on labels and can move to the publication legend
+when needed. A dotted route still denotes unconfirmed nominal direction.
+Junction symbols mark actual joins. Parallel links, loops
 and separate discharge destinations retain their own source paths.
 
 In **Manual layout**, drag an asset or use its arrow keys to place and pin it.
@@ -388,6 +437,11 @@ whose recorded source members changed identity or endpoints.
 Use **Save / Export / Load → Diagram publication** for SVG, high-resolution PNG
 or a print document you can save to PDF locally. Choose the full visible view,
 viewport or traced branch, and set the title, legend and evidence badges. Choose landscape or portrait and the page size in the PDF controls.
+With **Flow monitors**, **Show labels**, **Legend** and **Monitor badges and key**
+enabled, each numbered publication marker refers to a list of monitor names
+and its node or host link. Numbers apply to the current sheet only. A link
+marker does not establish a surveyed installation point. Clear **Monitor
+badges and key** to omit the monitor annotations from the publication.
 For a large drawing, export one component, viewport or traced route at a time
 to keep the report readable. Keep an overlap between adjacent detail sheets so a reader can follow the route across page boundaries.
 
@@ -414,3 +468,60 @@ Use **Overlay modelled levels** with a linked model scenario, exact model clock 
 | Pump duty point | Accept ordered, unit-confirmed pump head/flow points, show all intersections within the sampled range, and disclose interpolation and unsupported ranges. Benchmark a falling straight pump curve crossing a rising quadratic system curve, a multiple-crossing curve and a no-intersection case. |
 | Weir and orifice screening | Require structure type, discharge coefficient, geometry, upstream and downstream level and datum. Benchmark a free rectangular weir against its declared rating equation, a submerged orifice against head difference and a reversible or zero-head case. Establish validity limits for each supported regime. |
 | ICM revision comparison | Compare typed source IDs, link endpoints, attributes and associated evidence before applying a new revision. Benchmark an ID collision across asset types, changed link endpoints, changed units and removed monitor hosts. |
+
+### Include a mapped long section in Reports
+
+When multiple indexed results share a scenario and filename, the pickers show
+their model revision, event, simulation and local source number. Verify the model
+revision before applying a layer. The source number identifies an entry during
+this session only. Removing a source invalidates its attached profile, even if
+another revision uses identical timestamps.
+
+Open a confirmed route and apply indexed level results with the reviewed geometry
+datum. Pause on a saved sample and choose **Use in report**. The **Simulation
+profile** template includes the displayed geometry, clock, datum, scenario,
+source fingerprints and any reviewed proposed route. With independent geometry,
+compare each chainage axis separately. Check the source table for the result
+revision, event and conduit end. Straight lines between recorded levels are
+display aids. They do not establish internal hydraulic conditions.
+
+A frame needs a finite sample on the route for each displayed scenario. Partial
+support stays partial. Moving to another sample, changing the route or removing
+its result source invalidates the selection. Selecting a standalone solver frame
+replaces the mapped profile. Downloads contain project information.
+
+### Local simulation and rainfall profiles
+
+Open **Simulation setup**, select the hydraulic engine and a local INP, then supply the vertical datum used by the model. Select **Run simulation** and **Open long section**. Step through saved frames using the arrow keys. **Download SVG** saves the displayed timestep with model identity, direction, units, diagnostics, saved time range and reporting interval. The run uses the INP independently of the open schematic. If SWMM has no saved sample at the requested model end, the profile and export flag the missing frame. Changing the engine, file or datum clears previous results.
+
+**Use in report** selects the displayed frame for the Reports workspace. Close
+Simulation setup and choose **Simulation profile** for a standalone report, or
+include the profile alongside other selected sections. Check the engine, run,
+datum, clock and source hashes in the preview. A model run is independent of
+the open network and mapped assessment scenarios, even if asset names match.
+
+Only one selected frame is retained in tab memory. A frame or input change, a
+new run, **Remove profile**, workspace restore or reload clears it. Workspace
+files do not retain it. A downloaded HTML report includes the selected SVG,
+model identifiers, source fingerprints and engineering values. Treat it as
+project data. No engine execution or external resource is required to read it.
+
+SWMM 5.2.4 accepts a restricted circular route to one free outfall, with inline FLOW series at the upstream junction and optionally downstream junctions, constant or hourly junction DWF alone, or the supported rainfall input. The one-hour rainfall cases use a single 1 ha surface S draining to upstream J1, width 100 m and slope 1%. Gauge G takes five-minute RAIN intensities in mm/h from midnight through 01:00, including explicit dry periods. Use the exact surface, gauge and infiltration settings in the [impervious](reviews/consolidated-enhancement/evidence/swmm-dynamic-control/rain.inp) or [half-pervious](reviews/consolidated-enhancement/evidence/swmm-dynamic-control/pervious.inp) input. The latter uses Horton infiltration and zero evaporation. Rates are catchment averages. Runoff is in m³/s. The whole-run balance is separate from the selected frame.
+
+An InfoWorks ICM export comment identifies a declared source only. It does not establish SWMM compatibility. Simulation setup checks the complete file and rejects unsupported inputs. For example, [two public exports](reviews/consolidated-enhancement/evidence/icm-intake/README.md) failed native SWMM input validation on an INNOVYZE section header. Even an empty vendor section may fail. Keep the original file intact. Use the originating application for unsupported models, or inspect compatible exported results in Simulation results. Do not relabel units or remove sections to force a run.
+
+The EPANET 2.2 option covers an hourly, single-reservoir Hazen–Williams series route. Supply a positive terminal demand. Optional [intermediate withdrawals](reviews/consolidated-enhancement/evidence/epanet-eps/route-withdrawals.inp) must share that pattern. Use 0.1 L/s or more per positive base demand, 500 L/s total base maximum. A zero demand takes no pattern ID. The [profile](reviews/consolidated-enhancement/evidence/epanet-eps/chromium-demands.svg) shows the active factor and requested withdrawals separately from signed solver flows. For example, demands of 4, 6 and 20 L/s require 30, 26 and 20 L/s along the line. The second pipe is recorded towards the reservoir, so its flow is −26 L/s. This sign does not establish a change of direction over time. These tools do not reproduce arbitrary ICM exports or full catchment models. Never remove material controls, inflows or boundaries to satisfy a restricted route. See [SWMM limits](../validation/swmm/README.md) and [EPANET limits](../validation/epanet/README.md).
+
+For [multiple inflows](reviews/consolidated-enhancement/evidence/swmm-lateral/lateral.inp), supply one distinct inline FLOW series per loaded junction, including the upstream end. Each series must start at midnight, end exactly at the model end and use increasing HH:MM times. The sampling intervals can differ. Values are in m³/s from 0 to 10 with unit factors and zero baseline. Check the series and junction names above the profile and in the SVG. Do not combine this case with the rainfall option.
+
+For [constant dry-weather flow](reviews/consolidated-enhancement/evidence/swmm-dwf/constant.inp), use one row per loaded junction in `[DWF]`, including the upstream end. For example, `00127 FLOW 0.012` supplies 12 L/s in a CMS model. Enter 0.000001–10 m³/s with no pattern columns. The profile and SVG identify declared loads separately from time-dependent conduit results. Mixing these loads with rainfall or inline series is unsupported.
+
+For [hourly dry-weather flow](reviews/consolidated-enhancement/evidence/swmm-hourly/hourly.inp), append one pattern ID to a FLOW row. Define the exact same ID in `[PATTERNS]` with `HOURLY` and 24 positive multipliers in model-clock order starting at midnight. Repeat the ID without HOURLY on continuation rows. Use decimal values such as `0.5` in the range 0.01–10. Each adjusted flow must also stay within the constant-flow limits. Junctions can share a schedule, use separate schedules or stay constant. The profile lists the factors in the study window only. This does not extend the six-hour simulation limit.
+
+For a [split to two free outfalls](reviews/consolidated-enhancement/evidence/swmm-hourly/split.inp), use a common upstream trunk and DWF only on that trunk, including the split junction. The limit is 12 conduits in the whole input. Open the long section and choose **Profile destination**. The two paths share a simulation and saved time. Compare the [235 m WEST path](reviews/consolidated-enhancement/evidence/swmm-hourly/chromium-WEST.svg) with the [180 m OUT path](reviews/consolidated-enhancement/evidence/swmm-hourly/firefox-OUT.svg). Each export shows only the chosen route. The DWF values are inputs to the common reach, not allocations to the selected outfall. After switching destination, use **Use in report** again to attach that profile. Branch-specific loading after a split and stage boundaries on split paths remain unsupported.
+
+For [one direct-flow route with an inline stage boundary](reviews/consolidated-enhancement/evidence/swmm-dynamic-control/reversal.inp), choose a distinct series ID for the outfall and supply absolute elevations in metres on the model datum. Start at midnight and end at the exact study end. Use strictly increasing HH:MM samples between the outfall invert and 50 m above it, with a maximum elevation of 2000 m. External files, flap gates and combinations with DWF or rain are unsupported. The [profile](reviews/consolidated-enhancement/evidence/simulation-review/chromium-stage.svg) identifies the two surrounding stage inputs separately from the saved model head. At an [exact input time](reviews/consolidated-enhancement/evidence/simulation-review/firefox-stage-knot.svg), the published input and saved head can still differ. SWMM can set the outlet depth from the pipe hydraulics, so this head need not equal the boundary elevation. Negative discharge means flow opposite the recorded link direction.
+
+For a [two-inlet confluence](reviews/consolidated-enhancement/evidence/swmm-hourly/merge.inp), use two DWF-fed paths joining at a junction before a common reach to one free outfall. **Profile inlet** changes the path without changing the simulation time. Compare [NORTH](reviews/consolidated-enhancement/evidence/swmm-hourly/chromium-NORTH.svg) and [00127](reviews/consolidated-enhancement/evidence/swmm-hourly/firefox-00127.svg). Each publication lists the other branch’s signed model flow at its last conduit separately from its off-profile DWF inputs. The common reach carries the solved discharge. It is not calculated by summing declared loads. Combined splits and merges, multiple confluences and return loops remain unsupported by this solver entry.
+
+If the validator identifies unsupported patterns, RDII, storage, controls, a structure or a companion file, run the complete study in a solver supporting those features. The restricted entry does not resolve external rainfall files, hot starts or external hydraulic states. A direct junction hydrograph has different semantics from a dry-weather pattern or a rainfall-dependent inflow model. Do not remove sections or substitute direct flows merely to make a study pass validation.

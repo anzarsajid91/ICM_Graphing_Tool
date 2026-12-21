@@ -160,3 +160,13 @@ test('event rainfall clock is independently scoped and cannot override a declare
   assert.equal(evaluate({...unnamed,transform:{scenario:'second'}},[confirmation]).status,'Review required');
   assert.notEqual(scopeKey(unnamed),scopeKey({...unnamed,purpose:undefined}));
 });
+
+test('quantity mismatch names the units and scopes vertical reference advice', () => {
+  const mismatch=evaluate(pair({quantity:'flow',unit:'L/s'},{quantity:'depth',unit:'m'}));
+  assert.equal(mismatch.canUseMetrics,false);
+  assert.equal(mismatch.checks.quantity.status,'Incompatible');
+  assert.match(mismatch.checks.quantity.reason,/Observed flow \(L\/s\).*modelled depth \(m\)/);
+  assert.doesNotMatch(mismatch.checks.quantity.reason,/absolute level/);
+  const vertical=evaluate(pair({quantity:'level'},{quantity:'depth'}));
+  assert.match(vertical.checks.quantity.reason,/different physical references/);
+});

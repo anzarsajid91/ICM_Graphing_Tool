@@ -10,7 +10,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 NETWORK_JS = re.compile(
     r"\b(?:fetch|XMLHttpRequest|WebSocket|EventSource|RTCPeerConnection|"
-    r"RTCDataChannel|WebTransport|importScripts|sendBeacon|sendDataToCloud)\b"
+    r"RTCDataChannel|WebTransport|importScripts|serviceWorker|navigationPreload|sendBeacon|sendDataToCloud)\b"
+    r"|\.addAll\s*\(|\b(?:cache|[A-Za-z0-9_$]*Cache)\s*\.add\s*\("
     r"|\bnew\s+(?:Worker|SharedWorker|Image)\b"
     r"|\.(?:src|href|action)\s*=(?!=)|\.(?:submit|share)\s*\("
     r"|\bwindow\.open\s*\(|\bimport\s*\(|\bnew\s+Function\b"

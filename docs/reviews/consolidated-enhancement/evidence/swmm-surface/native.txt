@@ -1,0 +1,15 @@
+a8bffe38ac15 b7c15da6b1ee 721 1077 {'node': 0, 'link': 0}
+bbe56b787add 34797a63b3f2 721 1077 {'node': 0, 'link': 0}
+2cf11f44cac3 4952a82a3e84 721 1077 {'node': 0, 'link': 0}
+46f778356024 0911c2b392ac 3600 1795 {'node': 0, 'link': 0}
+6b77d068ed9a 5353c871d273 3600 1795 {'node': 0, 'link': 0}
+1f3f7a08bc27 046e9d39773b 3600 8975 {'node': 0, 'link': 0}
+17cdc2b53701 d1b6f8c5c786 21601 4320 {'node': 0, 'link': 0}
+EXPECTED REJECTION original and normalized: 1 failed step of 21601
+4128c22fc3f9 26b8e9f47a58 7201 3600 {'node': 0, 'link': 0}
+239096bf2b09 16e49502bee4 3600 1795 {'node': 0, 'link': 0, 'rainfall': 0, 'runoff': 0}
+  00:15 {'node J1': 1.070705533027649, 'node OUT': 0.0700720027089119, 'link C1': 0.016027992591261864, 'rainfall S': 12.0, 'runoff S': 0.01724056899547577} runoff and routing continuity (%) (9.999999974752427e-07, -0.7086632251739502)
+  Precipitation, evaporation, infiltration, runoff and storage (mm) (3.0, 0.0, 0.0, 2.643, 0.357)
+ce9132928243 72dd54fbf9e6 3600 2154 {'node': 0, 'link': 0, 'rainfall': 0, 'runoff': 0, 'infiltration': 0}
+  00:15 {'node J1': 1.0606396198272705, 'node OUT': 0.06008933112025261, 'link C1': 0.011697309091687202, 'rainfall S': 12.0, 'runoff S': 0.012362939305603504, 'infiltration S': 6.0} runoff and routing continuity (%) (9.999999974752427e-07, -0.368172824382782)
+  Precipitation, evaporation, infiltration, runoff and storage (mm) (3.0, 0.0, 1.5, 1.422, 0.078)

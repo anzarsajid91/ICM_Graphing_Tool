@@ -144,13 +144,15 @@ console.log('Runtime regressions passed: worker RPC isolation/recovery, bounded 
 // skipped. Its interpretation controls must use the final key immediately.
 await vm.runInContext(`(async()=>{
   const selectors={
-    observedSelect:{value:''},
+    observedSelect:{value:'',after:node=>{selectors[node.id]=node;}},
     modelSelect:{options:[],selectedOptions:[]},
-    rainSelect:{value:''},
+    rainSelect:{value:'',after:node=>{selectors[node.id]=node;}},
+    pendingAssignmentNotice:{hidden:true},
     seriesSemanticsPanel:{hidden:true},
     seriesSemanticsRows:{innerHTML:'',querySelectorAll:()=>[]}
   };
   document.getElementById=id=>selectors[id]||null;
+  document.createElement=tag=>({tagName:tag.toUpperCase(),textContent:''});
   const item={id:'synthetic-source',status:'ready',displayName:'synthetic.csv',parsed:{
     columns:['Flow (L/s)'],
     metadata:{}
@@ -164,7 +166,9 @@ await vm.runInContext(`(async()=>{
       selected:selectors.observedSelect.value,
       key,
       hidden:selectors.seriesSemanticsPanel.hidden,
-      markup:selectors.seriesSemanticsRows.innerHTML
+      markup:selectors.seriesSemanticsRows.innerHTML,
+      channel:selectors.observedSelectChannel.textContent,
+      noticeHidden:selectors.pendingAssignmentNotice.hidden
     };
   }};
   await handoffFastPath(item);
@@ -174,4 +178,6 @@ assert.equal(handoff.selected,handoff.key);
 assert.equal(handoff.hidden,false);
 assert.match(handoff.markup,/data-series-quantity-key/);
 assert.match(handoff.markup,/data-series-unit-key/);
+assert.equal(handoff.channel,'Column: Flow (L/s) · Calculation unit: unresolved');
+assert.equal(handoff.noticeHidden,false);
 console.log('FastPath renders interpretation controls for the automatically selected Observed series.');

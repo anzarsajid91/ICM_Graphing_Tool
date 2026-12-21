@@ -410,7 +410,11 @@
 
   function balanceSupportText(row) {
     if(row.common_valid_seconds==null)return 'Recalculate for common-support evidence.';
-    return 'Common valid support '+fmt(row.common_valid_seconds,0)+' / '+fmt(row.requested_seconds,0)+' requested s; '+fmt(row.eligible_retained_seconds,0)+' eligible retained s. '+(row.formal_decision_eligible?'Retained-period screening.':'Diagnostic ratio only; formal RAG withheld.');
+    return 'Common valid support '+fmt(row.common_valid_seconds,0)+' / '+fmt(row.requested_seconds,0)+' requested s; '+fmt(row.eligible_retained_seconds,0)+' eligible retained s. '+(row.common_valid_seconds===0?'No continuity diagnostic available; formal RAG withheld.':row.formal_decision_eligible?'Retained-period screening.':'Diagnostic ratio only; formal RAG withheld.');
+  }
+
+  function balanceRecommendation(row) {
+    return row.common_valid_seconds === 0 && /^Common valid intervals support a diagnostic only\b/i.test(row.recommendation || '') ? 'No common valid support; no continuity diagnostic is available. Review source data and exclusions.' : (row.recommendation || row.likely_source || '—');
   }
 
   function applyReview(kind, id, calculatedStatus, reviewedStatus, reason='', reviewer='', details={}) {
@@ -1232,7 +1236,7 @@
         const path = (row.upstream_monitors || []).join(' + ')+' → '+String(row.downstream_monitor || '—');
         return '<tr><td>'+esc(row.week_ending || '—')+'</td><td><strong>'+esc(path)+'</strong></td>'+
           '<td>'+ragPill(state.calculated)+'</td><td>'+reviewed+'</td>'+
-          '<td>'+esc(row.recommendation || row.likely_source || '—')+'</td>'+
+          '<td>'+esc(balanceRecommendation(row))+'</td>'+
           '<td><button type="button" class="btn quiet w26-review-button" data-w26-balance="'+esc(key)+'">Details / review</button></td></tr>';
       }).join('')+'</tbody></table></div>';
     if (!survey.selectedBalanceKey || !balanceRowByKey(survey.selectedBalanceKey)) {
@@ -1313,7 +1317,7 @@
           area:'Volume balance',
           subject:path,
           severity:state.reviewed,
-          action:state.review?.reason || row.recommendation || row.likely_source || 'Review upstream/downstream support and network context.'
+          action:state.review?.reason || balanceRecommendation(row)
         });
       }
     }
@@ -1457,7 +1461,7 @@
       const state = reviewedBalanceState(row);
       const path = (row.upstream_monitors || []).join(' + ')+' → '+String(row.downstream_monitor || '—');
       return '<tr><td>'+esc(row.week_ending || '—')+'</td><td>'+esc(path)+'</td><td>'+esc(state.calculated)+'</td><td>'+esc(state.reviewed)+'</td>'+
-        '<td>'+fmt(row.balance_ratio,3)+'<small>'+esc(balanceSupportText(row))+'</small></td><td>'+esc(row.likely_source || '—')+'</td><td>'+esc(row.recommendation || '—')+'</td></tr>';
+        '<td>'+fmt(row.balance_ratio,3)+'<small>'+esc(balanceSupportText(row))+'</small></td><td>'+esc(row.likely_source || '—')+'</td><td>'+esc(balanceRecommendation(row))+'</td></tr>';
     }).join('');
 
     const actions = monthlyActions();

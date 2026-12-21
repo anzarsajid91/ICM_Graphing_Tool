@@ -1,0 +1,22 @@
+Build f7c7460ec4c9f355a98edffb2e08cc38b989f450 v3.1.2-preview
+Analytical references: {"flow":[30,-26,20],"head":[100,99.4221272618139,98.24052683363455,97.94243480999707],"tolerance":{"head":0.001,"flow":0.000001}}
+Browser chromium 140.0.7339.186
+chromium swmm {"screening":"359 saved frames · 0 warnings · 0 unconverged steps · routing continuity error 0.37264%","rows":[["C1","J1 → J2","0.622627","0.621736","-0.04100028 reverse"],["C2","J2 → OUT","0.621736","0.649771","-0.12386391 reverse"]],"clock":"00:25:00 model clock","structuralParity":true,"noCanariesInSampledStorage":true}
+EPANET max head difference 0.0006321900029320204
+chromium epanet {"screening":"4 saved frames · demand and head checks passed","rows":[["P-01","R-01 → 001","100.000000","99.422305","+30.00000000"],["002","J-02 → 001","98.241067","99.422305","-26.00000000 reverse"],["P-03","J-02 → 003","98.241067","97.943067","+20.00000000"]],"clock":"01:00:00 elapsed","structuralParity":true,"noCanariesInSampledStorage":true}
+DATA_CONFIDENTIALITY_NETWORK_PASS: 74 requests; zero violations.
+chromium worker resources observed by browser context [
+  '/assets/swmm-worker.js',
+  '/vendor/swmm-5.2.4/swmm-5.2.4.wasm',
+  '/vendor/epanet-2.2/epanet.wasm'
+]
+Browser firefox 141.0
+firefox swmm {"screening":"359 saved frames · 0 warnings · 0 unconverged steps · routing continuity error 0.37264%","rows":[["C1","J1 → J2","0.622627","0.621736","-0.04100028 reverse"],["C2","J2 → OUT","0.621736","0.649771","-0.12386391 reverse"]],"clock":"00:25:00 model clock","structuralParity":true,"noCanariesInSampledStorage":true}
+EPANET max head difference 0.0006321900029320204
+firefox epanet {"screening":"4 saved frames · demand and head checks passed","rows":[["P-01","R-01 → 001","100.000000","99.422305","+30.00000000"],["002","J-02 → 001","98.241067","99.422305","-26.00000000 reverse"],["P-03","J-02 → 003","98.241067","97.943067","+20.00000000"]],"clock":"01:00:00 elapsed","structuralParity":true,"noCanariesInSampledStorage":true}
+DATA_CONFIDENTIALITY_NETWORK_PASS: 72 requests; zero violations.
+firefox worker resources observed by browser context [
+  '/assets/swmm-worker.js',
+  '/vendor/swmm-5.2.4/swmm-5.2.4.wasm',
+  '/vendor/epanet-2.2/epanet.wasm'
+]

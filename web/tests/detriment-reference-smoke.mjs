@@ -30,7 +30,13 @@ try{
   assert.deepEqual((await page.locator('.pw-primary-nav .pw-nav-label').allTextContents()).map(x=>x.trim()),['Home','Data / time series','Spills','Network Schematic','Flow survey','Verification','Hydraulic Calculations','Detriment assessment','Reports']);
   await page.getByRole('link',{name:'Open Data / time series'}).click();
   const note=await page.locator('#dropzone span').textContent();
-  assert.match(note,/\.CSV, \.FDV, \.R/);assert.match(note,/fm_rg_assoc.xlsx/);assert.doesNotMatch(note,/\.txt|\.FTV/i);
+  // The guidance lists format names while the picker uses file extensions.
+  const formats=note.split('·')[0].trim().split(/,\s*|\s+and\s+/);
+  assert.deepEqual(formats,['CSV','FDV','R','HYD']);
+  const accepted=(await page.locator('#fileInput').getAttribute('accept')).split(',');
+  for(const format of [...formats,'XLSX'])assert(accepted.includes('.'+format.toLowerCase()),format);
+  assert.match(note,/fm_rg_assoc\.xlsx/);
+  assert.doesNotMatch(note,/\b(?:TXT|FTV)\b/i);
   const files=Object.values(cases).flatMap(c=>[c.original,...c.paths]);
   await page.setInputFiles('#fileInput',files);
   await page.waitForFunction(()=>[...state.files.values()].filter(x=>x.status==='ready').length===9,null,{timeout:120000});

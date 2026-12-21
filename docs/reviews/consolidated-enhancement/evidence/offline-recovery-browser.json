@@ -1,0 +1,26 @@
+[
+  {
+    "engine": "chromium",
+    "browser": "140.0.7339.186",
+    "failedCacheRemoved": true,
+    "installResources": 162,
+    "installResourcesObserved": 162,
+    "requestViolations": 0,
+    "oldTabStayedCoherent": true,
+    "retiredWorker": true,
+    "reopenedBuild": "7866c921b5b9256ae3e6cbdc0be4b89bd5767057",
+    "unrelatedCachePreserved": true
+  },
+  {
+    "engine": "firefox",
+    "browser": "141.0",
+    "failedCacheRemoved": true,
+    "installResources": 162,
+    "installResourcesObserved": 162,
+    "requestViolations": 0,
+    "oldTabStayedCoherent": true,
+    "retiredWorker": true,
+    "reopenedBuild": "7866c921b5b9256ae3e6cbdc0be4b89bd5767057",
+    "unrelatedCachePreserved": true
+  }
+]

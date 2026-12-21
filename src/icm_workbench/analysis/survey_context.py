@@ -894,7 +894,8 @@ def survey_volume_balance(
                 )
                 if not formal_eligible:
                     classification["rag"] = "Grey"
-                    classification["reason"] = ("Common valid intervals support a diagnostic only; source exclusions differ. Align and approve the retained basis before formal screening."
+                    classification["reason"] = ("No common valid support; no continuity diagnostic is available. Review source data and exclusions."
+                                                if common_seconds == 0 else "Common valid intervals support a diagnostic only; source exclusions differ. Align and approve the retained basis before formal screening."
                                                 if not same_retained_basis else "Incomplete common valid support; formal screening withheld.")
                 else:
                     classification["reason"] += " Retained-period screening over the same approved support; not a whole-week decision beyond that basis."

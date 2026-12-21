@@ -151,7 +151,8 @@ try {
       { initialOpen: opened },
     );
   }
-  await disclosure("#guidedImportReview", "summary:Import Review");
+  assert.equal(await page.locator("#guidedImportReview").count(), 0);
+  assert.equal(await page.getByRole("button", { name: "Apply assignments", exact: true }).count(), 1);
   const fdv =
     "**IDENTIFIER: 1,SYNTHETIC-FM\n**FIELD: 3,FLOW,LEVEL,VELOCITY\n**UNITS: 3,m3/s,m,m/s\n**CONSTANTS: 2,START,INTERVAL\n*CSTART\n2601010000 2\n*CEND\n" +
     Array.from(
