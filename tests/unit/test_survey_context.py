@@ -2,6 +2,7 @@ from datetime import datetime
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from icm_workbench.analysis.integration import integrate_series
 from icm_workbench.analysis.survey_context import (
@@ -299,10 +300,10 @@ def test_volume_balance_exclusions_are_removed_not_counted_as_non_flow():
 
 
 def test_fsat_event_response_uses_workbook_diameter_gates_and_ratio_thresholds():
-    ts = pd.date_range("2026-01-01 00:00", periods=2 * 24 * 12 + 30, freq="5min")
+    ts = pd.date_range("2026-01-01 00:00", periods=3 * 24 * 12 + 1, freq="5min")
     flow = np.full(len(ts), 0.10)
-    depth = np.full(len(ts), 0.20)
-    velocity = np.full(len(ts), 0.30)
+    depth = 0.20 + 0.025 * np.sin(np.arange(len(ts))*2*np.pi/288)
+    velocity = 0.30 + 0.12 * np.cos(np.arange(len(ts))*2*np.pi/288)
     event_start = pd.Timestamp("2026-01-03 00:00")
     rain_peak = pd.Timestamp("2026-01-03 00:10")
     peak_flow = pd.Timestamp("2026-01-03 00:20")
@@ -351,3 +352,159 @@ def test_fsat_event_response_uses_workbook_diameter_gates_and_ratio_thresholds()
     assert row["response_ratio_threshold"] == 5.0
     assert row["response_ratio"] > 5.0
     assert row["response_ratio_pass"] is True
+    assert row["q_dwf_support_complete"] is True
+    assert (row["q_dwf_window_end"] - row["q_dwf_window_start"]).total_seconds() == 86400
+
+
+def test_event_response_short_preceding_source_cannot_be_called_dry_24h():
+    ts = pd.date_range("2026-01-05", periods=2 * 288 + 1, freq="5min")
+    i = np.arange(len(ts))
+    rainfall = np.zeros(len(ts))
+    rainfall[96:120] = 12.
+    flow = .1 + .01 * np.sin(i * 2 * np.pi / 288)
+    flow[101:113] += .12
+    depth = .2 + .02 * np.sin(i * 2 * np.pi / 288)
+    depth[101:113] += .12
+    hydraulic = pd.DataFrame({"timestamp":ts,"flow":flow,"depth":depth})
+    rain = pd.DataFrame({"timestamp":ts,"rainfall":rainfall})
+    result = fsat_event_response_assessment(hydraulic,rain,rain_col="rainfall",
+        rain_interval_min=5.,diameter_mm=450.,network_wapug_events=[{"event":1,
+            "start":ts[96],"end":ts[120],"qualifies_network_wapug":True}],
+        depth_col="depth",flow_col="flow")
+    row=result["rows"][0]
+    assert row["q_peak_m3s"] is not None and row["min_depth_pass"] is True
+    assert row["q_dwf_m3s"] is None and row["response_ratio"] is None
+    assert row["response_ratio_pass"] is None and row["q_dwf_support_complete"] is False
+    assert "full" in " ".join(row["comments"])
+
+
+def test_event_response_dwf_gate_requires_retained_flow_and_antecedent_rainfall():
+    # Exactly 36h antecedent data. Losing a rainfall interval in the antecedent
+    # 12h or a flow interval in the dry 24h must not become an assumed dry period.
+    ts = pd.date_range("2026-01-01", periods=3 * 288 + 1, freq="5min")
+    i = np.arange(len(ts))
+    t0 = 36 * 12
+    rain_values = np.zeros(len(ts))
+    rain_values[t0+2:t0+25] = 12.
+    flow = np.full(len(ts),.1)
+    flow[t0+4] = .8
+    depth = np.full(len(ts),.2)
+    depth[t0+4] = .35
+    hydraulic = pd.DataFrame({"timestamp":ts,"flow":flow,"depth":depth})
+    rain = pd.DataFrame({"timestamp":ts,"rainfall":rain_values})
+    event = {"event":1,"start":ts[t0],"end":ts[t0+24],"qualifies_network_wapug":True}
+    args = dict(rain_col="rainfall",rain_interval_min=5.,diameter_mm=450.,
+                network_wapug_events=[event],depth_col="depth",flow_col="flow")
+    complete=fsat_event_response_assessment(hydraulic,rain,**args)["rows"][0]
+    assert complete["q_dwf_support_complete"] is True
+    assert complete["q_dwf_m3s"] == pytest.approx(.1)
+    assert complete["response_ratio"] == pytest.approx(7.)
+    gap_rain=rain.drop(index=24)  # 2h after source start = outside DWF itself, inside antecedent support.
+    rain_gap=fsat_event_response_assessment(hydraulic,gap_rain,**args)["rows"][0]
+    assert rain_gap["q_dwf_support_complete"] is False and rain_gap["response_ratio"] is None
+    excluded=fsat_event_response_assessment(hydraulic,rain,
+        channel_exclusions={"flow":[{"start":ts[t0-48],"end":ts[t0-47]}]},**args)["rows"][0]
+    assert excluded["q_dwf_support_complete"] is False and excluded["response_ratio"] is None
+    assert excluded["q_peak_m3s"] == complete["q_peak_m3s"]
+
+
+def _event_window_fixture(short=False):
+    """Known 5-min source, rain peak +10m, Qpeak +20m, ratio (1-.1)/.1=9."""
+    ts = pd.date_range("2026-01-01", periods=2*288+30 if short else 3*288+1, freq="5min")
+    t0 = pd.Timestamp("2026-01-03")
+    peak = t0 + pd.Timedelta(minutes=10)
+    qpeak = t0 + pd.Timedelta(minutes=20)
+    flow = np.full(len(ts), .1)
+    depth = .2 + .02 * np.sin(np.arange(len(ts)) * 2*np.pi / 288)
+    velocity = .3 + .03 * np.sin(np.arange(len(ts)) * 2*np.pi / 288)
+    flow[ts.get_loc(qpeak)] = 1.
+    depth[ts.get_loc(qpeak)] = .35
+    velocity[ts.get_loc(qpeak)] = .5
+    rain = np.zeros(len(ts))
+    rain[ts.get_loc(peak)] = 12.
+    hydraulic = pd.DataFrame(dict(timestamp=ts, flow=flow, depth=depth, velocity=velocity))
+    rainfall = pd.DataFrame(dict(timestamp=ts, rainfall=rain))
+    args = dict(rain_col="rainfall", rain_interval_min=5., diameter_mm=600.,
+        network_wapug_events=[dict(event=1,start=t0,end=t0+pd.Timedelta(minutes=30),qualifies_network_wapug=True)],
+        depth_col="depth", velocity_col="velocity", flow_col="flow")
+    return hydraulic, rainfall, args, t0, peak, qpeak
+
+
+def test_event_response_short_window_retains_observations_not_formal_criteria():
+    hydraulic, rain, args, _, peak, _ = _event_window_fixture(short=True)
+    row = fsat_event_response_assessment(hydraulic,rain,**args)["rows"][0]
+    assert row["q_peak_m3s"] == 1.
+    assert row["response_ratio"] == pytest.approx(9.)
+    assert row["min_depth_at_peak_flow_m"] == .35
+    assert row["q_dwf_support_complete"] is True
+    assert row["response_window_support_complete"] is False
+    assert row["response_window_end"] == peak + pd.Timedelta(hours=18)
+    assert row["observed_min_depth_pass"] is True and row["observed_response_ratio_pass"] is True
+    assert row["min_depth_pass"] is None and row["response_ratio_pass"] is None
+    assert row["depth_velocity_support_complete"] is False
+    assert row["depth_velocity_response"].startswith("Yes")
+
+
+def test_event_response_full_window_exact_values_and_criteria():
+    hydraulic,rain,args,_,peak,qpeak = _event_window_fixture()
+    row = fsat_event_response_assessment(hydraulic,rain,**args)["rows"][0]
+    assert row["response_window_support_complete"] is True
+    assert row["rain_event_support_complete"] is True
+    assert row["depth_velocity_support_complete"] is True
+    assert row["q_peak_window_support_complete"] is True
+    assert row["q_peak_m3s"] == 1. and row["q_peak_time"] == qpeak
+    assert row["min_depth_at_peak_flow_m"] == .35 and row["min_depth_pass"] is True
+    assert row["response_ratio"] == pytest.approx(9.) and row["response_ratio_pass"] is True
+
+
+def test_event_response_channel_gap_and_alignment_do_not_discard_independent_data():
+    hydraulic,rain,args,t0,peak,qpeak = _event_window_fixture()
+    # Depth omitted exactly at Qpeak: old nearest valid depth may be 5 min away.
+    depth_gap = fsat_event_response_assessment(hydraulic,rain,channel_exclusions={
+        "depth":[dict(start=qpeak,end=qpeak+pd.Timedelta(minutes=5))]},**args)["rows"][0]
+    assert depth_gap["depth_at_peak_alignment_complete"] is False
+    assert depth_gap["depth_at_peak_offset_seconds"] == 300.
+    assert depth_gap["min_depth_at_peak_flow_m"] is not None and depth_gap["min_depth_pass"] is None
+    assert depth_gap["q_peak_window_support_complete"] is True
+    assert depth_gap["response_ratio_pass"] is True
+    # Initial flow gap only: ratio may be an observation but not a formal criterion.
+    initial_gap = fsat_event_response_assessment(hydraulic,rain,channel_exclusions={
+        "flow":[dict(start=t0,end=t0+pd.Timedelta(minutes=5))]},**args)["rows"][0]
+    assert initial_gap["q_initial_alignment_complete"] is False
+    assert initial_gap["q_initial_offset_seconds"] == 300.
+    assert initial_gap["q_initial_m3s"] is not None
+    assert initial_gap["response_ratio_pass"] is None and initial_gap["min_depth_pass"] is True
+    # Post-window gap invalidates peak-dependent criteria, but raw observations survive.
+    later_gap = fsat_event_response_assessment(hydraulic,rain,channel_exclusions={
+        "flow":[dict(start=peak+pd.Timedelta(hours=4),end=peak+pd.Timedelta(hours=4,minutes=5))]},**args)["rows"][0]
+    assert later_gap["q_peak_window_support_complete"] is False
+    assert later_gap["q_peak_m3s"] == 1. and later_gap["q_dwf_support_complete"] is True
+    assert later_gap["response_ratio"] == pytest.approx(9.)
+    assert later_gap["min_depth_pass"] is None and later_gap["response_ratio_pass"] is None
+    # Missing mapped rain support invalidates the nominal rain peak.
+    rain_gap = rain.drop(index=rain.index[rain.timestamp == peak+pd.Timedelta(minutes=5)])
+    missing_rain=fsat_event_response_assessment(hydraulic,rain_gap,**args)["rows"][0]
+    assert missing_rain["rain_event_support_complete"] is False
+    assert missing_rain["q_peak_m3s"] == 1. and missing_rain["response_ratio_pass"] is None
+
+
+def test_event_response_depth_only_and_small_pipe_are_not_missing_flow_criteria():
+    hydraulic,rain,args,_,_,_ = _event_window_fixture()
+    dm = fsat_event_response_assessment(hydraulic,rain,**{**args,"monitor_type":"DM","velocity_col":None,"flow_col":None})["rows"][0]
+    assert dm["response_window_support_complete"] is True
+    assert dm["velocity_response_support_complete"] is None
+    assert dm["q_peak_window_support_complete"] is None
+    assert dm["min_depth_pass"] is None and dm["response_ratio_pass"] is None
+    small = fsat_event_response_assessment(hydraulic,rain,**{**args,"diameter_mm":225.,"flow_col":None})["rows"][0]
+    assert small["response_window_support_complete"] is True
+    assert small["q_peak_window_support_complete"] is None
+
+
+def test_event_response_nonfinite_sample_withholds_formal_but_retains_finite_diagnostic():
+    hydraulic,rain,args,_,peak,_=_event_window_fixture()
+    hydraulic.loc[hydraulic.timestamp==peak+pd.Timedelta(hours=4),'flow']=np.inf
+    row=fsat_event_response_assessment(hydraulic,rain,**args)["rows"][0]
+    assert row["q_peak_window_support_complete"] is False
+    assert row["q_peak_m3s"]==pytest.approx(1.)
+    assert row["response_ratio"]==pytest.approx(9.)
+    assert row["response_ratio_pass"] is None

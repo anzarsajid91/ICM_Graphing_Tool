@@ -73,17 +73,20 @@ await run(`(async()=>{
  window.requests=[];
  engine.call=async(name,args)=>{window.requests.push({name,args});return {timestamp:['2026-01-01T00:00:00',null,'2026-01-01T01:00:00'],value:[1,null,2],statistics:{quantity:'depth',unit:'m'}};};
  window.period=await reportTraces(['2026-01-01','2026-02-01']);
+ window.partition=await reportTraces(['2026-01-01','2026-02-01'],{endExclusive:true});
 })()`);
 const neutralPeriod=run(`reportAnalysisPeriod()`);
 assert.deepEqual(Array.from(neutralPeriod),['2026-01-01T00:00:00','2026-01-01T01:00:00']);
 assert(!neutralPeriod.some(x=>String(x).endsWith('Z')));
-assert.equal(sandbox.window.requests.length,1);
+assert.equal(sandbox.window.requests.length,2);
 assert.equal(sandbox.window.requests[0].args.start,'2026-01-01');
 assert.equal(sandbox.window.requests[0].args.end,'2026-02-01');
-assert.equal(sandbox.window.requests[0].args.end_exclusive,true);
+// Full assessment includes the last sample; adjacent calendar segments do not.
+assert.equal(sandbox.window.requests[0].args.end_exclusive,false);
+assert.equal(sandbox.window.requests[1].args.end_exclusive,true);
 assert.equal(sandbox.window.period.traces[0].x[1],null);
 assert.equal(sandbox.window.period.traces[0].y[1],null);
-console.log('Report period retrieval retains gap separators and uses a single bounded native-statistics request.');
+console.log('Report period retrieval retains gap separators and uses a single bounded native-statistics request per inclusive assessment / half-open partition.');
 
 const scatterPop=run(`scatterPopulation({paired:[{obs:-1,sim:1},{obs:0,sim:2},{obs:2,sim:4},{obs:3,sim:7}],metrics:{pairs:4},positive_metrics:{pairs:2,regression_slope:3,regression_intercept:-2},positive_removed_count:2},true)`);
 assert.equal(scatterPop.pairs.length,2);
@@ -165,3 +168,30 @@ assert.equal(captured.scope.audit.results[0].error,'No common support');
 assert.deepEqual(Object.keys(captured.scope.audit.config),['analysis']);
 assert.equal(captured.config.verification_reviews[0].comments,'old');
 console.log('Comparison audit retained only the selected channel and preserved the saved workspace.');
+
+// R7: arithmetic finite-sample means are not temporal means; distinguish
+// sparse coverage, zero support, no samples, and quantity-inapplicable totals.
+const evidenceRows=`[
+ {role:'Sparse depth',statistics:{quantity:'depth',unit:'m',valid_count:10,mean:2.5,valid_support_seconds:5400,coverage_fraction:.0002,status:'partial'}},
+ {role:'Single level',statistics:{quantity:'level',unit:'m',valid_count:1,mean:9,valid_support_seconds:0,coverage_fraction:null,status:'unavailable'}},
+ {role:'No flow',statistics:{quantity:'flow',unit:'m³/s',valid_count:0,mean:null,valid_support_seconds:0,coverage_fraction:0,status:'unavailable'}},
+ {role:'Full rainfall',statistics:{quantity:'rainfall',unit:'mm/h',valid_count:4,mean:2,total:2,total_unit:'mm',valid_support_seconds:3600,coverage_fraction:1,status:'complete'}},
+ {role:'Unresolved',statistics:{quantity:'unknown',unit:null,valid_count:1,mean:0,valid_support_seconds:null,coverage_fraction:null,status:'unavailable'}}
+]`;
+const qualifierTrace=run(`reportEngineeringStatisticsTrace(${evidenceRows})`);
+const column=name=>Array.from(qualifierTrace.cells.values[qualifierTrace.header.values.indexOf(name)]);
+assert.deepEqual(column('Sample avg.'),['2.5','9','—','2','0']);
+assert.deepEqual(column('Total'),['N/A','N/A','Unavailable','2 mm','Unavailable']);
+assert(column('Valid support')[0].includes('Partial'));
+assert(column('Valid support')[1].includes('No valid intervals'));
+assert(column('Valid support')[2].includes('No valid intervals'));
+assert(column('Valid support')[3].includes('Complete'));
+assert(column('Valid support')[4].includes('Unavailable'));
+const qualifierHtml=run(`graphStatisticsHtml(${evidenceRows})`);
+assert(qualifierHtml.includes('Arithmetic sample mean'));
+assert(qualifierHtml.includes('not time-weighted'));
+assert(qualifierHtml.includes('No valid intervals'));
+assert(qualifierHtml.includes('Partial'));
+assert(qualifierHtml.includes('Not applicable'));
+assert.match(run("reportShell('test','period','')"),/Generated [^<]*Z \(UTC\)/);
+console.log('R7 report mean and interval-support display acceptance passed.');

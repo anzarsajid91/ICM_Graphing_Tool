@@ -72,6 +72,8 @@ try{
   await route('spill');await chooseSources(spill);
   await field('period_start').fill('2025-01-01');await field('period_end').fill('2026-01-01');
   await field('template').fill('Same synthetic summary statistics');await field('spill_combination_policy').selectOption('either_criterion');
+  assert.equal(await field('scope_confirmed').isChecked(),false,'Changing assessment period invalidates reviewed source scope');
+  await field('scope_confirmed').check();
   const result=await run();
   assert.equal(result.summary.unresolved,2);assert.equal(result.summary.detriment,3);
   const count=result.rows.find(row=>row.asset_id==='COUNT'),duration=result.rows.find(row=>row.asset_id==='DURATION');
@@ -81,6 +83,7 @@ try{
   assert.deepEqual((await page.locator('#dtTable tbody tr td:first-child').allTextContents()).sort(),['COUNT','DURATION']);
   await page.evaluate(()=>window.capturedDetrimentFigures=[]);
   const partial=await exportFile('dtExportViewHtml');
+  assert.match(partial,/<title>[^<]*DRAFT/);
   assert.doesNotMatch(partial,/<td>COMPLETE<\/td>/);
   assert.match(partial,/Count: unavailable · duration: detriment/);
   assert.match(partial,/Count: detriment · duration: unavailable/);
@@ -88,7 +91,7 @@ try{
   assert.deepEqual(groups[0],[{x:[3],y:['COUNT']}]);
   assert.deepEqual(groups.find(traces=>traces[0].y.includes('DURATION')),[{x:[2.25],y:['DURATION']}]);
   assert.deepEqual(groups.find(traces=>traces.length===2),[{x:['COUNT'],y:[2]},{x:['COUNT'],y:[5]}]);
-  const csv=await exportFile('dtExportViewCsv');assert.match(csv,/"count_status","duration_status"/);
+  const csv=await exportFile('dtExportViewCsv');assert.match(csv,/"count_status","duration_status"/);assert.match(csv,/DRAFT \/ UNREVIEWED/);
   assert.doesNotMatch(csv,/"COMPLETE"/);
   if(evidenceDir)await page.screenshot({path:path.join(evidenceDir,name+'-independent-criteria.png')});
   guard.assertClean();assert.deepEqual(errors,[]);

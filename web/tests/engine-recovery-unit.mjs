@@ -7,13 +7,14 @@ const events=[];
 class FakeWorker{
   static instances=[];
   static failBoot=false;
+  static failParsePath=null;
   constructor(){this.listeners={};this.messages=[];FakeWorker.instances.push(this);}
   addEventListener(type,fn){(this.listeners[type]??=[]).push(fn);}
   emit(type,data){for(const fn of this.listeners[type]||[])fn({data,...data});}
   postMessage(message){
     this.messages.push(message);
     setTimeout(()=>{
-      const ok=!(message.type==='boot'&&FakeWorker.failBoot);
+      const ok=!(message.type==='boot'&&FakeWorker.failBoot)&&!(message.name==='parse_source'&&message.args.path===FakeWorker.failParsePath);
       const result=message.type==='boot'?{ready:true,buildToken:'test',manifestCount:42}:
         message.name==='parse_detriment_report'?{columns:['Node ID','Flood volume'],metadata:{source_kind:'detriment_report'}}:
         message.name==='parse_source'?{columns:['Value'],metadata:{}}:
@@ -65,3 +66,18 @@ await vm.runInContext('recoverAuthoritativeEngine()',sandbox);
 assert.equal(vm.runInContext('engine.ready',sandbox),true);
 assert.doesNotMatch(elements.engineStatus.innerHTML,/Retry Python/);
 console.log('Engine recovery passed: crashed/failed boot, retained sources, report imports, unit/quantity restoration, concurrent retries, old-worker events and repeat recovery.');
+
+// A worker can be ready while a particular source failed to re-parse.
+// Keep the failing source retryable and do not announce all sources ready.
+FakeWorker.failParsePath='/data/preview';
+await vm.runInContext('recoverAuthoritativeEngine()',sandbox);
+assert.equal(vm.runInContext('engine.ready',sandbox),true);
+assert.equal(vm.runInContext("state.files.get('preview').status",sandbox),'error');
+assert.equal(vm.runInContext('diagnostic.lastOperationRecovery.outcome',sandbox),'partial');
+assert.match(elements.engineStatus.innerHTML,/some sources not restored/i);
+assert.match(elements.engineStatus.innerHTML,/Retry Python/);
+FakeWorker.failParsePath=null;
+await vm.runInContext('recoverAuthoritativeEngine()',sandbox);
+assert.equal(vm.runInContext("state.files.get('preview').status",sandbox),'ready');
+assert.equal(vm.runInContext("[...state.files.values()].every(x=>x.status==='ready')",sandbox),true);
+console.log('Partial recovery preserves failing source and retries it; all three restored before ready status.');

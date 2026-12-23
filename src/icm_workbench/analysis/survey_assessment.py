@@ -78,7 +78,7 @@ def _normalise_frame(frame: pd.DataFrame, column: str) -> pd.DataFrame:
     x[column] = pd.to_numeric(x[column], errors="coerce")
     return (
         x.dropna(subset=["timestamp"])
-        .sort_values("timestamp")
+        .sort_values("timestamp", kind="stable")
         .drop_duplicates("timestamp", keep="last")
         .reset_index(drop=True)
     )
@@ -666,7 +666,7 @@ def _align_rain_to_timestamps(
         else None
     )
     merged = pd.merge_asof(
-        target.sort_values("timestamp"),
+        target.sort_values("timestamp", kind="stable"),
         rain.rename(columns={rain_col: "_rain"}),
         on="timestamp",
         direction="backward",
@@ -1407,7 +1407,7 @@ def monitor_weekly_assessment(
         h[col] = pd.to_numeric(h[col], errors="coerce")
     h = (
         h.dropna(subset=["timestamp"])
-        .sort_values("timestamp")
+        .sort_values("timestamp", kind="stable")
         .drop_duplicates("timestamp", keep="last")
         .reset_index(drop=True)
     )
@@ -1495,31 +1495,30 @@ def monitor_weekly_assessment(
     )
 
     preset = wapug_population_preset(population_above_50k)
-    single_events = detect_rainfall_events(
-        rain,
-        intensity_col=rain_col,
-        minimum_intensity=preset["minimum_intensity_mm_h"],
-        minimum_intensity_duration_min=preset[
-            "minimum_intensity_duration_min"
-        ],
-        minimum_depth_mm=preset["minimum_depth_mm"],
-        minimum_event_duration_min=preset[
-            "minimum_event_duration_min"
-        ],
-        dry_gap_min=preset["dry_gap_min"],
-        semantics="intensity",
-        declared_interval_minutes=rain_interval_min,
-        max_gap_seconds=(
-            float(rain_interval_min) * 90.0
-            if rain_interval_min
-            else None
-        ),
-    )
-    wapug_events = (
-        network_wapug_events
-        if network_wapug_events
-        else single_events
-    )
+    # None means standalone single-gauge assessment. An explicitly empty
+    # network-qualified list means the network assessed the rainfall but no
+    # candidate met the multi-gauge suitability criteria; never silently
+    # substitute a mapped single-gauge storm for a rejected network event.
+    if network_wapug_events is None:
+        wapug_event_basis = "mapped-gauge-standalone"
+        wapug_events = detect_rainfall_events(
+            rain,
+            intensity_col=rain_col,
+            minimum_intensity=preset["minimum_intensity_mm_h"],
+            minimum_intensity_duration_min=preset["minimum_intensity_duration_min"],
+            minimum_depth_mm=preset["minimum_depth_mm"],
+            minimum_event_duration_min=preset["minimum_event_duration_min"],
+            dry_gap_min=preset["dry_gap_min"],
+            semantics="intensity",
+            declared_interval_minutes=rain_interval_min,
+            max_gap_seconds=float(rain_interval_min) * 90.0 if rain_interval_min else None,
+        )
+    else:
+        wapug_event_basis = "network-qualified"
+        wapug_events = [
+            event for event in network_wapug_events
+            if event.get("qualifies_network_wapug") is not False
+        ]
 
     rows: list[dict[str, Any]] = []
     for week, g in h.groupby("_week"):
@@ -1690,6 +1689,7 @@ def monitor_weekly_assessment(
                 "end": end,
                 "rain_total_mm": rain_total,
                 "wapug_storm": wapug_in_week,
+                "wapug_event_basis": wapug_event_basis,
                 "iw_suitability": iw_suitable,
                 "depth_coverage_percent": 100.0
                 * coverage.get("depth", np.nan),
@@ -1769,6 +1769,7 @@ def monitor_weekly_assessment(
         },
         "hydraulic_timestep_min": float(dt_minutes),
         "dry_baseline_days_available": int(len(dry_days)),
+        "wapug_event_basis": wapug_event_basis,
         "analysis_controls": {
             "start": analysis_start,
             "end": analysis_end,

@@ -9,6 +9,37 @@ const titles={coverage:'Common event coverage',peak:'Peak error',volume:'Volume 
 const pairsLimit=16,cellLimit=512,pageSize=20;
 let assessmentSnapshot=async()=>null;
 
+// Human review is tied to the current semantic source identity, not a sticky
+// checkbox. A checked DOM property alone is not evidence that this pair was reviewed.
+function reviewedSource(key,role){
+  const selection=mappingObject(key);
+  if(!selection||selection.item.status!=='ready'||!selection.item.hash)return null;
+  const source=comparisonSource(selection);
+  return {role,key,registered_role:workspaceSeries(key)?.role??null,source};
+}
+function reviewControl(checkbox,basis,kind,announce){
+  let record=null,invalidated=false;
+  const current=()=>{const scope=basis();return scope?JSON.stringify(scope):null;};
+  function refresh(){
+    const scope=current(),changed=Boolean(record&&record.signature!==scope);
+    if(changed){record=null;invalidated=true;}
+    checkbox.disabled=!scope;
+    checkbox.checked=Boolean(record&&record.signature===scope);
+    announce?.(invalidated?'Source or review basis changed. Confirm again.':record?'Reviewed for these sources.':scope?'Review the selected sources before calculating.':'Select compatible sources to review.');
+  }
+  checkbox.addEventListener('change',()=>{
+    const scope=current();
+    record=checkbox.checked&&scope?{signature:scope,attestation:{kind,reviewed_at:new Date().toISOString(),basis:JSON.parse(scope)}}:null;
+    if(record)invalidated=false;
+    refresh();
+  });
+  return {refresh,reset(){record=null;invalidated=false;refresh();},get(){
+    const scope=current();
+    return scope&&record?.signature===scope&&checkbox.checked?record.attestation:null;
+  }};
+}
+
+
 function mount(){
   const root=document.getElementById('tab-verification-matrix');
   root.innerHTML=`<article class="panel"><div class="panel-head"><div><h2>Multi-event verification</h2>
@@ -31,7 +62,6 @@ function mount(){
       <label data-hb-verify-quantity="flow">Allowed absolute volume error (%)<input name="flow_volume_error_percent" type="number" min="0" step="any" required></label>
       <label data-hb-verify-quantity="flow">Minimum positive observed peak (m³/s)<input name="flow_peak_floor_m3_s" type="number" min="0.000000000001" step="any" required></label>
       <label data-hb-verify-quantity="flow">Minimum positive observed volume (m³)<input name="flow_volume_floor_m3" type="number" min="0.000000001" step="any" required></label></div></details>
-    <label class="hb-transform-confirm"><input type="checkbox" name="site" required> Confirm each pair represents the same site and measurement quantity</label>
     <div class="actions"><button type="button" id="hbVerifyCancel" class="btn" disabled>Cancel calculation</button>
       <button type="submit" class="btn primary">Calculate verification matrix</button></div></form>
     <p id="hbVerifyStatus" role="status"></p><section id="hbVerifyView" hidden>
@@ -110,7 +140,19 @@ function mount(){
       clear('Pairing removed. Recalculate for the remaining pairs.');updatePairs();pairControls[Math.min(index,pairControls.length-1)].observed.focus();
     };
     const readiness=node('div');
-    row.append(controls.remove,readiness);$('hbVerifyPairs').append(row);pairControls.push(controls);
+    const review=node('label'),site=node('input'),reviewStatus=node('p'),identity=node('p'),reviewGroup=node('div');
+    identity.className='hb-pair-identity';reviewGroup.className='hb-pair-review';readiness.className='hb-pair-readiness';
+    reviewGroup.append(review,reviewStatus);
+    review.className='hb-transform-confirm';site.type='checkbox';site.name='site';site.required=true;
+    review.append(site,document.createTextNode(' Confirm this pair represents the same site and measurement quantity'));
+    reviewStatus.setAttribute('aria-live','polite');
+    controls.site=site;controls.reviewStatus=reviewStatus;controls.identity=identity;
+    controls.siteReview=reviewControl(site,()=>{
+      const observed=reviewedSource(controls.observed.value,'observed'),modelled=reviewedSource(controls.model.value,'modelled');
+      return observed&&modelled&&observed.source.quantity===fields.quantity.value&&modelled.source.quantity===fields.quantity.value?
+        {quantity:fields.quantity.value,observed,modelled}:null;
+    },'same-site-and-quantity',message=>{if(reviewStatus.textContent!==message)reviewStatus.textContent=message;});
+    row.append(controls.remove,identity,reviewGroup,readiness);$('hbVerifyPairs').append(row);pairControls.push(controls);
     controls.readiness=diagnostic.mountComparisonReadiness(readiness,()=>{
       const observed=mappingObject(controls.observed.value),model=mappingObject(controls.model.value);
       return [{key:controls.observed.value+'|'+controls.model.value,observed,model,options:pairOptions()},
@@ -126,6 +168,14 @@ function mount(){
       row.querySelectorAll('label span')[0].textContent='Observed record '+(index+1);
       row.querySelectorAll('label span')[1].textContent='Modelled scenario '+(index+1);
       remove.setAttribute('aria-label','Remove pairing '+(index+1));remove.hidden=pairControls.length<2;
+      const describe=(key,role)=>{
+        const item=workspaceSeries(key),source=comparisonSource(mappingObject(key));
+        return item?[role,item.file_name,item.column,item.quantity,item.unit,item.asset_id||'Site not assigned',
+          source?.start&&source?.end?source.start+' to '+source.end:'Period unavailable',item.sha256?.slice(0,12)].join(' · '):role+' not selected';
+      };
+      pair.identity.textContent=describe(observed.value,'Observed')+'\n'+describe(model.value,'Modelled');
+      pair.site.setAttribute('aria-label','Confirm pairing '+(index+1)+' represents the same site and measurement quantity');
+      pair.siteReview.refresh();
       pair.readiness?.refresh();
     }
     addButton.disabled=Boolean(activeRun)||pairControls.length>=pairsLimit;
@@ -181,6 +231,10 @@ function mount(){
       return {source_key:key,path:row.item.virtualPath,column:row.col,name:row.label,sha256:row.item.hash,exclusions};
     };
     const pairs=pairControls.map(({observed,model})=>({observed:series(observed.value,'observed'),scenario:series(model.value,'model')}));
+    for(const [index,pair] of pairs.entries()){
+      pair.site_attestation=pairControls[index].siteReview.get();
+      if(!pair.site_attestation)throw new Error('Confirm the same site and measurement quantity for pairing '+(index+1)+'.');
+    }
     if(pairs.some(pair=>pair.observed.sha256===pair.scenario.sha256&&pair.observed.column===pair.scenario.column))
       throw new Error('Use different observed and modelled records in each pair.');
     for(const pair of pairs){
@@ -208,7 +262,10 @@ function mount(){
   }
   fields.rain.onchange=()=>{clear();refresh();};
   fields.quantity.onchange=()=>{clear();refresh();};
-  form.addEventListener('change',()=>{for(const pair of pairControls)pair.readiness?.refresh();});
+  form.addEventListener('change',event=>{
+    if(pairControls.some(pair=>[pair.observed,pair.model].includes(event.target)))updatePairs();
+    else for(const pair of pairControls){pair.siteReview.refresh();pair.readiness?.refresh();}
+  });
   form.oninput=event=>{if(!event.target.closest('#hbVerifyEvents')&&result)clear('Inputs changed. Recalculate the matrix.');};
   $('hbVerifyAll').onclick=()=>{for(const event of events)eventSelections.add(event.key);renderEvents();clear('All qualifying events selected.');};
   $('hbVerifyNone').onclick=()=>{eventSelections.clear();renderEvents();clear('Select the qualifying events for review.');};
@@ -309,13 +366,13 @@ function mount(){
         ['Comparison maximum gap (s)',input.max_gap_seconds],['Model clock shift (min)',input.offset_minutes],
         ['Start','End','Observed','Observed SHA-256','Observed channel','Modelled','Modelled SHA-256','Modelled channel',
           'Requested seconds','Common valid seconds','Excluded seconds','Observed peak','Modelled peak','Peak unit',
-          'Observed volume (m³)','Modelled volume (m³)','Metric','Value','Unit','Project threshold','State','Reason','Engineer comment','Observed exclusions','Model exclusions']];
+          'Observed volume (m³)','Modelled volume (m³)','Metric','Value','Unit','Project threshold','State','Reason','Engineer comment','Observed exclusions','Model exclusions','Site attestation']];
       for(const {window,pair,values,error,comment} of rows){
         const {observed,scenario}=pair,raw=values?.values;
         const columns=[window.start,window.end,observed.name,observed.sha256,observed.column,scenario.name,scenario.sha256,scenario.column,
           raw?.requested_seconds,raw?.common_support_seconds,raw?.excluded_seconds,raw?.observed_peak,raw?.modelled_peak,raw?.unit,
           raw?.observed_volume_m3,raw?.modelled_volume_m3];
-        const audit=[comment,JSON.stringify(observed.exclusions),JSON.stringify(scenario.exclusions)];
+        const audit=[comment,JSON.stringify(observed.exclusions),JSON.stringify(scenario.exclusions),JSON.stringify(pair.site_attestation)];
         if(error){out.push([...columns,'',null,'',null,'Withheld',error,...audit]);continue;}
         for(const [key,item] of Object.entries(values.checks))out.push([...columns,titles[key],item.value,item.unit,item.tolerance,item.status,item.reason,...audit]);
       }
@@ -330,7 +387,7 @@ function mount(){
     $('hbRevisionSave').disabled=$('hbRevisionSet').disabled=revisionBusy||!result;
     $('hbRevisionCompare').disabled=revisionBusy||!result||!baseline;
     $('hbRevisionClear').disabled=revisionBusy||!baseline;revisionFile.disabled=revisionBusy;
-    $('hbRevisionBaseline').textContent=baseline?baseline.summary.label+' · '+baseline.summary.comparisons+' saved comparisons.':'No baseline selected.';
+    $('hbRevisionBaseline').textContent=baseline?baseline.summary.label+' · '+baseline.summary.comparisons+' saved comparisons. '+(baseline.summary.review_qualification==='draft'?'DRAFT / UNREVIEWED · ':'')+(baseline.summary.reviewed_comparisons??0)+' dated site reviews.':'No baseline selected.';
   }
   function clearRevisionResult(){
     ++revisionGeneration;revisionResult=null;revisionEvidence.hidden=true;revisionStatus.textContent='';revisionControls();
@@ -362,7 +419,7 @@ function mount(){
       maximum_gap_seconds:input.max_gap_seconds,model_offset_minutes:input.offset_minutes,
       rows:rows.map(({window,pair,values,error,comment})=>({start:window.start,end:window.end,observed_name:pair.observed.name,
         observed_sha256:pair.observed.sha256,observed_column:pair.observed.column,model_name:pair.scenario.name,
-        model_sha256:pair.scenario.sha256,model_column:pair.scenario.column,rainfall_provenance:rainfall,
+        model_sha256:pair.scenario.sha256,model_column:pair.scenario.column,rainfall_provenance:rainfall,site_attestation:pair.site_attestation,
         complete_support:values?.support_complete===true,checks:values?.checks||{},evidence:values?.values||null,error,comment,
         observed_exclusions:pair.observed.exclusions,model_exclusions:pair.scenario.exclusions}))};
     return frozen;
@@ -384,14 +441,20 @@ function mount(){
     await ensureEngineBoot();
     const summary=await engine.call('validate_verification_snapshot',{snapshot});
     if(!stillCurrent())return;
-    baseline={snapshot,summary};clearRevisionResult();revisionStatus.textContent='Baseline ready. Calculate and name the proposed revision when available.';
+    baseline={snapshot,summary};clearRevisionResult();revisionStatus.textContent=summary.review_qualification==='draft'?'Baseline loaded as DRAFT / UNREVIEWED. Recorded values remain available; missing or incompatible site reviews cannot qualify a revision comparison.':'Baseline ready. Calculate and name the proposed revision when available.';
   }
   $('hbRevisionSave').onclick=()=>void revisionOperation(async current=>{
-    const snapshot=await captureSnapshot(),content=JSON.stringify(snapshot,null,2)+'\n';
+    const snapshot=await captureSnapshot(),summary=await engine.call('validate_verification_snapshot',{snapshot});
+    const draft=summary.review_qualification!=='reviewed'||snapshot.rows.some(row=>!row.complete_support);
+    snapshot.qualification_status=draft?'DRAFT / UNREVIEWED':'CURRENT REVIEWED';
+    snapshot.site_review_summary=summary;
+    const development=document.querySelector('meta[name="hb-development-preview"]')?.content;
+    if(development)snapshot.candidate_provenance=development;
+    const content=JSON.stringify(snapshot,null,2)+'\n';
     if(new Blob([content]).size>revisionLimit)throw new Error('Reduce the number of rows or review notes before saving this snapshot.');
     if(!current())return;
-    downloadBlob('hydra-verification-snapshot.json',content,'application/json');
-    revisionStatus.textContent='Verification snapshot downloaded.';
+    downloadBlob('hydra-verification-snapshot'+(draft?'-DRAFT':'')+'.json',content,'application/json');
+    revisionStatus.textContent=draft?'DRAFT verification snapshot downloaded.':'Verification snapshot downloaded.';
   });
   $('hbRevisionSet').onclick=()=>void revisionOperation(async current=>await setBaseline(await captureSnapshot(),current));
   revisionFile.onchange=()=>{
@@ -411,8 +474,9 @@ function mount(){
     const compared=await engine.call('verification_revision_delta',{baseline:known,candidate});
     if(!current()||signature!==result?.signature||known!==baseline?.snapshot)return;
     revisionResult={baseline:known,candidate,compared,signature};revisionPage=0;$('hbRevisionFilter').value='';revisionEvidence.hidden=false;
-    renderRevisions();revisionStatus.textContent='Revision comparison ready.';
+    renderRevisions();revisionStatus.textContent=revisionDraft(compared)?'Revision comparison ready. DRAFT / UNREVIEWED · some criteria are not comparable; recorded values are retained.':'Revision comparison ready.';
   });
+  function revisionDraft(compared){return compared.rows.some(row=>Object.values(row.checks).some(check=>check.status==='Not comparable'));}
   function revisionRows(){
     if(!revisionResult)return [];
     const {baseline:known,candidate,compared}=revisionResult;
@@ -431,8 +495,8 @@ function mount(){
       const origin=node('td'),period=node('time',source.start.replace('T',' ')+' to '+
         (source.start.slice(0,10)===source.end.slice(0,10)?source.end.slice(11):source.end.replace('T',' ')));
       period.dateTime=source.start;origin.append(node('div',onlyText(source.observed_name)),period);row.append(origin);
-      const valueText=value=>Number.isFinite(value)?print(value)+(check.unit==='%'?'':' ')+(check.unit||''):print(value);
-      for(const value of [names,titles[key],valueText(check.baseline),valueText(check.candidate),check.status,
+      const valueText=(value,unit)=>Number.isFinite(value)?print(value)+(unit?(unit==='%'?'':' ')+unit:''):print(value);
+      for(const value of [names,titles[key],valueText(check.baseline,check.baseline_unit??check.unit),valueText(check.candidate,check.candidate_unit??check.unit),check.status,
         [check.reason,notes].filter(Boolean).join(' · ')])row.append(node('td',value));
       target.append(row);
     }
@@ -445,16 +509,18 @@ function mount(){
     try{
       if(!revisionResult||revisionResult.signature!==JSON.stringify(plan()))throw new Error('Recalculate the current revision before exporting.');
       const {baseline:known,candidate,compared}=revisionResult;
-      const rows=[['Build',buildToken],['Method',compared.method],['Baseline revision',known.label],['Proposed revision',candidate.label],
+      const draft=revisionDraft(compared),development=document.querySelector('meta[name="hb-development-preview"]')?.content;
+      const rows=[[development?'Pinned baseline revision (not candidate build)':'Build',buildToken],...(development?[['Candidate provenance',development]]:[]),['Method',compared.method],['Qualification',draft?'DRAFT / UNREVIEWED':'CURRENT REVIEWED'],['Baseline revision',known.label],['Proposed revision',candidate.label],
         ['Start','End','Observed','Observed SHA-256','Observed channel','Baseline model SHA-256','Proposed model SHA-256',
-        'Criterion','Baseline value','Proposed value','Change in error magnitude','Unit','Status','Reason','Baseline note','Proposed note']];
+        'Criterion','Baseline value','Proposed value','Change in error magnitude','Unit','Status','Reason','Baseline note','Proposed note','Baseline site attestation','Proposed site attestation','Recorded baseline unit','Recorded proposed unit']];
       for(const {before,after,key,check} of revisionRows()){
         const source=after||before;
         rows.push([source.start,source.end,onlyText(source.observed_name),source.observed_sha256,source.observed_column,
           onlyText(before?.model_sha256),onlyText(after?.model_sha256),titles[key],check.baseline,check.candidate,check.change_in_error_magnitude,
-          check.unit,check.status,check.reason,onlyText(before?.comment),onlyText(after?.comment)]);
+          check.unit,check.status,check.reason,onlyText(before?.comment),onlyText(after?.comment),
+          before?.site_attestation?JSON.stringify(before.site_attestation):'Not recorded (legacy snapshot)',after?.site_attestation?JSON.stringify(after.site_attestation):'Not recorded',check.baseline_unit??check.unit,check.candidate_unit??check.unit]);
       }
-      downloadBlob('hydra-verification-revision-comparison.csv',rows.map(row=>row.map(ICMSafeCSV.cell).join(',')).join('\r\n'),'text/csv');
+      downloadBlob('hydra-verification-revision-comparison'+(draft?'-DRAFT':'')+'.csv',rows.map(row=>row.map(ICMSafeCSV.cell).join(',')).join('\r\n'),'text/csv');
     }catch(error){clearRevisionResult();revisionStatus.textContent=conciseErrorMessage(error);}
   };
 
@@ -497,7 +563,7 @@ function mountCalibration(root, context, plan){
   const supportNames={storm:'Storm flow',preceding:'Preceding flow',recovery:'Recovery flow',depth:'Storm depth'};
   let sequence=0,record=null,available=[];
   function clear(message){++sequence;record=null;report.hidden=true;status.textContent=message||'';depthReadiness.refresh();}
-  function reset(){clear();form.reset();root.hidden=true;submit.disabled=false;}
+  function reset(){clear();form.reset();rainReview.reset();depthReview.reset();root.hidden=true;submit.disabled=false;}
   function refresh(){
     available=allSeries().filter(({item,col})=>item.status==='ready'&&item.hash&&item.parsed?.metadata?.time_basis!=='timezone-aware/unresolved'&&
       ((seriesQuantity(item,col)==='depth'&&seriesUnit(item,col)==='m')||
@@ -528,7 +594,7 @@ function mountCalibration(root, context, plan){
     };
     const preceding=period('pre','preceding'),recovery=period('post','recovery');
     const rain=preceding?chosen('rain','rainfall'):null,observedDepth=chosen('obs_depth','observed'),modelDepth=chosen('model_depth','model');
-    if(preceding&&(!rain||!fields.rain_confirmed.checked))throw new Error('Confirm the appropriate rainfall source and review preceding conditions.');
+    if(preceding&&(!rain||!rainReview.get()))throw new Error('Confirm the appropriate rainfall source and review preceding conditions.');
     if(rain){
       const [pair]=eventRainfallClockPairs(mappingObject(cell.pair.observed.source_key),mappingObject(cell.pair.scenario.source_key),
         [mappingObject(rain.key)],result.input.offset_minutes);
@@ -536,7 +602,7 @@ function mountCalibration(root, context, plan){
       if(!readiness?.canCalculate)throw new Error('Rainfall clock · '+(readiness?.reason||'Reattach the rainfall source.'));
     }
     if(Boolean(observedDepth)!==Boolean(modelDepth))throw new Error('Select both depth records for the same flow location.');
-    if(observedDepth&&(observedDepth.key===modelDepth.key||!fields.depth_confirmed.checked))throw new Error('Confirm distinct compatible depth records for the flow location.');
+    if(observedDepth&&(observedDepth.key===modelDepth.key||!depthReview.get()))throw new Error('Confirm distinct compatible depth records for the flow location.');
     if(observedDepth){
       const readiness=comparisonReadiness(mappingObject(observedDepth.key),mappingObject(modelDepth.key),{
         offsetMinutes:result.input.offset_minutes,maxGapSeconds:result.input.max_gap_seconds,
@@ -551,8 +617,8 @@ function mountCalibration(root, context, plan){
     const worker={observed,scenario,event:cell.window,criteria:result.input.criteria,settings,
       max_gap_seconds:result.input.max_gap_seconds,offset_minutes:result.input.offset_minutes,
       exclusions:unique([...observed.exclusions,...scenario.exclusions]),preceding,recovery,
-      rainfall:rain?{...rain,confirmed:true}:null,
-      depth:observedDepth?{observed:observedDepth,scenario:modelDepth,confirmed:true,
+      rainfall:rain?{...rain,confirmed:true,attestation:rainReview.get()}:null,
+      depth:observedDepth?{observed:observedDepth,scenario:modelDepth,confirmed:true,attestation:depthReview.get(),
         exclusions:unique([...observedDepth.exclusions,...modelDepth.exclusions])}:null};
     return {worker,signature:result.signature};
   }
@@ -584,7 +650,28 @@ function mountCalibration(root, context, plan){
       model:mappingObject(fields.model_depth.value),getAssessmentSupport:assessedDepthSupport,options:{start:cell.window.start,end:cell.window.end,
         offsetMinutes:result.input.offset_minutes,maxGapSeconds:result.input.max_gap_seconds}}];
   });
-  form.addEventListener('change',()=>{depthReadiness.refresh();rainReadiness.refresh();});
+  const reviewMessage=checkbox=>{
+    const message=node('p');message.setAttribute('aria-live','polite');checkbox.closest('label').after(message);
+    return text=>{if(message.textContent!==text)message.textContent=text;};
+  };
+  const flowContext=()=>{
+    const {activeCell:cell,result}=context();
+    return cell&&result?{pair:cell.pair.site_attestation,event:cell.window}:null;
+  };
+  const rainReview=reviewControl(fields.rain_confirmed,()=>{
+    const flow=flowContext(),rain=reviewedSource(fields.rain.value,'rainfall');
+    const start=fields.pre_start.value,end=fields.pre_end.value;
+    const selection=mappingObject(fields.rain.value);
+    return flow&&rain&&start&&end&&start<end?{flow,rain,start,end,
+      semantics:rainfallSemanticsFor(selection.item,selection.col),offset_minutes:context().result.input.offset_minutes,
+      antecedent_rainfall_limit_mm:fields.dry_rain_mm.value}:null;
+  },'calibration-rainfall-and-preceding-conditions',reviewMessage(fields.rain_confirmed));
+  const depthReview=reviewControl(fields.depth_confirmed,()=>{
+    const flow=flowContext(),observed=reviewedSource(fields.obs_depth.value,'observed-depth'),
+      modelled=reviewedSource(fields.model_depth.value,'modelled-depth');
+    return flow&&observed&&modelled&&observed.key!==modelled.key?{flow,observed,modelled}:null;
+  },'calibration-same-site-and-depth-reference',reviewMessage(fields.depth_confirmed));
+  form.addEventListener('change',()=>{rainReview.refresh();depthReview.refresh();depthReadiness.refresh();rainReadiness.refresh();});
   form.oninput=()=>{if(record)clear('Inputs changed. Review the selected evidence again.');};
   form.onsubmit=async event=>{
     event.preventDefault();clear('Reviewing the selected periods in the local worker…');const run=sequence;submit.disabled=true;
@@ -620,6 +707,8 @@ function mountCalibration(root, context, plan){
       const rows=[['Build',buildToken],['Method',result.method],['Storm start',worker.event.start],['Storm end',worker.event.end],
         ['Preceding start',worker.preceding?.start],['Preceding end',worker.preceding?.end],['Recovery start',worker.recovery?.start],['Recovery end',worker.recovery?.end],
         ['Model clock shift (min)',worker.offset_minutes],['Reviewed thresholds',JSON.stringify(worker.settings)],
+        ['Flow site attestation',JSON.stringify(context().activeCell?.pair.site_attestation??null)],
+        ['Rainfall attestation',JSON.stringify(worker.rainfall?.attestation??null)],['Depth attestation',JSON.stringify(worker.depth?.attestation??null)],
         ['Recorded preceding rainfall (mm)',result.rainfall?.depth_mm],['Supported rainfall (s)',result.rainfall?.valid_seconds],
         ['Requested rainfall (s)',result.rainfall?.requested_seconds],['Source','SHA-256','Channel','Exclusions']];
       for(const source of [worker.observed,worker.scenario,worker.rainfall,worker.depth?.observed,worker.depth?.scenario].filter(Boolean))
@@ -634,7 +723,7 @@ function mountCalibration(root, context, plan){
     }catch(error){clear(error.message);}
   };
   $('hbCalibrationClose').onclick=()=>{reset();root.ownerDocument.getElementById('hbCalibrationOpen')?.focus();};
-  return {reset,open(){refresh();root.hidden=false;$('hbCalibrationTitle').focus();}};
+  return {reset,open(){refresh();rainReview.refresh();depthReview.refresh();root.hidden=false;$('hbCalibrationTitle').focus();}};
 }
 
 window.HydraVerificationMatrix={mount,assessmentSnapshot:label=>assessmentSnapshot(label)};

@@ -154,6 +154,15 @@ function validateYears(value){
   return [...new Set(years)].sort((a,b)=>a-b);
 }
 function empty(){return {schema:2,nodes:[],edges:[],camera:{x:0,y:0,zoom:1},year:'all',scenario:'observed',evidenceMode:'combined',metric:'spill_count',preferences:{snap:false,locked:false,detail:'auto',showLabels:true,showMonitors:true,overview:false,type:'all',health:'all',result:'all',scenarios:null},views:[],reviewSnapshots:[]};}
+function validDistinctSourceReview(review,sha,name){
+  if(review===undefined)return true;
+  return Boolean(review&&typeof review==='object'&&review.kind==='distinct-source-declaration-v1'&&
+    /^[a-f0-9]{64}$/.test(sha||'')&&review.sha256===sha&&review.display_name===name&&
+    typeof review.reviewed_at==='string'&&/(?:Z|[+-]\d{2}:\d{2})$/.test(review.reviewed_at)&&Number.isFinite(Date.parse(review.reviewed_at))&&Date.parse(review.reviewed_at)<=Date.now()&&
+    review.duplicate_of?.sha256===sha&&typeof review.duplicate_of?.display_name==='string'&&review.duplicate_of.display_name.trim()&&
+    review.duplicate_of.display_name.length<=1024&&review.duplicate_of.display_name!==name&&
+    typeof review.reason==='string'&&review.reason.trim()&&review.reason.length<=1000);
+}
 function validateInspectorProperties(object){
   const bounded=(value,max)=>typeof value==='string'&&value.length<=max;
   if(object.monitorId!==undefined&&!bounded(object.monitorId,128))throw new Error('Invalid monitoring association.');
@@ -168,7 +177,7 @@ function validateInspectorProperties(object){
   const links=object.seriesLinks;
   if(links!==undefined&&(!Array.isArray(links)||links.length>100||links.some(link=>!link||
       !bounded(link.sourceId,128)||!bounded(link.sourceName,1024)||!bounded(link.sha256,128)||!link.sha256||
-      !bounded(link.column,512)||!link.column)))throw new Error('Invalid asset time series reference.');
+      !bounded(link.column,512)||!link.column||!validDistinctSourceReview(link.duplicate_review,link.sha256,link.sourceName))))throw new Error('Invalid asset time series reference.');
   const custom=object.customProperties;
   if(custom!==undefined){
     if(!Array.isArray(custom)||custom.length>64||
@@ -186,8 +195,13 @@ function validateDiagramWorkspace(network){
   preferences.diagramMode??=preferences.overview?'engineering':'detailed';
   if(!diagramModes.includes(preferences.diagramMode))throw new Error('Invalid schematic diagram mode.');
   preferences.overview=preferences.diagramMode!=='detailed';
-  if(network.diagrams===undefined)return;
-  const diagrams=network.diagrams;
+  const active=preferences.diagramMode;
+  const legacyMode=()=>({layout:active==='simplified'?'spatial':'logical',orientation:'horizontal',
+    level:active==='strategic'||active==='system'?'compact':'standard',controls:active==='engineering'||active==='simplified',
+    expanded:[],positions:[],routes:[],hidden:[]});
+  if(network.diagrams===undefined&&active==='detailed')return;
+  const diagrams=network.diagrams??{version:1};
+
   if(!diagrams||diagrams.version!==1)throw new Error('Unsupported saved diagram settings.');
   const validateList=(value,limit,valid)=>Array.isArray(value)&&value.length<=limit&&value.every(valid);
   const camera=value=>value&&Number.isFinite(value.x)&&Number.isFinite(value.y)&&Number.isFinite(value.zoom)&&
@@ -197,7 +211,8 @@ function validateDiagramWorkspace(network){
     const options=diagrams[mode];if(options===undefined)continue;
     if(!options||options.camera!==undefined&&!camera(options.camera))throw new Error('Invalid diagram camera.');
     if(mode==='detailed'){result.detailed=options.camera?{camera:options.camera}:{};continue;}
-    if(!['horizontal','vertical'].includes(options.orientation)||!['standard','compact'].includes(options.level)||
+    if(options.layout!==undefined&&(!['spatial','logical'].includes(options.layout)||mode==='simplified'&&options.layout!=='spatial')||
+      !['horizontal','vertical'].includes(options.orientation)||!['standard','compact'].includes(options.level)||
       typeof options.controls!=='boolean'||options.component!==undefined&&!diagramId(options.component)||
       !validateList(options.expanded,6000,key=>diagramId(key)&&/^(?:reach|group):/.test(key))||
       !validateList(options.positions,6000,point=>diagramCoordinate(point)&&diagramId(point.id))||
@@ -206,9 +221,11 @@ function validateDiagramWorkspace(network){
       !validateList(options.hidden,6000,ref=>ref&&['node','edge'].includes(ref.kind)&&diagramId(ref.id)))
       throw new Error('Invalid diagram layout or visibility settings.');
     const {orientation,level,controls,expanded,positions,routes,hidden,component}=options;
-    result[mode]={orientation,level,controls,expanded,positions,routes,hidden,
+    const layout=options.layout??(mode==='simplified'?'spatial':'logical');
+    result[mode]={layout,orientation,level,controls,expanded,positions,routes,hidden,
       ...(options.camera?{camera:options.camera}:{}),...(component?{component}:{})};
   }
+  if(active!=='detailed'&&!result[active])result[active]=legacyMode();
   network.diagrams=result;
 }
 function validateNetwork(value){
@@ -223,9 +240,9 @@ function validateNetwork(value){
     if(!n.id||ids.has(n.id)||!Object.hasOwn(types,n.type)||!Object.hasOwn(colours,n.colour)||typeof n.name!=='string'||!Number.isFinite(n.x)||!Number.isFinite(n.y)||Math.abs(n.x)>1e6||Math.abs(n.y)>1e6)throw new Error('Invalid or duplicate schematic point.');
     if(!Array.isArray(n.bindings)||n.bindings.length>1000||!Array.isArray(n.exclusions||[]))throw new Error('Invalid asset evidence.');
     const bindingIds=new Set();
-    for(const b of n.bindings){if(b?.comparison&&!['gt','ge'].includes(b.comparison))throw new Error('Invalid threshold rule.');if(!b||typeof b.id!=='string'||!b.id||bindingIds.has(b.id)||!['observed','model'].includes(b.role)||typeof b.scenario!=='string'||typeof b.sourceName!=='string'||typeof b.sha256!=='string'||typeof b.column!=='string'||!Array.isArray(b.years)||b.years.some(y=>!Number.isInteger(y)||y<1900||y>2200))throw new Error('Invalid source assignment.');bindingIds.add(b.id);}
+    for(const b of n.bindings){if(b?.comparison&&!['gt','ge'].includes(b.comparison))throw new Error('Invalid threshold rule.');if(!b||typeof b.id!=='string'||!b.id||bindingIds.has(b.id)||!['observed','model'].includes(b.role)||typeof b.scenario!=='string'||typeof b.sourceName!=='string'||typeof b.sha256!=='string'||typeof b.column!=='string'||!validDistinctSourceReview(b.duplicate_review,b.sha256,b.sourceName)||!Array.isArray(b.years)||b.years.some(y=>!Number.isInteger(y)||y<1900||y>2200))throw new Error('Invalid source assignment.');bindingIds.add(b.id);}
     if(n.applied&&(!Array.isArray(n.applied.rows)||typeof n.applied.signature!=='string'))throw new Error('Invalid saved assessment.');
-    for(const r of n.applied?.rows||[])if(!Number.isInteger(r.year)||r.year<1900||r.year>2200||!['observed','model'].includes(r.role)||typeof r.scenario!=='string'||typeof r.eligible!=='boolean'||[r.spill_count,r.duration_hours].some(v=>v!==null&&(!Number.isFinite(v)||v<0))||[r.analysis_start,r.analysis_end].some(v=>v!==null&&typeof v!=='string'))throw new Error('Invalid saved evidence row.');
+    for(const r of n.applied?.rows||[])if(!Number.isInteger(r.year)||r.year<1900||r.year>2200||!['observed','model'].includes(r.role)||typeof r.scenario!=='string'||!validDistinctSourceReview(r.duplicate_review,r.source_sha256,r.source_name)||typeof r.eligible!=='boolean'||[r.spill_count,r.duration_hours].some(v=>v!==null&&(!Number.isFinite(v)||v<0))||[r.analysis_start,r.analysis_end].some(v=>v!==null&&typeof v!=='string'))throw new Error('Invalid saved evidence row.');
     if(n.labelOffset&&![n.labelOffset.x,n.labelOffset.y].every(Number.isFinite))throw new Error('Invalid label pointer.');
     if(n.nameOffset&&![n.nameOffset.x,n.nameOffset.y].every(v=>Number.isFinite(v)&&Math.abs(v)<=10000))throw new Error('Invalid asset label placement.');
     n.defaults=n.defaults||{observed:'',model:''};n.gap=n.gap||900;n.exclusions=n.exclusions||[];
@@ -257,10 +274,11 @@ function validateNetwork(value){
   for(const view of result.views){
     if(view.edges!==undefined&&(!Array.isArray(view.edges)||view.edges.length>linkLimit)||view.evidenceMode!==undefined&&!['single','combined'].includes(view.evidenceMode)||view.metric!==undefined&&!['spill_count','duration_hours'].includes(view.metric))throw new Error('Invalid saved view display.');
     const test={...result,views:[],reviewSnapshots:[],camera:view.camera,preferences:view.preferences||result.preferences,
-      diagrams:view.diagrams??result.diagrams};
+      diagrams:view.diagrams??(view.preferences&&(view.preferences.overview||view.preferences.diagramMode&&view.preferences.diagramMode!=='detailed')?{version:1}:result.diagrams)};
     const positions=new Map(view.positions.map(p=>[p.id,p])),geometry=new Map((view.edges||[]).map(e=>[e.id,e]));
     test.nodes=result.nodes.map(n=>({...n,...positions.get(n.id)}));test.edges=result.edges.map(e=>({...e,...geometry.get(e.id)}));
-    validateNetwork(test);
+    const normalized=validateNetwork(test);
+    if(view.diagrams!==undefined||normalized.preferences.diagramMode!=='detailed'){view.diagrams=normalized.diagrams;view.preferences=normalized.preferences;}
   }
   for(const saved of result.reviewSnapshots)if(typeof saved.name!=='string'||saved.name.length>100||typeof saved.saved_at!=='string'||!saved.network||!Array.isArray(saved.network.nodes)||!Array.isArray(saved.network.edges)||saved.network.nodes.length>pointLimit||saved.network.edges.length>linkLimit)throw new Error('Invalid review snapshot.');
   for(const saved of result.reviewSnapshots){if(saved.network.views?.length||saved.network.reviewSnapshots?.length)throw new Error('Nested review snapshots are unsupported.');saved.network=validateNetwork(saved.network);}

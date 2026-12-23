@@ -2,9 +2,10 @@
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
 import re
-from datetime import datetime
+from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
@@ -65,6 +66,60 @@ def _critical_kind(columns):
     tokens={_token(c) for c in columns}
     return _infer_kind(columns) if 'returnperiod' in tokens and tokens.intersection(ALIASES['critical_simulation']) else None
 
+
+def _category_roles(columns, declared):
+    """Eligible assessment roles from actual headings, not the chosen import label.
+
+    A mixed non-critical report can supply a correctly identified measure.
+    Critical worst-case reports remain restricted to the leading measure;
+    a separately mapped ground field is ancillary rather than a level result.
+    Generic reports remain available for explicit engineer mapping.
+    """
+    detected = _infer_kind(columns)
+    critical = _critical_kind(columns)
+    tokens = {_token(column) for column in columns}
+    if critical:
+        roles = {critical}
+    elif detected in ('spill_summary', 'spill_detail'):
+        roles = {detected}
+    elif detected in ('flooding', 'level'):
+        roles = {kind for kind, field in (('flooding', 'flood'), ('level', 'level'))
+                 if tokens.intersection(ALIASES[field])}
+    elif detected == 'ground':
+        roles = {'ground'}
+    elif declared in ('flooding', 'level', 'spill_summary', 'spill_detail', 'ground'):
+        roles = {declared}
+    else:
+        roles = {'flooding', 'level', 'spill_summary', 'spill_detail', 'ground'}
+    if tokens.intersection(ALIASES['ground']):
+        roles.add('ground')
+    return sorted(roles)
+
+
+def _validate_category(columns, declared, kind, detail, mapping):
+    role = ('spill_detail' if detail else 'spill_summary') if kind == 'spill' else kind
+    if role not in _category_roles(columns, declared):
+        raise ValueError(f'Report category is incompatible with the {role.replace("_", " ")} assessment. Select a matching source.')
+    # A recognised measurement cannot be reinterpreted just by selecting a
+    # different unit. For genuinely unknown headings, the existing explicit
+    # mapping and unit/measure requirements continue to apply.
+    allowed = {'value': {'flood'} if kind == 'flooding' else {'level'},
+               'ground': {'ground'}, 'count': {'count'}, 'duration': {'duration'}}
+    for field, expected in allowed.items():
+        if not mapping.get(field) or (field == 'value' and kind not in ('flooding', 'level')):
+            continue
+        # Only validate fields consumed by this assessment, not unused mapping
+        # suggestions inherited from a report with ancillary columns.
+        if field == 'ground' and kind not in ('level', 'ground'):
+            continue
+        if field in ('count', 'duration') and kind != 'spill':
+            continue
+        if field == 'count' and detail:
+            continue
+        recognised = {name for name in ('flood', 'level', 'ground', 'count', 'duration')
+                      if _token(mapping[field]) in ALIASES[name]}
+        if recognised and not recognised.intersection(expected):
+            raise ValueError(f'Incompatible report measurement mapped to {field}. Select the correct measurement column.')
 
 def _flood_measure(column):
     token=_token(column)
@@ -159,6 +214,7 @@ def parse_detriment_report(path,report_kind="auto"):
     return json.dumps({"format":"icm_report_table","columns":columns,"rows":len(records),"start":None,"end":None,
         "metadata":{"source_kind":"detriment_report","report_kind":kind,"source_encoding":encoding,
                     "mapping_suggestions":mapping,"critical_kind":_critical_kind(columns),"warnings":warnings,
+                    "category_roles":_category_roles(columns,kind),
                     "datum":_datum({'mapping':mapping}),
                     "source_context":_report_context(path),
                     "mapping_by_kind":{k:_suggest(columns,k) for k in ('flooding','level','spill','ground')}},
@@ -222,6 +278,7 @@ def _source(config,kind,detail=False):
         required = [field for field in ('count', 'duration') if mapping.get(field)]
         if not required or (required == ['duration'] and report_kind != 'spill_summary'):
             raise ValueError('For a duration-only summary, select Spill / exceedance summary as the report type and map actual total duration.')
+    _validate_category(columns, report_kind, kind, detail, mapping)
     for field in required:
         if mapping.get(field) not in columns:raise ValueError(f"Map the {field} column in {config.get('name') or 'report'}.")
     if kind=='spill':
@@ -258,11 +315,19 @@ def _value(source,row,field,dimension=None,unit_field="unit",nonnegative=False):
 
 
 def _datum(source,field=None):
-    declared=str(source.get('datum') or '').strip().casefold()
+    def normalized(value):
+        label=' '.join(str(value or '').strip().casefold().split())
+        return {'m aod':'aod','maod':'aod','above ordnance datum':'aod',
+                'm ad':'ad','mad':'ad','above datum':'ad'}.get(label,label)
+    declared=normalized(source.get('datum'))
     column=str(source.get('mapping',{}).get(field) if field else source.get('mapping',{}).get('value') or source.get('mapping',{}).get('ground') or '')
     detected='aod' if re.search(r'(?i)m\s*aod|maod',column) else 'ad' if re.search(r'(?i)m\s*ad\b',column) else None
+    actual_context=source.get('source_context',{}).get('datum',{})
+    verified=normalized(actual_context.get('value')) if actual_context.get('basis')=='source_verified' else ''
     if detected and declared and declared!=detected:raise ValueError("Selected datum contradicts the report heading.")
-    return declared or detected
+    if verified and any(value and value!=verified for value in (declared,detected)):
+        raise ValueError("Selected or heading datum contradicts the source-verified report datum.")
+    return declared or detected or verified
 
 
 def _report_datetime(value):
@@ -346,6 +411,90 @@ def _combined_spill_status(policy, count, duration, delta, hours):
     return 'improvement' if delta < 0 or hours < 0 else 'unchanged'
 
 
+def _review_source_basis(config, loaded):
+    """Bind engineer-declared review to the actual worker-local source.
+
+    A matching record attests the extraction basis, not the engineer's identity
+    or independently verified model-run completion. Legacy requests can calculate
+    without asserting this record; stale or inconsistent assertions fail closed.
+    """
+    if config is None and loaded is None:
+        return None
+    if not isinstance(config, dict) or not isinstance(loaded, dict):
+        raise ValueError("Source scope review does not match the selected reports.")
+    fingerprint=config.get('sha256')
+    if not isinstance(fingerprint,str) or not re.fullmatch(r'[0-9a-f]{64}',fingerprint):
+        raise ValueError("Source scope review requires an exact SHA-256 for each report.")
+    digest=hashlib.sha256()
+    with Path(config['path']).open('rb') as report:
+        for block in iter(lambda:report.read(1024*1024),b''):
+            digest.update(block)
+    if digest.hexdigest()!=fingerprint:
+        raise ValueError("Source scope review fingerprint differs from the actual report bytes.")
+    if not config.get('mapping') or config['mapping']!=loaded['mapping']:
+        raise ValueError("Source scope review requires the exact applied column mapping.")
+    if (config.get('source_context') or {})!=loaded.get('source_context',{}):
+        raise ValueError("Source scope review differs from the actual report context.")
+    duplicate_review=config.get('duplicate_review')
+    if duplicate_review is not None:
+        try:
+            timestamp=datetime.fromisoformat(duplicate_review['reviewed_at'].replace('Z','+00:00'))
+            canonical=duplicate_review['duplicate_of']
+            reason=duplicate_review['reason']
+            if (duplicate_review['kind']!='distinct-source-declaration-v1'
+                    or timestamp.tzinfo is None or timestamp>datetime.now(timezone.utc)
+                    or duplicate_review['sha256']!=fingerprint or canonical['sha256']!=fingerprint
+                    or duplicate_review['display_name']!=config.get('name')
+                    or not isinstance(canonical['display_name'],str) or not canonical['display_name'].strip()
+                    or canonical['display_name']==config.get('name')
+                    or not isinstance(reason,str) or not reason.strip() or len(reason)>1000):
+                raise ValueError()
+        except (KeyError,TypeError,ValueError,AttributeError):
+            raise ValueError("Distinct source declaration does not match the exact report identity and bytes.") from None
+    return {
+        'sha256':fingerprint,
+        **({'duplicate_review':duplicate_review} if duplicate_review is not None else {}),
+        'report_kind':config.get('report_kind'),
+        'mapping':config['mapping'],
+        'unit':config.get('unit') or 'auto',
+        'duration_unit':config.get('duration_unit') or 'auto',
+        'ground_unit':config.get('ground_unit') or 'auto',
+        'flood_measure':config.get('flood_measure') or config.get('measure') or 'auto',
+        'scope':(config.get('scope') or '').strip(),
+        'datum':config.get('datum') or '',
+        'period_start':config.get('period_start') or '',
+        'period_end':config.get('period_end') or '',
+        'template':(config.get('template') or '').strip(),
+        'source_context':loaded.get('source_context',{}),
+        'attribute_value':str(config.get('attribute_value') or '').strip(),
+    }
+
+
+def _scope_qualification(kind,mode,criteria,configs,sources):
+    review=criteria.get('scope_attestation')
+    if review is None:
+        return {'reviewed':False,'basis':'legacy_declaration',
+                'reason':'No current dated source-scope review record.'}
+    if not isinstance(review,dict) or review.get('kind')!='detriment-source-scope-v1':
+        raise ValueError("Unsupported source scope review record; confirm the current sources again.")
+    try:
+        reviewed_at=datetime.fromisoformat(review['reviewed_at'].replace('Z','+00:00'))
+        if reviewed_at.tzinfo is None or reviewed_at>datetime.now(timezone.utc):
+            raise ValueError
+    except (KeyError,AttributeError,TypeError,ValueError,OverflowError):
+        raise ValueError("Source scope review date must be a valid, non-future timestamp with timezone.") from None
+    if not configs[0].get('scope') or not configs[1].get('scope'):
+        raise ValueError("A dated source scope review requires the common assessment scope.")
+    fields=('scenario_a','scenario_b','ground','detail_a','detail_b')
+    basis={'category':kind,'counting_mode':mode}
+    basis.update({field:_review_source_basis(config,source)
+                  for field,config,source in zip(fields,configs,sources)})
+    if review.get('basis')!=basis:
+        raise ValueError("Source scope review is stale or does not match the applied reports and extraction basis. Confirm again.")
+    return {'reviewed':True,'basis':'engineer_declared_source_scope',
+            'reviewed_at':review['reviewed_at'],'attestation':{'kind':review['kind'],'reviewed_at':review['reviewed_at'],'basis':basis}}
+
+
 def _compare_detriment(kind,a_config,b_config,criteria,ground_config,detail_a,detail_b,load_source=_source,row_limit=None):
     if kind not in ('flooding','level','spill'):raise ValueError("Unsupported detriment assessment.")
     a_config,b_config=dict(a_config),dict(b_config)
@@ -416,6 +565,8 @@ def _compare_detriment(kind,a_config,b_config,criteria,ground_config,detail_a,de
         start=_report_datetime(a_config['period_start']);end=_report_datetime(a_config['period_end'])
         for source in ([a,b] if mode!='summary' else [])+[d for d in detail_sources if d]:
             _validate_detail_period(source,start,end)
+    qualification=_scope_qualification(kind,mode,criteria,
+        (a_config,b_config,ground_config,detail_a,detail_b),(a,b,ground,*detail_sources))
     asset_ids=set(a['groups'])|set(b['groups'])
     if row_limit is not None and len(asset_ids)>row_limit:
         raise ValueError("The batch exceeds 120,000 compared rows. Use a narrower report scope or fewer scenarios.")
@@ -514,7 +665,7 @@ def _compare_detriment(kind,a_config,b_config,criteria,ground_config,detail_a,de
     }
     result={'kind':kind,'rows':rows,'summary':summary,'criteria':criteria,'scenario_a':a_config,'scenario_b':b_config,
             'ground_source':ground_config,'detail_source_a':detail_a,'detail_source_b':detail_b,
-            'provenance':provenance,
+            'provenance':provenance,'qualification':qualification,
             'date_convention':'ISO or day/month/year model clock','boundary_policy':'reject crossing or out-of-period detail rows','status':'partial' if summary['unresolved'] else 'complete',
             'method':'Matched report assets; unrounded canonical B minus A; explicit policy criteria; missing assets never zero',
             'new_flooding_policy':new_flooding_policy if kind=='flooding' else None,
@@ -566,9 +717,17 @@ def detriment_scenario_batch(kind, baseline_json, candidates_json, criteria_json
         try:
             if not isinstance(proposed, dict) or not proposed.get("path") or proposed["path"] == baseline.get("path"):
                 raise ValueError("Choose a separate proposed report from Data Sources.")
+            if entry.get("detail_requested") and (not isinstance(entry.get("detail"),dict) or not entry["detail"].get("path")):
+                raise ValueError("The selected proposed detail report is missing. Add it again in Data Sources.")
             if any(proposed.get(field)!=baseline.get(field) for field in basis):
                 raise ValueError("The declared scope, period, template and datum must match the reviewed baseline.")
-            result = _compare_detriment(kind, baseline, proposed, criteria, ground, detail_a, entry.get("detail"),
+            # Each proposal requires its own recorded scope. Never apply the
+            # baseline or another proposal's review to a different report.
+            proposal_criteria=dict(criteria)
+            proposal_criteria.pop('scope_attestation',None)
+            if entry.get('scope_attestation') is not None:
+                proposal_criteria['scope_attestation']=entry['scope_attestation']
+            result = _compare_detriment(kind, baseline, proposed, proposal_criteria, ground, detail_a, entry.get("detail"),
                                         load_source, row_limit=120000-retained)
         except ValueError as error:
             unavailable = str(error)

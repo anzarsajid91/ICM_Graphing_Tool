@@ -1,0 +1,50 @@
+// Actual network evidence binding must not silently reattach a declared
+// separate source context to an identical-byte canonical file.
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import {chromium,firefox} from 'playwright';
+import {browserLaunchOptions,browserContextOptions} from './browser-environment.mjs';
+import {installPrivacyGuard} from './privacy-network.mjs';
+const engine=process.env.ICM_BROWSER||'chromium',base=process.env.ICM_BASE_URL||'http://127.0.0.1:8140/';
+const browser=await {chromium,firefox}[engine].launch(browserLaunchOptions());
+const failures=[];
+const verify=(name,actual,expected)=>{const pass=Object.is(actual,expected);console.log(JSON.stringify({name,actual,expected,pass}));if(!pass)failures.push(name);};
+try{
+ const context=await browser.newContext({...browserContextOptions(),viewport:{width:1440,height:1000},acceptDownloads:true});
+ const page=await context.newPage(),guard=installPrivacyGuard(context,base),errors=[];
+ page.on('pageerror',e=>errors.push(e.message));await guard.navigate(page,base);
+ const route=(w,s)=>page.evaluate(([w,s])=>__ICM_PRECISION_WORKBENCH__.navigate(w,s,true),[w,s]);
+ await route('data','time-series');
+ const rows=['timestamp,Depth (m)'];for(let t=Date.UTC(2024,11,1);t<=Date.UTC(2026,0,1);t+=3600000)rows.push(new Date(t).toISOString().slice(0,19)+','+(t>=Date.UTC(2025,0,5)&&t<Date.UTC(2025,0,5,6)?2:0));
+ const buf=Buffer.from(rows.join('\n')),files=['Network-Canonical.csv','Network-Declared-Alias.csv'].map(name=>({name,mimeType:'text/csv',buffer:buf}));
+ await page.setInputFiles('#fileInput',files);await page.waitForFunction(()=>!document.body.classList.contains('operation-busy')&&[...state.files.values()].some(x=>x.status==='ready')&&[...state.files.values()].some(x=>x.status==='duplicate'),null,{timeout:180000});
+ const info=await page.evaluate(()=>[...state.files.values()].map(x=>({id:x.id,hash:x.hash,name:x.displayName,status:x.status})));
+ const alias=info.find(x=>x.name==='Network-Declared-Alias.csv');
+ const row=page.locator('[data-source-id="'+alias.id+'"]');
+ await row.getByText('Review duplicate',{exact:true}).click();await row.getByLabel('Distinct source context').fill('Synthetic network source context with deliberately identical sample values');
+ await row.getByRole('button',{name:'Declare distinct source'}).click();
+ await page.waitForFunction(id=>state.files.get(id)?.status==='ready',alias.id,{timeout:120000});
+ await route('spills','network');await page.waitForSelector('#nsEdit');await page.click('#nsEdit');await page.click('#nsAddAsset');
+ const field=async(id,value)=>{await page.locator('#'+id).fill(value);await page.locator('#'+id).dispatchEvent('change');};
+ await field('nsName','Synthetic CSO');await field('nsObservedDefault','1.2');
+ await page.click('[data-ns-add-sources="observed"]');await page.locator('#nsPicker .ns-file-list label').filter({hasText:'Network-Declared-Alias.csv'}).locator('input').check();
+ await page.click('#nsAddSelected');await page.locator('#nsDrawer details summary').first().click();await field('nsGap','3700');await page.locator('#nsConfirmed').check();
+ await page.click('#nsCalculate');await page.waitForFunction(()=>ICMNetworkSchematic.snapshot().nodes[0]?.applied,null,{timeout:120000});
+ const saved=await page.evaluate(()=>ICMNetworkSchematic.snapshot()),binding=saved.nodes[0].bindings[0],applied=saved.nodes[0].applied.rows[0];
+ verify('actual annual count retained',applied.spill_count,1);
+ verify('binding carries exact declaration context',binding.duplicate_review?.sha256===alias.hash,true);
+ verify('applied annual source declaration retained',applied.duplicate_review?.sha256===alias.hash,true);
+ verify('initial reviewed alias evidence fresh',await page.evaluate(()=>ICMNetworkSchematic.debug().fresh[0].fresh),true);
+ await page.locator('.ns-export-menu summary').click();const downloadPromise=page.waitForEvent('download');await page.locator('#nsCsv').click();const csv=await fs.readFile(await (await downloadPromise).path(),'utf8');
+ verify('actual network CSV contains explicit declaration context',csv.includes('distinct_source_declaration')&&csv.includes('Synthetic network source context'),true);
+ await route('data','time-series');await page.locator('[data-source-remove="'+alias.id+'"]').click();await page.waitForFunction(id=>!state.files.has(id),alias.id);
+ await route('spills','network');
+ const after=await page.evaluate(()=>ICMNetworkSchematic.debug().fresh[0].fresh);
+ verify('alias removal stales annual network evidence even with canonical same hash',after,false);
+ await page.evaluate(value=>ICMNetworkSchematic.restore(value),saved);
+ const restored=await page.evaluate(()=>ICMNetworkSchematic.debug().fresh[0].fresh);
+ verify('saved declared alias cannot restore to canonical same bytes',restored,false);
+ const root=process.env.ICM_EVIDENCE_DIR||'./test-results';await fs.mkdir(root,{recursive:true});
+ await fs.writeFile(root+'/actual-network-alias.csv',csv);await fs.writeFile(root+'/actual-network-alias.json',JSON.stringify({info,saved,after,restored},null,2));await page.screenshot({path:root+'/actual-network-alias.png'});
+ assert.deepEqual(errors,[]);guard.assertClean();assert.deepEqual(failures,[]);console.log('NETWORK_DISTINCT_SOURCE_PASS '+engine);
+}finally{await browser.close();}

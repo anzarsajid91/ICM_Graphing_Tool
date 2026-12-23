@@ -90,7 +90,7 @@ function mount(){
     const selected=exclusionPayload(true).filter(item=>item.enabled&&scopes.has(item.scope));
     const stamp=wb.surveyDependencySignature('complete');
     return {worker:{monitor:source,gauge,event,settings,exclusions:selected},fingerprints,note,stamp,monitorGauge:monitor.rain_gauge,
-      response:response?.depth_velocity_response||null};
+      response:response?.depth_velocity_response?(response.depth_velocity_support_complete===true?'':'Diagnostic only: ')+response.depth_velocity_response:null};
   }
   function display(data,result){
     body.replaceChildren();

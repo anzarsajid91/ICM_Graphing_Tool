@@ -410,7 +410,7 @@ def _normalise_flow_frame(frame: pd.DataFrame, column: str) -> pd.DataFrame:
     return (
         out[["timestamp", "flow"]]
         .dropna(subset=["timestamp"])
-        .sort_values("timestamp")
+        .sort_values("timestamp", kind="stable")
         .drop_duplicates("timestamp", keep="last")
         .reset_index(drop=True)
     )
@@ -977,7 +977,7 @@ def _indexed_series(
     x[column] = pd.to_numeric(x[column], errors="coerce")
     x = (
         x.dropna(subset=["timestamp"])
-        .sort_values("timestamp")
+        .sort_values("timestamp", kind="stable")
         .drop_duplicates("timestamp", keep="last")
     )
     return pd.Series(x[column].to_numpy(dtype=float), index=x["timestamp"])
@@ -1023,6 +1023,69 @@ def _longest_flatline(series: pd.Series, tolerance: float, expected_step_min: fl
     return float(longest)
 
 
+def _full_event_window_support(
+    series: pd.Series, start: pd.Timestamp, end: pd.Timestamp,
+    interval_min: float, *, nonnegative: bool = False, maximum_gap_seconds: float | None = None,
+) -> bool:
+    """Require finite, gap-bounded source observations bracketing the window.
+
+    Missing/excluded samples are already represented as NaN. The existing
+    survey gap convention allows at most 1.5 nominal sample intervals.
+    Rainfall must also be nonnegative. This is a support guard, not a change
+    to the established FSAT depth/response ratio or dry-window mean formulas.
+    """
+    if series.empty or not np.isfinite(interval_min) or interval_min <= 0:
+        return False
+    left = int(series.index.searchsorted(start, side="right")) - 1
+    right = int(series.index.searchsorted(end, side="left"))
+    if left < 0 or right >= len(series) or right <= left:
+        return False
+    block = series.iloc[left:right + 1]
+    values = block.to_numpy(dtype=float)
+    if not bool(np.isfinite(values).all()):
+        return False
+    if nonnegative and bool((values < 0).any()):
+        return False
+    gaps_seconds = (block.index[1:] - block.index[:-1]).total_seconds().to_numpy()
+    max_gap = float(interval_min) * 90.0
+    if maximum_gap_seconds is not None:
+        if not np.isfinite(maximum_gap_seconds) or maximum_gap_seconds <= 0:
+            return False
+        max_gap = min(max_gap, float(maximum_gap_seconds))
+    return bool((gaps_seconds > 0).all() and
+                (gaps_seconds <= max_gap + 1e-6).all())
+
+
+
+def _event_series_step(series: pd.Series) -> float:
+    if len(series.index) < 2:
+        return float("nan")
+    gaps = (series.index[1:] - series.index[:-1]).total_seconds().to_numpy() / 60.0
+    gaps = gaps[(gaps > 0) & np.isfinite(gaps)]
+    return float(np.median(gaps)) if gaps.size else float("nan")
+
+
+def _event_nearest_observation(
+    series: pd.Series, instant: pd.Timestamp, step_min: float,
+) -> tuple[float | None, pd.Timestamp | None, float | None, bool]:
+    """Keep observed nearest value for diagnostics; qualify only within half a sample.
+
+    An excluded sample at the intended timestamp cannot be silently bridged.
+    """
+    valid = series[np.isfinite(series.to_numpy(dtype=float))]
+    if valid.empty:
+        return None, None, None, False
+    loc = valid.index.get_indexer([instant], method="nearest")[0]
+    stamp = pd.Timestamp(valid.index[loc])
+    offset = abs(float((stamp - instant).total_seconds()))
+    # Check the nearest sample on the actual source grid as well: an excluded
+    # or invalid exact/nearer sample does not become a supported interpolation.
+    source_loc = series.index.get_indexer([instant], method="nearest")[0]
+    aligned = bool(np.isfinite(step_min) and step_min > 0
+                   and offset <= step_min * 30.0 + 1e-6
+                   and np.isfinite(series.iloc[source_loc]))
+    return float(valid.iloc[loc]), stamp, offset, aligned
+
 def fsat_event_response_assessment(
     hydraulic: pd.DataFrame,
     rain_frame: pd.DataFrame,
@@ -1040,6 +1103,8 @@ def fsat_event_response_assessment(
     exclusions: list[Any] | None = None,
     rain_exclusions: list[Any] | None = None,
     channel_exclusions: dict[str, list[Any]] | None = None,
+    native_channels: dict[str, pd.DataFrame] | None = None,
+    max_gap_seconds: float = 900.0,
 ) -> dict[str, Any]:
     """Port FSAT Event Response diameter gates and derived criteria."""
     hydraulic_exclusions = list(exclusions or [])
@@ -1053,40 +1118,43 @@ def fsat_event_response_assessment(
         else list(rain_exclusions or [])
     )
     if hydraulic is None or getattr(hydraulic, "empty", True):
-        return {"rows": [], "reason": "Hydraulic data unavailable.", "method": "fsat-event-response-v60-browser"}
+        return {"rows": [], "reason": "Hydraulic data unavailable.", "method": "fsat-event-response-v60-browser-window-support-v4"}
     rain = rain_frame[["timestamp", rain_col]].copy()
     rain["timestamp"] = pd.to_datetime(rain["timestamp"], errors="coerce")
     rain[rain_col] = pd.to_numeric(rain[rain_col], errors="coerce")
     rain = (
         rain.dropna(subset=["timestamp"])
-        .sort_values("timestamp")
+        .sort_values("timestamp", kind="stable")
         .drop_duplicates("timestamp", keep="last")
     )
     rain_series = pd.Series(rain[rain_col].to_numpy(dtype=float), index=rain["timestamp"])
     rain_series = _mask_exclusions_series(rain_series, rainfall_exclusions)
+    # Nonfinite values are missing support, not raw candidate maxima.
+    rain_series = rain_series.where(np.isfinite(rain_series))
     interval = float(rain_interval_min or 2.0)
     rain_increment = rain_series * interval / 60.0
 
+    native_channels = native_channels or {}
     depth = _mask_exclusions_series(
-        _indexed_series(hydraulic, depth_col),
+        _indexed_series(native_channels.get("depth", hydraulic), depth_col),
         [*hydraulic_exclusions, *channel_exclusions.get("depth", [])],
     )
     velocity = _mask_exclusions_series(
-        _indexed_series(hydraulic, velocity_col),
+        _indexed_series(native_channels.get("velocity", hydraulic), velocity_col),
         [*hydraulic_exclusions, *channel_exclusions.get("velocity", [])],
     )
     flow = _mask_exclusions_series(
-        _indexed_series(hydraulic, flow_col),
+        _indexed_series(native_channels.get("flow", hydraulic), flow_col),
         [*hydraulic_exclusions, *channel_exclusions.get("flow", [])],
     )
-    dt_candidates = []
-    for series in (depth, velocity, flow):
-        if len(series.index) > 1:
-            diff = pd.Series(series.index).diff().dt.total_seconds().div(60.0)
-            diff = diff[(diff > 0) & np.isfinite(diff)]
-            if not diff.empty:
-                dt_candidates.append(float(diff.median()))
-    dt_h = float(np.median(dt_candidates)) if dt_candidates else interval
+    depth = depth.where(np.isfinite(depth))
+    velocity = velocity.where(np.isfinite(velocity))
+    flow = flow.where(np.isfinite(flow))
+    depth_step, velocity_step, flow_step = (_event_series_step(series) for series in (depth, velocity, flow))
+    type_name = monitor_type.upper()
+    velocity_applicable = type_name in {"FM", "SM"}
+    flow_monitor = velocity_applicable
+
 
     events = list(network_wapug_events or [])
     if start:
@@ -1116,6 +1184,23 @@ def fsat_event_response_assessment(
             "diameter_mm": diameter,
             "rain_peak_time": peak_rain_time,
             "depth_velocity_response": "No (DQ: No)",
+            "response_window_start": None,
+            "response_window_end": None,
+            "response_window_support_complete": False,
+            "rain_event_support_complete": False,
+            "depth_response_support_complete": False,
+            "velocity_response_support_complete": False if velocity_applicable else None,
+            "depth_velocity_support_complete": False,
+            "q_peak_window_support_complete": False if flow_monitor and diameter is not None and diameter >= 300.0 else None,
+            "q_peak_time": None,
+            "depth_at_peak_sample_time": None,
+            "depth_at_peak_offset_seconds": None,
+            "depth_at_peak_alignment_complete": None,
+            "q_initial_sample_time": None,
+            "q_initial_offset_seconds": None,
+            "q_initial_alignment_complete": None,
+            "observed_min_depth_pass": None,
+            "observed_response_ratio_pass": None,
             "min_depth_at_peak_flow_m": None,
             "min_depth_threshold_m": None,
             "min_depth_pass": None,
@@ -1125,6 +1210,9 @@ def fsat_event_response_assessment(
             "q_peak_m3s": None,
             "q_initial_m3s": None,
             "q_dwf_m3s": None,
+            "q_dwf_window_start": None,
+            "q_dwf_window_end": None,
+            "q_dwf_support_complete": None,
             "comments": [],
         }
         if peak_rain_time is None:
@@ -1133,11 +1221,36 @@ def fsat_event_response_assessment(
             continue
 
         response_end = peak_rain_time + pd.Timedelta(hours=18)
+        response_antecedent = peak_rain_time - pd.Timedelta(hours=1)
+        row["response_window_start"] = peak_rain_time
+        row["response_window_end"] = response_end
+        row["rain_event_support_complete"] = _full_event_window_support(
+            rain_series, t0, t1, interval, nonnegative=True)
+        row["depth_response_support_complete"] = _full_event_window_support(
+            depth, response_antecedent, response_end, depth_step, maximum_gap_seconds=max_gap_seconds)
+        if velocity_applicable:
+            row["velocity_response_support_complete"] = _full_event_window_support(
+                velocity, response_antecedent, response_end, velocity_step, maximum_gap_seconds=max_gap_seconds)
+        row["depth_velocity_support_complete"] = bool(
+            row["rain_event_support_complete"] and row["depth_response_support_complete"]
+            and (not velocity_applicable or row["velocity_response_support_complete"]))
+        if row["q_peak_window_support_complete"] is not None:
+            row["q_peak_window_support_complete"] = _full_event_window_support(
+                flow, peak_rain_time, response_end, flow_step, maximum_gap_seconds=max_gap_seconds)
+        row["response_window_support_complete"] = bool(
+            row["depth_velocity_support_complete"]
+            and row["q_peak_window_support_complete"] is not False)
+        if not row["rain_event_support_complete"]:
+            row["comments"].append("Mapped rainfall event window has incomplete, excluded or invalid support; observed rain peak is diagnostic.")
+        if not row["depth_velocity_support_complete"]:
+            row["comments"].append("Incomplete depth/velocity or mapped rain support for the 1 h antecedent and 18 h response window under the applied hydraulic gap limit; observed D/V response is diagnostic only.")
+        if row["q_peak_window_support_complete"] is False:
+            row["comments"].append("Incomplete flow support in the 18 h response window under the applied hydraulic gap limit; observed peak and peak-derived criteria are diagnostic only.")
         linked_depth = linked_velocity = False
         dq_skip_depth = dq_skip_velocity = False
         if not depth.empty:
             depth_window = depth.loc[peak_rain_time:response_end]
-            flat = _longest_flatline(depth_window, 1e-4, dt_h)
+            flat = _longest_flatline(depth_window, 1e-4, depth_step)
             dq_skip_depth = bool(flat >= 60.0 and flat / (18.0 * 60.0) >= 0.50)
             if not dq_skip_depth:
                 antecedent = depth.loc[
@@ -1149,7 +1262,7 @@ def fsat_event_response_assessment(
 
         if monitor_type.upper() in {"FM", "SM"} and not velocity.empty:
             velocity_window = velocity.loc[peak_rain_time:response_end]
-            flat = _longest_flatline(velocity_window, 1e-3, dt_h)
+            flat = _longest_flatline(velocity_window, 1e-3, velocity_step)
             dq_skip_velocity = bool(flat >= 60.0 and flat / (18.0 * 60.0) >= 0.50)
             if not dq_skip_velocity:
                 antecedent = velocity.loc[
@@ -1175,10 +1288,11 @@ def fsat_event_response_assessment(
             )
             row["depth_velocity_response"] = f"No (DQ: {'Yes' if dq_any else 'No'})"
 
-        if diameter is None or diameter < 300.0:
+        if not flow_monitor or diameter is None or diameter < 300.0:
             row["comments"].append(
                 "Derived Min D / response-ratio criteria not evaluated: "
-                + ("missing pipe diameter." if diameter is None else "pipe diameter < 300 mm.")
+                + ("depth-only monitor." if not flow_monitor else
+                   "missing pipe diameter." if diameter is None else "pipe diameter < 300 mm.")
             )
             rows.append(row)
             continue
@@ -1195,30 +1309,48 @@ def fsat_event_response_assessment(
         peak_flow_time = flow_window.idxmax()
         q_peak = float(flow_window.max())
         row["q_peak_m3s"] = q_peak
-        depth_valid = depth.dropna()
-        if not depth_valid.empty:
-            loc = depth_valid.index.get_indexer([peak_flow_time], method="nearest")
-            if len(loc) and loc[0] >= 0:
-                d_at = float(depth_valid.iloc[loc[0]])
-                threshold_d = 0.150 if diameter <= 900.0 else 0.300
-                row["min_depth_at_peak_flow_m"] = d_at
-                row["min_depth_threshold_m"] = threshold_d
-                row["min_depth_pass"] = bool(d_at >= threshold_d)
+        row["q_peak_time"] = peak_flow_time
+        d_at, d_stamp, d_offset, d_aligned = _event_nearest_observation(depth, peak_flow_time, depth_step)
+        row["depth_at_peak_sample_time"] = d_stamp
+        row["depth_at_peak_offset_seconds"] = d_offset
+        row["depth_at_peak_alignment_complete"] = d_aligned
+        if d_at is not None:
+            threshold_d = 0.150 if diameter <= 900.0 else 0.300
+            row["min_depth_at_peak_flow_m"] = d_at
+            row["min_depth_threshold_m"] = threshold_d
+            row["observed_min_depth_pass"] = bool(d_at >= threshold_d)
+            if row["rain_event_support_complete"] and row["q_peak_window_support_complete"] and d_aligned:
+                row["min_depth_pass"] = row["observed_min_depth_pass"]
+        if not d_aligned:
+            row["comments"].append("Depth observation is not aligned to the observed flow peak within half a nominal depth interval; minimum-depth criterion withheld.")
 
-        flow_valid = flow.dropna()
-        if not flow_valid.empty:
-            loc0 = flow_valid.index.get_indexer([t0], method="nearest")
-            if len(loc0) and loc0[0] >= 0:
-                row["q_initial_m3s"] = float(flow_valid.iloc[loc0[0]])
+        q_initial, initial_stamp, initial_offset, initial_aligned = _event_nearest_observation(flow, t0, flow_step)
+        row["q_initial_m3s"] = q_initial
+        row["q_initial_sample_time"] = initial_stamp
+        row["q_initial_offset_seconds"] = initial_offset
+        row["q_initial_alignment_complete"] = initial_aligned
+        if not initial_aligned:
+            row["comments"].append("Initial flow observation is not aligned to event start within half a nominal flow interval; response-ratio criterion withheld.")
 
         steps = max(1, int(np.ceil(12.0 * 60.0 / max(interval, 1e-6))))
         wet_mask = (rain_increment.fillna(0.0) >= 0.05).astype(int).rolling(
             window=steps, min_periods=1
         ).sum() > 0
         q_dwf = None
+        row["q_dwf_support_complete"] = False
         for back_h in range(0, 14 * 24 + 1):
             candidate_end = t0 - pd.Timedelta(hours=back_h)
             candidate_start = candidate_end - pd.Timedelta(hours=24)
+            # The 12 h wet mask has an antecedent dependency. Without a full
+            # source window it can look dry merely because rainfall is missing.
+            antecedent_start = candidate_start - pd.Timedelta(hours=12)
+            # Earlier candidates cannot recover missing antecedent source support.
+            if rain_series.empty or flow.empty or antecedent_start < rain_series.index[0] or candidate_start < flow.index[0]:
+                break
+            if not _full_event_window_support(rain_series, antecedent_start, candidate_end, interval, nonnegative=True):
+                continue
+            if not _full_event_window_support(flow, candidate_start, candidate_end, flow_step, maximum_gap_seconds=max_gap_seconds):
+                continue
             wet = wet_mask.loc[candidate_start:candidate_end]
             if wet.empty or bool(wet.any()):
                 continue
@@ -1228,11 +1360,14 @@ def fsat_event_response_assessment(
             candidate = float(q.mean())
             if np.isfinite(candidate) and candidate > 0.0:
                 q_dwf = candidate
+                row["q_dwf_window_start"] = candidate_start
+                row["q_dwf_window_end"] = candidate_end
+                row["q_dwf_support_complete"] = True
                 break
         row["q_dwf_m3s"] = q_dwf
 
         if q_dwf is None:
-            row["comments"].append("No dry 24 h DWF window found within 14 days before the event.")
+            row["comments"].append("No fully supported dry 24 h DWF window with complete 12 h antecedent rainfall found within 14 days before the event.")
         elif row["q_initial_m3s"] is None:
             row["comments"].append("Initial flow unavailable at event start.")
         else:
@@ -1240,7 +1375,9 @@ def fsat_event_response_assessment(
             threshold_r = 5.0 if diameter <= 900.0 else 3.0
             row["response_ratio"] = float(ratio)
             row["response_ratio_threshold"] = threshold_r
-            row["response_ratio_pass"] = bool(ratio >= threshold_r)
+            row["observed_response_ratio_pass"] = bool(ratio >= threshold_r)
+            if row["rain_event_support_complete"] and row["q_peak_window_support_complete"] and row["q_initial_alignment_complete"]:
+                row["response_ratio_pass"] = row["observed_response_ratio_pass"]
         rows.append(row)
 
     return {
@@ -1252,8 +1389,15 @@ def fsat_event_response_assessment(
             "response_ratio_threshold_300_to_900_mm": 5.0,
             "response_ratio_threshold_over_900_mm": 3.0,
             "response_window_hours": 18.0,
+            "response_antecedent_hours": 1.0,
+            "response_window_support": "finite, gap-bounded mapped event rainfall and applicable hydraulic channels; peak-derived criteria require complete flow window and aligned observations",
+            "hydraulic_max_gap_seconds": max_gap_seconds,
+            "hydraulic_gap_rule": "minimum of applied maximum gap and 1.5 nominal hydraulic sample intervals; rainfall uses its own interval support",
+            "point_alignment": "nearest finite observation within half a nominal interval, with nearest source sample valid",
             "dwf_search_days": 14,
             "dwf_window_hours": 24,
+            "dwf_antecedent_rainfall_hours": 12,
+            "dwf_window_support": "finite gap-bounded flow (24 h) and rainfall (24 h + 12 h antecedent)",
             "raw_depth_rise_threshold_m": 0.10,
             "raw_velocity_rise_threshold_m_s": 0.15,
         },
@@ -1262,6 +1406,6 @@ def fsat_event_response_assessment(
             "rainfall_exclusion_count": len(rainfall_exclusions),
             "scoped": True,
         },
-        "method": "fsat-event-response-v60-browser",
+        "method": "fsat-event-response-v60-browser-window-support-v4",
         "method_note": "Min D and response-ratio thresholds are ported from fdv_weekly_assessment_irish_water_v60.py. Raw D/V response thresholds are used because browser-loaded FDV sources do not carry the companion workbook residual columns.",
     }

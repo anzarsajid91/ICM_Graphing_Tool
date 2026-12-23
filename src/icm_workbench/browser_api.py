@@ -356,7 +356,7 @@ def _prepared_series(path, column=None):
         x = frame[["timestamp", col]].copy()
         x["timestamp"] = pd.to_datetime(x["timestamp"], errors="coerce")
         x[col] = pd.to_numeric(x[col], errors="coerce")
-        x = x.dropna(subset=["timestamp"]).sort_values("timestamp").drop_duplicates("timestamp", keep="last").reset_index(drop=True)
+        x = x.dropna(subset=["timestamp"]).sort_values("timestamp", kind="stable").drop_duplicates("timestamp", keep="last").reset_index(drop=True)
         _SERIES_CACHE[key] = x
     return _SERIES_CACHE[key], col
 
@@ -487,6 +487,126 @@ def series_point(path, column=None, start=None, end=None, index=0, timestamp=Non
         "interval_supported": support is not None and support <= float(max_gap_seconds) and bool(np.isfinite(row[col])) and bool(np.isfinite(source.iloc[lo + selected + 1][col])),
         "cohort": "recorded samples, timestamp-sorted, duplicate timestamps retain last; no display gap separators",
     }), ensure_ascii=False)
+
+
+
+def series_export_page(path, column, start=None, end=None, offset=0, limit=5000, exclusions_json="[]"):
+    """Bounded native recorded-cohort page, never decimated display values.
+
+    The actual prepared source cohort uses sorted distinct timestamps, retaining
+    the last record. Both requested bounds are inclusive. Missing and excluded
+    records remain auditable, rather than becoming zero or disappearing. A
+    count-only request (limit=0) does not serialize 30k+ rows; caller must bind
+    pages to its unchanged source fingerprint, unit and applied scope signature
+    and must not emit a partial file if any page fails.
+    """
+    parsed = _require_model_clock(_load(path), label="Chart export source")
+    if column == "timestamp" or column not in parsed.frame.columns:
+        raise ValueError("Select an exact available native value column for export.")
+    if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
+        raise ValueError("Export offset must be a non-negative integer.")
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 0 <= limit <= 5000:
+        raise ValueError("Export page limit must be an integer between 0 and 5000.")
+    source, col = _prepared_series(path, column)
+    if getattr(source["timestamp"].dtype,"tz",None) is not None:
+        raise ValueError("Timezone-aware source timestamps require explicit model-clock resolution.")
+    stamps = source["timestamp"].to_numpy(dtype="datetime64[ns]")
+    first, last = _model_clock_timestamp(start), _model_clock_timestamp(end)
+    if first is not None and last is not None and last < first:
+        raise ValueError("Export end must not precede its start.")
+    lo = 0 if first is None else int(np.searchsorted(stamps, first.to_datetime64(), side="left"))
+    hi = len(source) if last is None else int(np.searchsorted(stamps, last.to_datetime64(), side="right"))
+    lo = max(0, min(lo, len(source)))
+    hi = max(lo, min(hi, len(source)))
+    count = hi - lo
+    if offset > count:
+        raise ValueError("Export offset exceeds the selected native cohort.")
+    contract = _series_contract(path, col)
+    exclusions = _exclusions(exclusions_json)
+    stop = min(count, offset + limit)
+    rows = []
+    values = source[col].to_numpy(dtype=float)
+    for absolute in range(lo + offset, lo + stop):
+        clock = pd.Timestamp(stamps[absolute])
+        value = values[absolute]
+        finite = bool(np.isfinite(value))
+        reasons = [item.reason for item in exclusions if pd.Timestamp(item.start) <= clock < pd.Timestamp(item.end)]
+        rows.append({"source_index": absolute, "timestamp": clock.isoformat(),
+                     "value": float(value) if finite else None,
+                     "missing": not finite, "excluded": bool(reasons),
+                     "sample_valid": finite and not reasons, "exclusion_reasons": reasons})
+    return json.dumps(_jsonable({"count": count, "offset": offset,
+        "next_offset": stop if limit > 0 and stop < count else None,
+        "rows": rows, "column": str(col), "quantity": contract["quantity"],
+        "canonical_unit": contract["canonical_unit"], "original_unit": contract["original_unit"],
+        "unit_status": contract["unit_status"], "value_basis": "canonical" if contract["canonical_unit"] else "unresolved source value",
+        "requested_start": None if first is None else first.isoformat(),
+        "requested_end": None if last is None else last.isoformat(),
+        "recorded_start": pd.Timestamp(stamps[lo]).isoformat() if count else None,
+        "recorded_end": pd.Timestamp(stamps[hi-1]).isoformat() if count else None,
+        "cohort": "native retained recorded samples; timestamp-sorted, equal timestamps retain last original source record; both bounds inclusive; no display gap separators",
+        "parsed_source_rows": len(parsed.frame), "retained_source_timestamps": len(source),
+        "duplicate_timestamps_reported": (getattr(parsed, "audit", None) or {}).get("duplicate_timestamps"),
+        "source_index_basis": "zero-based index in sorted retained distinct timestamp cohort; not original file row number",
+        "sample_validity_basis": "finite recorded value outside applied sample exclusion; not interval coverage",
+        "time_basis": "source model clock",
+        "method": "native-chart-cohort-page-v1"}), ensure_ascii=False, allow_nan=False)
+
+def duplicate_timestamp_audit(path, column, group_offset=0, group_limit=50,
+                              record_timestamp=None, record_offset=0, record_limit=100):
+    """Read-only paged audit of parsed equal-time records, not an attestation.
+
+    Preserve the parser's stable original equal-time order. Values are the
+    parsed channel's units, not original cell text or file row numbers.
+    """
+    parsed = _require_model_clock(_load(path), label="Duplicate timestamp audit source")
+    if column == "timestamp" or column not in parsed.frame.columns:
+        raise ValueError("Select an exact available native value column for duplicate audit.")
+    for value, floor, ceiling, name in (
+        (group_offset, 0, None, "group offset"), (group_limit, 1, 100, "group limit"),
+        (record_offset, 0, None, "record offset"), (record_limit, 1, 500, "record limit")):
+        if isinstance(value, bool) or not isinstance(value,int) or value<floor or (ceiling is not None and value>ceiling):
+            raise ValueError("Invalid duplicate audit "+name+".")
+    frame=parsed.frame[["timestamp",column]].copy()
+    frame["timestamp"]=pd.to_datetime(frame["timestamp"],errors="coerce")
+    if getattr(frame["timestamp"].dtype,"tz",None) is not None:
+        raise ValueError("Resolve the source model clock before timestamp audit.")
+    frame[column]=pd.to_numeric(frame[column],errors="coerce")
+    valid=frame.dropna(subset=["timestamp"]).sort_values("timestamp",kind="stable")
+    duplicates=valid[valid["timestamp"].duplicated(keep=False)]
+    def available(value):
+        return float(value) if np.isfinite(value) else None
+    groups=[]; conflicts=0;total=0;extra=0;records=[];next_record=None
+    selected=_model_clock_timestamp(record_timestamp) if record_timestamp not in (None,"") else None
+    found=selected is None
+    for stamp,rows in duplicates.groupby("timestamp",sort=True):
+        values=[available(x) for x in rows[column].to_numpy(dtype=float)]
+        conflict=len(set(values))>1
+        summary={"timestamp":pd.Timestamp(stamp).isoformat(),"record_count":len(values),
+                 "discarded_count":len(values)-1,"retained_value":values[-1],"conflict":conflict}
+        if group_offset<=total<group_offset+group_limit:
+            groups.append(summary)
+        total+=1;extra+=len(values)-1;conflicts+=int(conflict)
+        if selected is not None and stamp==selected:
+            found=True
+            if record_offset>len(values):raise ValueError("Duplicate record offset exceeds this timestamp group.")
+            stop=min(record_offset+record_limit,len(values))
+            records=[{"ordinal":i,"value":values[i],"retained":i==len(values)-1} for i in range(record_offset,stop)]
+            next_record=stop if stop<len(values) else None
+    if group_offset>total:raise ValueError("Duplicate group offset exceeds the audit.")
+    if not found:raise ValueError("Selected timestamp is not an equal-time record group.")
+    contract=_series_contract(path,column)
+    return json.dumps(_jsonable({"parsed_rows":len(frame),"retained_timestamps":len(valid)-extra,
+        "invalid_timestamp_rows":len(frame)-len(valid),"groups_total":total,"extra_records":extra,
+        "conflict_groups":conflicts,"identical_groups":total-conflicts,"engineer_attested_groups":0,
+        "qualification":"Unreviewed source conflicts; dependent qualification withheld" if conflicts else
+            "Duplicate records are unreviewed; deterministic selection is not engineering attestation" if total else "No duplicate timestamp groups detected in parsed source",
+        "quantity":contract["quantity"],"canonical_unit":contract["canonical_unit"],"original_unit":contract["original_unit"],
+        "policy":"stable last original equal-time parsed record retained; missing stays unavailable; ordinal is within group, not original file row number",
+        "groups":groups,"next_group_offset":group_offset+len(groups) if group_offset+len(groups)<total else None,
+        "record_timestamp":selected.isoformat() if selected is not None else None,
+        "records":records,"next_record_offset":next_record}),ensure_ascii=False,allow_nan=False)
+
 
 
 def _graph_statistics(path, col, source, view, start, end, max_gap_seconds, exclusions=()):

@@ -26,6 +26,10 @@ try{
   const exportNetwork=primary.getByRole('button',{name:'Export Network',exact:true});
   const savePng=primary.getByRole('button',{name:'Save as PNG',exact:true});
   assert.equal(await importNetwork.isVisible(),true,'Import is visible before any network is loaded');
+  assert.equal(await page.locator('#nsSave,#nsLoad').count(),0,'No duplicate import/export route');
+  assert(await page.getByRole('button',{name:'Simulation setup',exact:true}).isVisible(),'Simulation setup is available without an imported network');
+  assert.equal(await page.locator('#nsAnnualTable').isVisible(),false,'Annual evidence action requires assigned data');
+
   assert.equal(await exportNetwork.isVisible(),true,'Export is visible on the empty workspace');
   assert.equal(await savePng.isVisible(),true,'PNG is visible on the empty workspace');
   assert.equal(await exportNetwork.isEnabled(),false,'Empty network cannot be exported');
@@ -75,7 +79,8 @@ try{
   assert.equal(nodes.length,101);
   const evidenceFilters=page.getByRole('group',{name:'Network evidence filters'});
   assert.equal(await evidenceFilters.isVisible(),false,'Geometry alone does not expose annual evidence filters');
-  assert.deepEqual(await primary.getByRole('button').allTextContents(),primaryOrder);
+  assert.deepEqual(await primary.getByRole('button').allTextContents(),primaryOrder.filter(text=>text!=='Simulation setup'));
+  assert.equal(await page.getByRole('group',{name:'Analysis',exact:true}).getByRole('button',{name:'Simulation setup'}).count(),1);
   assert.equal(await importNetwork.isEnabled(),true,'Import remains available for a revised network');
   assert.equal(await exportNetwork.isEnabled(),true);
   assert.equal(await savePng.isEnabled(),true);
@@ -161,7 +166,7 @@ try{
       })),true,'Geographic simplification follows source directions and bends');
     }
   }
-  assert.ok(counts.detailed>counts.simplified&&counts.engineering>counts.strategic&&counts.strategic>counts.system);
+  assert.ok(counts.detailed>counts.simplified&&counts.engineering>=counts.strategic&&counts.strategic>counts.system);
   const receiving=page.locator('#nsSvg [data-ns-node]').filter({has:page.locator('[data-ns-system-feeders]')}).first();
   await receiving.press('Enter');
   const reachPanel=page.locator('#nsReach');

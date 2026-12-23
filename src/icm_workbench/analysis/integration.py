@@ -72,7 +72,7 @@ def integrate_series(
     x[value_col] = pd.to_numeric(x[value_col], errors="coerce")
     x = (
         x.dropna(subset=["timestamp"])
-        .sort_values("timestamp")
+        .sort_values("timestamp", kind="stable")
         .drop_duplicates("timestamp", keep="last")
     )
 

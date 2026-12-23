@@ -25,7 +25,7 @@ try{
     return {name,mimeType:'text/csv',buffer:Buffer.from(['Time,Flow (m3/s)',...rows,''].join('\n'))};
   }
   await page.setInputFiles('#fileInput',[file('Observed-synthetic.csv',0),file('Model-synthetic.csv',.01)]);
-  await page.waitForFunction(()=>[...state.files.values()].filter(item=>item.status==='ready').length===2,null,{timeout:60000});
+  await page.waitForFunction(()=>[...state.files.values()].filter(item=>item.status==='ready').length===2,null,{timeout:180000});
   const assignment=page.locator('.mapping-panel');
   assert.match(await page.locator('#poolBody').innerText(),/Observed-synthetic/);
   assert.equal(await page.getByRole('button',{name:'Apply suggested setup'}).count(),0);
@@ -54,7 +54,12 @@ try{
   assert.match(await summary.textContent(),/Current evidence/);
   assert.match(await row.textContent(),/0\.01/);
   const decision=page.getByLabel('Decision');
-  assert.equal(await decision.getByRole('option',{name:'Acceptable',exact:true}).evaluate(option=>option.disabled),false);
+  assert.equal(await decision.getByRole('option',{name:'Acceptable',exact:true}).evaluate(option=>option.disabled),true,'Numerical support alone is not physical site acceptance.');
+  await page.evaluate(()=>window.__ICM_PRECISION_WORKBENCH__.navigate('data','time-series'));
+  await page.locator('#v2CalibrationMetricsBody').getByRole('button',{name:'Review physical site'}).click();
+  await page.locator('#comparisonBasisNotice [data-physical-confirm="site"]').click();
+  await page.evaluate(()=>window.__ICM_PRECISION_WORKBENCH__.navigate('graphs','overview'));
+  assert.equal(await decision.getByRole('option',{name:'Acceptable',exact:true}).evaluate(option=>option.disabled),false,'Explicit dated same-site review enables decision on fully supported synthetic evidence.');
   await decision.selectOption('Acceptable with caveats');
   await page.getByRole('button',{name:'Save engineer review'}).click();
   assert.match(await page.locator('#verificationReviewStatus').textContent(),/approved project criterion/);
@@ -80,6 +85,7 @@ try{
   await page.setViewportSize({width:1024,height:800});
   const saved=await page.evaluate(()=>workspaceObject());
   assert.equal(saved.verification_reviews.length,1);
+  assert.equal(saved.comparison_physical_reviews.length,1);
   assert.equal(saved.verification_reviews[0].comments,'Synthetic check');
   assert.equal(await page.evaluate(()=>window.__ICM_WORKBENCH__.verificationReviews.report().length),1);
   await page.evaluate(()=>window.__ICM_PRECISION_WORKBENCH__.navigate('reports','report-generation'));

@@ -7,7 +7,7 @@ def quality_findings(df: pd.DataFrame,value_columns:list[str]|None=None,*,max_ga
     if df is None or df.empty or "timestamp" not in df.columns:return pd.DataFrame(columns=columns)
     x=df.copy();x["timestamp"]=pd.to_datetime(x["timestamp"],errors="coerce");findings=[];invalid=x["timestamp"].isna()
     if invalid.any():findings.append({"finding_id":"invalid-timestamps","kind":"invalid_timestamp","column":"timestamp","start":None,"end":None,"count":int(invalid.sum()),"detail":"Timestamp values could not be parsed."})
-    valid=x.dropna(subset=["timestamp"]).sort_values("timestamp");dup=valid[valid["timestamp"].duplicated(keep=False)]
+    valid=x.dropna(subset=["timestamp"]).sort_values("timestamp", kind="stable");dup=valid[valid["timestamp"].duplicated(keep=False)]
     if not dup.empty:findings.append({"finding_id":"duplicates","kind":"duplicate_timestamp","column":"timestamp","start":dup.timestamp.min(),"end":dup.timestamp.max(),"count":int(len(dup)),"detail":"Duplicate timestamp rows detected before policy selection."})
     unique=valid.drop_duplicates("timestamp",keep="first")
     if len(unique)>=2:

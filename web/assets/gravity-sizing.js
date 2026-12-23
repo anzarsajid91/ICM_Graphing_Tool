@@ -168,7 +168,10 @@ function mount(){
       const operation=input.shape?'prismatic_manning_capacity':method==='darcy'?'circular_darcy_sizing':'circular_manning_capacity';
       const output=await engine.call(operation,input);
       if(ticket!==generation)return;
-      calculation={input,output,method};display(output);
+      calculation={input,output,method,
+        identity:[['Hydra Bench version',document.querySelector('meta[name="hydra-bench-version"]')?.content||'Unavailable'],
+          ['Application revision',buildToken],['Calculation engine revision',window.__ICM_WORKBENCH__?.workerBuildToken||'Unavailable'],
+          ['Method version',output.method],['Calculated at (UTC)',new Date().toISOString()]]};display(output);
     }catch(error){if(ticket===generation)status.textContent=conciseErrorMessage(error);}
     finally{if(ticket===generation)submit.disabled=false;}
   };
@@ -217,9 +220,9 @@ function mount(){
   const references={manning:['Reference','FHWA HEC-22, 4th edition, chapter 9.1.3 and USACE HEC-RAS Uniform Flow Computations'],
     prismatic:['Section reference','FHWA HDS-4, section 4.3.2 and USACE HEC-RAS Uniform Flow Computations'],
     darcy:['Reference','C. F. Colebrook (1939) and DOE Fundamentals Handbook DOE-HDBK-1012/3-92, Fluid Flow']};
-  function auditRows(){
+  function auditRows(includeIdentity=true){
     const {output,input,method}=calculation;
-    return [['Build',buildToken],['Method',output.method],references[output.shape?'prismatic':method],
+    return [['Build',buildToken],...(includeIdentity?calculation.identity:[]),['Method',output.method],references[output.shape?'prismatic':method],
       ['Equation',method==='manning'?'Q = A × R^(2/3) × sqrt(S) / n':'S = f × V²/(2gD)'],['Inputs (SI)',JSON.stringify(input)],['Status',output.status],trialColumns,
       trialRow(calculation),...(output.shape?[['Critical depth (m)',output.critical_depth_m],['Free-surface basis','Fr = V / sqrt(gA/T). Specific energy = y + V²/(2g).']]:[]),
       ['Depth (m)','Area (m²)','Hydraulic radius (m)','Discharge (m³/s)','Velocity (m/s)','Reynolds','Darcy f',
@@ -238,10 +241,8 @@ function mount(){
     reportSheet.content.replaceChildren(...[$('hbManningSummary'),sections,result.querySelector('.table-wrap'),$('hbGravityMethodBasis'),$('hbGravityLimits')].map(item=>item.cloneNode(true)));
     for(const element of reportSheet.content.querySelectorAll('[id]'))element.removeAttribute('id');
     reportSheet.snapshot={title:reportSheet.title,summary:status.textContent,inputs,
-      identity:[['Hydra Bench version',document.querySelector('meta[name="hydra-bench-version"]')?.content||'Unavailable'],
-        ['Application revision',buildToken],['Calculation engine revision',window.__ICM_WORKBENCH__?.workerBuildToken||'Unavailable'],
-        ['Method version',output.method],['Calculated at (UTC)',new Date().toISOString()]],
-      rows:[...auditRows(),['Full-bore capacity (m³/s)',output.full_bore?.discharge_m3_s??null],
+      identity:calculation.identity,
+      rows:[...auditRows(false),['Full-bore capacity (m³/s)',output.full_bore?.discharge_m3_s??null],
         ...output.solutions.flatMap((point,index)=>[['Solution '+(index+1)+' depth (m)',point.depth_m],['Solution '+(index+1)+' discharge (m³/s)',point.discharge_m3_s]])]};
     reportSheet.revision='gravity:'+generation;
     window.dispatchEvent(new Event('icm:calculation-sheets-changed'));
@@ -249,7 +250,7 @@ function mount(){
   $('hbManningAudit').onclick=()=>{
     if(calculation)exportRows('hydra-'+(calculation.output.shape?'prismatic':'circular')+'-gravity-calculation.csv',auditRows());
   };
-  $('hbManningTrialExport').onclick=()=>exportRows('hydra-gravity-trials.csv',[['Build',buildToken],...Object.values(references),trialColumns,...trials.map(item=>trialRow(item))]);
+  $('hbManningTrialExport').onclick=()=>exportRows('hydra-gravity-trials.csv',[['Build',buildToken],...Object.values(references),[...trialColumns,'Hydra Bench version','Application revision','Calculation engine revision','Method version','Calculated at (UTC)'],...trials.map(item=>[...trialRow(item),...item.identity.map(([,value])=>value)])]);
   showFields();
 }
 

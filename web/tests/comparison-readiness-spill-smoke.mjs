@@ -5,6 +5,7 @@ import {browserLaunchOptions,browserContextOptions} from './browser-environment.
 import {installPrivacyGuard} from './privacy-network.mjs';
 
 const engine=process.env.ICM_BROWSER||'chromium';
+const coldWaitMs=Number(process.env.ICM_COLD_WAIT_MS||120000);
 const base=process.env.ICM_BASE_URL||'http://127.0.0.1:8000/';
 const baseline=process.env.ICM_SPILL_BASELINE==='1';
 const evidence=process.env.ICM_EVIDENCE_DIR;
@@ -33,7 +34,7 @@ const selectSource=(id,text)=>page.locator(id+' option').filter({hasText:text}).
 const route=(workspace,subpage)=>page.evaluate(([workspace,subpage])=>__ICM_PRECISION_WORKBENCH__.navigate(workspace,subpage,true),[workspace,subpage]);
 
 async function waitReady(count){
-  await page.waitForFunction(count=>__ICM_WORKBENCH__.stateSummary().readyFiles===count,count,{timeout:120000});
+  await page.waitForFunction(count=>__ICM_WORKBENCH__.stateSummary().readyFiles===count,count,{timeout:coldWaitMs});
 }
 async function readiness(id){
   const box=page.locator(id);
@@ -41,15 +42,26 @@ async function readiness(id){
   return box;
 }
 async function calculate(){
+  const before=await page.evaluate(()=>{
+    if(window.__testSpillCompletions===undefined){
+      window.__testSpillCompletions=0;
+      window.addEventListener('icm:spill-assessment-complete',()=>window.__testSpillCompletions++);
+    }
+    return window.__testSpillCompletions;
+  });
   await page.locator('#runSpillsBtn').click();
   const status=page.locator('#spillRunStatus');
   try{
-    await status.getByText(/Completed in|Calculation failed|Operation failed/).waitFor({timeout:120000});
+    await page.waitForFunction(before=>{
+      const text=document.getElementById('spillRunStatus').textContent,button=document.getElementById('runSpillsBtn');
+      return !button.disabled&&(/Calculation failed|Operation failed/.test(text)||window.__testSpillCompletions>before);
+    },before,{timeout:coldWaitMs});
   }catch(error){
     console.error('Spill operation status:',await status.textContent(), 'Page errors:',errors);
     throw error;
   }
   assert.match(await status.textContent(),/Completed in/);
+  assert.equal(await page.evaluate(()=>state.spillSnapshot?.signature===spillInputSignature()),true,'Each explicit calculation must produce current input signature');
 }
 function closeTo(actual,expected,message){assert.ok(Math.abs(actual-expected)<1e-9,message+' · '+actual);}
 
@@ -141,6 +153,12 @@ try{
   await page.locator('#spillModelSelect').selectOption(modelKeys[0]);
   await page.locator('#obsThreshold').fill('0.5');
   await page.locator('#modelThreshold').fill('0.5');
+  if(!baseline){
+    const basis=await readiness('#spillComparisonReadiness');
+    await basis.locator('[data-physical-confirm="site"]').click();
+    assert.match(await basis.innerText(),/Physical site · Engineer confirmed/);
+    assert.match(await basis.innerText(),/Physical trigger equivalence · Engineer confirmed/);
+  }
   await calculate();
   const results=await page.evaluate(()=>({observed:state.spills.observed,model:state.spills.model}));
   for(const result of [results.observed,results.model]){
@@ -223,14 +241,16 @@ try{
     await exclusions.locator('[data-field=reason]').fill('SYNTH-SPILL-YEAR-EDGE maintenance window');
     await calculate();
     await cell.click();
+    if(!await advanced.evaluate(el=>el.parentElement.open))await advanced.click();
     await exclusions.getByRole('button',{name:'Remove',exact:true}).click();
     assert.equal(await page.locator('#spillMatrixEvidence').isVisible(),false,'Removing an applied exclusion withdraws evidence');
     assert.match(await page.locator('.spill-matrix-stale').innerText(),/Results are stale/);
     await page.getByRole('button',{name:'Undo removal',exact:true}).click();
     assert.equal(await page.locator('.spill-matrix-stale').count(),0,'Restoring the applied exclusion restores freshness');
+    if(!await advanced.evaluate(el=>el.parentElement.open))await advanced.click();
     await exclusions.getByRole('button',{name:'Remove',exact:true}).click();
     await calculate();
-    await advanced.click();
+    if(await advanced.evaluate(el=>el.parentElement.open))await advanced.click();
 
     const csvDownload=page.waitForEvent('download');
     await page.locator('#spillMatrixExport').click();
@@ -265,7 +285,7 @@ try{
     // Prepare the normal print document without invoking the native print dialog.
     await page.evaluate(()=>{window.print=()=>{};});
     await page.locator('#spillMatrixPrint').click();
-    const printDocument=page.locator('#spillMatrixPrintDocument');
+    const printDocument=page.locator('#spillMatrixPrintDocument');await printDocument.waitFor({state:'attached'});
     assert.equal(await printDocument.locator('.spill-matrix-table').count(),2);
     assert.equal(await printDocument.locator('.spill-matrix-toolbar').count(),0);
     if(engine==='chromium'){
@@ -387,9 +407,36 @@ try{
     }
     const count=page.locator('[data-matrix-field="spill_count"][data-matrix-year="2022"][data-matrix-month="0"]');
     const duration=page.locator('[data-matrix-field="duration_hours"][data-matrix-year="2022"][data-matrix-month="0"]');
+    // Equal units/thresholds do not prove that differently named files
+    // refer to the same overflow. Preserve independent raw annual values,
+    // withhold paired RAG until the genuine synthetic basis is reviewed.
+    assert.doesNotMatch(await count.innerText(),/Green|Amber|Red/i);
+    assert.doesNotMatch(await duration.innerText(),/Green|Amber|Red/i);
+    assert.match(await page.locator('.spill-matrix-comparison-note').innerText(),/Paired comparison withheld/i);
+    console.log('SPILL_SCALE_RAW_PASS',data[0].length-1,'samples per channel, each year 12/12 counts and 24/36 h, RAG withheld before physical basis');
+    const scaleBasis=await readiness('#spillComparisonReadiness');
+    await scaleBasis.locator('[data-physical-confirm="site"]').click();
+    assert.match(await scaleBasis.innerText(),/Physical site · Engineer confirmed/);
+    assert.match(await scaleBasis.innerText(),/Physical trigger equivalence · Engineer confirmed/);
+    assert.deepEqual(await page.evaluate(()=>[state.spills.observed.yearly_summary,state.spills.model.yearly_summary]),annual,'Basis review must not alter independently computed annual evidence');
     assert.match(await count.innerText(),/Green/i);
     assert.match(await duration.innerText(),/Red/i);
-    if(evidence)await page.screenshot({path:evidence+'/'+engine+'-three-year-matrix.png',fullPage:true});
+    const yearly=page.locator('#spillAnnualComparison');
+    const ordering=await yearly.evaluate(el=>[...document.querySelectorAll('.spill-matrix-block')].every(matrix=>Boolean(matrix.compareDocumentPosition(el)&Node.DOCUMENT_POSITION_FOLLOWING)));
+    assert.equal(ordering,true,'Yearly comparison follows both monthly matrices');
+    for(const year of [2022,2023,2024]){
+      const row=yearly.locator('[data-annual-year="'+year+'"]');
+      for(const [role,expected] of [['observed-count',12],['model-count',12],['observed-duration',24],['model-duration',36]])
+        assert.equal(Number(await row.locator('[data-annual-value="'+role+'"]').textContent()),expected);
+      assert.match(await row.locator('[data-annual-value="count-delta"]').innerText(),/Green/);
+      assert.match(await row.locator('[data-annual-value="duration-delta"]').innerText(),/Red/);
+    }
+    if(evidence){
+      await page.screenshot({path:evidence+'/'+engine+'-three-year-matrix.png',fullPage:true});
+      await page.setViewportSize({width:1440,height:1000});
+      await yearly.scrollIntoViewIfNeeded();
+      await page.screenshot({path:evidence+'/'+engine+'-three-year-annual-desktop.png'});
+    }
     console.log('SPILL_SCALE_PASS',data[0].length-1,'samples per channel');
   }
   if(!baseline){
@@ -404,7 +451,28 @@ try{
       level('first-level-scenario',10,'Project datum A'),
       level('second-level-scenario',20,'Project datum B'),
     ]);
-    await waitReady(process.env.ICM_SPILL_SCALE==='1'?10:8);
+    // The first model and observed level fixture share exact bytes. The
+    // source identity policy must withhold a renamed alias rather than
+    // treating identical bytes as separate evidence without declaration.
+    const expectedReady=process.env.ICM_SPILL_SCALE==='1'?10:8;
+    await waitReady(expectedReady-1);
+    await page.waitForFunction(()=>[...state.files.values()].some(item=>item.displayName.includes('-first-level-scenario')&&item.status==='duplicate'));
+    const alias=await page.evaluate(()=>{
+      const files=[...state.files.values()],a=files.find(item=>item.displayName.includes('-first-level-scenario')),o=files.find(item=>item.displayName.includes('-observed-level'));
+      return {id:a.id,matching:a.hash===o.hash,selectable:allSeries().some(x=>x.item.id===a.id)};
+    });
+    assert.equal(alias.matching,true,'Synthetic separately intended source is byte-identical');
+    assert.equal(alias.selectable,false,'Undeclared byte-identical alias must be withheld');
+    const duplicate=page.locator('[data-source-id="'+alias.id+'"]');
+    if(!await duplicate.isVisible()){
+      const toggle=page.locator('#sourcePoolToggle');
+      if(await toggle.isVisible()&&/Show all/.test(await toggle.innerText()))await toggle.click();
+    }
+    await duplicate.getByText('Review duplicate',{exact:true}).click();
+    await duplicate.getByLabel('Distinct source context').fill('Synthetic independent first model scenario intentionally identical to observed values; separate engineering interpretation.');
+    await duplicate.getByRole('button',{name:'Declare distinct source'}).click();
+    await waitReady(expectedReady);
+    console.log('SPILL_DISTINCT_LEVEL_ALIAS_PASS');
     const observedLevel=await selectSource('#observedSelect','-observed-level');
     const firstLevel=await selectSource('#modelSelect','-first-level-scenario');
     const secondLevel=await selectSource('#modelSelect','-second-level-scenario');
@@ -525,6 +593,9 @@ try{
   assert.deepEqual(errors,[]);
   guard.assertClean();
   console.log('SPILL_COMPARISON_READINESS_PASS',engine,baseline?'baseline':'candidate');
+}catch(error){
+  console.error('SPILL_FAILURE_STATE',JSON.stringify(await page.evaluate(()=>({summary:__ICM_WORKBENCH__.stateSummary(),files:[...state.files.values()].map(file=>({name:file.displayName,status:file.status,error:file.error})),engineReady:globalThis.__ICM_WORKBENCH__?.status,route:globalThis.__ICM_PRECISION_WORKBENCH__?.route?.(),busy:document.body.classList.contains('operation-busy')})).catch(()=>null)));
+  throw error;
 }finally{
   if(evidence&&errors.length)await writeFile(evidence+'/'+engine+'-errors.json',JSON.stringify(errors));
   await browser.close();

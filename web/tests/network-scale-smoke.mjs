@@ -87,8 +87,7 @@ try{
         }
         if(nodeCount===5001){
           if(evidence)await page.locator('#nsCanvas').screenshot({path:evidence+'/'+engine+'-overview-10001.png'});
-          await page.locator('.ns-export-menu > summary').click();
-          const download=page.waitForEvent('download');await page.click('#nsSave');
+          const download=page.waitForEvent('download');await page.click('#nsExportNetwork');
           const savedPath=await (await download).path();
           await page.click('#nsClearMap');await page.click('#nsConfirmClearMap');
           await page.setInputFiles('#nsLoadInput',{

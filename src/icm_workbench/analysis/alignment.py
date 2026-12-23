@@ -31,7 +31,7 @@ def _valid_segments(df, value_col, max_gap_seconds):
     x[value_col] = pd.to_numeric(x[value_col], errors="coerce")
     x = (
         x.dropna(subset=["timestamp"])
-        .sort_values("timestamp")
+        .sort_values("timestamp", kind="stable")
         .drop_duplicates("timestamp", keep="last")
     )
     if x.empty:
@@ -96,7 +96,7 @@ def pair_series(
         d["timestamp"] = pd.to_datetime(d["timestamp"], errors="coerce")
         d[col] = pd.to_numeric(d[col], errors="coerce")
         d.dropna(subset=["timestamp"], inplace=True)
-        d.sort_values("timestamp", inplace=True)
+        d.sort_values("timestamp", kind="stable", inplace=True)
         d.drop_duplicates("timestamp", keep="last", inplace=True)
 
     obs_values = pd.to_numeric(obs[obs_col], errors="coerce").to_numpy(dtype=float)
@@ -159,7 +159,7 @@ def time_coverage(
     x[value_col] = pd.to_numeric(x[value_col], errors="coerce")
     x = (
         x.dropna(subset=["timestamp"])
-        .sort_values("timestamp")
+        .sort_values("timestamp", kind="stable")
         .drop_duplicates("timestamp", keep="last")
     )
 

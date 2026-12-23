@@ -100,7 +100,11 @@
   }
   function monitorEventEvidence(monitor){
     const rows=monitor.event_response?.rows||[];
-    return rows.length?'<div class="table-wrap"><table class="data-table"><thead><tr><th>Event</th><th>Start</th><th>Depth / velocity response</th><th>Depth at peak flow (m)</th><th>Minimum depth</th><th>Response ratio</th><th>Comments</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+esc(r.event||'—')+'</td><td>'+esc(r.event_start||'—')+'</td><td>'+esc(r.depth_velocity_response||'—')+'</td><td>'+fmt(r.min_depth_at_peak_flow_m,3)+'</td><td>'+esc(r.min_depth_pass==null?'Not assessed':r.min_depth_pass?'Pass':'Fail')+'</td><td>'+fmt(r.response_ratio,2)+'</td><td>'+esc((r.comments||[]).join(' '))+'</td></tr>').join('')+'</tbody></table></div>':'<p>No network-qualified event response evidence for this monitor in the current period.</p>';
+    const dv=r=>!r.rain_peak_time?'Not assessed — mapped rain peak unavailable':
+      (r.depth_velocity_support_complete===true?r.depth_velocity_response||'—':'Diagnostic only: '+(r.depth_velocity_response||'unavailable'));
+    const count=r=>r.response_window_support_complete===true?'Complete applicable window':'Incomplete / unverified window';
+    const criterion=(formal,observed)=>formal==null?(observed==null?'Not assessed / not applicable':'Diagnostic only (observed '+(observed?'pass':'fail')+')'):formal?'Pass':'Fail';
+    return rows.length?'<div class="table-wrap"><table class="data-table"><thead><tr><th>Event</th><th>Start</th><th>18 h support</th><th>Depth / velocity response</th><th>Observed depth at peak flow (m)</th><th>Minimum depth</th><th>Observed response ratio</th><th>Ratio criterion</th><th>DWF support</th><th>Comments</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+esc(r.event||'—')+'</td><td>'+esc(r.event_start||'—')+'</td><td>'+esc(count(r))+'<small style="display:block">'+esc(r.response_window_start||'—')+' → '+esc(r.response_window_end||'—')+'</small></td><td>'+esc(dv(r))+'</td><td>'+fmt(r.min_depth_at_peak_flow_m,3)+'</td><td>'+esc(criterion(r.min_depth_pass,r.observed_min_depth_pass))+'</td><td>'+fmt(r.response_ratio,2)+'</td><td>'+esc(criterion(r.response_ratio_pass,r.observed_response_ratio_pass))+'</td><td>'+esc(r.q_dwf_support_complete===true?(String(r.q_dwf_window_start||'')+' → '+String(r.q_dwf_window_end||'')):r.q_dwf_support_complete===false?'No fully supported dry window':'Not assessed / not applicable')+'</td><td>'+esc((r.comments||[]).join(' '))+'</td></tr>').join('')+'</tbody></table></div>':'<p>No network-qualified event response evidence for this monitor in the current period.</p>';
   }
   function weeklyReviewTable(kind,name){
     const rows=weekRows(kind,name);
@@ -120,7 +124,7 @@
     const draft=weeklyDrafts.get(draftKey(kind,key));
     const selected=draft?.rating??(review?(review.use_calculated?'auto':review.reviewed_status):'auto');
     return '<section class="weekly-editor" data-week-kind="'+kind+'" data-week-key="'+esc(key)+'" data-week-name="'+esc(name)+'"><div class="w26-section-head"><div><h5>Review '+esc(name)+' · week ending '+esc(String(row.week_ending||row.end||'').slice(0,10))+'</h5><p>'+esc(row.start||'')+' → '+esc(row.end||'')+'</p></div></div>'+
-      (s.historical_review?'<div class="w26-review-warning">The retained review needs rechecking. The calculated rating is reported until reconfirmed.</div>':'')+
+      (s.historical_review?'<div class="w26-review-warning">'+(s.historical_timestamp_policy?'Historical — recalculate and re-attest. ':'The retained review needs rechecking. ')+'The calculated rating is reported until reconfirmed.</div>':'')+
       '<div class="weekly-editor-fields"><label>Weekly rating<select class="weekly-rating"><option value="auto" '+(selected==='auto'?'selected':'')+'>Use calculated ('+esc(s.calculated)+')</option>'+['Green','Amber','Red','Grey'].map(r=>'<option '+(selected===r?'selected':'')+'>'+r+'</option>').join('')+'</select></label><label>Reviewer<input class="weekly-reviewer" value="'+esc(draft?.reviewer??review?.reviewer??'')+'" placeholder="Name / initials"></label><label class="weekly-comment-label">Weekly comment<textarea class="weekly-comment" rows="3" placeholder="Comment for this week; required when changing its rating.">'+esc(draft?.comment??review?.reason??'')+'</textarea></label></div>'+
       '<div class="weekly-quick-notes"><span>Add context:</span><button type="button" class="btn quiet" data-week-note="Tidal impact noted.">Tidal impact</button><button type="button" class="btn quiet" data-week-note="Pumping influence noted.">Pumping influence</button></div>'+
       '<div class="w26-review-error" role="alert"></div><div class="actions left"><button type="button" class="btn primary" data-week-save>Save weekly review</button>'+(review?'<button type="button" class="btn" data-week-reset>Reset this week</button>':'')+'</div>'+
@@ -250,7 +254,7 @@
       calculation_signature_at_review:event.calculation_signature_at_review || null,
       reason:String(event.reason || ''),
       reviewer:event.reviewer || null,
-      reviewed_at:event.reviewed_at || event.event_at || null,
+      reviewed_at:event.reviewed_at || (event.event_type==='review_migrated'?null:(event.event_at||null)),
       use_calculated:Boolean(event.use_calculated),
       monitor_or_gauge:event.monitor_or_gauge || null,
       start:event.start || '',
@@ -345,8 +349,13 @@
   function reviewCurrent(review, calculated, currentSignature=null) {
     if (!review || normaliseRag(review.calculated_status_at_review) !== normaliseRag(calculated)) return false;
     const reviewedSignature = review.calculation_signature_at_review || null;
-    if (reviewedSignature && currentSignature && reviewedSignature !== currentSignature) return false;
-    return true;
+    // A migrated legacy judgment can be shown as history, but an absent
+    // fingerprint, reviewer or actual dated decision cannot qualify a current
+    // override. Migration time is not the date of an engineer's review.
+    if(!reviewedSignature||!currentSignature||reviewedSignature!==currentSignature)return false;
+    const date=review.reviewed_at;
+    return Boolean(String(review.reviewer||'').trim()&&typeof date==='string'&&/(?:Z|[+-]\d{2}:\d{2})$/.test(date)&&
+      Number.isFinite(Date.parse(date))&&Date.parse(date)<=Date.now());
   }
 
   function reviewedState(kind, id, calculatedStatus) {
@@ -354,6 +363,8 @@
     const review = reviewFor(kind, id);
     const signature = calculationSignatureFor(kind);
     const current = reviewCurrent(review, calculated, signature);
+    let historicalTimestampPolicy=false;
+    if(review&&!current){try{historicalTimestampPolicy=JSON.parse(review.calculation_signature_at_review||'{}').timestamp_record_policy!=='stable-original-last-retained-v1';}catch{historicalTimestampPolicy=true;}}
     return {
       kind,
       id:String(id || ''),
@@ -361,7 +372,7 @@
       review,
       review_current: current,
       reviewed: current ? normaliseRag(review.reviewed_status) : calculated,
-      historical_review: Boolean(review && !current),
+      historical_review: Boolean(review && !current),historical_timestamp_policy:historicalTimestampPolicy,
     };
   }
 
@@ -370,7 +381,7 @@
     const states=(substantive.length?substantive:weeks).map(row=>reviewedWeekState('monitor-week',monitor.monitor,row));
     const reviews=states.filter(s=>s.review);
     return {calculated:calculatedMonitorStatus(monitor),reviewed:worstRag(states.map(s=>s.reviewed)),
-      review:reviews[0]?.review||null,review_current:reviews.length>0&&reviews.every(s=>s.review_current),historical_review:states.some(s=>s.historical_review),weekly_states:states};
+      review:reviews[0]?.review||null,review_current:reviews.length>0&&reviews.every(s=>s.review_current),historical_review:states.some(s=>s.historical_review),historical_timestamp_policy:states.some(s=>s.historical_timestamp_policy),weekly_states:states};
   }
 
   function gaugeByName(name) {
@@ -382,7 +393,7 @@
     if(!rows.length)return reviewedState('gauge',gauge?.gauge,normaliseRag(gauge?.status));
     const states=rows.map(row=>reviewedWeekState('gauge-week',gauge.gauge,row)),reviews=states.filter(s=>s.review);
     return {calculated:worstRag(states.map(s=>s.calculated)),reviewed:worstRag(states.map(s=>s.reviewed)),review:reviews[0]?.review||null,
-      review_current:reviews.length>0&&reviews.every(s=>s.review_current),historical_review:states.some(s=>s.historical_review),weekly_states:states};
+      review_current:reviews.length>0&&reviews.every(s=>s.review_current),historical_review:states.some(s=>s.historical_review),historical_timestamp_policy:states.some(s=>s.historical_timestamp_policy),weekly_states:states};
   }
 
   function balanceRows() {
@@ -418,6 +429,9 @@
   }
 
   function applyReview(kind, id, calculatedStatus, reviewedStatus, reason='', reviewer='', details={}) {
+    const basisKind=kind==='balance'&&survey.balance?'balance':'complete';
+    if(!surveyFresh(basisKind)||!calculationSignatureFor(kind))throw new Error('Re-run the current assessment before recording a review.');
+    if(!String(reviewer||'').trim())throw new Error('Enter reviewer name or initials before recording the engineering review.');
     const calculated = normaliseRag(calculatedStatus);
     const reviewed = normaliseRag(reviewedStatus || calculated);
     const cleanReason = String(reason || '').trim();
@@ -825,13 +839,29 @@
     pdfButton.title = 'Opens the browser print dialog with an A4 monthly assessment; choose Save as PDF.';
     pdfButton.addEventListener('click', async () => {
       try {
-        await exportMonthlyPdf();
+        const qualification=monthlyReportQualification();
+        if(qualification.status==='draft'&&!supportsDraftPageMark()){
+          downloadBlob('hydra-flow-survey-monthly-DRAFT.html',monthlyReportHtml({screenOnlyDraft:true}),'text/html');
+          const status=$('completeSurveyStatus');
+          if(status)status.textContent='DRAFT monthly HTML downloaded locally for on-screen review. Printing this fallback is blocked; return to the workbench in a supported browser for a marked PDF.';
+        }else await exportMonthlyPdf();
       } catch (err) {
         const status = $('completeSurveyStatus');
         if (status) status.textContent = String(err?.message || err);
       }
     });
     actions.appendChild(pdfButton);
+    const csvButton=document.createElement('button');
+    csvButton.type='button';csvButton.className='btn';csvButton.id='surveyEvidenceCsvBtn';
+    csvButton.textContent='Export evidence CSV';csvButton.setAttribute('aria-describedby','surveyCsvQualification');
+    csvButton.addEventListener('click',()=>openSurveyCsvSheet());actions.appendChild(csvButton);
+    const qualificationStatus=document.createElement('p');
+    qualificationStatus.id='surveyMonthlyExportQualification';
+    qualificationStatus.className='pool-summary';
+    qualificationStatus.setAttribute('role','status');
+    $('surveyReviewReadiness')?.insertAdjacentElement('beforebegin',qualificationStatus);
+    const csvStatus=document.createElement('p');csvStatus.id='surveyCsvQualification';csvStatus.className='pool-summary';
+    csvStatus.setAttribute('role','status');qualificationStatus.after(csvStatus);
 
     const runStatus = $('completeSurveyStatus');
     if (runStatus) {
@@ -1083,7 +1113,7 @@
     root.innerHTML =
       '<div><span>Assessment period</span><strong>'+esc(surveyPeriodText())+'</strong></div>' +
       '<div><span>Association workbook</span><strong>'+associationState+' '+associationCount+' monitor'+(associationCount===1?'':'s')+'</strong>'+associationAction+'</div>' +
-      '<div><span>Monitor assessment</span><strong>'+monitorState+' '+monitors+' assessed</strong>'+monitorAction+'</div>' +
+      '<div><span>Monitor assessment</span><strong>'+monitorState+' '+monitors+' calculated</strong>'+monitorAction+'</div>' +
       '<div><span>Rainfall assessment</span><strong>'+rainState+' '+gauges+' assessed</strong>'+rainAction+'</div>' +
       '<div><span>Volume balance</span><strong>'+balanceState+'</strong></div>';
   }
@@ -1097,9 +1127,8 @@
       renderMonitorDetail();
       return;
     }
-    const networkCandidates = survey.batch?.network?.candidate_wapug_events || [];
-    const networkQualified = survey.batch?.network?.qualified_wapug_events || [];
-    const noQualifiedEventText = networkCandidates.length
+    const eventScope=eventResponseQualification();
+    const noQualifiedEventText = eventScope.status==='stale'?'Stale — recalculate survey':eventScope.candidate
       ? 'Not assessed — no network-qualified WAPUG event'
       : 'Not assessed — no WAPUG candidate event';
     const rows = monitors.map(monitor => {
@@ -1107,18 +1136,20 @@
       const state = s.state;
       const reviewText = state.review
         ? (state.review_current
-          ? ragPill(state.reviewed,'Reviewed '+state.reviewed)
+          ? ragPill(state.reviewed,'Weekly reviewed '+state.reviewed)
           : statusPill('Review needs reconfirmation','warn'))
         : '<span class="w26-muted">Calculated result</span>';
       const weekly = '<span class="w26-week-counts">'+
         ragPill('Green','G '+s.counts.Green)+' '+
         ragPill('Amber','A '+s.counts.Amber)+' '+
         ragPill('Red','R '+s.counts.Red)+'</span>';
-      const eventText = s.events.length ? (s.failures ? s.failures+' flagged / '+s.events.length : s.events.length+' reviewed') : noQualifiedEventText;
+      const event=eventScope.monitors.find(item=>item.monitor===monitor.monitor);
+      const eventText = event?.events?event.assessed+' assessed'+(event.unavailable?' · '+event.unavailable+' unavailable':'')+(event.flagged?' · '+event.flagged+' flagged':''):noQualifiedEventText;
       const comment = monitorComment(monitor.monitor);
       const commentText = comment ? '<span class="w27-comment-indicator" title="'+esc(comment.text)+'">Comment added</span>' : '<span class="w26-muted">—</span>';
       return '<tr>'+
-        '<td><strong>'+esc(monitor.monitor)+'</strong><small>'+esc(monitor.status || '—')+'</small></td>'+
+        '<td class="w26-monitor-identity"><strong>'+esc(monitor.monitor)+'</strong><small>'+esc(monitor.status || '—')+'</small>'+
+        '<button type="button" class="btn quiet w26-review-button" data-w26-monitor="'+esc(monitor.monitor)+'">Details / review</button></td>'+
         '<td>'+esc(monitor.rain_gauge || '—')+'</td>'+
         '<td>'+(monitor.diameter_mm == null ? '—' : fmt(monitor.diameter_mm,0)+' mm')+'</td>'+
         '<td>'+weekly+'</td>'+
@@ -1126,12 +1157,11 @@
         '<td>'+ragPill(state.calculated)+'</td>'+
         '<td>'+reviewText+'</td>'+
         '<td>'+commentText+'</td>'+
-        '<td><button type="button" class="btn quiet w26-review-button" data-w26-monitor="'+esc(monitor.monitor)+'">Details / review</button></td>'+
         '</tr>';
     }).join('');
     target.innerHTML =
       '<div class="survey-table-wrap"><table class="data-table survey-table w26-monitor-table"><thead><tr>'+
-      '<th>Monitor</th><th>Mapped RG</th><th>Diameter</th><th>Weekly assessment</th><th>Event response</th><th>Calculated</th><th>Reviewed</th><th>Comment</th><th></th>'+
+      '<th>Monitor</th><th>Mapped RG</th><th>Diameter</th><th>Weekly assessment</th><th>Event response</th><th>Weekly calculated</th><th>Weekly reviewed</th><th>Comment</th>'+
       '</tr></thead><tbody>'+rows+'</tbody></table></div>';
     if (!survey.selectedMonitor || !monitorByName(survey.selectedMonitor)) {
       survey.selectedMonitor = null;
@@ -1186,7 +1216,7 @@
         gauges.map(row => {
           const state = reviewedGaugeState(row);
           const reviewed = state.review
-            ? (state.review_current ? ragPill(state.reviewed,'Reviewed '+state.reviewed) : statusPill('Reconfirm','warn'))
+            ? (state.review_current ? ragPill(state.reviewed,'Reviewed '+state.reviewed) : statusPill(state.historical_timestamp_policy?'Historical — recalculate':'Reconfirm','warn'))
             : '<span class="w26-muted">Calculated result</span>';
           return '<tr><td><strong>'+esc(row.gauge)+'</strong></td><td>'+fmt(row.operational_coverage_percent,1)+'%</td>'+
             '<td>'+Number(row.event_strike_count || 0)+'</td><td>'+esc(row.current_dynamic_status || '—')+'</td>'+
@@ -1231,7 +1261,7 @@
         const key = balanceRowKey(row);
         const state = reviewedBalanceState(row);
         const reviewed = state.review
-          ? (state.review_current ? ragPill(state.reviewed,'Reviewed '+state.reviewed) : statusPill('Reconfirm','warn'))
+          ? (state.review_current ? ragPill(state.reviewed,'Reviewed '+state.reviewed) : statusPill(state.historical_timestamp_policy?'Historical — recalculate':'Reconfirm','warn'))
           : '<span class="w26-muted">Calculated result</span>';
         const path = (row.upstream_monitors || []).join(' + ')+' → '+String(row.downstream_monitor || '—');
         return '<tr><td>'+esc(row.week_ending || '—')+'</td><td><strong>'+esc(path)+'</strong></td>'+
@@ -1273,7 +1303,7 @@
       for(const name of names)for(const row of weekRows(kind,name)){
         const state=reviewedWeekState(kind,name,row),review=state.review;
         if(commentsOnly&&!review)continue;
-        rows.push('<tr><td>'+esc(name)+'</td><td>'+esc(String(row.week_ending||row.end||'').slice(0,10))+'</td><td>'+esc(state.calculated)+'</td><td>'+esc(state.reviewed)+(state.historical_review?' · review needs recheck':'')+'</td><td>'+esc(review?.reason||'—')+'</td><td>'+esc(review?.reviewer||'—')+'</td><td>'+esc(review?.reviewed_at||'—')+'</td></tr>');
+        rows.push('<tr><td>'+esc(name)+'</td><td>'+esc(String(row.week_ending||row.end||'').slice(0,10))+'</td><td>'+esc(state.calculated)+'</td><td>'+esc(state.reviewed)+(state.historical_review?(state.historical_timestamp_policy?' · Historical — recalculate and re-attest':' · review needs recheck'):'')+'</td><td>'+esc(review?.reason||'—')+'</td><td>'+esc(review?.reviewer||'—')+'</td><td>'+esc(review?.reviewed_at||'—')+'</td></tr>');
         for(const prior of review?.history||[])rows.push('<tr><td>'+esc(name)+'</td><td>'+esc(String(row.week_ending||row.end||'').slice(0,10))+' · prior review</td><td>'+esc(prior.calculated_status_at_review)+'</td><td>'+esc(prior.reviewed_status)+' · historical</td><td>'+esc(prior.reason||'—')+'</td><td>'+esc(prior.reviewer||'—')+'</td><td>'+esc(prior.reviewed_at||'—')+'</td></tr>');
       }
     }
@@ -1283,17 +1313,11 @@
   function monthlyActions() {
     const actions = [];
     const network = survey.batch?.network || {};
-    const candidates = network.candidate_wapug_events || [];
-    const qualified = network.qualified_wapug_events || [];
-    if (survey.batch && qualified.length === 0) {
-      actions.push({
-        area:'Event suitability',
-        subject:'Network rainfall',
-        severity:'Amber',
-        action:candidates.length
-          ? candidates.length+' WAPUG candidate event(s) were assessed but none met the network spatial/coverage criteria. Event Response is not assessed for this period; review Rainfall Check evidence or extend the monitoring period.'
-          : 'No WAPUG candidate events were available. Event Response is not assessed for this period; extend the monitoring period if wet-weather verification is required.'
-      });
+    const eventScope=eventResponseQualification();
+    for(const group of eventScope.groups||[]){
+      const subject=group.monitors.length?group.monitors.join(', '):'Network rainfall';
+      const action=group.label+(group.monitors.length?' '+group.count+' monitor-event(s); inspect the individual calculated evidence before qualification.':' Review rainfall suitability or extend monitoring if wet-weather verification is required.');
+      actions.push({area:group.code==='no-network-event'?'Event suitability':'Event Response',subject,severity:'Amber',action});
     }
     for (const kind of ['monitor-week','gauge-week']) {
       const names=kind==='monitor-week'?(survey.batch?.monitors||[]).map(m=>m.monitor):(network.gauge_summary||[]).map(g=>g.gauge);
@@ -1351,8 +1375,7 @@
       if (state.historical_review) historical += 1;
     }
     const network = survey.batch.network || {};
-    const candidates = network.candidate_wapug_events || [];
-    const qualified = network.qualified_wapug_events?.length || 0;
+    const eventScope=eventResponseQualification();
     const actions = monthlyActions();
     const actionRows = actions.map(item =>
       '<tr><td>'+esc(item.area)+'</td><td><strong>'+esc(item.subject)+'</strong></td><td>'+ragPill(item.severity)+'</td><td>'+esc(item.action)+'</td></tr>'
@@ -1363,15 +1386,13 @@
       const state = reviewedMonitorState(monitor);
       return '<tr><td><strong>'+esc(monitor.monitor)+'</strong></td><td>'+ragPill(state.reviewed)+'</td><td>'+esc(comment.text)+'</td><td>'+esc(comment.author || '—')+'</td><td>'+esc(comment.updated_at ? new Date(comment.updated_at).toLocaleString() : '—')+'</td></tr>';
     }).filter(Boolean).join('');
-    const rainfallSuitabilityNote = candidates.length && !qualified
-      ? '<div class="w26-review-warning"><strong>Event Response not assessed from network rainfall.</strong> '+candidates.length+' WAPUG candidate event'+(candidates.length===1?' was':'s were')+' identified, but none met the network suitability criteria. This is rainfall/network-quality evidence, not a monitor-response failure.</div>'
-      : '';
+    const rainfallSuitabilityNote=eventResponseSummaryHtml(eventScope);
     root.innerHTML =
       rainfallSuitabilityNote+
       '<div class="w26-monthly-grid">'+
         '<div><span>Monitor status</span><strong>'+monitorCounts.Green+' G · '+monitorCounts.Amber+' A · '+monitorCounts.Red+' R · '+monitorCounts.Grey+' Grey</strong></div>'+
         '<div><span>Rain gauges</span><strong>'+gaugeCounts.Green+' G · '+gaugeCounts.Amber+' A · '+gaugeCounts.Red+' R · '+gaugeCounts.Grey+' Grey</strong></div>'+
-        '<div><span>Network WAPUG events</span><strong>'+candidates.length+' candidate'+(candidates.length===1?'':'s')+' · '+qualified+' qualified</strong></div>'+
+        '<div><span>Applied network WAPUG events</span><strong>'+eventScope.candidate+' candidate'+(eventScope.candidate===1?'':'s')+' · '+eventScope.qualified+' qualified</strong></div>'+
         '<div><span>Volume balance</span><strong>'+balanceCounts.Green+' G · '+balanceCounts.Amber+' A · '+balanceCounts.Red+' R · '+balanceCounts.Grey+' Grey</strong></div>'+
         '<div><span>Review integrity</span><strong>'+(historical ? historical+' review'+(historical===1?'':'s')+' need reconfirmation' : 'Current')+'</strong></div>'+
       '</div>'+
@@ -1398,6 +1419,7 @@
     if(renderFrame){cancelAnimationFrame(renderFrame);renderFrame=0;}
     return withFreshnessSnapshot(()=>{
       renderHeader();
+      monthlyExportState();
       renderMonitorReview();
       renderRainfallReview();
       renderBalanceReview();
@@ -1407,10 +1429,473 @@
     });
   }
 
-  function monthlyReportHtml() {
-    if (!survey.batch) throw new Error('Run flow survey assessment before exporting the monthly report.');
-    if (!surveyFresh('complete')) throw new Error('Flow Survey results are stale. Re-run the assessment before exporting the monthly PDF.');
-    if (survey.balance && !surveyFresh('balance')) throw new Error('Volume-balance results are stale. Recalculate before exporting the monthly PDF.');
+  // Separate network rainfall suitability, calculated wet-weather response,
+  // and dated weekly/continuity reviews. Negative measured criteria are valid
+  // findings; unavailable applicable criteria must not be called reviewed.
+  function eventResponseQualification(batch=survey.batch,sourceSpecs=wb.surveyMonitorSources?.()||[]) {
+    if(!batch)return {status:'not-run',reasons:['Event Response has not been calculated.'],groups:[],monitors:[],candidate:0,qualified:0,assessed:0,unavailable:0,flagged:0};
+    if(batch===survey.batch&&!surveyFresh('complete'))return {status:'stale',reasons:['Event Response evidence is stale; recalculate the complete survey.'],groups:[],monitors:[],candidate:0,qualified:0,assessed:0,unavailable:0,flagged:0,basis:'Previous calculated evidence retained for review only.'};
+    const network=batch.network||{},controls=batch.analysis_controls||{};
+    const start=modelClock(controls.start),end=modelClock(controls.end);
+    // Native Event Response retains events intersecting the declared period;
+    // full-gauge rainfall diagnostics retain their broader source window.
+    const overlaps=event=>(!start||modelClock(event.end)>=start)&&(!end||modelClock(event.start)<=end);
+    const key=event=>[String(event.event??''),modelClock(event.start??event.event_start),modelClock(event.end??event.event_end)].join('|');
+    const fullCandidates=network.candidate_wapug_events||[],fullQualified=network.qualified_wapug_events||[];
+    const candidates=fullCandidates.filter(overlaps),qualified=fullQualified.filter(overlaps);
+    const groups=new Map(),monitors=[];
+    const add=(code,label,monitor,event)=>{
+      if(!groups.has(code))groups.set(code,{code,label,count:0,monitors:new Set(),events:new Set()});
+      const group=groups.get(code);group.count++;if(monitor)group.monitors.add(monitor);if(event!=null)group.events.add(String(event));
+    };
+    if(!qualified.length){
+      const reason=candidates.length?'Event Response not assessed: '+candidates.length+' candidate WAPUG event(s) in the applied period did not meet network suitability.':'Event Response not assessed: no candidate WAPUG event in the applied period.';
+      add('no-network-event',reason+(fullQualified.length?' Network-qualified events outside the applied period are not substituted.':'')+' This is rainfall/opportunity evidence, not a monitor-response failure.',null,null);
+    }
+    const specByMonitor=new Map(sourceSpecs.map(spec=>[spec.monitor,spec]));
+    for(const monitor of batch.monitors||[]){
+      const rows=new Map((monitor.event_response?.rows||[]).map(row=>[key(row),row]));
+      const type=String(specByMonitor.get(monitor.monitor)?.monitor_type||'FM').toUpperCase();
+      const summary={monitor:monitor.monitor,monitor_type:type,events:qualified.length,assessed:0,unavailable:0,flagged:0,derived_not_applicable:0};
+      for(const event of qualified){
+        const row=rows.get(key(event)),issues=new Map();
+        const issue=(code,label)=>issues.set(code,label);
+        if(!row||row.network_wapug!==true){
+          issue('missing-response','Network-qualified event has no matching calculated monitor-response row.');
+        }else if(!row.rain_peak_time){
+          issue('rain-peak-unavailable','Mapped rain peak unavailable for the qualified event.');
+        }else{
+          // The native D/Q flag explicitly distinguishes an unavailable response
+          // from an evaluated negative result. Preserve raw evidence in details.
+          if(row.rain_event_support_complete!==true)
+            issue('rain-event-incomplete','Mapped rainfall event support incomplete or unverified; rain peak is diagnostic only.');
+          if(row.depth_velocity_support_complete!==true)
+            issue('dv-window-incomplete','Depth/velocity antecedent or 18 h response support incomplete or unverified; observed response is diagnostic only.');
+          if(!row.depth_velocity_response||/DQ:\s*Yes/i.test(row.depth_velocity_response))
+            issue('response-dq','Depth/velocity response limited by data quality or unavailable.');
+          const diameter=row.diameter_mm,flowApplicable=['FM','SM'].includes(type);
+          if((!flowApplicable&&['DM','RM'].includes(type))||(Number.isFinite(diameter)&&diameter<300))
+            summary.derived_not_applicable++;
+          else if(!Number.isFinite(diameter))issue('diameter-unavailable','Pipe diameter unavailable: derived minimum-depth/response-ratio applicability is unknown.');
+          else{
+            const flowSupported=row.q_peak_window_support_complete===true,rainSupported=row.rain_event_support_complete===true;
+            if(!flowSupported)issue('flow-window-incomplete','Flow support incomplete or unverified over the 18 h response window; observed peak-derived outcomes are diagnostic only.');
+            if(row.q_peak_m3s==null)
+              issue('flow-window-unavailable','Flow missing, flat or near-zero after rain peak: derived minimum depth and response ratio not assessed.');
+            else{
+              if(row.depth_at_peak_alignment_complete!==true)
+                issue('peak-depth-unaligned','Depth observation is missing or not aligned to peak flow; minimum-depth criterion withheld.');
+              else if(flowSupported&&rainSupported&&row.min_depth_pass==null)
+                issue('peak-depth-unavailable','Depth at peak flow unavailable: minimum-depth criterion not assessed.');
+              if(row.response_ratio_pass==null||row.q_initial_alignment_complete!==true||row.q_dwf_support_complete!==true){
+                if(row.q_dwf_support_complete!==true||row.q_dwf_m3s==null)issue('dwf-unavailable','No fully supported dry 24 h reference flow with antecedent rainfall: response ratio not assessed.');
+                if(row.q_initial_alignment_complete!==true)issue('initial-flow-unaligned','Initial flow is missing or not aligned to event start; response ratio withheld.');
+                if(flowSupported&&rainSupported&&row.q_dwf_support_complete===true&&row.q_initial_alignment_complete===true&&row.response_ratio_pass==null)
+                  issue('ratio-unavailable','Response ratio could not be evaluated.');
+              }
+              if(flowSupported&&rainSupported&&((row.depth_at_peak_alignment_complete===true&&row.min_depth_pass===false)
+                ||(row.q_initial_alignment_complete===true&&row.q_dwf_support_complete===true&&row.response_ratio_pass===false)))summary.flagged++;
+            }
+          }
+        }
+        if(issues.size){
+          summary.unavailable++;
+          for(const [code,label] of issues)add(code,label,monitor.monitor,event.event);
+        }else summary.assessed++;
+      }
+      monitors.push(summary);
+    }
+    if(qualified.length&&!monitors.length)add('no-monitors','Event Response has qualified network events but no monitor assessment rows.',null,null);
+    const grouped=[...groups.values()].map(group=>({...group,monitors:[...group.monitors],events:[...group.events]}));
+    const assessed=monitors.reduce((total,item)=>total+item.assessed,0),unavailable=monitors.reduce((total,item)=>total+item.unavailable,0);
+    const reasons=grouped.map(group=>group.code==='no-network-event'||group.code==='no-monitors'?group.label:
+      'Event Response: '+group.label+' '+group.count+' monitor-event(s) across '+group.monitors.join(', ')+'.');
+    return {status:!qualified.length?'not-assessed':reasons.length?'incomplete':'assessed',reasons,groups:grouped,monitors,
+      full_candidate:fullCandidates.length,full_qualified:fullQualified.length,candidate:candidates.length,qualified:qualified.length,
+      assessed,unavailable,flagged:monitors.reduce((total,item)=>total+item.flagged,0),
+      flow_criteria_not_applicable:monitors.reduce((total,item)=>total+item.derived_not_applicable,0),
+      basis:'Events intersect the applied period; full rainfall source context is separate. Applicable criteria require complete mapped rainfall and hydraulic response support; partial observations remain diagnostic. Event outcomes are calculated evidence, not individual dated engineer reviews.'};
+  }
+
+  function eventResponseSummaryHtml(q,includeReasons=true){
+    if(!q||q.status==='not-run')return '';
+    const status=q.status==='assessed'?'Calculated Event Response evidence assessed':'Event Response '+(q.status==='not-assessed'?'not assessed':q.status==='stale'?'stale':'incomplete');
+    return '<div class="note"><strong>'+esc(status)+'</strong> · '+q.qualified+' network-qualified event(s) in the applied period; '+q.assessed+' assessed / '+q.unavailable+' unavailable monitor-event(s); '+q.flagged+' monitor-event(s) with flagged derived criteria.'+
+      (q.flow_criteria_not_applicable?' Flow-derived criteria not applicable for '+q.flow_criteria_not_applicable+' monitor-event(s).':'')+
+      '<small style="display:block">'+esc(q.basis)+'</small>'+(includeReasons&&q.reasons.length?'<ul>'+q.reasons.map(reason=>'<li>'+esc(reason)+'</li>').join('')+'</ul>':'')+'</div>';
+  }
+  // Monthly qualification is separate from calculated RAG. A reviewed Red
+  // finding is not intrinsically incomplete; a missing source, unsupported
+  // diagnostic or absent review is. Never use a sticky aggregate review flag.
+  function monthlyReportQualification() {
+    const blocked = reason => ({status:'blocked',reasons:[reason],sources:[],reviewed:0,required:0});
+    if ($('runCompleteSurveyBtn')?.disabled || $('runSurveyBalanceBtn')?.disabled)
+      return blocked('Survey calculation is running. Wait for the current result.');
+    if (!survey.batch) return blocked('Run flow survey assessment before exporting the monthly report.');
+    if (!surveyFresh('complete')) return blocked('Flow Survey results are stale. Re-run the assessment before exporting the monthly PDF.');
+    if (survey.balance && !surveyFresh('balance')) return blocked('Volume-balance results are stale. Recalculate before exporting the monthly PDF.');
+    const batch=survey.batch,network=batch.network||{},monitors=batch.monitors||[],gauges=network.gauge_summary||[],balance=balanceRows();
+    if (!monitors.length&&!gauges.length&&!balance.length)
+      return blocked('No current assessment evidence to export. Load mapped survey sources and run the assessment.');
+    const reasons=[],sources=[],reviews=[],rainProblems=new Map();
+    const rainIssue=(name,reason)=>{if(!rainProblems.has(name))rainProblems.set(name,new Set());rainProblems.get(name).add(reason);};
+    const hashOk=value=>typeof value==='string'&&/^[a-f0-9]{64}$/i.test(value);
+    const association=survey.association?.records||[];
+    const book=survey.associationSource;
+    if (!association.length||!hashOk(book?.sha256)) reasons.push('Association workbook or its SHA-256 provenance is missing.');
+    if(book)sources.push({role:'Association',subject:book.sheet||'Workbook',name:book.name,hash:book.sha256,channels:book.sheet,period:'Workbook mapping'});
+    const items=typeof state==='undefined'?[]:[...state.files.values()];
+    const addSource=(role,subject,spec,channels)=>{
+      const item=spec?.path?items.find(f=>f.virtualPath===spec.path&&f.status==='ready'):null;
+      const hash=item?.hash||null;
+      const duplicateCount=Number(item?.parsed?.audit?.duplicate_timestamps||0);
+      if(duplicateCount>0){const issue=duplicateCount+' extra equal-time records; source decisions not attested';if(role==='Rainfall')rainIssue(subject,issue);else reasons.push(role+' '+subject+': '+issue+'.');}
+      if(!item||!hashOk(hash)){
+        if(role==='Rainfall')rainIssue(subject,'source missing or without verified SHA-256');
+        else reasons.push(role+' '+subject+' missing or without verified source fingerprint.');
+      }
+      sources.push({role,subject,name:item?.displayName||spec?.display_name||'Missing',hash,channels,
+        period:item?.parsed?.start&&item?.parsed?.end?item.parsed.start+' → '+item.parsed.end:'Unavailable',
+        status:spec?.match_status||'missing'});
+    };
+    const monitorSpecs=wb.surveyMonitorSources?.()||[];
+    const gaugeSpecs=wb.surveyRainSources?.()||[];
+    for(const row of association){
+      const spec=monitorSpecs.find(src=>src.monitor===row.monitor);
+      addSource('FDV',row.monitor,spec,spec?['flow: '+(spec.flow_col||'missing'),'depth: '+(spec.depth_col||'missing'),'velocity: '+(spec.velocity_col||'missing')].join(' · '):'Unavailable');
+      if(spec?.monitor_type==='FM'&&(!spec.flow_col||!spec.depth_col||!spec.velocity_col))
+        reasons.push('Flow monitor '+row.monitor+' has incomplete FDV channel mapping.');
+      if(!row.rain_gauge)reasons.push('Rainfall mapping missing for '+row.monitor+'.');
+      if(!monitors.some(m=>m.monitor===row.monitor))reasons.push('Monitor '+row.monitor+' has no current assessment.');
+    }
+    for(const name of new Set(association.map(row=>row.rain_gauge).filter(Boolean))){
+      const spec=gaugeSpecs.find(src=>src.gauge===name);
+      addSource('Rainfall',name,spec,spec?[spec.column,spec.rainfall_semantics].filter(Boolean).join(' · '):'Unavailable');
+      if(!gauges.some(g=>g.gauge===name))rainIssue(name,'no current network assessment');
+    }
+    for(const issue of batch.source_issues?.rainfall||[])rainIssue(issue.gauge,issue.reason||'source unavailable');
+    if(Number(network.gauge_count||0)<Number(network.criteria?.minimum_operational_gauges||2))
+      reasons.push('Network rainfall has fewer than the required mapped gauges; contextual diagnostics are not fully supported.');
+    function requireReview(kind,subject,reviewState){
+      const review=reviewState.review,signature=calculationSignatureFor(kind);
+      const current=Boolean(reviewState.review_current&&signature&&review?.calculation_signature_at_review===signature&&
+        String(review?.reviewer||'').trim()&&typeof review?.reviewed_at==='string'&&Number.isFinite(Date.parse(review.reviewed_at))&&Date.parse(review.reviewed_at)<=Date.now());
+      reviews.push({kind,subject,current,reviewer:current?review.reviewer:null,reviewed_at:current?review.reviewed_at:null});
+    }
+    for(const monitor of monitors){
+      const mappedGauge=monitor.rain_gauge||association.find(row=>row.monitor===monitor.monitor)?.rain_gauge;
+      if(monitor.status!=='complete'){
+        const reason='Monitor '+monitor.monitor+' '+(monitor.status||'unavailable')+': '+(monitor.reason||'assessment unavailable');
+        if(mappedGauge&&rainProblems.has(mappedGauge))rainIssue(mappedGauge,reason);else reasons.push(reason);
+      }
+      const weeks=weekRows('monitor-week',monitor.monitor);
+      if(!weeks.length){const reason='Monitor '+monitor.monitor+' has no weekly assessment evidence.';if(mappedGauge&&rainProblems.has(mappedGauge))rainIssue(mappedGauge,reason);else reasons.push(reason);}
+      for(const row of weeks){
+        if(normaliseRag(row.rag)==='Grey'&&!isBoundaryShortWeek(row))reasons.push('Monitor '+monitor.monitor+' week '+String(row.week_ending||row.end||'')+' has unavailable QA evidence.');
+        requireReview('monitor-week',monitor.monitor+' · '+String(row.week_ending||row.end||''),reviewedWeekState('monitor-week',monitor.monitor,row));
+      }
+    }
+    for(const gauge of gauges){
+      const weeks=weekRows('gauge-week',gauge.gauge);
+      if(!weeks.length)reasons.push('Rainfall '+gauge.gauge+' has no weekly assessment evidence.');
+      for(const row of weeks){
+        if(normaliseRag(row.rag)==='Grey'||!Number(row.days_assessed)||Number(row.operational_days)<Number(row.days_assessed))
+          reasons.push('Rainfall '+gauge.gauge+' week '+String(row.week_ending||row.end||'')+' has missing or incomplete operational support.');
+        requireReview('gauge-week',gauge.gauge+' · '+String(row.week_ending||row.end||''),reviewedWeekState('gauge-week',gauge.gauge,row));
+      }
+    }
+    if(association.some(row=>row.upstream?.length)&&!balance.length)reasons.push('Mapped volume-balance relationships have no calculation evidence.');
+    for(const row of balance){
+      const label=(row.upstream_monitors||[]).join(' + ')+' → '+row.downstream_monitor+' · '+String(row.week_ending||'');
+      if(row.formal_decision_eligible!==true)reasons.push('Balance '+label+' has incomplete or unsupported common-period evidence.');
+      requireReview('balance',label,reviewedBalanceState(row));
+    }
+    const unreviewed=reviews.filter(r=>!r.current);
+    if(!reviews.length)reasons.push('No current dated engineer reviews are available.');
+    if(unreviewed.length)reasons.push('Unreviewed or stale review: '+unreviewed.length+' of '+reviews.length+' assessment items lack matching dated engineer review.');
+    for(const [name,issues] of rainProblems)reasons.push('Rainfall '+name+': '+[...issues].join('; '));
+    const eventResponse=eventResponseQualification(batch,monitorSpecs);
+    if(eventResponse.status!=='assessed')reasons.push(...eventResponse.reasons);
+    return {status:reasons.length?'draft':'qualified',reasons:[...new Set(reasons)],sources,reviews,reviewed:reviews.length-unreviewed.length,required:reviews.length,event_response:eventResponse};
+  }
+
+  // Independent continuity-only report: no stale FDV/rainfall diagnostics.
+  function balanceReportQualification() {
+    const reasons=[],reviews=[];
+    if(!survey.balance||!surveyFresh('balance'))return {status:'blocked',reasons:['Calculate current independent volume balance first.'],reviews};
+    const rows=survey.balance.rows||[];
+    if(!rows.length)return {status:'blocked',reasons:['No current volume-balance paths to report.'],reviews};
+    const signature=calculationSignatureFor('balance');
+    let basis={};try{basis=JSON.parse(signature||'{}');}catch{}
+    const hashOk=value=>typeof value==='string'&&/^[a-f0-9]{64}$/i.test(value);
+    if(!hashOk(basis.association_source?.sha256))reasons.push('Association workbook SHA-256 unavailable.');
+    for(const name of new Set(rows.flatMap(row=>[row.downstream_monitor,...(row.upstream_monitors||[])]))){
+      const source=basis.monitor_sources?.find(item=>item.monitor===name);
+      if(!hashOk(source?.source_sha256)||!source?.flow_col)reasons.push('Flow source or mapped flow channel unavailable for '+name+'.');
+      const item=[...state.files.values()].find(file=>file.virtualPath===source?.path&&file.status==='ready');
+      const duplicateCount=Number(item?.parsed?.audit?.duplicate_timestamps||0);
+      if(duplicateCount>0)reasons.push('Flow source '+name+': '+duplicateCount+' extra equal-time records; source decisions not attested.');
+    }
+    for(const row of rows){
+      const subject=(row.upstream_monitors||[]).join(' + ')+' → '+row.downstream_monitor+' · '+String(row.week_ending||'');
+      if(row.formal_decision_eligible!==true)reasons.push('Balance '+subject+' lacks full retained common-period support.');
+      const state=reviewedBalanceState(row),review=state.review;
+      const current=Boolean(state.review_current&&signature&&review?.calculation_signature_at_review===signature&&
+        String(review?.reviewer||'').trim()&&typeof review?.reviewed_at==='string'&&Number.isFinite(Date.parse(review.reviewed_at))&&Date.parse(review.reviewed_at)<=Date.now());
+      reviews.push({kind:'balance',subject,current,reviewer:current?review.reviewer:null,reviewed_at:current?review.reviewed_at:null});
+    }
+    const unreviewed=reviews.filter(item=>!item.current).length;
+    if(unreviewed)reasons.push(unreviewed+' of '+reviews.length+' balance paths lack matching dated reviews.');
+    return {status:reasons.length?'draft':'qualified',reasons:[...new Set(reasons)],reviews};
+  }
+  function monthlyQualificationSummaryHtml(qualification){
+    return qualification.status==='draft'?'<div class="note monthly-draft-reasons"><strong>DRAFT / UNREVIEWED — not a qualified engineering deliverable.</strong><ul>'+qualification.reasons.map(reason=>'<li>'+esc(reason)+'</li>').join('')+'</ul><small>For a printed draft, use a browser that supports repeated draft page marks.</small></div>':
+      '<div class="note"><strong>Current applicable assessment; dated weekly, gauge and continuity reviews recorded.</strong> Event Response outcomes are calculated evidence, not individual dated engineer reviews. Review hydraulic findings on their merits.</div>';
+  }
+
+  function monthlyReportBasisHtml(qualification){
+    const batch=survey.batch,network=batch.network||{},balance=survey.balance||batch.volume_balance||{};
+    const current=JSON.parse(survey.batchSignature||'{}'),controls=batch.analysis_controls||{};
+    const analysis=JSON.parse(current.analysis||'{}').analysis||{};
+    const exclusions=[...JSON.parse(current.controls?.hydraulic_exclusions_json||'[]'),...JSON.parse(current.controls?.rainfall_exclusions_json||'[]')];
+    const exclusionRows=exclusions.map(row=>'<tr><td>'+esc(row.scope||'both')+'</td><td>'+esc(row.start||'—')+'</td><td>'+esc(row.end||'—')+'</td><td>'+esc(row.reason||'—')+'</td></tr>').join('');
+    const rainfallCriteria=Object.entries(network.criteria||{}).map(([name,value])=>'<tr><td>'+esc(name.replaceAll('_',' '))+'</td><td>'+esc(value)+'</td></tr>').join('');
+    const daily=(network.daily||[]).map(row=>String(row.day||'')).filter(Boolean).sort();
+    const sourceRows=qualification.sources.map(row=>'<tr><td>'+esc(row.role)+'</td><td>'+esc(row.subject)+'</td><td>'+esc(row.name)+'</td><td style="overflow-wrap:anywhere">'+esc(row.hash||'Unavailable')+'</td><td>'+esc(row.channels||'Unavailable')+'</td><td>'+esc(row.period)+'</td></tr>').join('');
+    const reviewRows=(qualification.reviews||[]).map(row=>'<tr><td>'+esc(row.kind)+'</td><td>'+esc(row.subject)+'</td><td>'+esc(row.current?'Current':'Unreviewed / stale')+'</td><td>'+esc(row.reviewer||'—')+'</td><td>'+esc(row.reviewed_at||'—')+'</td></tr>').join('');
+    const development=document.querySelector('meta[name="hb-development-preview"]')?.content;
+    const basis=[[development?'Pinned baseline revision (not candidate build)':'Build / source revision',document.querySelector('meta[name="icm-build-sha"]')?.content||'local'],
+      ...(development?[['Candidate provenance',development]]:[]),
+      ['Review qualification',qualification.status==='draft'?'DRAFT / UNREVIEWED':'Current applicable evidence; weekly/continuity reviews recorded'],
+      ['Event Response scope',qualification.event_response?.status||'Unavailable'],
+      ['Applied network WAPUG event opportunities',String(qualification.event_response?.qualified??'Unavailable')+' network-qualified'],
+      ['Calculated response support',String(qualification.event_response?.assessed??'Unavailable')+' assessed; '+String(qualification.event_response?.unavailable??'Unavailable')+' unavailable monitor-event(s)'],
+      ['Monitor / Event Response applied period',surveyPeriodText()],
+      ['Volume balance applied period',balance.period?.start&&balance.period?.end?balance.period.start+' → '+balance.period.end:'Unavailable / not applicable'],
+      ['Network rainfall diagnostic day coverage',daily.length?daily[0]+' → '+daily.at(-1)+' (full gauge evidence; not bounded balance scope)':'Unavailable'],
+      ['Population band',current.population_above_50k===true?'Above 50,000':current.population_above_50k===false?'50,000 or below':'Unavailable'],
+      ['Rainfall scaling factor',analysis.rain_factor??'Unavailable'],['Fault cutoff applied',current.apply_fault_cutoff===true?'Yes':current.apply_fault_cutoff===false?'No':'Unavailable'],
+      ['Maximum gap (s)',controls.max_gap_seconds],['Balance tolerance (%)',controls.amber_tolerance_percent],
+      ['Hydraulic / rainfall exclusions',String(controls.hydraulic_exclusion_count??'Unavailable')+' / '+String(controls.rainfall_exclusion_count??'Unavailable')],
+      ['Rainfall method',network.method||'Unavailable'],['Balance method',balance.method||'Not applicable'],
+      ['Review coverage',qualification.reviewed+' of '+qualification.required+' matching dated reviews']];
+    return '<h2>Applied basis and qualification · audit appendix</h2><table><tbody>'+basis.map(([name,value])=>'<tr><th>'+esc(name)+'</th><td>'+esc(value??'Unavailable')+'</td></tr>').join('')+'</tbody></table>'+
+      '<h3>Source provenance (SHA-256)</h3><div class="table-wrap"><table class="monthly-source-table"><thead><tr><th>Role</th><th>Asset / gauge</th><th>Local source</th><th>SHA-256</th><th>Channels / interpretation</th><th>Source period</th></tr></thead><tbody>'+sourceRows+'</tbody></table></div>'+
+      '<h3>Review qualification by item</h3><div class="table-wrap"><table><thead><tr><th>Kind</th><th>Item</th><th>Review state</th><th>Reviewer</th><th>Reviewed at</th></tr></thead><tbody>'+reviewRows+'</tbody></table></div>'+
+      '<h3>Applied exclusions</h3>'+(exclusionRows?'<table><thead><tr><th>Scope</th><th>Start</th><th>End</th><th>Reason</th></tr></thead><tbody>'+exclusionRows+'</tbody></table>':'<p>No applied exclusions recorded.</p>')+
+      '<h3>Network rainfall criteria</h3>'+(rainfallCriteria?'<table><thead><tr><th>Criterion</th><th>Value</th></tr></thead><tbody>'+rainfallCriteria+'</tbody></table>':'<p>Unavailable.</p>');
+  }
+
+  function supportsDraftPageMark(){
+    // Page margin boxes are not universally supported. Do not offer a draft PDF
+    // where a repeating marker cannot be requested reliably from the browser.
+    try{
+      const sheet=new CSSStyleSheet();
+      sheet.replaceSync('@page { @top-right { content:"DRAFT / UNREVIEWED"; } }');
+      return Array.from(sheet.cssRules[0]?.cssRules||[]).some(rule=>rule.cssText.includes('@top-right'));
+    }catch{return false;}
+  }
+  function monthlyExportState(){
+    const button=$('surveyMonthlyPdfBtn'),message=$('surveyMonthlyExportQualification');
+    if(!button||!message)return;
+    const qualification=monthlyReportQualification();
+    const unsupported=qualification.status==='draft'&&!supportsDraftPageMark();
+    button.disabled=qualification.status==='blocked';
+    button.setAttribute('aria-describedby','surveyMonthlyExportQualification');
+    button.textContent=unsupported?'Download draft monthly HTML':qualification.status==='draft'?'Export draft monthly PDF':'Export monthly PDF';
+    const text=qualification.status==='blocked'?qualification.reasons[0]:unsupported?'DRAFT HTML for on-screen review only · printing this fallback is blocked.':qualification.status==='draft'?
+      'DRAFT only · '+qualification.reasons.length+' qualification issue(s). '+qualification.reasons[0]:
+      'Current applicable evidence; weekly/continuity reviews recorded · ready for monthly PDF.';
+    if(message.textContent!==text)message.textContent=text;
+    const csv=$('surveyEvidenceCsvBtn'),csvReason=$('surveyCsvQualification');
+    if(csv&&csvReason){
+      const monthly=surveyCsvQualification('monthly'),balance=surveyCsvQualification('balance');
+      csv.disabled=monthly.status==='blocked'&&balance.status==='blocked';
+      csvReason.textContent=csv.disabled?'CSV: '+(monthly.reasons[0]||balance.reasons[0]||'Calculate current survey evidence first.'):
+        'CSV scopes: '+[monthly.status!=='blocked'?'monthly '+monthly.status:null,balance.status!=='blocked'?'independent balance '+balance.status:null].filter(Boolean).join(' · ');
+    }
+  }
+
+  function monthlyExportStamp(){
+    return JSON.stringify([survey.batchSignature,survey.balanceSignature,survey.reviewLedger,survey.commentLedger,monthlyReportQualification().status]);
+  }
+
+  const surveyCsvHeaders=['row_kind','subject','record_start','record_end','week_ending','calculated_status','reported_status',
+    'review_current','reviewer','reviewed_at','review_scope_sha256','source_provenance_json','upstream_m3','downstream_m3','balance_ratio',
+    'mean_rainfall_mm','spatial_cv_percent','q_peak_m3s','q_initial_m3s','q_dwf_m3s','min_depth_at_peak_flow_m','response_ratio',
+    'raw_evidence_json','review_evidence_json','applied_scope_sha256','scope','qualification','draft_reasons','method','build','build_basis','development_snapshot_sha256'];
+  const surveyCsvState={generation:0,plan:null,busy:false,cancelled:false};
+  function surveyCsvQualification(scope){
+    if(document.body?.classList?.contains('operation-restoring')||$('runSurveyBalanceBtn')?.disabled||
+       (scope==='monthly'&&$('runCompleteSurveyBtn')?.disabled))return {status:'blocked',reasons:['Wait for the current survey operation or source recovery.']};
+    return scope==='balance'?balanceReportQualification():monthlyReportQualification();
+  }
+  function cleanSurveyEvidence(value){
+    if(Array.isArray(value))return value.map(cleanSurveyEvidence);
+    if(value&&typeof value==='object'){
+      const out={};
+      for(const [key,entry] of Object.entries(value)){
+        // Internal worker paths and raw calculation signatures are not
+        // engineering identifiers. The exact signature digest is a column.
+        if(/^(virtualPath|virtual_path|source_path|calculation_signature_at_review|signature)$/.test(key))continue;
+        if(key==='path'&&typeof entry==='string'&&/^\/(data|tmp|workspace)\//.test(entry))continue;
+        out[key]=cleanSurveyEvidence(entry);
+      }
+      return out;
+    }
+    return value;
+  }
+  function surveyCsvSources(scope,q){
+    if(scope==='monthly')return (q.sources||[]).map(source=>{
+      if(source.role==='Association')return source;
+      const specs=source.role==='FDV'?(wb.surveyMonitorSources?.()||[]):(wb.surveyRainSources?.()||[]);
+      const spec=specs.find(s=>(s.monitor||s.gauge)===source.subject);
+      const item=spec?.path?[...state.files.values()].find(f=>f.virtualPath===spec.path&&f.status==='ready'):null;
+      return {...source,duplicate_review:item?.duplicateReview||null};
+    });
+    const selected=new Set((survey.balance?.rows||[]).flatMap(row=>[row.downstream_monitor,...(row.upstream_monitors||[])]));
+    const items=[...state.files.values()],specs=wb.surveyMonitorSources?.()||[],book=survey.associationSource;
+    const sources=book?[{role:'Association',subject:book.sheet||'Workbook',name:book.name,hash:book.sha256,channels:book.sheet,period:'Workbook mapping'}]:[];
+    for(const monitor of selected){
+      const spec=specs.find(s=>s.monitor===monitor),item=spec?.path?items.find(x=>x.virtualPath===spec.path&&x.status==='ready'):null;
+      sources.push({role:'FDV',subject:monitor,name:item?.displayName||'Missing',hash:item?.hash||null,channels:spec?.flow_col||'Unavailable',
+        period:item?.parsed?.start&&item?.parsed?.end?item.parsed.start+' → '+item.parsed.end:'Unavailable',duplicate_review:item?.duplicateReview||null});
+    }
+    return sources;
+  }
+  function surveyCsvSignature(scope,q,sources){
+    const ledger=(survey.reviewLedger||[]).filter(r=>scope==='monthly'||r.kind==='balance');
+    return JSON.stringify([scope,scope==='monthly'?monthlyExportStamp():[survey.balanceSignature,ledger],
+      q.status,q.reasons,sources]);
+  }
+  function monthlyEvidenceRecords(scope,q,sources){
+    const rows=[],batch=survey.batch,network=batch?.network||{};
+    const related=(subjects)=>sources.filter(s=>s.role==='Association'||subjects.includes(s.subject));
+    const networkRainSubjects=sources.filter(s=>s.role==='Rainfall').map(s=>s.subject);
+    const add=(kind,subject,raw={},reviewState=null,subjects=[subject])=>{
+      const record=raw||{},review=reviewState?.review||null;
+      rows.push({kind,subject,record:cleanSurveyEvidence(record),review:cleanSurveyEvidence(review),
+        reviewSignature:review?.calculation_signature_at_review||null,calculated:reviewState?.calculated??record.rag??null,
+        reported:reviewState?.reviewed??null,review_current:reviewState?.review_current??null,
+        reviewer:review?.reviewer||null,reviewed_at:review?.reviewed_at||null,sources:related(subjects)});
+    };
+    const auditBasis=scope==='monthly'?batch?.analysis_controls||{}:survey.balance?.period||{};
+    // Scope and source evidence are independent rows, not presentation-only text.
+    let signatureBasis={};
+    try{signatureBasis=JSON.parse(scope==='monthly'?survey.batchSignature:survey.balanceSignature||'{}');}catch{}
+    add('applied-basis','Selected assessment scope',{applied:auditBasis,signature_basis:signatureBasis,qualification:q.status,draft_reasons:q.reasons},null,sources.map(s=>s.subject));
+    for(const source of sources)add('source-basis',source.subject,source,null,[source.subject]);
+    if(scope==='monthly'){
+      for(const m of batch?.monitors||[]){
+        const {weekly,event_response,...summary}=m;
+        add('monitor-summary',m.monitor,summary,reviewedMonitorState(m),[m.monitor,m.rain_gauge]);
+        if(weekly){const {weeks,...basis}=weekly;add('monitor-week-basis',m.monitor,basis,null,[m.monitor,m.rain_gauge]);}
+        for(const row of weekRows('monitor-week',m.monitor))add('monitor-week',m.monitor,row,reviewedWeekState('monitor-week',m.monitor,row),[m.monitor,m.rain_gauge]);
+        if(event_response){const {rows:_,...basis}=event_response;add('event-response-basis',m.monitor,basis,null,[m.monitor,...networkRainSubjects]);}
+        for(const row of event_response?.rows||[])add('monitor-event-response',m.monitor,row,null,[m.monitor,...networkRainSubjects]);
+      }
+      const networkBasis={};
+      for(const [key,value] of Object.entries(network)){
+        if(!Array.isArray(value)){networkBasis[key]=value;continue;}
+        if(key==='gauge_summary')for(const row of value)add('gauge-summary',row.gauge,row,reviewedGaugeState(row),[row.gauge]);
+        else if(key==='gauge_weekly')for(const row of value)add('gauge-week',row.gauge,row,reviewedWeekState('gauge-week',row.gauge,row),[row.gauge]);
+        else{
+          const kind=key==='candidate_wapug_events'?'network-candidate-event':key==='qualified_wapug_events'?'network-qualified-event':'network-'+key.replaceAll('_','-');
+          for(const row of value)add(kind,String(row?.gauge??row?.event??row?.day??'Network'),row,null,sources.filter(s=>s.role==='Rainfall').map(s=>s.subject));
+        }
+      }
+      add('network-basis','Network rainfall',networkBasis,null,sources.filter(s=>s.role==='Rainfall').map(s=>s.subject));
+      add('event-response-qualification','Network event support',q.event_response||{},null);
+      add('source-issues','Assessment sources',batch?.source_issues||{},null);
+      for(const row of monthlyActions())add('engineering-action',row.subject,row);
+    }
+    for(const row of balanceRows()){
+      const names=[row.downstream_monitor,...(row.upstream_monitors||[])];
+      add('volume-balance',names.join(' / '),row,reviewedBalanceState(row),names);
+    }
+    for(const review of survey.reviewLedger||[]){
+      if(scope==='balance'&&review.kind!=='balance')continue;
+      add('review-ledger',review.subject||review.kind||'Historical',review);
+      rows.at(-1).reviewSignature=review.calculation_signature_at_review||null;
+    }
+    if(scope==='monthly')for(const comment of survey.commentLedger||[])add('comment-ledger',comment.subject||comment.monitor||'Historical',comment);
+    return rows;
+  }
+  function surveyCsvRow(entry,plan,reviewHash){
+    const r=entry.record;
+    return [entry.kind,entry.subject,r.start??r.analysis_start??r.event_start,r.end??r.analysis_end??r.event_end,r.week_ending,
+      entry.calculated??r.calculated_status_at_review,entry.reported??r.reviewed_status,entry.review_current,entry.reviewer??r.reviewer,entry.reviewed_at??r.reviewed_at,reviewHash,JSON.stringify(entry.sources),
+      r.upstream_sum_m3,r.downstream_volume_m3,r.balance_ratio,r.mean_depth_mm,r.spatial_cv_percent,r.q_peak_m3s,r.q_initial_m3s,r.q_dwf_m3s,r.min_depth_at_peak_flow_m,r.response_ratio,
+      JSON.stringify(r),JSON.stringify(entry.review),plan.hash,plan.scope,plan.q.status==='draft'?'DRAFT / UNREVIEWED':'Current applicable evidence; scoped reviews recorded',
+      JSON.stringify(plan.q.reasons), 'survey-evidence-csv-v1',buildToken,plan.buildBasis,plan.previewHash];
+  }
+  const csvEvidenceLine=cells=>cells.map(v=>ICMSafeCSV.cell(v??'')).join(',')+'\r\n';
+  async function prepareSurveyCsv(dialog){
+    const generation=++surveyCsvState.generation;surveyCsvState.plan=null;
+    const status=$('surveyCsvStatus'),download=$('surveyCsvDownload'),reasonList=$('surveyCsvReasons');download.disabled=true;reasonList.replaceChildren();reasonList.hidden=true;status.textContent='Checking current evidence scope…';
+    try{
+      const scope=$('surveyCsvScope').value,q=surveyCsvQualification(scope);
+      if(q.status==='blocked')throw Error(q.reasons[0]);
+      const sources=surveyCsvSources(scope,q),signature=surveyCsvSignature(scope,q,sources);
+      const rows=monthlyEvidenceRecords(scope,q,sources),hash=await sha256Bytes(new TextEncoder().encode(signature));
+      if(generation!==surveyCsvState.generation||!dialog.open)return;
+      const development=document.querySelector('meta[name=hb-development-preview]')?.content||'';
+      const plan={scope,q,sources,signature,rows,hash,previewHash:development?await sha256Bytes(new TextEncoder().encode(development)):null,buildBasis:development?'Pinned baseline, development preview not release-approved':'Application build revision'};
+      if(generation!==surveyCsvState.generation||!dialog.open)return;
+      const current=surveyCsvQualification(scope);
+      if(current.status==='blocked'||surveyCsvSignature(scope,current,surveyCsvSources(scope,current))!==signature)throw Error('Assessment changed. Open the export again.');
+      const sample=rows.slice(0,Math.min(32,rows.length)),size=sample.reduce((total,r)=>total+new TextEncoder().encode(csvEvidenceLine(surveyCsvRow(r,plan,'0'.repeat(64)))).length,0);
+      surveyCsvState.plan=plan;
+      status.textContent=(q.status==='draft'?'DRAFT / UNREVIEWED · '+q.reasons.length+' qualification issue(s). ':'Current applicable evidence · ')+rows.length.toLocaleString('en-GB')+' audit rows · estimated '+Math.max(.01,size/Math.max(1,sample.length)*rows.length/1048576).toFixed(2)+' MiB (approximate).';
+      reasonList.replaceChildren(...q.reasons.map(reason=>{const li=document.createElement('li');li.textContent=reason;return li;}));reasonList.hidden=!q.reasons.length;download.textContent=q.status==='draft'?'Download draft CSV':'Download CSV';download.disabled=false;
+    }catch(error){if(generation===surveyCsvState.generation)status.textContent=String(error?.message||error);}
+  }
+  async function downloadSurveyCsv(dialog){
+    const plan=surveyCsvState.plan;if(!plan||surveyCsvState.busy)return;
+    surveyCsvState.busy=true;surveyCsvState.cancelled=false;
+    const cancel=$('surveyCsvCancel'),status=$('surveyCsvStatus'),button=$('surveyCsvDownload'),scope=$('surveyCsvScope');
+    cancel.textContent='Cancel export';button.disabled=true;scope.disabled=true;
+    const chunks=[csvEvidenceLine(surveyCsvHeaders)],hashes=new Map();let bytes=0,processed=0;
+    const valid=()=>{if(surveyCsvState.cancelled)throw Error('Export cancelled. No file created.');const q=surveyCsvQualification(plan.scope);if(q.status==='blocked'||surveyCsvSignature(plan.scope,q,surveyCsvSources(plan.scope,q))!==plan.signature)throw Error('Assessment or review scope changed. No file created.');};
+    try{
+      for(let i=0;i<plan.rows.length;i+=300){
+        valid();const lines=[];
+        for(const row of plan.rows.slice(i,i+300)){
+          let hash=null;if(row.reviewSignature){if(!hashes.has(row.reviewSignature))hashes.set(row.reviewSignature,await sha256Bytes(new TextEncoder().encode(row.reviewSignature)));hash=hashes.get(row.reviewSignature);}
+          lines.push(csvEvidenceLine(surveyCsvRow(row,plan,hash)));processed++;
+        }
+        const chunk=lines.join('');bytes+=new TextEncoder().encode(chunk).length;if(bytes>64*1024*1024)throw Error('Evidence exceeds the 64 MiB local safety bound. No partial file created.');
+        chunks.push(chunk);status.textContent='Preparing '+processed.toLocaleString('en-GB')+' of '+plan.rows.length.toLocaleString('en-GB')+' audit rows.';
+        await new Promise(resolve=>requestAnimationFrame(resolve));
+      }
+      valid();const filename='hydra-flow-survey-'+plan.scope+(plan.q.status==='draft'?'-DRAFT':'')+'.csv';
+      downloadBlob(filename,new Blob(chunks,{type:'text/csv;charset=utf-8'}),'text/csv;charset=utf-8');
+      status.textContent='Download requested: '+filename+' · '+processed.toLocaleString('en-GB')+' audit rows.';
+    }catch(error){status.textContent=String(error?.message||error);}
+    finally{
+      surveyCsvState.busy=false;scope.disabled=false;cancel.textContent='Close';chunks.length=0;
+      const q=surveyCsvQualification(plan.scope);
+      const retryable=surveyCsvState.cancelled&&q.status!=='blocked'&&surveyCsvSignature(plan.scope,q,surveyCsvSources(plan.scope,q))===plan.signature;
+      surveyCsvState.plan=retryable?plan:null;button.disabled=!retryable;
+      if(retryable)status.textContent='Export cancelled. No file created. Select Download again to retry this scope.';
+    }
+  }
+  function openSurveyCsvSheet(){
+    let dialog=$('surveyCsvDialog');if(!dialog){
+      dialog=document.createElement('dialog');dialog.id='surveyCsvDialog';dialog.className='operation-cancel-sheet';dialog.setAttribute('aria-labelledby','surveyCsvTitle');
+      dialog.innerHTML='<h2 id="surveyCsvTitle">Export survey evidence CSV</h2><p>Calculated evidence, reviewed outcomes and dated audit entries remain separate. Missing values are not zero.</p><label>Evidence scope <select id="surveyCsvScope"><option value="monthly">Complete monthly assessment</option><option value="balance">Independent volume balance</option></select></label><p role="status" id="surveyCsvStatus"></p><ul id="surveyCsvReasons" class="survey-csv-reasons" hidden></ul><div class="actions"><button class="btn" type="button" id="surveyCsvCancel">Close</button><button class="btn primary" id="surveyCsvDownload" type="button" disabled>Download CSV</button></div>';
+      document.body.append(dialog);$('surveyCsvScope').onchange=()=>void prepareSurveyCsv(dialog);$('surveyCsvDownload').onclick=()=>void downloadSurveyCsv(dialog);
+      $('surveyCsvCancel').onclick=()=>{if(surveyCsvState.busy){surveyCsvState.cancelled=true;$('surveyCsvStatus').textContent='Cancelling export. No partial file will be retained.';}else dialog.close();};
+      dialog.addEventListener('cancel',e=>{if(surveyCsvState.busy){e.preventDefault();surveyCsvState.cancelled=true;}});
+      dialog.addEventListener('close',()=>{surveyCsvState.generation++;surveyCsvState.plan=null;$('surveyEvidenceCsvBtn')?.focus();});
+    }
+    $('surveyCsvScope').value=surveyCsvQualification('monthly').status!=='blocked'?'monthly':'balance';
+    dialog.showModal();$('surveyCsvScope').focus();void prepareSurveyCsv(dialog);
+  }
+
+  function monthlyReportHtml({screenOnlyDraft=false}={}) {
+    const qualification=monthlyReportQualification();
+    if(qualification.status==='blocked')throw new Error(qualification.reasons[0]);
 
     const monitors = survey.batch.monitors || [];
     const network = survey.batch.network || {};
@@ -1419,7 +1904,7 @@
       const comment = monitorComment(monitor.monitor);
       const review = state.review;
       const weekly = monitor.weekly?.weeks || [];
-      const eventRows = monitor.event_response?.rows || [];
+      const eventSummary=qualification.event_response?.monitors.find(item=>item.monitor===monitor.monitor);
       return '<tr>'+
         '<td><strong>'+esc(monitor.monitor)+'</strong></td>'+
         '<td>'+esc(monitor.rain_gauge || '—')+'</td>'+
@@ -1427,7 +1912,7 @@
         '<td>'+esc(state.calculated)+'</td>'+
         '<td>'+esc(state.reviewed)+'</td>'+
         '<td>'+weekly.length+'</td>'+
-        '<td>'+eventRows.length+'</td>'+
+        '<td>'+esc(eventSummary?eventSummary.assessed+' assessed · '+eventSummary.unavailable+' unavailable':'Not assessed')+'</td>'+
         '<td>'+esc(review?.reason || '—')+'</td>'+
         '<td>'+esc(comment?.text || '—')+'</td>'+
         '</tr>';
@@ -1443,7 +1928,7 @@
     }).join('');
 
     const candidateEvents = network.candidate_wapug_events || [];
-    const qualifiedEvents = network.qualified_wapug_events || [];
+    const eventScope=qualification.event_response;
     const minGauges = Number(network.criteria?.minimum_operational_gauges || 2);
     const cvLimit = Number(network.criteria?.spatial_cv_limit_percent || 40);
     const eventRows = candidateEvents.map(event => {
@@ -1461,7 +1946,7 @@
       const state = reviewedBalanceState(row);
       const path = (row.upstream_monitors || []).join(' + ')+' → '+String(row.downstream_monitor || '—');
       return '<tr><td>'+esc(row.week_ending || '—')+'</td><td>'+esc(path)+'</td><td>'+esc(state.calculated)+'</td><td>'+esc(state.reviewed)+'</td>'+
-        '<td>'+fmt(row.balance_ratio,3)+'<small>'+esc(balanceSupportText(row))+'</small></td><td>'+esc(row.likely_source || '—')+'</td><td>'+esc(balanceRecommendation(row))+'</td></tr>';
+        '<td>'+fmt(row.upstream_sum_m3,3)+'</td><td>'+fmt(row.downstream_volume_m3,3)+'</td><td>'+fmt(row.balance_ratio,3)+'<small style="display:block;margin-top:2px">'+esc(balanceSupportText(row))+'</small></td><td>'+esc(row.likely_source || '—')+'</td><td>'+esc(balanceRecommendation(row))+'</td></tr>';
     }).join('');
 
     const actions = monthlyActions();
@@ -1478,32 +1963,47 @@
     }).filter(Boolean).join('');
 
     const body =
+      (qualification.status==='draft'?'<div class="monthly-draft-watermark">DRAFT / UNREVIEWED</div>':'')+monthlyQualificationSummaryHtml(qualification)+
       '<div class="note"><strong>Monthly engineering assessment.</strong> Automated calculations remain preserved separately from engineer-reviewed outcomes. Reviewer comments and overrides belong to individual assessed weeks; calculated scores remain available separately.</div>'+
       '<h2>Assessment overview</h2>'+
-      '<div class="report-grid">'+
+      '<div class="report-grid monthly-overview">'+
         '<div class="card"><h3>Period</h3><p>'+esc(surveyPeriodText())+'</p></div>'+
-        '<div class="card"><h3>Survey context</h3><p>'+Number(monitors.length)+' monitor(s) · '+Number(network.gauge_count || 0)+' rain gauge(s) · '+Number(candidateEvents.length)+' WAPUG candidate(s) · '+Number(qualifiedEvents.length)+' network-qualified</p></div>'+
+        '<div class="card"><h3>Survey context</h3><p>'+Number(monitors.length)+' monitor(s) · '+Number(network.gauge_count || 0)+' rain gauge(s) · '+Number(eventScope.candidate)+' applied WAPUG candidate(s) · '+Number(eventScope.qualified)+' applied network-qualified</p></div>'+
       '</div>'+
-      '<h2>Monitor assessment</h2><div class="table-wrap"><table><thead><tr><th>Monitor</th><th>Rain gauge</th><th>Diameter</th><th>Calculated</th><th>Reported</th><th>Weeks</th><th>Events</th><th>Override rationale</th><th>Engineering comment</th></tr></thead><tbody>'+monitorRows+'</tbody></table></div>'+
+      '<h2>Monitor assessment</h2><div class="table-wrap"><table><thead><tr><th>Monitor</th><th>Rain gauge</th><th>Diameter</th><th>Weekly calculated</th><th>Weekly reported</th><th>Weeks</th><th>Event response</th><th>Override rationale</th><th>Engineering comment</th></tr></thead><tbody>'+monitorRows+'</tbody></table></div>'+
       '<h2>Rainfall assessment</h2>'+(gaugeRows ? '<div class="table-wrap"><table><thead><tr><th>Gauge</th><th>Coverage</th><th>Event strikes</th><th>Dynamic status</th><th>Calculated</th><th>Reported</th></tr></thead><tbody>'+gaugeRows+'</tbody></table></div>' : '<p class="muted">No gauge assessment rows.</p>')+
-      '<h3>WAPUG event suitability</h3>'+(eventRows ? '<div class="table-wrap"><table><thead><tr><th>Event</th><th>Start</th><th>End</th><th>Mean depth</th><th>Spatial CV</th><th>Operational gauges</th><th>Network suitability</th></tr></thead><tbody>'+eventRows+'</tbody></table></div>' : '<p class="muted">No candidate WAPUG events in the current Flow Survey assessment.</p>')+
-      '<h2>Volume balance</h2>'+(balanceRowsHtml ? '<div class="table-wrap"><table><thead><tr><th>Week</th><th>Network path</th><th>Calculated</th><th>Reported</th><th>Ratio</th><th>Likely source</th><th>Recommendation</th></tr></thead><tbody>'+balanceRowsHtml+'</tbody></table></div>' : '<p class="muted">No volume-balance relationships available.</p>')+
-      '<h2>Engineering action register</h2>'+(actionRows ? '<div class="table-wrap"><table><thead><tr><th>Area</th><th>Subject</th><th>Severity</th><th>Action / rationale</th></tr></thead><tbody>'+actionRows+'</tbody></table></div>' : '<p class="muted">No Amber/Red exceptions in the current reported assessment.</p>')+
+      '<h3>WAPUG event suitability · full rainfall-source context</h3>'+eventResponseSummaryHtml(eventScope,false)+(eventRows ? '<div class="table-wrap"><table><thead><tr><th>Event</th><th>Start</th><th>End</th><th>Mean depth</th><th>Spatial CV</th><th>Operational gauges</th><th>Network suitability</th></tr></thead><tbody>'+eventRows+'</tbody></table></div>' : '<p class="muted">No candidate WAPUG events in the current Flow Survey assessment.</p>')+
+      '<h2>Volume balance</h2>'+(balanceRowsHtml ? '<div class="table-wrap"><table class="monthly-balance-table"><thead><tr><th>Week</th><th>Network path</th><th>Calculated</th><th>Reported</th><th>Upstream (m³)</th><th>Downstream (m³)</th><th>Ratio</th><th>Likely source</th><th>Recommendation</th></tr></thead><tbody>'+balanceRowsHtml+'</tbody></table></div>' : '<p class="muted">No volume-balance relationships available.</p>')+
+      '<h2>Engineering action register</h2>'+(actionRows ? '<div class="table-wrap"><table class="monthly-actions-table"><thead><tr><th>Area</th><th>Subject</th><th>Severity</th><th>Action / rationale</th></tr></thead><tbody>'+actionRows+'</tbody></table></div>' : '<p class="muted">No Amber/Red exceptions in the current reported assessment.</p>')+
       '<h2>Weekly assessment and reviewer comments</h2>'+weeklyReportTableHtml()+
       '<h2>Previous monitor-wide comments</h2>'+(commentRows ? '<div class="table-wrap"><table><thead><tr><th>Monitor</th><th>Reported status</th><th>Comment</th><th>Author</th><th>Updated</th></tr></thead><tbody>'+commentRows+'</tbody></table></div>' : '<p class="muted">No monitor comments recorded.</p>')+
-      '<h2>Audit note</h2><p class="muted">This monthly output is intended as a concise engineering hand-off. Detailed weekly calculations, Event Response evidence, raw gauge evidence, exclusions and source provenance remain available in the workbench/full HTML report.</p>';
+      monthlyReportBasisHtml(qualification)+'<h2>Audit note</h2><p class="muted">This monthly output is intended as a concise engineering hand-off. Detailed weekly calculations, Event Response evidence, raw gauge evidence, exclusions and source provenance remain available in the workbench/full HTML report.</p>';
 
     if (typeof reportShell === 'function') {
-      return reportShell('Hydra Bench — Monthly flow survey assessment', surveyPeriodText(), body, true).replace('</head>','<style>@media print{.table-wrap{break-inside:auto;overflow:visible;border-radius:0}thead{display:table-header-group}tr{break-inside:avoid}h2,h3{break-after:avoid}table{min-width:0}th,td{font-size:9px;padding:4px 6px}.report-header{margin-bottom:12px}.note{margin-bottom:12px}}</style></head>');
+      let html=reportShell((qualification.status==='draft'?'DRAFT / UNREVIEWED — ':'')+'Hydra Bench — Monthly flow survey assessment', surveyPeriodText(), body, true).replace('</head>','<style>.monthly-draft-watermark{font-size:20px;font-weight:800;color:#873b24;border:2px solid #873b24;padding:6px 12px;width:max-content;margin:0 0 10px auto}.monthly-draft-reasons{border-left:4px solid #873b24}'+(qualification.status==='draft'?'@page{size:A4 landscape;margin:16mm 12mm 12mm;@top-right{content:"DRAFT / UNREVIEWED";font:700 11pt system-ui;color:#873b24;vertical-align:middle}}':'')+'@media print{.monthly-draft-watermark{display:none}.table-wrap{break-inside:auto;overflow:visible;border-radius:0}thead{display:table-header-group}tr{break-inside:avoid}h2,h3{break-after:avoid}table{min-width:0}th,td{font-size:10px;padding:4px 6px;letter-spacing:normal}th{overflow-wrap:normal;word-break:normal}.monthly-overview{grid-template-columns:1fr 1fr!important}.monthly-balance-table,.monthly-source-table,.monthly-actions-table{table-layout:fixed}.monthly-balance-table th:nth-child(1){width:9%}.monthly-balance-table th:nth-child(2){width:13%}.monthly-balance-table th:nth-child(3),.monthly-balance-table th:nth-child(4){width:7%}.monthly-balance-table th:nth-child(5),.monthly-balance-table th:nth-child(6){width:9%}.monthly-balance-table td:nth-child(5),.monthly-balance-table td:nth-child(6){white-space:nowrap;font-variant-numeric:tabular-nums}.monthly-balance-table th:nth-child(7){width:16%}.monthly-balance-table th:nth-child(8){width:10%}.monthly-balance-table th:nth-child(9){width:20%}.monthly-source-table th:nth-child(1){width:11%}.monthly-source-table th:nth-child(2){width:10%}.monthly-source-table th:nth-child(3){width:15%}.monthly-source-table th:nth-child(4){width:34%}.monthly-source-table th:nth-child(5),.monthly-source-table th:nth-child(6){width:15%}.monthly-source-table td:nth-child(4){font-family:monospace;overflow-wrap:anywhere}.monthly-actions-table th:nth-child(1){width:12%}.monthly-actions-table th:nth-child(2){width:23%}.monthly-actions-table th:nth-child(3){width:8%}.monthly-actions-table th:nth-child(4){width:57%}.report-header{margin-bottom:12px}.note{margin-bottom:12px}}</style></head>');
+      if(screenOnlyDraft&&qualification.status==='draft'){
+        html=html.replace('</head>','<style>.monthly-fallback-print-warning{display:none}.monthly-fallback-screen-note{border:2px solid #873b24;padding:12px;color:#873b24}@media print{body> :not(.monthly-fallback-print-warning){display:none!important}.monthly-fallback-print-warning{display:block!important;padding:12mm;font:16pt system-ui;color:#873b24}html,body{height:auto!important;min-height:0!important}}</style></head>')
+          .replace('<main class="report">','<main class="report"><p class="monthly-fallback-screen-note"><strong>Screen-only draft.</strong> This downloaded HTML cannot produce an engineering PDF. Return to Hydra Bench in a supported browser for a printed report with a repeated DRAFT mark.</p>')
+          .replace('</body>','<section class="monthly-fallback-print-warning"><h1>DRAFT / UNREVIEWED</h1><p>Print blocked: this screen-only HTML cannot guarantee a draft mark on all printed engineering pages. No engineering results are printed. Return to Hydra Bench in a supported browser and export the marked draft PDF.</p></section></body>');
+      }
+      return html;
     }
+    if(screenOnlyDraft)throw new Error('Screen-only draft report shell is unavailable. No export was created.');
     return '<!doctype html><html><head><meta charset="utf-8"><title>Monthly flow survey assessment</title></head><body>'+body+'</body></html>';
   }
 
   async function exportMonthlyPdf() {
+    // Validate synchronously before creating a blank local print window.
+    const snapshotHtml = monthlyReportHtml(),stamp=monthlyExportStamp();
+    if(monthlyReportQualification().status==='draft'&&!supportsDraftPageMark())
+      throw new Error('Draft PDF not available: this browser cannot repeat the required draft marker on printed pages.');
     const win = window.open('', '_blank');
     if (!win) throw new Error('The browser blocked the monthly PDF window. Allow pop-ups for this site and retry.');
-    const snapshotHtml = monthlyReportHtml();
-    try { await window.HydraDesign.prepareReportFont(); } catch (error) { win.close(); throw error; }
+    try {
+      await window.HydraDesign.prepareReportFont();
+      if(monthlyReportQualification().status==='blocked'||stamp!==monthlyExportStamp())
+        throw new Error('Assessment or review changed before printing. Recheck the current qualification and export again.');
+    } catch (error) { win.close(); throw error; }
     const html = snapshotHtml.replace('</head>', '<style>'+window.HydraDesign.reportFontCss()+'</style></head>');
     const printable = html.replace(
       '</body>',
@@ -1513,11 +2013,11 @@
     win.document.write(printable);
     win.document.close();
     const status = $('completeSurveyStatus');
-    if (status) status.textContent = 'Monthly assessment opened in the print dialog. Choose Save as PDF to create the file for Copilot/report hand-off.';
+    if (status) status.textContent = (monthlyReportQualification().status==='draft'?'DRAFT / UNREVIEWED monthly assessment':'Current, reviewed monthly assessment')+' opened in the print dialog. Choose Save as PDF.';
     return true;
   }
 
-  function reviewAuditRows() {
+  function reviewAuditRows(balanceOnly=false) {
     const rows = [];
     const seen = new Set();
     const add = (kind, subject, label, state) => {
@@ -1530,15 +2030,15 @@
         : 'No engineer override.';
       rows.push({kind,label,calculated:state.calculated,final,note,reviewer:review?.reviewer || '—',reviewed_at:review?.reviewed_at || '—'});
     };
-    for (const monitor of survey.batch?.monitors || [])for(const row of weekRows('monitor-week',monitor.monitor))add('monitor-week',weekKey(monitor.monitor,row),'Monitor · '+monitor.monitor+' · week '+String(row.week_ending||row.end||''),reviewedWeekState('monitor-week',monitor.monitor,row));
-    for (const gauge of survey.batch?.network?.gauge_summary || []){const weeks=weekRows('gauge-week',gauge.gauge);if(weeks.length)for(const row of weeks)add('gauge-week',weekKey(gauge.gauge,row),'Gauge · '+gauge.gauge+' · week '+String(row.week_ending||''),reviewedWeekState('gauge-week',gauge.gauge,row));else add('gauge',gauge.gauge,'Rain gauge · '+gauge.gauge,reviewedGaugeState(gauge));}
+    if(!balanceOnly)for (const monitor of survey.batch?.monitors || [])for(const row of weekRows('monitor-week',monitor.monitor))add('monitor-week',weekKey(monitor.monitor,row),'Monitor · '+monitor.monitor+' · week '+String(row.week_ending||row.end||''),reviewedWeekState('monitor-week',monitor.monitor,row));
+    if(!balanceOnly)for (const gauge of survey.batch?.network?.gauge_summary || []){const weeks=weekRows('gauge-week',gauge.gauge);if(weeks.length)for(const row of weeks)add('gauge-week',weekKey(gauge.gauge,row),'Gauge · '+gauge.gauge+' · week '+String(row.week_ending||''),reviewedWeekState('gauge-week',gauge.gauge,row));else add('gauge',gauge.gauge,'Rain gauge · '+gauge.gauge,reviewedGaugeState(gauge));}
     for (const row of balanceRows()) {
       const key = balanceRowKey(row);
       const path = (row.upstream_monitors || []).join(' + ')+' → '+String(row.downstream_monitor || '—');
       add('balance',key,'Volume balance · '+String(row.week_ending || '—')+' · '+path,reviewedBalanceState(row));
     }
     for (const [key,review] of Object.entries(survey.reviews || {})) {
-      if (seen.has(key)) continue;
+      if (seen.has(key)||balanceOnly&&(review.kind||key.split(':')[0])!=='balance') continue;
       rows.push({
         kind:review.kind || key.split(':')[0],
         label:'Historical / unmatched · '+String(review.subject || key),
@@ -1552,9 +2052,11 @@
     return rows;
   }
 
-  function reportHtml() {
-    if (!survey.batch && !Object.keys(survey.reviews || {}).length) return '';
-    const rows = reviewAuditRows().map(row =>
+  function reportHtml(scope='full') {
+    const balanceOnly=scope==='balance';
+    if(balanceOnly&&!surveyFresh('balance'))return '';
+    if (!balanceOnly&&!survey.batch && !survey.balance && !Object.keys(survey.reviews || {}).length) return '';
+    const rows = reviewAuditRows(balanceOnly).map(row =>
       '<tr><td>'+esc(row.label)+'</td><td>'+esc(row.calculated)+'</td><td>'+esc(row.final)+'</td><td>'+esc(row.note)+'</td><td>'+esc(row.reviewer)+'</td><td>'+esc(row.reviewed_at)+'</td></tr>'
     ).join('');
     const comments = (survey.batch?.monitors || []).map(monitor => {
@@ -1562,8 +2064,13 @@
       if (!comment?.text) return '';
       return '<tr><td><strong>'+esc(monitor.monitor)+'</strong></td><td>'+esc(comment.text)+'</td><td>'+esc(comment.author || '—')+'</td><td>'+esc(comment.updated_at || '—')+'</td></tr>';
     }).filter(Boolean).join('');
-    return '<h3>Weekly engineer review</h3>'+weeklyReportTableHtml(true)+'<h3>Engineer review / final assessment</h3><div class="note">Calculated results are retained separately from reviewed results for monitors, rain gauges and weekly volume-balance paths. Stale reviews never silently supersede a changed calculation.</div>'+
-      '<div class="table-wrap"><table><thead><tr><th>Assessment item</th><th>Calculated</th><th>Reported</th><th>Engineering rationale / review state</th><th>Reviewer</th><th>Reviewed at</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
+    const reviewTable='<h3>Engineer review / final assessment</h3><div class="note">'+(balanceOnly?'Calculated and reviewed continuity results are separate. Stale balance reviews never supersede a changed calculation.':'Calculated results are retained separately from reviewed results for monitors, rain gauges and weekly volume-balance paths. Stale reviews never silently supersede a changed calculation.')+'</div>'+
+      '<div class="table-wrap"><table><thead><tr><th>Assessment item</th><th>Calculated</th><th>Reported</th><th>Engineering rationale / review state</th><th>Reviewer</th><th>Reviewed at</th></tr></thead><tbody>'+rows+'</tbody></table></div>';
+    if(balanceOnly)return reviewTable;
+    const eventScope=eventResponseQualification();
+    const eventDetails=(survey.batch?.monitors||[]).map(monitor=>'<details class="audit-snapshot"><summary>'+esc(monitor.monitor)+' · calculated Event Response evidence</summary>'+monitorEventEvidence(monitor)+'</details>').join('');
+    return '<h3>Weekly engineer review</h3>'+weeklyReportTableHtml(true)+reviewTable+
+      '<h3>Event Response scope</h3>'+eventResponseSummaryHtml(eventScope)+eventDetails+
       '<h3>Monitor engineering comments</h3>'+(comments ? '<div class="table-wrap"><table><thead><tr><th>Monitor</th><th>Comment</th><th>Author</th><th>Updated</th></tr></thead><tbody>'+comments+'</tbody></table></div>' : '<p class="muted">No monitor engineering comments recorded.</p>');
   }
 
@@ -1621,6 +2128,8 @@
   ensureUi();
   installPersistence();
   wb.workflow26ReportHtml = reportHtml;
+  wb.eventResponseQualification=eventResponseQualification;
+  wb.surveyReportQualification = scope=>scope==='balance'?balanceReportQualification():monthlyReportQualification();
   function schematicSurveyEvidence(week){
     const monitors=survey.batch?.monitors||[];
     const weeks=[...new Set(monitors.flatMap(monitor=>(monitor.weekly?.weeks||[]).map(weekValue)).filter(Boolean))].sort();
@@ -1655,7 +2164,7 @@
     monitorComment,
     saveMonitorComment,
     clearMonitorComment,
-    monthlyReportHtml,
+    monthlyReportQualification,monthlyReportHtml,
     exportMonthlyPdf,
     render:renderAll,
     selectMonitor:name => { survey.selectedMonitor = name; renderMonitorDetail(); },

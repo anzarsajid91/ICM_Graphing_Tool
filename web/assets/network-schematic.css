@@ -368,3 +368,45 @@
 @media (min-width:851px){
   #nsWorkbench:has(#nsGeometryView:not([open])):has(#nsSimulation:not([open])) :is(#nsGeometryView,#nsSimulation){display:inline-block;width:50%;vertical-align:top}
 }
+
+/* Active analytical scope sits beside the drawing rather than behind Tools. */
+#nsWorkbench #nsDetrimentOverlaySummary{padding:7px 12px;background:#edf7ef;border-left:3px solid #27743a;color:#276137;font-size:12px;line-height:1.4;overflow-wrap:anywhere}
+#nsWorkbench #nsDetrimentOverlaySummary[data-qualification=draft]{background:#fff4d9;border-left-color:#b88112;color:#765300}
+#nsWorkbench #nsDetrimentOverlaySummary[hidden]{display:none}
+
+
+/* Engineering view controls: keep the existing shell, use task groups and show
+   only valid actions. All controls remain keyboard-accessible when relevant. */
+#nsWorkbench .ns-control-group{display:flex;align-items:center;flex-wrap:wrap;gap:4px 6px;min-width:0}
+#nsWorkbench .ns-control-group+.ns-control-group{border-inline-start:1px solid var(--hb-border);padding-inline-start:10px}
+#nsWorkbench .ns-control-group-title{font-size:11px;color:var(--hb-muted);font-weight:600;white-space:nowrap}
+#nsWorkbench .ns-engineering-controls{gap:6px 10px;align-items:center}
+#nsWorkbench .ns-engineering-controls button,#nsWorkbench .ns-diagram-action-row button{min-height:34px;padding:5px 9px}
+#nsWorkbench .ns-view-controls{grid-template-columns:minmax(0,max-content) minmax(160px,1fr);gap:6px 10px;align-items:center}
+#nsWorkbench .ns-view-picker{grid-column:1}
+#nsWorkbench .ns-mode-hint{grid-column:2;min-width:0}
+#nsWorkbench .ns-engineering-controls{grid-column:1 / -1}
+#nsWorkbench .ns-diagram-options{margin:0;padding:7px 12px;border:0;border-bottom:1px solid var(--hb-border);border-radius:0;background:#fff}
+#nsWorkbench .ns-diagram-options-grid{gap:5px 12px;align-items:center}
+#nsWorkbench .ns-diagram-options-grid select{min-height:34px;max-width:100%;width:auto}
+#nsWorkbench .ns-diagram-options-grid .ns-diagram-check{display:flex;flex-direction:row;gap:6px;align-items:center}
+#nsWorkbench .ns-diagram-check input{appearance:auto;width:16px;height:16px;min-height:0;margin:0;padding:0;accent-color:var(--hb-action)}
+#nsWorkbench .ns-diagram-action-groups{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;margin-top:6px}
+#nsWorkbench .ns-diagram-action-groups .ns-diagram-action-row{margin:0;align-items:center;gap:4px 6px}
+#nsWorkbench .ns-diagram-action-groups .ns-diagram-action-row+.ns-diagram-action-row{border-inline-start:1px solid var(--hb-border);padding-inline-start:10px}
+#nsWorkbench .ns-diagram-count{display:block;margin-top:6px;color:var(--hb-muted)}
+#nsWorkbench #nsLandmarks{margin:0;padding:6px 12px;background:#fff}
+@media(max-width:850px){#nsWorkbench .ns-control-group+.ns-control-group,#nsWorkbench .ns-diagram-action-groups .ns-diagram-action-row+.ns-diagram-action-row{border-inline-start:0;padding-inline-start:0}}
+
+@media(max-width:1199px){#nsWorkbench .ns-view-controls{grid-template-columns:minmax(0,1fr)}#nsWorkbench .ns-mode-hint{grid-column:1}}
+
+#nsWorkbench [data-ns-route-feeder] [data-ns-reach-feeders] rect{stroke:#0b8f96;stroke-width:3}
+
+/* Keep the navigation tools accessible immediately after importing a model.
+   On narrow screens the existing bottom toolbar preserves the drawing width. */
+@media(min-width:701px){
+  #nsWorkbench .ns-camera-tools{top:12px;bottom:auto}
+  #nsWorkbench .ns-canvas-note{top:auto;bottom:12px;max-width:calc(100% - 188px)}
+  #nsWorkbench #nsMinimap{left:auto;right:12px;bottom:12px}
+  #nsWorkbench #nsCanvas[data-ns-derived-view] #nsMinimap{bottom:12px}
+}

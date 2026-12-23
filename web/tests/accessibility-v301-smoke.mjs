@@ -190,8 +190,35 @@ for(const name of browsers){
    await panel.getByRole('button',{name:'Next sample',exact:true}).click();await page.waitForFunction(()=>document.querySelector('#hbResultTime').getAttribute('aria-valuetext')?.includes('-0.4'));samples.push(await accessible());assert.match(samples[2],/00:15:00.000.*-0.4 m³\/s/);
    await panel.getByRole('button',{name:'Previous sample',exact:true}).click();await page.waitForFunction(()=>document.querySelector('#hbResultTime').getAttribute('aria-valuetext')?.includes('Missing'));
    const before=await panel.locator('#hbResultSampleAnnouncement').innerText();await panel.getByRole('button',{name:'Play',exact:true}).click();await page.waitForFunction(()=>document.querySelector('#hbResultTime').value==='2');assert.equal(await panel.locator('#hbResultSampleAnnouncement').innerText(),before,'Automatic playback must not repeatedly announce samples');
-   await slider.focus();await slider.press('Home');await page.waitForFunction(()=>document.querySelector('#hbResultTime').value==='0');await panel.getByRole('button',{name:'Play',exact:true}).click();await panel.getByRole('button',{name:'Pause',exact:true}).click();assert.match(await panel.locator('#hbResultSampleAnnouncement').innerText(),/^Paused\./);
-   await panel.locator('#hbResultSeries').selectOption('1');await page.waitForFunction(()=>document.querySelector('#hbResultTime').getAttribute('aria-valuetext')?.includes('00129.C'));assert.match(await accessible(),/00:00:00.000.*1.2 m³\/s/);
+   await slider.focus();await slider.press('Home');await page.waitForFunction(()=>document.querySelector('#hbResultTime').value==='0'&&document.querySelector('#hbResultTime').getAttribute('aria-valuetext')?.includes('00:00:00.000'));
+   // Hold a real worker frame request while playback advances. Pause must not
+   // announce the last rendered sample as if it were the current slider index.
+   await page.evaluate(()=>{
+     const original=Worker.prototype.postMessage;
+     Worker.prototype.postMessage=function(message,...args){
+       if(message?.name==='frame'){
+         Worker.prototype.postMessage=original;
+         window.releaseResultFrame=()=>original.call(this,message,...args);
+         return;
+       }
+       return original.call(this,message,...args);
+     };
+   });
+   await panel.getByRole('button',{name:'Play',exact:true}).click();
+   await page.waitForFunction(()=>typeof window.releaseResultFrame==='function'&&document.querySelector('#hbResultTime').value==='1');
+   await panel.getByRole('button',{name:'Pause',exact:true}).click();
+   const heldPause=await panel.locator('#hbResultSampleAnnouncement').innerText();
+   await page.evaluate(()=>{window.releaseResultFrame();delete window.releaseResultFrame;});
+   await page.waitForFunction(()=>document.querySelector('#hbResultTime').getAttribute('aria-valuetext')?.includes('00:07:00.000'));
+   const completedPause=await panel.locator('#hbResultSampleAnnouncement').innerText(),pausedValue=await accessible();
+   console.log('ACTUAL_PAUSE_SCOPE',JSON.stringify({heldPause,completedPause,pausedValue}));
+   assert.match(heldPause,/^Paused\. Loading selected sample/i,'Pause must not announce a stale displayed frame');
+   assert.equal(completedPause,'Paused. '+pausedValue,'Pause announcement follows the actual selected frame');
+   assert.equal(await slider.inputValue(),'1','Pause stops playback at the selected frame');
+   // Reset deliberately rather than assuming that a Play/Pause click pair
+   // finishes within the configured 500 ms tick under all browser loads.
+   await slider.focus();await slider.press('Home');await page.waitForFunction(()=>document.querySelector('#hbResultTime').getAttribute('aria-valuetext')?.includes('00:00:00.000'));
+   await panel.locator('#hbResultSeries').selectOption('1');await page.waitForFunction(()=>document.querySelector('#hbResultTime').getAttribute('aria-valuetext')?.includes('00129.C')&&document.querySelector('#hbResultTime').getAttribute('aria-valuetext')?.includes('00:00:00.000'));assert.match(await accessible(),/00:00:00.000.*1.2 m³\/s/);
    const switched=await accessible();await panel.getByText('Sample window',{exact:true}).click();await panel.getByLabel('Window start (project clock)',{exact:true}).fill('2025-01-01T00:06:01');await panel.getByLabel('Window end (project clock)',{exact:true}).fill('2025-01-01T00:15');await panel.getByRole('button',{name:'Apply sample window',exact:true}).click();
    await page.waitForFunction(()=>document.querySelector('#hbResultTime').getAttribute('aria-valuetext')?.includes('00:07:00.000'));assert.equal(await slider.getAttribute('min'),'1');assert.equal(await slider.getAttribute('max'),'2');assert.match(await accessible(),/0.5 m³\/s/);
    return {samples,switched,bounded:await accessible(),announcement:await panel.locator('#hbResultSampleAnnouncement').innerText(),speech:'NOT TESTED',screenshot:await shot('simulation-accessible-value')};

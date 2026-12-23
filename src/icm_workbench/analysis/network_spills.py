@@ -71,7 +71,7 @@ def schematic_spill_assessment(frame, column, threshold, *, years=None, max_gap_
     x["timestamp"] = pd.to_datetime(x.timestamp, errors="coerce")
     if getattr(x.timestamp.dt, "tz", None) is not None:
         raise ValueError("Resolve timestamps to the model clock before spill assessment.")
-    x = x.dropna(subset=["timestamp"]).sort_values("timestamp").drop_duplicates("timestamp", keep="last")
+    x = x.dropna(subset=["timestamp"]).sort_values("timestamp", kind="stable").drop_duplicates("timestamp", keep="last")
     if len(x) < 2:
         raise ValueError("A source needs at least two distinct timestamps.")
     start, end = x.timestamp.iloc[0], x.timestamp.iloc[-1]
@@ -101,10 +101,17 @@ def schematic_spill_assessment(frame, column, threshold, *, years=None, max_gap_
                    reason="" if eligible else "Less than three calendar months of valid reporting data",
                    partial_year=(a != pd.Timestamp(year, 1, 1) or b != pd.Timestamp(year+1, 1, 1)),
                    counting_basis=result["count_policy"], threshold=threshold, comparison=comparison)
-        values = pd.to_numeric(x.loc[(x.timestamp >= a) & (x.timestamp <= b), column], errors="coerce")
+        # The raw recorded value range uses the reporting-year sample cohort.
+        # A calendar boundary belongs to the next year; a partial source's own
+        # last recorded sample belongs to this year. Interval integration above
+        # still uses the bracketing sample for clipped physical support.
+        year_end = pd.Timestamp(year + 1, 1, 1)
+        upper_mask = x.timestamp < b if b == year_end else x.timestamp <= b
+        values = pd.to_numeric(x.loc[(x.timestamp >= a) & upper_mask, column], errors="coerce")
         values = values[np.isfinite(values)]
         row.update(value_min=float(values.min()) if len(values) else None,
                    value_max=float(values.max()) if len(values) else None,
+                   value_range_basis="Raw recorded samples; calendar-year end exclusive; partial source end inclusive; not exclusion-masked",
                    continuous_spill=bool(row["valid_hours"] > 0 and
                        abs(row["duration_hours"] - row["valid_hours"]) < 1e-8))
         context_status = _uncertain_context(x, column, threshold, gap, start, a, exclusions, comparison)
@@ -134,7 +141,7 @@ def common_period_assessment(frame, column, threshold, start, end, *, max_gap_se
     x["timestamp"] = pd.to_datetime(x.timestamp, errors="coerce")
     if getattr(x.timestamp.dt, "tz", None) is not None:
         raise ValueError("Resolve timestamps to the model clock before spill assessment.")
-    x = x.dropna(subset=["timestamp"]).sort_values("timestamp").drop_duplicates("timestamp", keep="last")
+    x = x.dropna(subset=["timestamp"]).sort_values("timestamp", kind="stable").drop_duplicates("timestamp", keep="last")
     if len(x) < 2 or a < x.timestamp.iloc[0] or b > x.timestamp.iloc[-1]:
         raise ValueError("Common period is outside this source's temporal support.")
     context_start = x.timestamp.iloc[0]

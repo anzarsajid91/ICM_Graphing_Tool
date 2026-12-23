@@ -203,11 +203,9 @@ try {
     "Suggest and center a case-insensitive match; handle misses without mutating geometry",
     "BETA suggests/selects Beta asset; unknown input shows local error and preserves camera/nodes",
   );
-  const ioMenu = page.getByText("Save / Export / Load", { exact: true });
-  await ioMenu.press("Enter");
   const chooserPromise = page.waitForEvent("filechooser");
   await page
-    .getByRole("button", { name: "Load network or context CSV" })
+    .getByRole("button", { name: "Import Network" })
     .click();
   const chooser = await chooserPromise;
   const savedNetwork = await snapshot();
@@ -220,11 +218,10 @@ try {
     .getByRole("status")
     .filter({ hasText: "Network restored" })
     .waitFor();
-  assert.equal(await ioMenu.evaluate((el) => el.parentElement.open), false);
   assert.equal((await snapshot()).nodes.length, 2);
   record(
-    "nsLoad",
-    "Find Load in the labelled menu and import a saved schematic",
+    "nsStartImport",
+    "Import a saved schematic using the single labelled file action",
     "Native chooser loaded two synthetic assets",
   );
 

@@ -1,0 +1,44 @@
+// Actual browser chart viewport scope diagnostic, independent of large export performance.
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import {chromium,firefox} from 'playwright';
+import {browserLaunchOptions,browserContextOptions} from './browser-environment.mjs';
+import {installPrivacyGuard} from './privacy-network.mjs';
+const name=process.env.ICM_BROWSER||'chromium',base=process.env.ICM_BASE_URL,root=process.env.ICM_EVIDENCE_DIR;
+const launch=browserLaunchOptions();if(name==='firefox')launch.firefoxUserPrefs={'app.update.enabled':false,'app.update.auto':false,'app.update.background.enabled':false,'app.update.service.enabled':false};
+const browser=await {chromium,firefox}[name].launch(launch);
+try{
+ const ctx=await browser.newContext({...browserContextOptions(),viewport:{width:900,height:900},acceptDownloads:true}),page=await ctx.newPage(),guard=installPrivacyGuard(ctx,base),errors=[];page.on('pageerror',e=>errors.push(e.message));await guard.navigate(page,base);await fs.mkdir(root,{recursive:true});page.setDefaultTimeout(180000);
+ const start=Date.UTC(2026,0,1),clock=i=>new Date(start+i*60000).toISOString().slice(0,19);
+ const inspect=async(label)=>console.log(label,JSON.stringify(await page.evaluate(()=>({graph:document.getElementById('timeChart')?.layout?.xaxis?.range,full:document.getElementById('timeChart')?._fullLayout?.xaxis?.range,ui:__ICM_WORKBENCH__.uiV2.graphRange,gen:__ICM_WORKBENCH__.uiV2.graphGeneration,settled:__ICM_WORKBENCH__.uiV2.graphExportGeneration,timer:!!__ICM_WORKBENCH__.uiV2.graphTimer,refresh:__ICM_WORKBENCH__.uiV2.graphRefreshing,scope:document.getElementById('v2NativeExportScope')?.value,status:document.getElementById('v2NativeExportStatus')?.textContent,sources:document.getElementById('v2NativeExportSources')?.textContent}))));
+ const ready=()=>page.waitForFunction(()=>!document.getElementById('v2ExportNativeData').disabled,null,{timeout:600000});
+ await page.evaluate(()=>__ICM_PRECISION_WORKBENCH__.navigate('data','time-series',true));
+ await page.setInputFiles('#fileInput',{name:'Native-chart-small.csv',mimeType:'text/csv',buffer:Buffer.from(['Timestamp,Depth (m)',...Array.from({length:101},(_,i)=>clock(i)+','+i)].join('\n'))});
+ await page.waitForFunction(()=>__ICM_WORKBENCH__.stateSummary().readyFiles===1&&!document.body.classList.contains('operation-busy'),null,{timeout:600000});
+ const obs=await page.locator('#observedSelect option').filter({hasText:'Native-chart-small'}).first().getAttribute('value');
+ await page.selectOption('#observedSelect',obs);await page.locator('#applyMappingBtn').click();await ready();await inspect('initial');
+ const open=async()=>{await page.locator('#v2ExportNativeData').click();const d=page.getByRole('dialog',{name:'Export native chart data'});await d.waitFor();await page.waitForFunction(()=>!document.getElementById('v2NativeDownload').disabled,null,{timeout:180000});return d};
+ let d=await open();await inspect('before draft change');
+ await page.evaluate(()=>{document.getElementById('observedSelect').value='';document.getElementById('observedSelect').dispatchEvent(new Event('change',{bubbles:true}));});
+ await d.getByRole('button',{name:'Download CSV',exact:true}).click();await page.waitForFunction(()=>/changed.*No file created/.test(document.getElementById('v2NativeExportStatus').textContent));await d.getByRole('button',{name:'Close',exact:true}).click();
+ await page.selectOption('#observedSelect',obs);await page.locator('#applyMappingBtn').click();
+ await inspect('immediate remap action');await ready();await inspect('after remap');
+ await page.evaluate(([a,b])=>Plotly.relayout('timeChart',{'xaxis.range':[a,b]}),[clock(0),clock(20)]);await inspect('after relayout requested');
+ await page.waitForFunction(()=>!__ICM_WORKBENCH__.uiV2.graphRefreshing&&!__ICM_WORKBENCH__.uiV2.graphTimer&&!document.getElementById('v2ExportNativeData').disabled,null,{timeout:180000});await inspect('settled viewport');
+ d=await open();await page.selectOption('#v2NativeExportScope','visible');await page.waitForFunction(()=>!document.getElementById('v2NativeDownload').disabled,null,{timeout:180000});await inspect('visible sheet');await page.screenshot({path:root+'/visible-scope.png'});
+ const pending=page.waitForEvent('download');await d.getByRole('button',{name:'Download CSV',exact:true}).click();const download=await pending;await download.saveAs(root+'/visible.csv');
+ const csv=await fs.readFile(root+'/visible.csv','utf8');const rows=csv.split(/\r?\n/).filter(Boolean);console.log('actual CSV rows',rows.length-1);assert.equal(rows.length-1,21);
+ await d.getByRole('button',{name:'Close',exact:true}).click();
+ d=await open();await page.selectOption('#v2NativeExportScope','visible');await page.waitForFunction(()=>!document.getElementById('v2NativeDownload').disabled);
+ await page.evaluate(bad=>{const original=engine.call;window.__receiptOriginal=original;engine.call=async function(method,args,...rest){const packet=await original.call(this,method,args,...rest);if(method==='series_export_page'&&args.limit===4096&&packet.rows.length){packet.rows.at(-1).timestamp=bad;}return packet;};},clock(99));
+ let wrong=0;const listener=()=>wrong++;page.on('download',listener);
+ await d.getByRole('button',{name:'Download CSV',exact:true}).click();
+ await page.waitForFunction(()=>/Download requested|No file created|not downloaded/i.test(document.getElementById('v2NativeExportStatus').textContent));
+ const status=await page.locator('#v2NativeExportStatus').innerText();await page.screenshot({path:root+'/receipt-mismatch.png'});
+ await page.evaluate(()=>{engine.call=window.__receiptOriginal;delete window.__receiptOriginal;});page.off('download',listener);
+ console.log('receipt mismatch',JSON.stringify({wrong,status}));
+ assert.match(status,/mismatch.*not downloaded|mismatch.*No file created/i);
+ assert.equal(wrong,0);
+ assert.match(download.suggestedFilename(),/visible-21rows\.csv$/);
+ guard.assertClean();assert.deepEqual(errors,[]);console.log('NATIVE_CHART_VISIBLE_SCOPE_PASS '+name);
+}finally{await browser.close();}

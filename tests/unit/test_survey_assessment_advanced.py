@@ -491,3 +491,45 @@ def test_standalone_rainfall_events_respect_selected_analysis_period(tmp_path):
     assert bounded["events"][0]["start"].startswith("2026-01-02")
     assert bounded["criteria"]["analysis_start"].startswith("2026-01-02")
     assert bounded["criteria"]["analysis_end_exclusive"].startswith("2026-01-03")
+
+
+def test_explicit_empty_network_wapug_scope_never_falls_back_to_mapped_gauge():
+    """A real local storm is not a qualified network event with one gauge."""
+    ts = pd.date_range("2026-01-05", periods=7 * 288 + 1, freq="5min")
+    i = np.arange(len(ts))
+    hydraulic = pd.DataFrame(
+        {"timestamp": ts, "flow": .1 + .01 * np.sin(i * 2 * np.pi / 288),
+         "depth": .2 + .02 * np.sin(i * 2 * np.pi / 288)}
+    )
+    rain = pd.DataFrame(
+        {"timestamp": ts, "rainfall": np.where((i % 288 >= 96) & (i % 288 < 120), 12., 0.)}
+    )
+    network = network_rainfall_assessment({"RG01": (rain, "rainfall", 5.)}, population_above_50k=True)
+    assert len(network["candidate_wapug_events"]) == 7
+    assert not network["qualified_wapug_events"]
+    args = dict(rain_col="rainfall", rain_interval_min=5., depth_col="depth",
+                flow_col="flow", population_above_50k=True)
+    standalone = monitor_weekly_assessment(hydraulic, rain, **args)
+    rejected = monitor_weekly_assessment(hydraulic, rain, network_wapug_events=[], **args)
+    assert standalone["wapug_event_basis"] == "mapped-gauge-standalone"
+    assert rejected["wapug_event_basis"] == "network-qualified"
+    assert any(row["wapug_storm"] for row in standalone["weeks"])
+    assert not any(row["wapug_storm"] for row in rejected["weeks"])
+    # Identical weekly numeric/QA evidence; only the declared event scope and
+    # event flag differ. Local assessment stays available independently.
+    for local, scoped in zip(standalone["weeks"], rejected["weeks"]):
+        for key in ("rain_total_mm", "rag", "depth_score", "flow_score",
+                    "flow_coverage_percent", "depth_coverage_percent"):
+            assert local[key] == scoped[key]
+    explicit_rejected = monitor_weekly_assessment(
+        hydraulic, rain, network_wapug_events=network["candidate_wapug_events"], **args)
+    assert not any(row["wapug_storm"] for row in explicit_rejected["weeks"])
+    second = rain.copy()
+    second["rainfall"] *= 0.9
+    qualified = network_rainfall_assessment(
+        {"RG01": (rain, "rainfall", 5.), "RG02": (second, "rainfall", 5.)},
+        population_above_50k=True)
+    assert qualified["qualified_wapug_events"]
+    network_week = monitor_weekly_assessment(
+        hydraulic, rain, network_wapug_events=qualified["qualified_wapug_events"], **args)
+    assert any(row["wapug_storm"] for row in network_week["weeks"])

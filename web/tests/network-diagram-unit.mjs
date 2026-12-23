@@ -40,7 +40,7 @@ function verifyProvenance(source,diagram){
   }
   for(const group of diagram.groups)for(const id of group.sourceEdges){
     assert(group.sourceNodes.includes(byId.get(id).from));
-    assert(group.sourceNodes.includes(byId.get(id).to));
+    assert(group.sourceNodes.includes(byId.get(id).to)||id===group.connector&&byId.get(id).to===group.outlet);
     accounted.push(id);
   }
   assert.deepEqual(accounted.sort(),[...byId.keys()].sort(),'every source link has a single owner');
@@ -114,7 +114,7 @@ const imported=text=>C.importNativeContext([{name:'review.csv',text}]).network;
 const base=C.applyContextRevision(C.empty(),imported(nativeNetwork),'icm-csv-v1');
 const known=base.edges.find(edge=>edge.from==='B'&&edge.to==='C'&&edge.name==='B.1');
 assert(known);
-const layoutPreferences={...D.defaults('engineering'),positions:[{id:'B',x:620,y:128}],
+const layoutPreferences={...D.defaults('engineering'),layout:'logical',positions:[{id:'B',x:620,y:128}],
   routes:[{key:'reach:'+known.id,members:[known.id],points:[{x:420,y:210}]}]};
 base.diagrams={version:1,engineering:layoutPreferences};
 const restored=C.validateNetwork(base);

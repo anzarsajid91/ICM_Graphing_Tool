@@ -39,7 +39,7 @@ try{
     if(evidence)await ui('#nsCanvas').screenshot({path:evidence+'/'+engine+'-'+name+'.png',animations:'disabled'});
   };
   async function download(selector,extension){
-    if(!await ui('.ns-export-menu').evaluate(menu=>menu.open))await click('.ns-export-menu > summary');
+    if(selector!=='#nsExportNetwork'&&!await ui('.ns-export-menu').evaluate(menu=>menu.open))await click('.ns-export-menu > summary');
     const request=page.waitForEvent('download');
     await click(selector);
     const file=await request;
@@ -59,6 +59,18 @@ try{
     'The initial schematic option preserves geographic easting and screen-space northing');
   const simpleLabels=await ui('#nsSvg [data-ns-label]').count();
   assert.equal(simpleLabels,9);
+  const positions=await page.evaluate(()=>{
+    const n=ICMNetworkSchematic.snapshot();
+    return [...document.querySelectorAll('#nsSvg [data-ns-node]')].every(g=>{
+      const {e:x,f:y}=g.transform.baseVal.consolidate().matrix;
+      const p=n.nodes.find(node=>node.id===g.dataset.nsNode).sourcePosition;
+      return Math.abs(x-(p.x*n.camera.zoom+n.camera.x))<0.01&&Math.abs(y-(p.y*n.camera.zoom+n.camera.y))<0.01;
+    });
+  });
+  assert(positions,'Default engineering view retains source coordinates under a single camera transform');
+  await click('#nsDiagramOptions > summary');
+  await ui('#nsDiagramLayout').selectOption('logical');
+  await click('#nsDiagramOptions > summary');
   const segments=await ui('#nsSvg [data-ns-wire]').evaluateAll(elements=>elements.map(element=>element.getAttribute('d')));
   assert.equal(segments.length,8);
   for(const path of segments){
@@ -89,13 +101,26 @@ try{
   await click('#nsDiagramCollapse');
   assert.equal(await ui('#nsSvg [data-ns-node]').count(),compactCount);
   await click('#nsOverview');
+  // Selection may survive switching, so first assert the geometry-specific
+  // affordances on simplified; its layout controls must never be in the tab order.
+  await click('#nsSimplified');
+  for(const id of ['nsDiagramAuto','nsDiagramEdit','nsDiagramResetLayout','nsPinDiagramPosition','nsDiagramWaypoint','nsDiagramResetRoute'])
+    assert.equal(await ui('#'+id).isVisible(),false,id+' is not applicable in a geographic view');
+  await click('#nsOverview');
+  await ui('#nsDiagramLayout').selectOption('logical');
+  assert.equal(await ui('#nsDiagramAuto').isVisible(),true);
   await ui('#nsDiagramOrientation').selectOption('vertical');
   assert.equal((await settings(page)).engineering.orientation,'vertical');
   await ui('#nsSecondaryControls').uncheck();
   assert.equal((await settings(page)).engineering.controls,false);
   await ui('#nsSecondaryControls').check();
   await ui('#nsSimplification').selectOption('compact');
-  assert.equal(await ui('#nsSvg [data-ns-node]').count(),compactCount);
+  const engineeringCompactCount=await ui('#nsSvg [data-ns-node]').count();
+  // Strategic folds ordinary singleton tributaries while compact engineering
+  // retains them. Both counts are measured in the exact bundled fixture.
+  assert.equal(engineeringCompactCount,3);
+  assert.equal(compactCount,2);
+  assert(engineeringCompactCount>compactCount);
   await ui('#nsSimplification').selectOption('standard');
   await ui('#nsShowLabels').uncheck();
   assert.equal(await ui('#nsSvg').getAttribute('data-ns-labels-hidden'),'');
@@ -198,7 +223,7 @@ try{
   await click('#nsReviewTools > summary');
   await ui('#nsMinimap').press('ArrowRight');
   await ui('#nsMinimap').press('Enter');
-  const save=await download('#nsSave','.json');
+  const save=await download('#nsExportNetwork','.json');
   assert.equal(JSON.parse(save).diagrams.engineering.orientation,'horizontal');
   await click('#nsClearMap');
   await click('#nsConfirmClearMap');
@@ -227,9 +252,12 @@ try{
     const point=marker.transform.baseVal.getItem(0).matrix;
     const path=marker.parentElement.querySelector('[data-ns-wire]').getAttribute('d');
     const vertices=path.match(/-?\d+(?:\.\d+)?/g).map(Number);
-    return vertices.some((x,i)=>i%2===0&&i>0&&(
-      x===vertices[i-2]&&Math.abs(point.e-x)<.01&&Math.min(vertices[i-1],vertices[i+1])<=point.f&&Math.max(vertices[i-1],vertices[i+1])>=point.f||
-      vertices[i+1]===vertices[i-1]&&Math.abs(point.f-vertices[i+1])<.01&&Math.min(vertices[i-2],x)<=point.e&&Math.max(vertices[i-2],x)>=point.e));
+    return vertices.some((x,i)=>{
+      if(i%2!==0||i===0)return false;
+      const a={x:vertices[i-2],y:vertices[i-1]},b={x,y:vertices[i+1]};
+      const dx=b.x-a.x,dy=b.y-a.y,t=Math.max(0,Math.min(1,((point.e-a.x)*dx+(point.f-a.y)*dy)/(dx*dx+dy*dy||1)));
+      return Math.hypot(point.e-(a.x+t*dx),point.f-(a.y+t*dy))<.015;
+    });
   });
   assert(onHost,'Structure symbol belongs to its own conduit centreline');
   await click('#nsDiagramOptions > summary');

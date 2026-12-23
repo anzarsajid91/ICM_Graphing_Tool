@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only */
 (function(){
 'use strict';
-const names={clock:'Time basis',quantity:'Hydraulic quantity',units:'Units',datum:'Vertical datum',support:'Common support',thresholds:'Thresholds'};
+const names={clock:'Time basis',quantity:'Hydraulic quantity',units:'Units',datum:'Vertical datum',support:'Common support',thresholds:'Threshold settings',physicalSite:'Physical site',physicalTrigger:'Physical trigger equivalence'};
 const element=(tag,content)=>{const node=document.createElement(tag);if(content!==undefined)node.textContent=content;return node;};
 const refreshEvents=['icm:source-pool-changed','icm:comparison-mapping-changed','icm:assessment-context-restored',
   'icm:route-changed','icm:exclusions-changed','icm:spill-assessment-complete','icm:comparison-readiness-results','icm:comparison-readiness-changed','icm:comparison-interpretation-changed'];
@@ -30,6 +30,8 @@ function mountComparisonReadiness(host,getPairs,{hideWithoutPair=false}={}){
     const readiness=comparisonReadiness(pair.observed,pair.model,pair.options);
     const assessedSupport=pair.getAssessmentSupport?.();
     const checks={...readiness.checks};
+    const physical=pair.options?.physicalReview?comparisonPhysicalBasis(pair.observed,pair.model,pair.options):null;
+    if(physical){checks.physicalSite=physical.site;if(pair.options.purpose==='spill')checks.physicalTrigger=physical.trigger;}
     if(assessedSupport){
       checks.support={status:assessedSupport.comparable?'Verified':'Insufficient evidence',reason:assessedSupport.reason};
     }
@@ -45,6 +47,7 @@ function mountComparisonReadiness(host,getPairs,{hideWithoutPair=false}={}){
     const rainfallStatus=rainfallChecks.find(item=>item.status==='Incompatible')||
       rainfallChecks.find(item=>!item.canCalculate);
     if(rainfallStatus&&readiness.canCalculate)status=rainfallStatus.status+' · rainfall clock';
+    if(physical&&!physical.qualified&&readiness.canCalculate)status='Physical basis review required';
     summary.textContent='Comparison readiness · '+status+
       (pairs.length>1?' · '+pairs.length+(rainfallChecks.length?' evidence sources':' scenarios'):'');
     if(!details.open)return;
@@ -60,6 +63,15 @@ function mountComparisonReadiness(host,getPairs,{hideWithoutPair=false}={}){
     const conditions=element('dl');
     for(const [id,check] of Object.entries(checks)){
       const definition=element('dd',check.reason);
+      if(id==='clock')for(const [label,source] of [['Observed',pair.observed],['Modelled',pair.model]]){
+        const extra=Number(source?.item?.parsed?.audit?.duplicate_timestamps||0);
+        if(extra>0){
+          const action=element('button',label+' · '+extra.toLocaleString('en-GB')+' extra equal-time records · inspect');
+          action.type='button';action.className='btn quiet';
+          action.onclick=()=>diagnostic.openTimestampDuplicateAudit?.(source.item.id,source.col);
+          definition.append(' ',action);
+        }
+      }
       if(readiness.confirmable.includes(id)){
         const action=element('button',id==='clock'?(pair.options?.purpose==='event-clock'?
           'Confirm the rainfall evidence shares the hydraulic project clock':'Confirm the selected sources share the assessment clock'):
@@ -69,6 +81,16 @@ function mountComparisonReadiness(host,getPairs,{hideWithoutPair=false}={}){
         action.onclick=()=>{confirmComparisonReadiness(pair.observed,pair.model,id,pair.options);summary.focus();};
         definition.append(' ',action);
       }
+      if(physical&&physical.canConfirm&&(readiness.canCalculate||readiness.canConfirm)&&
+          (id==='physicalSite'&&physical.site.confirmable||id==='physicalTrigger'&&!physical.site.confirmable&&physical.trigger.confirmable)){
+        const label=physical.site.confirmable&&physical.trigger.confirmable?'Confirm same physical site and equivalent overflow trigger':
+          physical.site.confirmable?'Confirm same physical measurement site':'Confirm equivalent physical overflow trigger';
+        const action=element('button',label);action.type='button';action.className='btn';
+        action.dataset.physicalConfirm=physical.site.confirmable?'site':'trigger';
+        action.onclick=()=>{confirmComparisonPhysicalBasis(pair.observed,pair.model,pair.options);summary.focus();};
+        definition.append(' ',action);
+      }
+      if(check.review?.reviewed_at)definition.append(' · Engineer-declared '+new Date(check.review.reviewed_at).toLocaleDateString('en-GB'));
       conditions.append(element('dt',(names[id]||id)+' · '+check.status),definition);
     }
     body.append(conditions);
@@ -100,7 +122,7 @@ diagnostic.mountDataComparisonReadiness=()=>{
     const fresh=state.comparisonSnapshot&&state.comparisonSnapshot.signature===comparisonInputSignature();
     return currentModels().map(model=>({
       key:sourceKey(model.id,model.col),observed,model,
-      options:{coverage:fresh?state.comparisons.find(row=>row.model.id===model.id&&row.model.col===model.col)?.result?.coverage:null},
+      options:{physicalReview:true,coverage:fresh?state.comparisons.find(row=>row.model.id===model.id&&row.model.col===model.col)?.result?.coverage:null},
     }));
   },{hideWithoutPair:true});
 };
@@ -235,7 +257,7 @@ diagnostic.mountSpillConfiguration=(threshold,map,exclude)=>{
     const observedSource=mappingObject(findSeriesFromWorkspace(thresholdWorkspaceSeries('observed')));
     const key=modelSelect()?.value||'',modelSource=mappingObject(key);
     return [{key,observed:observedSource,model:modelSource,getAssessmentSupport:diagnostic.spillAssessmentSupport,
-      options:{offsetMinutes:0,thresholds:spillReadinessThresholds(observedSource,modelSource)}}];
+      options:{physicalReview:true,purpose:'spill',offsetMinutes:0,thresholds:spillReadinessThresholds(observedSource,modelSource)}}];
   });
 };
 })();

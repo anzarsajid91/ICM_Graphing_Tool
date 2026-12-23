@@ -16,11 +16,11 @@ await fs.mkdir(output, { recursive: true });
 const fixture = await fs.mkdtemp(path.join(output, "synthetic-folder-"));
 const csv =
   "timestamp,Flow (m3/s)\n2026-01-01T00:00:00,0.1\n2026-01-01T00:05:00,0.2\n2026-01-01T00:10:00,0.3\n";
-await fs.writeFile(path.join(fixture, "Folder-A.csv"), csv);
+await fs.writeFile(path.join(fixture, "Folder-A.csv"), csv.replace("0.1","0.5"));
 await fs.mkdir(path.join(fixture, "nested"));
 await fs.writeFile(
   path.join(fixture, "nested", "Folder-B.csv"),
-  csv.replaceAll("0.1", "0.4"),
+  csv.replace("0.1", "0.6"),
 );
 const browser = await (browserName === "firefox" ? firefox : chromium).launch(
   browserLaunchOptions(),
@@ -92,7 +92,7 @@ try {
     window.directoryPickerCalls = [];
     const entry = (name) => ({
       kind: "file",
-      getFile: async () => new File([csv], name, { type: "text/csv" }),
+      getFile: async () => new File([csv.replace("0.1",name==="Native-A.csv"?"0.7":"0.8")], name, { type: "text/csv" }),
     });
     const hidden = {
       kind: "file",

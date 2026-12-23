@@ -68,7 +68,13 @@ function loadVendorScript(name){
 const recognised = (name) => { const n=String(name||'').toLowerCase(); return n.endsWith('.hyd')||n.endsWith('.csv')||n.endsWith('.fdv')||n.endsWith('.fdv.txt')||n.endsWith('.r')||n.endsWith('.r.txt'); };
 const esc = (s) => String(s ?? '').replace(/[&<>'\"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','\"':'&quot;'}[c]));
 const fmt = (v,digits=4) => (v===null||v===undefined||Number.isNaN(Number(v)))?'—':Number(v).toLocaleString(undefined,{maximumFractionDigits:digits});
-const mb = (n) => `${(Number(n||0)/1048576).toFixed(2)} MB`;
+const mb = n => {
+  const bytes=Number(n);
+  if(!Number.isFinite(bytes)||bytes<0)return '—';
+  if(bytes<1024)return bytes.toLocaleString('en-GB',{maximumFractionDigits:0})+' B';
+  if(bytes<1048576)return (bytes/1024).toLocaleString('en-GB',{maximumFractionDigits:2})+' KiB';
+  return (bytes/1048576).toLocaleString('en-GB',{maximumFractionDigits:2})+' MiB';
+};
 const palette=['#0000ff','#ef7d00','#2e8b57','#7c4dff','#c43d6f','#008b95','#7a5c00','#5b6d7e'];
 const nullableNumber=(v)=>v===''?null:Number(v);
 function safePlotFilename(name='icm-graph'){
@@ -93,7 +99,8 @@ const parseSourceKey=value=>{
   }catch{}
   return ['',''];
 };
-const seriesLabel=(item,col)=>`${item.displayName} — ${col}`;
+const sourceDisplayLabel=item=>item.displayName+(item.nameCollision&&item.hash?' [SHA '+item.hash.slice(0,10)+']':'');
+const seriesLabel=(item,col)=>`${sourceDisplayLabel(item)} — ${col}`;
 const baseFileName=(item)=>String(item?.displayName||item?.file?.name||'source').split(/[\\/]/).pop();
 function seriesMetadata(item,col){
   const metadata=item?.parsed?.metadata||{};
@@ -233,12 +240,253 @@ function compactGraphRole(role,item,col){
 const safeName=(name)=>String(name).replace(/[^a-zA-Z0-9._-]+/g,'_').slice(-120);
 const modelClock=(v)=>String(v||'').trim().replace(' ','T').slice(0,19);
 const toLocalInput=(v)=>modelClock(v);
-const setEngineStatus=(text,kind='booting')=>{
+const setEngineStatus=(text,kind='booting',detail=null)=>{
   const status=$('engineStatus');if(!status)return;
-  status.innerHTML=`<span class="status-dot ${kind}"></span><span>${esc(text)}</span>`+(kind==='error'?'<button type="button" id="engineRetryBtn" class="engine-retry" title="Reload Python and restore uploaded sources and interpretation settings">Retry Python</button>':'');
+  status.innerHTML=`<span class="status-dot ${kind}"></span><span id="engineStatusHeadline">${esc(text)}</span>`+(kind==='error'?'<button type="button" id="engineRetryBtn" class="engine-retry" title="Reload Python and restore uploaded sources and interpretation settings">Retry Python</button>':'')+
+    (detail?'<details class="engine-error-detail"><summary>Diagnostic detail</summary><span>'+esc(conciseErrorMessage(detail))+'</span></details>':'');
   const retry=$('engineRetryBtn');if(retry)retry.onclick=recoverAuthoritativeEngine;
 };
 let operationDepth=0;
+// Progress is presented in a sticky, in-flow header. A background engine
+// update (including an exclusion editor's blur-triggered graph refresh)
+// must not move or replace a control between pointerdown and its click.
+// Coalesce only presentation; the engine, queue state and cancellation
+// semantics continue immediately. Keyboard activation is unaffected.
+const operationActionPointers=new Map();
+let operationPresentationFrame=null,operationTouchClickTimer=null;
+let pendingOperationPresentation=null,pendingOperationQueuePresentation=null;
+function operationPresentationHeld(){
+  return operationActionPointers.size>0||operationTouchClickTimer!==null||operationPresentationFrame!==null;
+}
+function flushOperationPresentation(){
+  operationPresentationFrame=null;
+  if(operationActionPointers.size||operationTouchClickTimer!==null)return;
+  const status=pendingOperationPresentation,queue=pendingOperationQueuePresentation;
+  pendingOperationPresentation=null;pendingOperationQueuePresentation=null;
+  status?.();queue?.();
+}
+function presentOperationStatus(render){
+  if(operationPresentationHeld()){pendingOperationPresentation=render;return;}
+  render();
+}
+function presentOperationQueue(render){
+  if(operationPresentationHeld()){pendingOperationQueuePresentation=render;return;}
+  render();
+}
+function wireOperationPresentation(){
+  const schedule=()=>{
+    if(!operationActionPointers.size&&operationTouchClickTimer===null&&operationPresentationFrame===null)
+      operationPresentationFrame=requestAnimationFrame(flushOperationPresentation);
+  };
+  const clearTouchWait=()=>{
+    if(operationTouchClickTimer!==null)clearTimeout(operationTouchClickTimer);
+    operationTouchClickTimer=null;
+  };
+  window.addEventListener('pointerdown',event=>{
+    const target=event.target?.closest?.('button,a[href],input,select,textarea,summary,[role="button"],[role="tab"]');
+    if(event.button!==0||!target)return;
+    if(operationPresentationFrame!==null){cancelAnimationFrame(operationPresentationFrame);operationPresentationFrame=null;}
+    operationActionPointers.set(event.pointerId,target);
+  },true);
+  const release=event=>{
+    const target=operationActionPointers.get(event.pointerId);
+    if(!target)return;
+    operationActionPointers.delete(event.pointerId);
+    if(event.type==='pointerup'&&event.pointerType==='touch'&&target.isConnected){
+      const rect=target.getBoundingClientRect();
+      if(event.clientX>=rect.left&&event.clientX<=rect.right&&event.clientY>=rect.top&&event.clientY<=rect.bottom){
+        // Touch compatibility click may be a separate event dispatched
+        // after a rendered frame. Preserve the actual tap target until
+        // its native click, not merely pointerup. A bounded escape is
+        // solely for a suppressed click (e.g. a native context menu).
+        clearTouchWait();
+        operationTouchClickTimer=setTimeout(()=>{operationTouchClickTimer=null;schedule();},1000);
+      }
+    }
+    schedule();
+  };
+  for(const type of ['pointerup','pointercancel','lostpointercapture'])window.addEventListener(type,release,true);
+  window.addEventListener('click',()=>{
+    if(operationTouchClickTimer!==null){clearTouchWait();schedule();}
+  },true);
+  const reset=()=>{
+    operationActionPointers.clear();
+    clearTouchWait();
+    if(operationPresentationFrame!==null)cancelAnimationFrame(operationPresentationFrame);
+    flushOperationPresentation();
+  };
+  window.addEventListener('blur',reset);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)reset();});
+}
+let operationStartedAt=null,operationClockTimer=null;
+const operationCancellationTargets=new Set();
+// Native promise rejection handlers can settle after the restart itself. Keep
+// cancellation outcome separate from the in-flight restart flag.
+let operationCancellationStage=null;
+let operationCancellationFocus=null;
+let operationCancellationMissingCount=0;
+const recoveryControlByTarget={completeSurveyStatus:'runCompleteSurveyBtn',surveyBalanceSummary:'runSurveyBalanceBtn',
+  professionalSurveyStatus:'runProfessionalSurveyBtn',mappingStatus:'applyMappingBtn',metricGrid:'runCompareBtn',
+  obsSpillSummary:'runSpillsBtn',spillRunStatus:'runSpillsBtn',storageSummary:'runStorageBtn',healthBody:'runHealthBtn',
+  dwfSummary:'runDwfBtn',workspaceStatus:'downloadReportBtn',dtStatus:'runDetrimentBtn'};
+function recoveryRoute(){return JSON.stringify(window.__ICM_PRECISION_WORKBENCH__?.route?.()||null);}
+function recoveryOwnsFocus(){
+  const active=document.activeElement;
+  return !active||active===document.body||active.id==='globalOperationCancel'||active.id==='engineRetryBtn'||
+    active.id==='globalCancelAll'||active.id==='globalCancelKeep'||Boolean(active.closest?.('.operation-inline-retry'));
+}
+function focusLocalRecoveryAction(target,button){
+  const context=operationCancellationFocus;
+  if(!context||context.route!==recoveryRoute()||context.inlineFocused||!recoveryOwnsFocus()||!button?.getClientRects?.().length)return;
+  context.target=target;context.runId=recoveryControlByTarget[target]||null;context.inlineFocused=true;
+  button.focus();
+}
+function returnRecoveryFocus(context){
+  if(!context?.runId||context.route!==recoveryRoute()||!recoveryOwnsFocus())return;
+  const control=$(context.runId);if(control?.getClientRects?.().length&&!control.disabled)control.focus();
+}
+
+const operationRecoveryOwned=new Set(),operationRecoveryAria=new Map();
+// Recovery timestamps measure local elapsed time, not an engineering result.
+// No inferred percentage or target duration is exposed.
+let operationRecoveryTrace=null;
+function beginOperationRecovery(kind,total){
+  operationRecoveryTrace={kind,total,startedAt:performance.now(),phase:null,phases:[],sources:[],processed:0,restored:0};
+}
+function recoveryPhase(phase){
+  const trace=operationRecoveryTrace;if(!trace)return;
+  const now=performance.now();
+  if(trace.phase)trace.phases.push({phase:trace.phase,elapsed_ms:Math.max(0,now-trace.phaseStartedAt)});
+  trace.phase=phase;trace.phaseStartedAt=now;
+  presentRecoveryPhase();
+}
+function presentRecoveryPhase(){
+  const trace=operationRecoveryTrace;if(!trace)return;
+  const labels={terminate:'Stopping previous analysis',boot:'Restarting analysis worker',sources:'Restoring sources',interpretations:'Restoring interpretation settings'};
+  const detail=trace.phase==='sources'?trace.processed+' of '+trace.total+' sources processed · '+trace.restored+' restored':
+    trace.phase==='interpretations'?'Restoring engineer-assigned quantities and units.':'No partial calculation results are published.';
+  operationUpdate(labels[trace.phase]||'Restoring analysis worker',null,detail);
+}
+function recoverySourceDone(started,ok){
+  const trace=operationRecoveryTrace;if(!trace)return;
+  trace.processed+=1;if(ok)trace.restored+=1;
+  trace.sources.push({number:trace.processed,restored:ok,elapsed_ms:Math.max(0,performance.now()-started)});
+  presentRecoveryPhase();
+}
+function finishOperationRecovery(outcome){
+  const trace=operationRecoveryTrace;if(!trace)return;
+  const now=performance.now();
+  if(trace.phase)trace.phases.push({phase:trace.phase,elapsed_ms:Math.max(0,now-trace.phaseStartedAt)});
+  diagnostic.lastOperationRecovery={kind:trace.kind,outcome,total_sources:trace.total,processed:trace.processed,restored:trace.restored,
+    elapsed_ms:Math.max(0,now-trace.startedAt),phases:trace.phases,sources:trace.sources};
+  operationRecoveryTrace=null;
+}
+
+let operationCancellationElapsed='00:00';
+const operationJobNames={
+  boot:'Start analysis worker',addFile:'Restore source file',removeFile:'Remove source file',clear:'Clear analysis cache',
+  parse_source:'Read engineering source',parse_detriment_report:'Read detriment report',series_data:'Read time series',
+  series_point:'Read recorded sample',set_series_quantity:'Apply series interpretation',compare_series:'Compare observed and modelled series',
+  professional_survey_batch_result:'Assess complete survey',professional_flow_survey_result:'Assess selected monitor',
+  survey_volume_balance_result:'Calculate survey volume balance',survey_association_result:'Read survey association',
+  survey_verification_suitability:'Assess survey suitability',event_response_result:'Assess event response',
+  spill_result:'Calculate spills',monthly_spill_volume_result:'Calculate spill volume',storage_result:'Calculate storage',
+  network_spill_result:'Calculate network spills',network_common_spill_result:'Compare network spills',
+  circular_pipe_capacity:'Calculate pipe capacity',verification_matrix_event:'Calculate verification event',
+  verification_event_comparison:'Compare verification event',verification_revision_delta:'Compare verification revisions',
+  verification_calibration_diagnostics:'Review calibration diagnostics',validate_verification_snapshot:'Validate verification snapshot',
+  detriment_result:'Calculate detriment',detriment_scenario_batch:'Compare detriment scenarios',
+  compare_spill_scenarios:'Compare spill scenarios',compare_local_rain_gauges:'Compare rainfall gauges',
+  diagnostic_result:'Run engineering diagnostic',data_assessment:'Assess source data',dwf_scaled:'Calculate dry-weather baseline',
+  rainfall_event_scaled:'Assess rainfall events',rating_sources_result:'Fit rating curve',inspect_local_series:'Inspect source data',
+  review_monitor_channels:'Review monitor channels',review_spill_events:'Review spill events',read_derived_series_record:'Read derived series',
+  clear_cache:'Clear analysis cache',drop_cache:'Clear source cache'
+};
+function operationJobLabel(name){return operationJobNames[String(name)]||'Engineering calculation';}
+function operationQueueSummary(){const ready=[...state.files.values()].filter(item=>item.status==='ready').length;return ready+' ready '+(ready===1?'source':'sources')+' · '+engine.queue.length+' waiting';}
+function operationElapsed(){
+  const seconds=Math.max(0,Math.floor((performance.now()-(operationStartedAt??performance.now()))/1000));
+  return String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0');
+}
+function updateOperationClock(){
+  const el=document.getElementById('globalOperationElapsed');
+  if(el)el.textContent='Elapsed '+operationElapsed();
+}
+function operationRecoveryControls(){
+  const ids=['applyMappingBtn','refreshGraphBtn','runCompareBtn','runSpillsBtn','runStorageBtn','runCompleteSurveyBtn','runProfessionalSurveyBtn','runSurveyBalanceBtn','surveyMonthlyPdfBtn','runDetrimentBtn','downloadReportBtn','downloadFourPeriodBtn'];
+  return ids.map(id=>$(id)).filter(el=>el&&'disabled' in el);
+}
+function lockOperationRecoveryControls(){
+  document.body?.classList?.add('operation-restoring');
+  for(const el of operationRecoveryControls()){
+    if(!operationRecoveryAria.has(el))operationRecoveryAria.set(el,el.getAttribute('aria-disabled'));
+    el.setAttribute('aria-disabled','true');
+    if(!el.disabled){el.disabled=true;operationRecoveryOwned.add(el);}
+  }
+}
+// Route-specific finally blocks may otherwise re-enable their run control while
+// the authoritative worker is still loading/replaying sources.
+function finishNativeRunControl(el){
+  if(!el)return;
+  if(cancellingOperation||document.body?.classList?.contains('operation-restoring')){
+    el.disabled=true;operationRecoveryOwned.add(el);
+    if(!operationRecoveryAria.has(el))operationRecoveryAria.set(el,el.getAttribute('aria-disabled'));
+    el.setAttribute('aria-disabled','true');
+  }else el.disabled=false;
+}
+function releaseOperationRecoveryControls(){
+  document.body?.classList?.remove('operation-restoring');
+  for(const [el,prior] of operationRecoveryAria){
+    if(prior===null)el.removeAttribute('aria-disabled');else el.setAttribute('aria-disabled',prior);
+    if(el.isConnected&&operationRecoveryOwned.has(el))el.disabled=false;
+  }
+  operationRecoveryAria.clear();operationRecoveryOwned.clear();
+  window.__ICM_WORKBENCH__?.workflow26?.render?.();
+}
+function cancellationScope(){
+  const queue=engine.queueSnapshot();
+  const imports=[...state.files.values()].filter(item=>TRANSIENT_SOURCE_STATUSES.has(item.status)).map(item=>item.id);
+  return {running:queue.running?.id||null,waiting:queue.waiting.map(job=>job.id),imports};
+}
+function requestCancelOperation(){
+  if(cancellingOperation)return;
+  let dialog=$('globalCancelDialog');
+  if(!dialog){
+    dialog=document.createElement('dialog');dialog.id='globalCancelDialog';dialog.className='operation-cancel-sheet';
+    dialog.setAttribute('aria-labelledby','globalCancelTitle');dialog.setAttribute('aria-describedby','globalCancelScope globalCancelConsequence');
+    dialog.innerHTML='<h2 id="globalCancelTitle">Cancel running and queued analysis</h2><p id="globalCancelScope"></p><p id="globalCancelConsequence">All running and queued native analysis will stop. Pending source imports will be removed and can be re-added later. The worker restarts and restores ready sources; this may take a minute or longer. No partial results are kept. Previous results stay Current only if their inputs are unchanged; otherwise they are Stale.</p><p id="globalCancelChanged" role="status"></p><div class="actions"><button class="btn" type="button" id="globalCancelKeep" autofocus>Keep running</button><button class="btn" type="button" id="globalCancelAll">Cancel all</button></div>';
+    document.body.appendChild(dialog);
+    dialog.querySelector('#globalCancelKeep').onclick=()=>dialog.close();
+    dialog.addEventListener('close',()=>{const button=$('globalOperationCancel');if(button&&button.getClientRects().length&&!button.disabled)button.focus({preventScroll:true});});
+  }
+  const refresh=()=>{
+    const scope=cancellationScope();
+    dialog.dataset.scope=JSON.stringify(scope);
+    $('globalCancelScope').textContent=(scope.running?'1 running':'0 running')+' · '+scope.waiting.length+' waiting · '+scope.imports.length+' pending source import'+(scope.imports.length===1?'':'s');
+  };
+  refresh();$('globalCancelChanged').textContent='';
+  dialog.querySelector('#globalCancelAll').onclick=()=>{
+    if(dialog.dataset.scope!==JSON.stringify(cancellationScope())){
+      refresh();$('globalCancelChanged').textContent='Work has changed. Review the revised scope before cancelling.';return;
+    }
+    dialog.close();void cancelCurrentOperation();
+  };
+  if(!dialog.open)dialog.showModal();
+  $('globalCancelKeep').focus({preventScroll:true});
+}
+function hideOperationPresentation(){
+  // Once all guarded work and the native queue have settled, do not let a
+  // future background worker restart inherit this cancellation outcome.
+  if(operationCancellationStage==='ready')operationCancellationStage=null;
+  document.body?.classList?.remove('operation-busy');
+  if(operationClockTimer!==null){window.clearInterval?.(operationClockTimer);operationClockTimer=null;}
+  operationStartedAt=null;
+  if($('globalCancelDialog')?.open)$('globalCancelDialog').close();
+  presentOperationStatus(()=>{
+    const root=document.getElementById('globalOperation');if(root)root.hidden=true;
+  });
+}
+
 function operationLabel(target){
   const labels={
     poolSummary:'Loading and parsing source data',
@@ -265,11 +513,14 @@ function ensureOperationOverlay(){
   root.id='globalOperation';
   root.className='global-operation';
   root.hidden=true;
-  root.setAttribute('role','status');
-  root.setAttribute('aria-live','polite');
-  root.innerHTML='<div class="global-operation-card"><span class="global-operation-spinner" aria-hidden="true"></span><div class="global-operation-copy"><strong id="globalOperationTitle">Processing…</strong><span id="globalOperationDetail">Please wait while the current operation completes.</span><div class="global-operation-track"><span id="globalOperationBar"></span></div><details class="operation-tasks"><summary>Process queue</summary><div id="operationQueue" role="list"></div></details></div><button type="button" class="btn quiet global-operation-cancel" id="globalOperationCancel">Cancel running</button></div>';
-  document.body.appendChild(root);
-  root.querySelector('#globalOperationCancel')?.addEventListener('click',()=>cancelCurrentOperation());
+  root.innerHTML='<div class="global-operation-card"><span class="global-operation-spinner" aria-hidden="true"></span><div class="global-operation-copy"><div class="global-operation-heading"><strong id="globalOperationTitle" role="status">Processing…</strong><span id="globalOperationElapsed" aria-hidden="true">Elapsed 00:00</span></div><span id="globalOperationDetail">Please wait while the current operation completes.</span><div class="global-operation-track"><span id="globalOperationBar"></span></div><details class="operation-tasks"><summary>Process queue</summary><div id="operationQueue" role="list"></div></details></div><button type="button" class="btn quiet global-operation-cancel" id="globalOperationCancel">Cancel running</button></div>';
+  // Keep progress in the existing sticky shell header, rather than
+  // veiling the engineering canvas. The body fallback is only for the
+  // startup shell if the header is not present.
+  const header=document.querySelector('.topbar');
+  if(header)root.classList.add('global-operation-inline');
+  (header||document.body).appendChild(root);
+  root.querySelector('#globalOperationCancel')?.addEventListener('click',requestCancelOperation);
   root.querySelector('#operationQueue')?.addEventListener('click',event=>{
     const button=event.target.closest('[data-prioritise-job]');
     if(button)engine.prioritise(button.dataset.prioritiseJob);
@@ -278,24 +529,31 @@ function ensureOperationOverlay(){
   });
   return root;
 }
-function operationUpdate(title,progress=null,detail='Please wait before starting another operation.'){
+function operationUpdate(title,progress=null,detail='Please wait before starting another operation.',queueSummary=false){
   const root=ensureOperationOverlay();
-  root.hidden=false;
   document.body.classList.add('operation-busy');
-  const titleEl=document.getElementById('globalOperationTitle');
-  const detailEl=document.getElementById('globalOperationDetail');
-  const bar=document.getElementById('globalOperationBar');
-  if(titleEl)titleEl.textContent=title||'Processing…';
-  if(detailEl)detailEl.textContent=detail||'Please wait before starting another operation.';
-  if(bar){
-    if(progress===null||progress===undefined||!Number.isFinite(Number(progress))){
-      bar.classList.add('indeterminate');
-      bar.style.width='38%';
-    }else{
-      bar.classList.remove('indeterminate');
-      bar.style.width=`${Math.max(0,Math.min(100,Number(progress)))}%`;
+  if(operationStartedAt===null){operationStartedAt=performance.now();if(typeof window.setInterval==='function')operationClockTimer=window.setInterval(updateOperationClock,1000);}
+  presentOperationStatus(()=>{
+    updateOperationClock();
+    root.hidden=false;
+    const titleEl=document.getElementById('globalOperationTitle');
+    const detailEl=document.getElementById('globalOperationDetail');
+    const bar=document.getElementById('globalOperationBar');
+    if(titleEl)titleEl.textContent=title||'Processing…';
+    if(detailEl){
+      detailEl.dataset.queueSummary=queueSummary?'1':'0';
+      detailEl.textContent=queueSummary?operationQueueSummary():detail||'Please wait before starting another operation.';
     }
-  }
+    if(bar){
+      if(progress===null||progress===undefined||!Number.isFinite(Number(progress))){
+        bar.classList.add('indeterminate');
+        bar.style.width='38%';
+      }else{
+        bar.classList.remove('indeterminate');
+        bar.style.width=`${Math.max(0,Math.min(100,Number(progress)))}%`;
+      }
+    }
+  });
 }
 function operationBegin(target){
   operationDepth+=1;
@@ -304,10 +562,8 @@ function operationBegin(target){
 function operationEnd(){
   operationDepth=Math.max(0,operationDepth-1);
   if(operationDepth)return;
-  if(engine?.active){operationUpdate('Running '+engine.active.label,null,'Open Process queue to see waiting work.');return;}
-  const root=document.getElementById('globalOperation');
-  if(root)root.hidden=true;
-  document.body.classList.remove('operation-busy');
+  if(engine?.active){operationUpdate(operationJobLabel(engine.active.label),null,'',true);return;}
+  hideOperationPresentation();
 }
 async function operationPaint(){await new Promise(resolve=>requestAnimationFrame(()=>resolve()));}
 function conciseErrorMessage(error){
@@ -320,14 +576,36 @@ function conciseErrorMessage(error){
   }
   return message.length>900?message.slice(0,897)+'…':message;
 }
+function operationPriorResultState(target){
+  const wb=window.__ICM_WORKBENCH__,survey=wb?.survey;
+  if(target==='completeSurveyStatus'&&survey)return !survey.batch?'No previous assessment.':wb.surveyFresh('complete')?'Previous assessment remains Current.':'Previous assessment is Stale.';
+  if(target==='surveyBalanceSummary'&&survey)return !survey.balance?'No previous balance.':wb.surveyFresh('balance')?'Previous balance remains Current.':'Previous balance is Stale.';
+  return 'Check the existing result state before exporting.';
+}
+function operationCancelledStatus(target,stage){
+  const el=$(target);if(!el)return;
+  const text=stage==='restoring'?'Run cancelled. Restoring the analysis worker; no new results.':
+    stage==='failed'?(operationCancellationMissingCount?'Run cancelled. Worker ready, but '+operationCancellationMissingCount+' source(s) not restored. No new results.':'Run cancelled. Worker recovery failed. No new results.'):
+    'Run cancelled after '+operationCancellationElapsed+'. No new results. '+operationPriorResultState(target);
+  if(stage==='failed'){
+    el.innerHTML='<div class="operation-cancelled operation-failure"><span role="alert">'+esc(text)+'</span><button type="button" class="btn operation-inline-retry">Retry Python</button></div>';
+    const retry=el.querySelector?.('.operation-inline-retry');
+    if(retry){retry.onclick=recoverAuthoritativeEngine;focusLocalRecoveryAction(target,retry);}
+  }else el.innerHTML='<div class="operation-cancelled" role="status">'+esc(text)+'</div>';
+}
 const showError=(target,message)=>{
   const raw=String(message?.message??message??'Operation failed.');
+  if(operationCancellationStage&&raw.includes('Operation cancelled; analysis worker is restarting')){
+    if(operationCancellationStage!=='ready')operationCancellationTargets.add(target);
+    operationCancelledStatus(target,operationCancellationStage);return;
+  }
   const display=conciseErrorMessage(message);
-  const el=$(target);if(el)el.innerHTML=`<div class="privacy-note audit-bad"><strong>Operation failed:</strong> ${esc(display)}</div>`;
+  const el=$(target);if(el)el.innerHTML=`<div class="operation-failure" role="alert"><strong>Operation failed:</strong> ${esc(display)}</div>`;
   diagnostic.errors.push({time:new Date().toISOString(),target,message:raw,display_message:display});
   console.error(raw);
 };
 async function guarded(target,fn){
+  if(cancellingOperation||document.body?.classList?.contains('operation-restoring'))return null;
   operationBegin(target);
   try{
     await operationPaint();
@@ -410,15 +688,18 @@ class BrowserPythonEngine {
   _independent(job){return job?.message?.type==='call'&&!['parse_source','set_series_quantity','clear_cache','drop_cache'].includes(job.message.name);}
   _renderQueue(){
     diagnostic.processQueue=this.queueSnapshot();
-    if(this.active&&operationDepth===0&&typeof document.createElement==='function')operationUpdate('Running '+this.active.label,null,'Open Process queue to prioritise waiting work.');
+    if(this.active&&operationDepth===0&&typeof document.createElement==='function')operationUpdate(operationJobLabel(this.active.label),null,'',true);
     if(!this.active&&!this.queue.length&&operationDepth===0){
-      const root=document.getElementById('globalOperation');if(root)root.hidden=true;
-      document.body?.classList?.remove('operation-busy');
+      hideOperationPresentation();
     }
-    const el=document.getElementById('operationQueue');
-    if(el)el.innerHTML=(this.active?'<div role="listitem">Running: '+esc(this.active.label)+'</div>':'')+
-      this.queue.map(job=>'<div role="listitem">Waiting: '+esc(job.label)+
-        (this._independent(job)?' <button type="button" class="btn quiet" data-prioritise-job="'+esc(job.id)+'">Run next</button> <button type="button" class="btn quiet" data-cancel-job="'+esc(job.id)+'">Cancel</button>':' · required preparation')+'</div>').join('')||'<div>No pending calculations.</div>';
+    presentOperationQueue(()=>{
+      const detail=document.getElementById('globalOperationDetail');
+      if(detail?.dataset.queueSummary==='1')detail.textContent=operationQueueSummary();
+      const el=document.getElementById('operationQueue');
+      if(el)el.innerHTML=(this.active?'<div role="listitem">Running: '+esc(operationJobLabel(this.active.label))+'</div>':'')+
+        this.queue.map(job=>'<div role="listitem">Waiting: '+esc(operationJobLabel(job.label))+
+          (this._independent(job)?' <button type="button" class="btn quiet" data-prioritise-job="'+esc(job.id)+'">Run next</button> <button type="button" class="btn quiet" data-cancel-job="'+esc(job.id)+'">Cancel</button>':' · required preparation')+'</div>').join('')||'<div>No pending calculations.</div>';
+    });
   }
   prioritise(id){
     const job=this.queue.find(item=>item.id===id);
@@ -462,7 +743,9 @@ class BrowserPythonEngine {
     if(message.type==='progress'){
       diagnostic.worker={stage:message.stage,progress:message.percent,detail:message.detail,time:new Date().toISOString()};
       if(operationDepth>0&&message.stage!=='Analysis complete'){
-        operationUpdate(message.stage,message.percent,message.detail||'Engineering calculation is running off the UI thread.');
+        if(operationRecoveryTrace)presentRecoveryPhase();
+        else if(message.stage==='Running analysis')operationUpdate(operationJobLabel(this.active?.label||message.detail),null,'',true);
+        else operationUpdate(message.stage,message.percent,message.detail||'Engineering calculation is running off the UI thread.');
       }
       return;
     }
@@ -519,13 +802,20 @@ class BrowserPythonEngine {
     return this._request('call',{name,args,module},[],priority==='background'?0:20,name);
   }
   async clear(){if(this.ready)return this._request('clear');return true;}
-  async restart(items=[]){
+  async restart(items=[],progress=null){
+    progress?.phase('terminate');
     this.terminate('Operation cancelled; analysis worker is restarting.');
+    progress?.phase('boot');
     const info=await this.boot();
+    if(items.length)progress?.phase('sources');
     for(const item of items){
       if(!item?.file||item.status!=='ready')continue;
-      const bytes=new Uint8Array(await item.file.arrayBuffer());
-      await this.addFile(item,bytes);
+      const started=performance.now();
+      try{
+        const bytes=new Uint8Array(await item.file.arrayBuffer());
+        await this.addFile(item,bytes);
+        progress?.sourceDone(started,true);
+      }catch(error){progress?.sourceDone(started,false);throw error;}
     }
     return info;
   }
@@ -593,36 +883,62 @@ async function restoreSeriesInterpretations(){
 }
 async function recoverAuthoritativeEngine(){
   if(engineRecoveryPromise)return engineRecoveryPromise;
+  const recoveryFocus=operationCancellationStage==='failed'&&recoveryOwnsFocus()?operationCancellationFocus:null;
+  if(recoveryFocus)recoveryFocus.inlineFocused=false;
+  operationCancellationMissingCount=0;
   // Keep file objects, IDs, mappings and saved interpretations. A failed boot
   // can leave display-only or waiting sources as well as authoritative files.
   sourceImportEpoch+=1;
-  const items=[...state.files.values()].filter(item=>item.file&&(item.status==='ready'||item.status==='preview-only'||TRANSIENT_SOURCE_STATUSES.has(item.status)||item.advancedUnavailable));
+  if(operationCancellationStage==='failed'){
+    operationCancellationStage='restoring';
+    for(const target of operationCancellationTargets)operationCancelledStatus(target,'restoring');
+  }
+  const items=[...state.files.values()].filter(item=>item.file&&(item.status==='ready'||item.status==='preview-only'||TRANSIENT_SOURCE_STATUSES.has(item.status)||item.advancedUnavailable||item.recoveryFailed));
   for(const item of items)item.status='restoring';
   operationDepth+=1;setEngineStatus('Reloading Python…','booting');
   operationUpdate('Reloading Python',null,'Restoring uploaded sources and interpretation settings.');
+  beginOperationRecovery('manual-retry',items.length);
   const work=(async()=>{
-    const info=await engine.restart();
+    const info=await engine.restart([],{phase:recoveryPhase,sourceDone:recoverySourceDone});
+    recoveryPhase('sources');
     let failedSources=0;
     for(const item of items){
       if(state.files.get(item.id)!==item)continue;
+      const started=performance.now();
       try{
         await engine.addFile(item);
         item.parsed=item.reportKind?await engine.call('parse_detriment_report',{path:item.virtualPath,report_kind:item.reportKind},'advanced_bridge'):await engine.call('parse_source',{path:item.virtualPath});
-        item.status='ready';item.error=null;item.advancedUnavailable=false;item._buffer=null;
-      }catch(error){item.status='error';item.error=String(error?.message||error);item.advancedUnavailable=!engine.ready;failedSources+=1;}
+        item.status='ready';item.error=null;item.advancedUnavailable=false;item.recoveryFailed=false;item._buffer=null;
+        recoverySourceDone(started,true);
+      }catch(error){item.status='error';item.error=String(error?.message||error);item.advancedUnavailable=!engine.ready;item.recoveryFailed=true;failedSources+=1;recoverySourceDone(started,false);}
     }
     if(!engine.ready)throw new Error('Python worker failed while restoring sources. Retry again.');
+    recoveryPhase('interpretations');
     await restoreSeriesInterpretations();
+    finishOperationRecovery(failedSources?'partial':'ready');
     diagnostic.status='ready';diagnostic.engineReadyAt=performance.now();
-    setEngineStatus('Advanced analysis ready · authoritative Python engine','ready');
-    renderPool();renderSeriesOptions();notifySourcePoolChanged('engine-recovered');
+    releaseOperationRecoveryControls();
+    if(failedSources)setEngineStatus('Analysis worker ready — some sources not restored','error',failedSources+' source(s) could not be restored. Inspect the source errors; Retry Python will retry the same local sources.');
+    else setEngineStatus('Advanced analysis ready · authoritative Python engine','ready');
+    renderPool();renderSeriesOptions();notifySourcePoolChanged(failedSources?'engine-recovery-partial':'engine-recovered');
+    if(operationCancellationStage==='restoring'){
+      operationCancellationStage=failedSources?'failed':'ready';
+      operationCancellationMissingCount=failedSources;
+      for(const target of operationCancellationTargets)operationCancelledStatus(target,operationCancellationStage);
+      if(!failedSources)operationCancellationTargets.clear();
+    }
     if(failedSources)$('poolSummary').textContent+=` · ${failedSources} source(s) could not be restored; inspect source errors.`;
+    if(!failedSources)returnRecoveryFocus(recoveryFocus);
     return info;
   })();
   engineBootPromise=work;
   engineRecoveryPromise=work.catch(error=>{
-    engineBootPromise=null;diagnostic.status='failed';
-    setEngineStatus('Engine restart failed: '+String(error?.message||error),'error');
+    engineBootPromise=null;diagnostic.status='failed';finishOperationRecovery('failed');
+    if(operationCancellationStage==='restoring'){
+      operationCancellationStage='failed';
+      for(const target of operationCancellationTargets)operationCancelledStatus(target,'failed');
+    }
+    setEngineStatus('Engine restart failed — sources not yet restored','error',String(error?.message||error));
     diagnostic.errors.push({time:new Date().toISOString(),target:'engine-recovery',message:String(error?.message||error)});
     return null;
   }).finally(()=>{engineRecoveryPromise=null;operationEnd();});
@@ -631,22 +947,35 @@ async function recoverAuthoritativeEngine(){
 let cancellingOperation=false;
 async function cancelCurrentOperation(){
   if(cancellingOperation)return;
+  operationCancellationElapsed=operationElapsed();
+  operationCancellationTargets.clear();
+  operationCancellationFocus={route:recoveryRoute(),target:null,runId:null,inlineFocused:false};
+  operationCancellationMissingCount=0;
+  operationCancellationStage='restoring';
   cancellingOperation=true;
+  lockOperationRecoveryControls();
   operationDepth+=1;
   const button=document.getElementById('globalOperationCancel');
   if(button)button.disabled=true;
   operationUpdate('Cancelling operation…',null,'Restarting the isolated analysis worker and restoring authoritative-ready source files.');
   const droppedPending=invalidatePendingSourceImports();
   try{
-    const readyItems=[...state.files.values()].filter(item=>item.status==='ready');
-    const restartPromise=engine.restart(readyItems).then(async info=>{
+    const readyItems=[...state.files.values()].filter(item=>item.status==='ready'&&item.file);
+    beginOperationRecovery('cancel',readyItems.length);
+    const restartPromise=engine.restart(readyItems,{phase:recoveryPhase,sourceDone:recoverySourceDone}).then(async info=>{
+      recoveryPhase('interpretations');
       await restoreSeriesInterpretations();
+      finishOperationRecovery('ready');
       return info;
     });
     engineBootPromise=restartPromise;
     const info=await restartPromise;
     diagnostic.status='ready';
     diagnostic.engineReadyAt=performance.now();
+    releaseOperationRecoveryControls();
+    operationCancellationStage='ready';
+    for(const target of operationCancellationTargets)operationCancelledStatus(target,'ready');
+    operationCancellationTargets.clear();
     setEngineStatus('Reference Python worker ready · files remain local','ready');
     if($('footerBuild'))$('footerBuild').textContent=`Reference engine: Python via Pyodide 0.29.4 Web Worker · ${Number(info?.manifestCount||0)} modules · FastPath preview worker`;
     if(droppedPending){
@@ -656,9 +985,11 @@ async function cancelCurrentOperation(){
     }
   }catch(err){
     engineBootPromise=null;
-    diagnostic.status='failed';
+    diagnostic.status='failed';finishOperationRecovery('failed');
     diagnostic.errors.push({time:new Date().toISOString(),target:'analysis-worker-restart',message:String(err?.message||err)});
-    setEngineStatus(`Engine restart failed: ${err?.message||err}`,'error');
+    operationCancellationStage='failed';
+    setEngineStatus('Engine restart failed — sources not yet restored','error',String(err?.message||err));
+    for(const target of operationCancellationTargets)operationCancelledStatus(target,'failed');
   }finally{
     cancellingOperation=false;
     if(button)button.disabled=false;
@@ -675,7 +1006,7 @@ function allSeries(){
   if(registry){
     const rows=registry.listSeries().map(series=>{
       const item=state.files.get(series.sourceId);
-      return item?{item,col:series.column,key:series.key,label:series.label,quantity:series.quantity,unit:series.unit,role:series.role,assetId:series.assetId}:null;
+      return item?{item,col:series.column,key:series.key,label:item.nameCollision?seriesLabel(item,series.column):series.label,quantity:series.quantity,unit:series.unit,role:series.role,assetId:series.assetId}:null;
     }).filter(Boolean);
     if(rows.length)return rows;
   }
@@ -704,7 +1035,7 @@ function sourcePickerSeries(all,preferredKeys=[]){
     const names={flow:'Flow',depth:'Depth',level:'Level',velocity:'Velocity'};
     const quantities=[...new Set(channels.map(channel=>channel.quantity))];
     const caption=['flow','depth','level','velocity'].filter(quantity=>quantities.includes(quantity)).map(quantity=>names[quantity]).join(' / ');
-    out.push({...selected,label:series.item.displayName+' · FDV ('+caption+')'});
+    out.push({...selected,label:sourceDisplayLabel(series.item)+' · FDV ('+caption+')'});
   }
   return out;
 }
@@ -1068,20 +1399,39 @@ async function ingestFiles(files){
     operationUpdate('Preparing sources',Math.round(index/list.length*45),`${index+1}/${list.length}: reading and previewing ${list[index].name}`);
     if(!importIsCurrent())return;
     const file=list[index],displayName=file.webkitRelativePath||file._relativePath||file.name;
-    if([...state.files.values()].some(x=>x.displayName===displayName&&x.file.size===file.size&&x.file.lastModified===file.lastModified))continue;
     await operationPaint();
     if(!importIsCurrent())return;
     const id=crypto.randomUUID(),item={
       id:id,file:file,displayName:displayName,virtualPath:'/data/'+id+'_'+safeName(file.name),status:'reading',parsed:null,preview:null,
       hash:null,error:null,loadSeconds:null,fastpathTiming:{t0:performance.now()}
     };
-    state.files.set(id,item);sourcePoolChanged=true;renderPool();
+    state.files.set(id,item);renderPool();
     try{
       const buffer=await file.arrayBuffer();
       if(!itemIsCurrent(item))return;
       item.fastpathTiming.t1=performance.now();item._buffer=buffer;
-      const hashPromise=sha256Bytes(buffer);
+      item.hash=await sha256Bytes(buffer);
+      if(!itemIsCurrent(item))return;
+      const sameBytes=[...state.files.values()].filter(x=>x!==item&&x.hash===item.hash&&x.status!=='error'&&x.status!=='preview-only');
+      const exactRepeat=sameBytes.find(x=>x.displayName===displayName);
+      if(exactRepeat){
+        exactRepeat.duplicateImportCount=(exactRepeat.duplicateImportCount||0)+1;
+        state.files.delete(item.id);item._buffer=null;renderPool();
+        continue;
+      }
       item.reportKind=window.ICMDetriment?.reportKind(file,buffer)||null;
+      const canonical=sameBytes.find(x=>x.status==='ready'||TRANSIENT_SOURCE_STATUSES.has(x.status));
+      if(canonical){
+        item.duplicateOf={display_name:canonical.displayName,sha256:canonical.hash};
+        item.status='duplicate';item._buffer=null;recordFastPath(item);renderPool();
+        continue;
+      }
+      for(const existing of state.files.values()){
+        if(existing!==item&&existing.displayName===displayName&&existing.hash&&existing.hash!==item.hash){
+          item.nameCollision=true;existing.nameCollision=true;
+        }
+      }
+      sourcePoolChanged=true;
       const lower=file.name.toLowerCase(),previewEligible=!item.reportKind&&(lower.endsWith('.fdv')||lower.endsWith('.fdv.txt')||lower.endsWith('.csv')||lower.endsWith('.hyd'));
       if(previewEligible){
         try{
@@ -1127,14 +1477,12 @@ async function ingestFiles(files){
         item.status='waiting-engine';
         if(item.preview&&item.preview.error)item.previewWarning=item.preview.error;
       }
-      // A full-file SHA-256 is required for provenance, but preview painting
-      // does not depend on it. Complete the digest before authoritative handoff.
-      item.hash=await hashPromise;
-      if(!itemIsCurrent(item))return;
+      // Exact byte identity has already been resolved before preview or
+      // authoritative handoff. Duplicate aliases never enter the worker.
       pending.push(item);recordFastPath(item);renderPool();
     }catch(err){
       if(!itemIsCurrent(item))return;
-      item.status='error';item.error=String(err&&err.message||err);
+      sourcePoolChanged=true;item.status='error';item.error=String(err&&err.message||err);
       diagnostic.errors.push({time:new Date().toISOString(),target:'source-fastpath',message:item.error,file:displayName});
       renderPool();
     }
@@ -1167,33 +1515,7 @@ async function ingestFiles(files){
     if(item.status==='error')continue;
     item.status='validating';renderPool();await operationPaint();
     if(!itemIsCurrent(item))continue;
-    const started=performance.now();
-    try{
-      const bytes=new Uint8Array(item._buffer);
-      await engine.addFile(item,bytes);
-      if(!itemIsCurrent(item))continue;
-      item._buffer=null;
-      const parsed=item.reportKind?await engine.call('parse_detriment_report',{path:item.virtualPath,report_kind:item.reportKind},'advanced_bridge'):await engine.call('parse_source',{path:item.virtualPath});
-      if(!itemIsCurrent(item))continue;
-      item.parsed=parsed;
-      item.fastpathTiming.t6=performance.now();
-      item.status='ready';
-      item.fastpathReconciliation=reconcileFastPath(item);
-      if(item.fastpathReconciliation.status==='mismatch'){
-        diagnostic.errors.push({time:new Date().toISOString(),target:'fastpath-reconciliation',message:'FastPath preview differed from authoritative parse.',file:item.displayName,detail:item.fastpathReconciliation});
-      }
-      if(item.parsed?.metadata?.source_kind!=='detriment_report')window.ICMProjectRegistry?.registerSource(item);
-    }catch(err){
-      if(itemIsCurrent(item)){
-        item.status='error';item.error=String(err&&err.message||err);
-        diagnostic.errors.push({time:new Date().toISOString(),target:'source-pool',message:item.error,file:item.displayName});
-      }
-    }finally{
-      if(itemIsCurrent(item)){
-        item.loadSeconds=(performance.now()-started)/1000;
-        recordFastPath(item);renderPool();renderSeriesOptions();
-      }
-    }
+    await validateImportedSource(item,itemIsCurrent);
   }
   if(!importIsCurrent())return;
   // Publish the completed source-pool transaction before any slower graph handoff.
@@ -1204,6 +1526,68 @@ async function ingestFiles(files){
   if(active&&active.status==='ready')await handoffFastPath(active);
   if(engineInfo&&$('poolSummary'))renderPool();
 }
+async function validateImportedSource(item,itemIsCurrent){
+  const started=performance.now();
+  try{
+    const bytes=new Uint8Array(item._buffer);
+    await engine.addFile(item,bytes);
+    if(!itemIsCurrent(item))return false;
+    item._buffer=null;
+    const parsed=item.reportKind?await engine.call('parse_detriment_report',{path:item.virtualPath,report_kind:item.reportKind},'advanced_bridge'):await engine.call('parse_source',{path:item.virtualPath});
+    if(!itemIsCurrent(item))return false;
+    item.parsed=parsed;
+    item.fastpathTiming.t6=performance.now();
+    item.status='ready';
+    item.fastpathReconciliation=reconcileFastPath(item);
+    if(item.fastpathReconciliation.status==='mismatch'){
+      diagnostic.errors.push({time:new Date().toISOString(),target:'fastpath-reconciliation',message:'FastPath preview differed from authoritative parse.',file:item.displayName,detail:item.fastpathReconciliation});
+    }
+    if(item.parsed?.metadata?.source_kind!=='detriment_report')window.ICMProjectRegistry?.registerSource(item);
+  }catch(err){
+    if(itemIsCurrent(item)){
+      item.status='error';item.error=String(err&&err.message||err);
+      diagnostic.errors.push({time:new Date().toISOString(),target:'source-pool',message:item.error,file:item.displayName});
+    }
+  }finally{
+    if(itemIsCurrent(item)){
+      item.loadSeconds=(performance.now()-started)/1000;
+      recordFastPath(item);renderPool();renderSeriesOptions();
+    }
+  }
+}
+
+async function declareDistinctSource(sourceId,reason){
+  const item=state.files.get(sourceId),note=String(reason||'').trim();
+  if(!item||item.status!=='duplicate')return false;
+  if(!note||note.length>1000)throw new Error('Record the distinct engineering source context (1–1000 characters).');
+  const epoch=sourceImportEpoch;
+  const current=x=>epoch===sourceImportEpoch&&state.files.get(x.id)===x;
+  item.status='reading';renderPool();
+  try{
+    const buffer=await item.file.arrayBuffer();
+    if(!current(item))return false;
+    const hash=await sha256Bytes(buffer);
+    if(!current(item))return false;
+    if(hash!==item.hash)throw new Error('The source bytes changed; remove and re-import before declaring a distinct source.');
+    item._buffer=buffer;
+    item.duplicateReview={kind:'distinct-source-declaration-v1',reviewed_at:new Date().toISOString(),sha256:hash,
+      display_name:item.displayName,duplicate_of:{...item.duplicateOf},reason:note};
+    item.status='waiting-engine';renderPool();
+    await ensureEngineBoot();
+    if(!current(item))return false;
+    item.status='validating';renderPool();
+    await validateImportedSource(item,current);
+    if(current(item)&&item.status==='ready')notifySourcePoolChanged('duplicate-declared');
+    return current(item)&&item.status==='ready';
+  }catch(error){
+    if(current(item)){
+      item.status='duplicate';item._buffer=null;item.duplicateReview=null;
+      item.error=String(error?.message||error);renderPool();
+    }
+    throw error;
+  }
+}
+
 function sourceKeyBelongsTo(key,sourceId){
   if(!key||!sourceId)return false;
   const [id]=parseSourceKey(key);
@@ -1224,6 +1608,11 @@ async function removeSourceById(sourceId){
   const item=state.files.get(sourceId);
   if(!item)return false;
   if(TRANSIENT_SOURCE_STATUSES.has(item.status))throw new Error('Wait for '+item.displayName+' to finish importing before removing it.');
+  if(item.status==='duplicate'){
+    state.files.delete(sourceId);renderPool();
+    if($('mappingStatus'))$('mappingStatus').textContent='Excluded duplicate removed. Existing calculations and source mappings are unchanged.';
+    return true;
+  }
 
   syncExclusionsFromEditor();
   const observedRemoved=sourceKeyBelongsTo(state.mapping.observed,sourceId);
@@ -1261,7 +1650,7 @@ async function removeSourceById(sourceId){
     window.ICMFastPath?.clear?.();
   }
   try{
-    await engine.removeFile(item.virtualPath);
+    if(item.status!=='duplicate')await engine.removeFile(item.virtualPath);
   }catch(error){
     diagnostic.errors.push({time:new Date().toISOString(),target:'source-remove-worker',message:String(error?.message||error),file:item.displayName});
   }
@@ -1334,26 +1723,120 @@ async function removeSourceById(sourceId){
 }
 
 function renderPool(){
+  // Imports/engine callbacks can rebuild the pool while an engineer is
+  // reviewing an unrelated duplicate. Preserve transient UI drafts by exact
+  // source identity only; reopening or retaining a draft is not declaration.
+  const poolBody=$('poolBody'),active=document.activeElement;
+  const duplicateDrafts=new Map();
+  for(const row of poolBody.querySelectorAll('[data-source-id]')){
+    const field=row.querySelector('[data-duplicate-reason]');
+    const review=row.querySelector('.source-duplicate-review');
+    if(!field||!review)continue;
+    const focus=active===field?'input':active===review.querySelector('summary')?'summary':active===review.querySelector('[data-source-declare]')?'declare':null;
+    duplicateDrafts.set(row.dataset.sourceId,{open:review.open,value:field.value,focus,
+      selectionStart:field.selectionStart,selectionEnd:field.selectionEnd,selectionDirection:field.selectionDirection,
+      message:row.querySelector('[data-duplicate-message]')?.textContent||''});
+  }
   const items=[...state.files.values()],ready=items.filter(x=>x.status==='ready').length,preview=items.filter(x=>['preview-ready','validating','preview-only'].includes(x.status)&&x.preview&&x.preview.eligible).length;
-  $('poolSummary').textContent=items.length?items.length+' file(s) in the source pool · '+ready+' parsed successfully'+(preview?' · '+preview+' preview-ready/validating':'')+'.':'No files loaded.';
-  $('poolBody').innerHTML=items.map(item=>{
+  const duplicates=items.filter(x=>x.status==='duplicate').length,repeats=items.reduce((n,x)=>n+(x.duplicateImportCount||0),0);
+  $('poolSummary').textContent=items.length?items.length+' file(s) in the source pool · '+ready+' parsed successfully'+(preview?' · '+preview+' preview-ready/validating':'')+
+    (duplicates?' · '+duplicates+' exact duplicate(s) excluded':'')+(repeats?' · '+repeats+' identical re-import(s) skipped':'')+'.':'No files loaded.';
+  poolBody.innerHTML=items.map(item=>{
     const p=item.parsed||item.preview||{},audit=p.audit||{};
     const sent=Number(audit.sentinel_count||0)+(audit.column_audit?Object.values(audit.column_audit).reduce((a,x)=>a+Number(x.sentinel_count||0),0):0);
     const malformed=Number(audit.malformed_rows||0)+Number(audit.invalid_timestamps||0);
+    const timestampDuplicates=Number(audit.duplicate_timestamps||0);
     const period=p.start?esc(modelClock(p.start))+' → '+esc(modelClock(p.end)):'—';
-    const statusLabel={reading:'Reading…','waiting-engine':'Waiting for advanced engine…','preview-ready':'Preview ready · validating…',validating:'Preview ready · validating…',restoring:'Restoring Python source…',ready:'Ready',error:'Error','preview-only':'Preview only · advanced unavailable'}[item.status]||item.status;
+    const statusLabel={reading:'Reading…','waiting-engine':'Waiting for advanced engine…','preview-ready':'Preview ready · validating…',validating:'Preview ready · validating…',restoring:'Restoring Python source…',ready:'Ready',duplicate:'Exact duplicate · excluded',error:'Error','preview-only':'Preview only · advanced unavailable'}[item.status]||item.status;
     const reportWarning=p.metadata?.source_kind==='detriment_report'&&Boolean(audit.numeric_date_cells||audit.date_only_boundaries);
     const reportAudit=p.metadata?.source_kind==='detriment_report'?String(audit.report_rows||p.rows)+' report rows'+(audit.numeric_date_cells?' · '+audit.numeric_date_cells+' date-formatted numeric cells':'')+(audit.date_only_boundaries?' · '+audit.date_only_boundaries+' date-only boundary (00:00)':''):null;
     const auditText=item.status==='error'?conciseErrorMessage(item.error||'Import failed.'):(reportAudit||(item.preview&&item.preview.eligible&&item.status!=='ready'?'FastPath structural preview':sent+' sentinel; '+malformed+' malformed/invalid'));
-    const auditClass=item.status==='error'?'audit-bad':(sent||malformed||reportWarning||item.fastpathReconciliation?.status==='mismatch')?'audit-warn':'audit-good';
+    const auditClass=item.status==='error'?'audit-bad':(item.status==='duplicate'||item.nameCollision||sent||malformed||timestampDuplicates||reportWarning||item.fastpathReconciliation?.status==='mismatch')?'audit-warn':'audit-good';
     const reconcile=item.fastpathReconciliation&&item.fastpathReconciliation.status==='mismatch'?' · preview mismatch ⚠':item.fastpathReconciliation&&item.fastpathReconciliation.status==='matched'?' · preview validated':'';
     const status=item.status==='error'?'<span class="audit-bad">Error</span>':esc(statusLabel+reconcile)+(item.status==='ready'&&Number.isFinite(item.loadSeconds)?' · '+fmt(item.loadSeconds,1)+' s':'');
     const removeDisabled=TRANSIENT_SOURCE_STATUSES.has(item.status);
     const removeTitle=removeDisabled?'Finish importing before removing':'Remove '+item.displayName;
-    return '<tr data-source-id="'+esc(item.id)+'"><td><div class="file-name">'+esc(item.displayName)+'</div><small>'+mb(item.file.size)+' · SHA '+(item.hash?item.hash.slice(0,10):'…')+'</small></td><td>'+esc(p.format||'—')+'</td><td>'+(p.rows??'—')+'</td><td>'+period+'</td><td class="'+auditClass+'">'+esc(auditText)+'</td><td>'+status+'</td><td class="source-remove-cell"><button type="button" class="source-remove-btn" data-source-remove="'+esc(item.id)+'" aria-label="'+esc(removeTitle)+'" title="'+esc(removeTitle)+'" '+(removeDisabled?'disabled':'')+'>×</button></td></tr>';
+    const notices=[item.duplicateImportCount?item.duplicateImportCount+' identical re-import(s) skipped':null,
+      item.nameCollision?'Same display name, different bytes; distinct source retained.':null,
+      item.duplicateReview?'Engineer-declared distinct context · '+new Date(item.duplicateReview.reviewed_at).toLocaleDateString('en-GB'):null].filter(Boolean);
+    const duplicateControl=item.status==='duplicate'?'<details class="source-duplicate-review"><summary>Review duplicate</summary>'+
+      '<p>Byte-identical to '+esc(item.duplicateOf?.display_name||'another source')+'. Excluded from analysis until you declare a distinct engineering source context.</p>'+
+      '<label>Distinct source context<input type="text" maxlength="1000" data-duplicate-reason placeholder="Reason this is a separate source"></label>'+
+      '<button type="button" class="btn quiet" data-source-declare="'+esc(item.id)+'">Declare distinct source</button>'+
+      '<small role="status" data-duplicate-message>'+esc(item.error||'')+'</small></details>':
+      item.duplicateReview?'<details class="source-duplicate-review"><summary>Distinct source declaration</summary><p>'+esc(item.duplicateReview.reason)+'</p><small>Byte-identical to '+esc(item.duplicateOf?.display_name||'source')+' · '+esc(item.duplicateReview.reviewed_at||'')+'</small></details>':'';
+    const timestampAudit=item.status==='ready'&&timestampDuplicates>0?'<div class="source-identity-note">'+timestampDuplicates.toLocaleString('en-GB')+' extra equal-time records · review required</div><button type="button" class="btn quiet" data-timestamp-audit="'+esc(item.id)+'">Inspect timestamp duplicates</button>':'';
+    return '<tr data-source-id="'+esc(item.id)+'"><td><div class="file-name">'+esc(item.displayName)+'</div><small>'+mb(item.file.size)+' · SHA '+(item.hash?item.hash.slice(0,10):'…')+'</small>'+
+      notices.map(notice=>'<small class="source-identity-note">'+esc(notice)+'</small>').join('')+'</td><td>'+esc(p.format||'—')+'</td><td>'+(p.rows??'—')+'</td><td>'+period+'</td><td class="'+auditClass+'">'+esc(item.status==='duplicate'?'Exact duplicate of '+(item.duplicateOf?.display_name||'source')+'; not analysed.':auditText)+timestampAudit+'</td><td>'+status+duplicateControl+'</td><td class="source-remove-cell"><button type="button" class="source-remove-btn" data-source-remove="'+esc(item.id)+'" aria-label="'+esc(removeTitle)+'" title="'+esc(removeTitle)+'" '+(removeDisabled?'disabled':'')+'>×</button></td></tr>';
   }).join('');
+  for(const row of poolBody.querySelectorAll('[data-source-id]')){
+    const draft=duplicateDrafts.get(row.dataset.sourceId),item=state.files.get(row.dataset.sourceId);
+    const field=row.querySelector('[data-duplicate-reason]'),review=row.querySelector('.source-duplicate-review');
+    if(!draft||item?.status!=='duplicate'||!field||!review)continue;
+    review.open=draft.open;field.value=draft.value;
+    const message=row.querySelector('[data-duplicate-message]');
+    if(message&&!item.error)message.textContent=draft.message;
+    if(draft.focus==='input'&&draft.open){
+      field.focus({preventScroll:true});
+      if(draft.selectionStart!==null&&draft.selectionEnd!==null)field.setSelectionRange(draft.selectionStart,draft.selectionEnd,draft.selectionDirection||'none');
+    }else if(draft.focus==='summary')review.querySelector('summary')?.focus({preventScroll:true});
+    else if(draft.focus==='declare'&&draft.open)review.querySelector('[data-source-declare]')?.focus({preventScroll:true});
+  }
   document.querySelectorAll('[data-source-remove]').forEach(button=>button.addEventListener('click',()=>void guarded('poolSummary',()=>removeSourceById(button.dataset.sourceRemove))));
+  document.querySelectorAll('[data-timestamp-audit]').forEach(button=>button.addEventListener('click',()=>void openTimestampDuplicateAudit(button.dataset.timestampAudit)));
+  document.querySelectorAll('[data-source-declare]').forEach(button=>button.addEventListener('click',()=>{
+    const row=button.closest('tr'),input=row?.querySelector('[data-duplicate-reason]'),message=row?.querySelector('[data-duplicate-message]');
+    if(!input?.value.trim()){if(message)message.textContent='Record the distinct engineering source context before using identical bytes separately.';input?.focus();return;}
+    void importGuard(()=>declareDistinctSource(button.dataset.sourceDeclare,input.value));
+  }));
 }
+async function openTimestampDuplicateAudit(sourceId,preferredColumn=null){
+  const item=state.files.get(sourceId);
+  if(!item||item.status!=='ready'||!item.hash)return;
+  const columns=(item.parsed?.columns||[]).filter(c=>c!=='timestamp');
+  if(!columns.length)return;
+  let dialog=$('hbDuplicateAuditDialog');if(dialog?.open)return;
+  if(!dialog){
+    dialog=document.createElement('dialog');dialog.id='hbDuplicateAuditDialog';dialog.className='hb-timestamp-audit-sheet';
+    dialog.setAttribute('aria-labelledby','hbDuplicateAuditTitle');
+    dialog.innerHTML='<h2 id="hbDuplicateAuditTitle">Timestamp duplicate evidence</h2><p id="hbDuplicateAuditSource"></p><label>Value column <select id="hbDuplicateAuditColumn"></select></label><p role="status" id="hbDuplicateAuditStatus"></p><p>Deterministic last retained record is not engineer attestation. Conflicting source evidence remains unqualified. Original bytes are unchanged.</p><div class="table-wrap" role="region" aria-label="Scrollable duplicate timestamp groups" tabindex="0"><table class="data-table"><thead><tr><th>Timestamp (model clock)</th><th>Records</th><th>Retained value</th><th>Conflict</th><th>Evidence</th></tr></thead><tbody id="hbDuplicateAuditGroups"></tbody></table></div><div class="actions"><button id="hbDuplicateAuditPrev" type="button" class="btn">Previous groups</button><button id="hbDuplicateAuditNext" type="button" class="btn">Next groups</button></div><section id="hbDuplicateAuditRecordSection" hidden><h3 id="hbDuplicateAuditRecordTitle">Equal-time records</h3><p>Ordinal in the equal-time group, not original file row number.</p><div class="table-wrap"><table class="data-table"><thead><tr><th>Ordinal</th><th>Parsed value</th><th>Policy</th></tr></thead><tbody id="hbDuplicateAuditRecords"></tbody></table></div><div class="actions"><button id="hbDuplicateAuditRecordPrev" type="button" class="btn">Previous records</button><button id="hbDuplicateAuditRecordNext" type="button" class="btn">Next records</button></div></section><div class="actions"><button type="button" class="btn" id="hbDuplicateAuditClose">Close</button></div>';
+    document.body.append(dialog);
+  }
+  const returnFocus=document.activeElement,fingerprint=item.hash,source=$('hbDuplicateAuditSource'),selector=$('hbDuplicateAuditColumn'),status=$('hbDuplicateAuditStatus'),groups=$('hbDuplicateAuditGroups'),records=$('hbDuplicateAuditRecords'),section=$('hbDuplicateAuditRecordSection');
+  source.textContent=item.displayName+' · SHA-256 '+fingerprint;
+  selector.replaceChildren(...columns.map(column=>new Option(column,column)));
+  if(columns.includes(preferredColumn))selector.value=preferredColumn;
+  let generation=0,groupOffset=0,recordTimestamp=null,recordOffset=0;
+  const current=()=>dialog.open&&state.files.get(sourceId)===item&&item.status==='ready'&&item.hash===fingerprint;
+  const td=(row,value)=>row.insertCell().textContent=value==null?'Missing':String(value);
+  const load=async()=>{
+    const id=++generation,column=selector.value;
+    status.textContent='Reading native timestamp evidence…';
+    $('hbDuplicateAuditPrev').disabled=$('hbDuplicateAuditNext').disabled=$('hbDuplicateAuditRecordPrev').disabled=$('hbDuplicateAuditRecordNext').disabled=true;
+    if(!current()){status.textContent='Source changed or no longer ready. Close and reopen the audit.';groups.replaceChildren();records.replaceChildren();return;}
+    try{
+      const x=await engine.call('duplicate_timestamp_audit',{path:item.virtualPath,column,group_offset:groupOffset,group_limit:25,record_timestamp:recordTimestamp,record_offset:recordOffset,record_limit:100});
+      if(id!==generation||!current()||selector.value!==column)return;
+      status.textContent=x.groups_total+' duplicate timestamp groups · '+x.extra_records+' extra records · '+x.conflict_groups+' conflicting timestamp groups · '+x.identical_groups+' identical · '+x.engineer_attested_groups+' engineer-attested. '+x.qualification+'. Values: '+(x.canonical_unit||x.original_unit||'unresolved unit')+'.';
+      groups.replaceChildren();
+      for(const row of x.groups){const tr=groups.insertRow();td(tr,row.timestamp);td(tr,row.record_count);td(tr,row.retained_value);td(tr,row.conflict?'Unresolved conflict':'Identical parsed values');const button=document.createElement('button');button.type='button';button.className='btn quiet';button.textContent='Inspect';button.setAttribute('aria-label','Inspect '+row.timestamp);button.onclick=()=>{recordTimestamp=row.timestamp;recordOffset=0;void load();};tr.insertCell().append(button);}
+      $('hbDuplicateAuditPrev').disabled=groupOffset===0;$('hbDuplicateAuditPrev').onclick=()=>{groupOffset=Math.max(0,groupOffset-25);recordTimestamp=null;recordOffset=0;void load();};
+      $('hbDuplicateAuditNext').disabled=x.next_group_offset===null;$('hbDuplicateAuditNext').onclick=()=>{groupOffset=x.next_group_offset;recordTimestamp=null;recordOffset=0;void load();};
+      section.hidden=!recordTimestamp;records.replaceChildren();
+      if(recordTimestamp){
+        $('hbDuplicateAuditRecordTitle').textContent='Equal-time records · '+recordTimestamp;
+        for(const row of x.records){const tr=records.insertRow();td(tr,row.ordinal);td(tr,row.value);td(tr,row.retained?'Retained by deterministic policy':'Discarded by deterministic policy');}
+        $('hbDuplicateAuditRecordPrev').disabled=recordOffset===0;$('hbDuplicateAuditRecordPrev').onclick=()=>{recordOffset=Math.max(0,recordOffset-100);void load();};
+        $('hbDuplicateAuditRecordNext').disabled=x.next_record_offset===null;$('hbDuplicateAuditRecordNext').onclick=()=>{recordOffset=x.next_record_offset;void load();};
+      }
+    }catch(error){if(id===generation){status.textContent=String(error?.message||error);groups.replaceChildren();records.replaceChildren();}}
+  };
+  selector.onchange=()=>{groupOffset=0;recordOffset=0;recordTimestamp=null;void load();};
+  $('hbDuplicateAuditClose').onclick=()=>dialog.close();
+  dialog.onclose=()=>{generation++;if(returnFocus?.isConnected&&returnFocus.getClientRects().length)returnFocus.focus();else Array.from(document.querySelectorAll('[data-timestamp-audit]')).find(button=>button.dataset.timestampAudit===sourceId)?.focus();};
+  section.hidden=true;dialog.showModal();selector.focus();void load();
+}
+window.__ICM_WORKBENCH__.openTimestampDuplicateAudit=openTimestampDuplicateAudit;
 function renderSeriesOptions(preferredMapping=null){
   const all=allSeries(),obs=$('observedSelect'),mod=$('modelSelect'),rain=$('rainSelect'),prevMods=orderedSelectedModelKeys();
   setOptions(obs,sourcePickerSeries(all,[preferredMapping?.observed||obs.value]));
@@ -1503,6 +1986,7 @@ diagnostic.dwfFresh=dwfFresh;
 Object.defineProperty(diagnostic,'dwfResult',{get:()=>state.dwfResult});
 diagnostic.healthFresh=healthFresh;
 let comparisonConfirmations=[];
+let comparisonPhysicalReviews=[];
 function comparisonSource(selection,unitOverride){
   if(!selection)return null;
   const {item,col}=selection,metadata=item.parsed?.metadata||{},detail=seriesMetadata(item,col);
@@ -1521,7 +2005,7 @@ function comparisonSource(selection,unitOverride){
     timestampAmbiguous:metadata.timestamp_ambiguous===true,
     datumConflict:quantity==='level'&&(metadata.vertical_datum_conflict===true||detail.vertical_datum_conflict===true),
     interpretation:{quantity:state.seriesQuantityOverrides.get(key)||null,unit:assigned||localUnit||null,
-      asset:window.ICMProjectRegistry?.getSeries(key)?.assetId||null},
+      asset:window.ICMProjectRegistry?.getSeries(key)?.assetId||null,...(item.duplicateReview?{distinct_source_declaration:item.duplicateReview}:{})},
     transform:metadata.transform_provenance||metadata.transformation||null,
     start:item.parsed?.start,end:item.parsed?.end,
   };
@@ -1533,6 +2017,23 @@ function comparisonReadinessInput(observed,model,options={}){
 }
 function comparisonReadiness(observed,model,options={}){
   return ICMComparisonReadiness.evaluate(comparisonReadinessInput(observed,model,options),comparisonConfirmations);
+}
+function comparisonPhysicalBasis(observed,model,options={}){
+  return ICMComparisonReadiness.physicalBasis(comparisonReadinessInput(observed,model,options),
+    comparisonPhysicalReviews,options.purpose==='spill');
+}
+function confirmComparisonPhysicalBasis(observed,model,options={}){
+  const basis=comparisonPhysicalBasis(observed,model,options);
+  if(!basis.canConfirm)return;
+  const records=ICMComparisonReadiness.recordPhysicalReview(comparisonReadinessInput(observed,model,options),options.purpose==='spill')
+    .filter(record=>record.kind==='site'?basis.site.confirmable:basis.trigger.confirmable);
+  if(!records.length)return;
+  comparisonPhysicalReviews=ICMComparisonReadiness.restorePhysicalReviews([...comparisonPhysicalReviews,...records]);
+  const update=snapshot=>({...snapshot,config:{...snapshot.config,
+    comparison_physical_reviews:comparisonPhysicalReviews.slice(),comparison_readiness:comparisonAudit()}});
+  if(state.comparisonSnapshot?.signature===comparisonInputSignature())state.comparisonSnapshot=update(state.comparisonSnapshot);
+  if(state.spillSnapshot?.signature===spillInputSignature())state.spillSnapshot=update(state.spillSnapshot);
+  window.dispatchEvent(new Event('icm:comparison-readiness-changed'));
 }
 function eventRainfallClockPairs(observed,scenario,rainfall,offsetMinutes=0){
   if(!observed||!scenario)return [];
@@ -1565,9 +2066,10 @@ function comparisonAudit(){
   const spillModel=mappingObject($('spillModelSelect')?.value);
   if(spillObserved&&spillModel)pairs.push({kind:'Spills',observed:spillObserved,model:spillModel});
   return pairs.filter(pair=>pair.observed).map(pair=>{
-    const options=pair.kind==='Spills'?{offsetMinutes:0,thresholds:spillReadinessThresholds(pair.observed,pair.model)}:{};
+    const options=pair.kind==='Spills'?{purpose:'spill',offsetMinutes:0,thresholds:spillReadinessThresholds(pair.observed,pair.model)}:{};
     const readiness=comparisonReadiness(pair.observed,pair.model,options);
     return {kind:pair.kind,model:workspaceSeries(sourceKey(pair.model.item.id,pair.model.col)),scope:readiness.scope,
+      physical_basis:comparisonPhysicalBasis(pair.observed,pair.model,options),
       conditions:Object.fromEntries(Object.entries(readiness.checks).filter(([id])=>id!=='support').map(([id,check])=>[id,check.status]))};
   });
 }
@@ -1669,7 +2171,7 @@ async function ensureComparisonResults({background=false}={}){
     if(cancellationGeneration!==comparisonCancellationGeneration)throw new Error('Background comparison superseded by an interactive graph request.');
     if(signature!==comparisonInputSignature())throw new Error('Comparison inputs changed while calculation was running. The late result was discarded.');
     state.comparisons=results;
-    state.comparisonSnapshot={signature,config,results:JSON.parse(JSON.stringify(results.map(x=>({model:workspaceSeries(sourceKey(x.model.id,x.model.col)),result:x.result,error:x.error}))))};
+    state.comparisonSnapshot={signature,config:{...config,comparison_physical_reviews:comparisonPhysicalReviews.slice(),comparison_readiness:comparisonAudit()},results:JSON.parse(JSON.stringify(results.map(x=>({model:workspaceSeries(sourceKey(x.model.id,x.model.col)),result:x.result,error:x.error}))))};
     window.dispatchEvent(new Event('icm:comparison-readiness-results'));
     const registry=window.ICMProjectRegistry;
     const asset=registry?.source(obs.id);
@@ -1682,6 +2184,7 @@ async function ensureComparisonResults({background=false}={}){
         seriesKeys:[sourceKey(obs.id,obs.col),...models.map(m=>sourceKey(m.id,m.col))],
         scenarios:results.map(({model,result,error})=>({
           seriesKey:sourceKey(model.id,model.col),
+          source_reference:workspaceSeries(sourceKey(model.id,model.col)),
           metrics:result?.metrics??null,
           unit:result?.observed_unit??null,
           coverage:result?.coverage??null,
@@ -1713,8 +2216,12 @@ async function ensureTimeSeriesComparisonMetrics(){
   window.__ICM_WORKBENCH__.renderTimeSeriesComparisonMetrics?.();
 }
 window.__ICM_WORKBENCH__.ensureTimeSeriesComparisonMetrics=ensureTimeSeriesComparisonMetrics;
-window.__ICM_WORKBENCH__.readVerificationEvidence=()=>
-  window.ICMProjectRegistry?.readAssessment('verification:comparison','verification-joint-v2:'+comparisonInputSignature())??null;
+window.__ICM_WORKBENCH__.readVerificationEvidence=()=>{
+  const record=window.ICMProjectRegistry?.readAssessment('verification:comparison','verification-joint-v2:'+comparisonInputSignature())??null;
+  if(!record)return null;
+  const observed=mappingObject(state.mapping.observed);
+  return {...record,scenarios:record.scenarios.map(row=>({...row,physical_basis:comparisonPhysicalBasis(observed,mappingObject(row.seriesKey))}))};
+};
 function verificationSupportText(c){
   if(c?.comparison_method!=='joint-support-v2')return 'Joint support unavailable. Recalculate the comparison.';
   return c.common_support_seconds+' / '+c.requested_seconds+' s common / requested · '+
@@ -1767,6 +2274,21 @@ function comparisonQuantity(result){return result?.generic_numeric_comparison?'v
 // Only a fully rendered diagnostic set for the same result object can
 // accompany a report. Do not retain any old project data after replacement.
 let comparisonChartOwners=new WeakSet();
+function refreshPhysicalComparisonNotice(){
+  const note=$('comparisonMethodNote');
+  if(!note)return;
+  note.querySelector('[data-physical-comparison-notice]')?.remove();
+  if(state.comparisonSnapshot?.signature!==comparisonInputSignature())return;
+  const observed=mappingObject(state.mapping.observed),rows=state.comparisons.filter(row=>row.result&&!row.result.support_only);
+  const pending=rows.filter(row=>!comparisonPhysicalBasis(observed,row.model).qualified).length;
+  if(!pending)return;
+  const notice=document.createElement('span');notice.dataset.physicalComparisonNotice='true';
+  notice.textContent=' · '+pending+' of '+rows.length+' scenario(s): diagnostic statistics only until physical measurement-site basis is engineer-declared.';
+  const button=document.createElement('button');button.type='button';button.className='btn quiet';button.textContent='Review physical site';
+  button.onclick=()=>{const row=rows.find(item=>!comparisonPhysicalBasis(observed,item.model).qualified);
+    window.__ICM_PRECISION_WORKBENCH__?.navigate('data','time-series',true);diagnostic.dataComparisonReadiness?.open(sourceKey(row.model.id,row.model.col));};
+  notice.append(' ',button);note.append(notice);
+}
 async function renderComparisons(){
   const owners=comparisonChartOwners=new WeakSet();
   const available=state.comparisons.filter(x=>x.result),ok=available.filter(x=>!x.result.support_only),first=ok[0]||available[0];
@@ -1803,6 +2325,7 @@ async function renderComparisons(){
     const genericNote=first.result.generic_numeric_comparison?' One or both selected channels have an unresolved hydraulic quantity, so this is shown as a raw numeric comparison without asserting hydraulic quantity or units. Classify the unresolved series when dimensional interpretation is required.':'';
     methodNote.innerHTML='<strong>Pairing and statistics.</strong> '+esc(first.result.pairing_method||'Canonical paired support')+'. Each model scenario uses its own valid paired support unless a common-support option is explicitly selected. '+esc(first.result.metric_weighting||'Sample-weighted metrics')+'. Blank analysis start/end means the complete common observed/modelled support is used.'+esc(genericNote)+' Plot zoom is display-only and does not change the analysis period.';
   }
+  refreshPhysicalComparisonNotice();
   diagnostic.lastComparisonValidity={status,coverage,population:log?'positive-only':'all valid pairs'};
 
   const scatter=[];let lo=Infinity,hi=-Infinity;
@@ -2280,7 +2803,7 @@ function workspaceSeries(key){
   const x=mappingObject(key);
   if(!x)return null;
   const domain=window.ICMProjectRegistry?.getSeries(key);
-  return {sha256:x.item.hash,display_name:x.item.displayName,file_name:x.item.file.name,column:x.col,asset_id:domain?.assetId||null,role:domain?.role||null,quantity:domain?.quantity||seriesQuantity(x.item,x.col)||null,unit:domain?.unit||seriesUnit(x.item,x.col)||null,reference:seriesReference(x.item,x.col)||null};
+  return {sha256:x.item.hash,display_name:x.item.displayName,file_name:x.item.file.name,column:x.col,asset_id:domain?.assetId||null,role:domain?.role||null,quantity:domain?.quantity||seriesQuantity(x.item,x.col)||null,unit:domain?.unit||seriesUnit(x.item,x.col)||null,reference:seriesReference(x.item,x.col)||null,...(x.item.duplicateReview?{duplicate_review:x.item.duplicateReview}:{})};
 }
 // A user-selected solver frame belongs only to the current browser session.
 let profileSnapshot=null;
@@ -2313,6 +2836,7 @@ function reportOptions(){
     include_spills_storage:checked('reportIncludeSpillsStorage'),
     include_comparison:checked('reportIncludeComparison'),
     include_survey:checked('reportIncludeSurvey'),
+    survey_scope:$('reportSurveyScope')?.value==='balance'?'balance':'full',
     include_network:Boolean($('reportIncludeNetwork')?.checked),
     include_simulation:Boolean($('reportIncludeSimulation')?.checked),
     include_calculations:Boolean($('reportIncludeCalculations')?.checked),
@@ -2339,30 +2863,34 @@ function thresholdWorkspaceSeries(role){
   const model=mappingObject(key);
   return model&&['depth','level'].includes(String(seriesQuantity(model.item,model.col)||'').toLowerCase())?workspaceSeries(key):null;
 }
-function workspaceObject(strictExclusions=true){return {schema_version:3,application:'Hydra Bench GitHub Pages',time_basis:'model clock/source-specific readiness',comparison_readiness_confirmations:comparisonConfirmations.map(record=>({...record})),comparison_readiness:comparisonAudit(),spill_matrix:diagnostic.spillMatrixPreferences?.()||null,saved_at:new Date().toISOString(),network_schematic:window.ICMNetworkSchematic?.snapshot?.()||state.networkSchematicWorkspace||null,navigation:window.__ICM_PRECISION_WORKBENCH__?.route?.()||null,verification_reviews:diagnostic.verificationReviews?.snapshot()||[],source_references:[...state.files.values()].filter(x=>x.status==='ready').map(x=>({name:x.file.name,display_name:x.displayName,size:x.file.size,last_modified:x.file.lastModified,sha256:x.hash,format:x.parsed.format,columns:x.parsed.columns})),series_quantity_overrides:[...state.seriesQuantityOverrides.entries()].map(([key,quantity])=>({series:workspaceSeries(key),quantity,unit:state.seriesUnitOverrides.get(key)||null})).filter(x=>x.series&&x.quantity),series_unit_overrides:[...state.seriesUnitOverrides.entries()].map(([key,unit])=>({series:workspaceSeries(key),unit})).filter(x=>x.series&&x.unit),rainfall_semantics_overrides:[...state.rainfallSemanticsOverrides.entries()].map(([key,semantics])=>({series:workspaceSeries(key),semantics})).filter(x=>x.series&&x.semantics),mapping:{observed:workspaceSeries(state.mapping.observed),models:state.mapping.models.map(workspaceSeries).filter(Boolean),rain:workspaceSeries(state.mapping.rain)},analysis:{max_gap_seconds:Number($('gapInput').value||900),observed_threshold:nullableNumber($('obsThreshold').value),model_threshold:nullableNumber($('modelThreshold').value),observed_threshold_series:thresholdWorkspaceSeries('observed'),model_threshold_series:thresholdWorkspaceSeries('model'),time_offset_minutes:Number($('offsetInput').value||0),analysis_start:modelClock($('analysisStart').value)||null,analysis_end:modelClock($('analysisEnd').value)||null,storage_threshold:nullableNumber($('storageThreshold').value),storage_threshold_unit:$('storageThresholdUnit')?.value||null,target_count:Number($('targetCount').value||10),storage_level:workspaceSeries($('storageLevelSelect').value),storage_flow:workspaceSeries($('storageFlowSelect').value),storage_level_unit:$('storageLevelUnit')?.value||null,storage_flow_unit:$('storageFlowUnit')?.value||null,dwf_flow:workspaceSeries($('dwfFlowSelect')?.value),dwf_flow_unit:$('dwfFlowUnit')?.value||null,dwf_dry_day_mm:Number($('dwfDryDay')?.value||1),dwf_baseline_days:Number($('dwfBaselineDays')?.value||28),dwf_adp_hours:Number($('dwfAdpHours')?.value||6),rating_obs_depth_unit:$('ratingObsDepthUnit')?.value||null,rating_obs_flow_unit:$('ratingObsFlowUnit')?.value||null,rating_model_depth_unit:$('ratingModelDepthUnit')?.value||null,rating_model_flow_unit:$('ratingModelFlowUnit')?.value||null,rain_factor:Number($('rainFactor').value||1)},appearance:{observed_color:$('obsColor').value,observed_quantity_colours:{flow:$('observedFlowColour')?.value||'#ff0000',depth:$('observedDepthColour')?.value||$('obsColor').value,velocity:$('observedVelocityColour')?.value||'#ff0000'},rain_color:$('rainColor').value,model_colours:state.modelColours,threshold1_label:$('threshold1Label').value,threshold1_color:$('threshold1Color').value,threshold2_label:$('threshold2Label').value,threshold2_color:$('threshold2Color').value},rain_events:{criteria_mode:$('rainCriteriaMode').value,events:rainEventsFresh()?state.rainEvents:[],manual:Object.fromEntries(['rainMinIntensity','rainIntensityDuration','rainEventDuration','rainTotalDepth','rainDryGap'].map(id=>[id,$(id).value]))},exclusions:exclusionPayload(strictExclusions),exclusion_history:state.exclusionHistory||[],review_notes:$('reviewNotes')?.value||'',project_registry:window.ICMProjectRegistry?.snapshot()||null,report_options:{...reportOptions(),include_simulation:false},active_spill_observed:state.spillObservedKey===undefined?undefined:workspaceSeries(state.spillObservedKey),active_spill_model:workspaceSeries($('spillModelSelect')?.value),model_styles:state.mapping.models.map(key=>({series:workspaceSeries(key),color:state.modelColours[key]}))};}
+function workspaceObject(strictExclusions=true){return {schema_version:3,application:'Hydra Bench GitHub Pages',time_basis:'model clock/source-specific readiness',comparison_readiness_confirmations:comparisonConfirmations.map(record=>({...record})),comparison_physical_reviews:comparisonPhysicalReviews.map(record=>({...record})),comparison_readiness:comparisonAudit(),spill_matrix:diagnostic.spillMatrixPreferences?.()||null,saved_at:new Date().toISOString(),network_schematic:window.ICMNetworkSchematic?.snapshot?.()||state.networkSchematicWorkspace||null,navigation:window.__ICM_PRECISION_WORKBENCH__?.route?.()||null,verification_reviews:diagnostic.verificationReviews?.snapshot()||[],source_references:[...state.files.values()].filter(x=>x.status==='ready').map(x=>({name:x.file.name,display_name:x.displayName,size:x.file.size,last_modified:x.file.lastModified,sha256:x.hash,format:x.parsed.format,columns:x.parsed.columns,...(x.duplicateReview?{duplicate_review:x.duplicateReview}:{})})),source_identity_notices:[...state.files.values()].filter(x=>x.status==='duplicate'||x.nameCollision||x.duplicateImportCount||x.duplicateReview).map(x=>({name:x.displayName,sha256:x.hash,status:x.status,duplicate_of:x.duplicateOf||null,repeat_count:x.duplicateImportCount||0,name_collision:Boolean(x.nameCollision),duplicate_review:x.duplicateReview||null})),series_quantity_overrides:[...state.seriesQuantityOverrides.entries()].map(([key,quantity])=>({series:workspaceSeries(key),quantity,unit:state.seriesUnitOverrides.get(key)||null})).filter(x=>x.series&&x.quantity),series_unit_overrides:[...state.seriesUnitOverrides.entries()].map(([key,unit])=>({series:workspaceSeries(key),unit})).filter(x=>x.series&&x.unit),rainfall_semantics_overrides:[...state.rainfallSemanticsOverrides.entries()].map(([key,semantics])=>({series:workspaceSeries(key),semantics})).filter(x=>x.series&&x.semantics),mapping:{observed:workspaceSeries(state.mapping.observed),models:state.mapping.models.map(workspaceSeries).filter(Boolean),rain:workspaceSeries(state.mapping.rain)},analysis:{max_gap_seconds:Number($('gapInput').value||900),observed_threshold:nullableNumber($('obsThreshold').value),model_threshold:nullableNumber($('modelThreshold').value),observed_threshold_series:thresholdWorkspaceSeries('observed'),model_threshold_series:thresholdWorkspaceSeries('model'),time_offset_minutes:Number($('offsetInput').value||0),analysis_start:modelClock($('analysisStart').value)||null,analysis_end:modelClock($('analysisEnd').value)||null,storage_threshold:nullableNumber($('storageThreshold').value),storage_threshold_unit:$('storageThresholdUnit')?.value||null,target_count:Number($('targetCount').value||10),storage_level:workspaceSeries($('storageLevelSelect').value),storage_flow:workspaceSeries($('storageFlowSelect').value),storage_level_unit:$('storageLevelUnit')?.value||null,storage_flow_unit:$('storageFlowUnit')?.value||null,dwf_flow:workspaceSeries($('dwfFlowSelect')?.value),dwf_flow_unit:$('dwfFlowUnit')?.value||null,dwf_dry_day_mm:Number($('dwfDryDay')?.value||1),dwf_baseline_days:Number($('dwfBaselineDays')?.value||28),dwf_adp_hours:Number($('dwfAdpHours')?.value||6),rating_obs_depth_unit:$('ratingObsDepthUnit')?.value||null,rating_obs_flow_unit:$('ratingObsFlowUnit')?.value||null,rating_model_depth_unit:$('ratingModelDepthUnit')?.value||null,rating_model_flow_unit:$('ratingModelFlowUnit')?.value||null,rain_factor:Number($('rainFactor').value||1)},appearance:{observed_color:$('obsColor').value,observed_quantity_colours:{flow:$('observedFlowColour')?.value||'#ff0000',depth:$('observedDepthColour')?.value||$('obsColor').value,velocity:$('observedVelocityColour')?.value||'#ff0000'},rain_color:$('rainColor').value,model_colours:state.modelColours,threshold1_label:$('threshold1Label').value,threshold1_color:$('threshold1Color').value,threshold2_label:$('threshold2Label').value,threshold2_color:$('threshold2Color').value},rain_events:{criteria_mode:$('rainCriteriaMode').value,events:rainEventsFresh()?state.rainEvents:[],manual:Object.fromEntries(['rainMinIntensity','rainIntensityDuration','rainEventDuration','rainTotalDepth','rainDryGap'].map(id=>[id,$(id).value]))},exclusions:exclusionPayload(strictExclusions),exclusion_history:state.exclusionHistory||[],review_notes:$('reviewNotes')?.value||'',project_registry:window.ICMProjectRegistry?.snapshot()||null,report_options:{...reportOptions(),include_simulation:false},active_spill_observed:state.spillObservedKey===undefined?undefined:workspaceSeries(state.spillObservedKey),active_spill_model:workspaceSeries($('spillModelSelect')?.value),model_styles:state.mapping.models.map(key=>({series:workspaceSeries(key),color:state.modelColours[key]}))};}
 function downloadBlob(name,content,type='application/octet-stream'){const blob=new Blob([content],{type}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},1000);}
 function downloadWorkspace(){downloadBlob(`icm-workbench-${new Date().toISOString().slice(0,10)}.json`,JSON.stringify(workspaceObject(),null,2),'application/json');$('workspaceStatus').textContent='Workspace downloaded. Raw files were not embedded.';}
 function findSeriesFromWorkspace(ref){
   if(!ref)return'';
   const files=[...state.files.values()];
   const sameHash=ref.sha256?files.filter(x=>x.hash===ref.sha256):[];
-  // A SHA identifies content, not necessarily scenario identity: two separately
-  // named model scenarios can legitimately contain identical bytes. Prefer the
-  // persisted display/file name within the matching hash set; only fall back to
-  // SHA alone when it identifies exactly one loaded source.
-  let item=sameHash.find(x=>
-    (ref.display_name&&x.displayName===ref.display_name)||
-    (ref.file_name&&x.file?.name===ref.file_name)
-  );
-  if(!item&&sameHash.length===1)item=sameHash[0];
-  if(!item&&!ref.sha256){
-    const byName=files.filter(x=>
-      (ref.display_name&&x.displayName===ref.display_name)||
-      (ref.file_name&&x.file?.name===ref.file_name)
-    );
-    if(byName.length===1)item=byName[0];
+  const exactName=x=>ref.display_name?x.displayName===ref.display_name:ref.file_name&&x.file?.name===ref.file_name;
+  const named=sameHash.filter(exactName);
+  const ready=x=>x.status==='ready'&&x.parsed?.columns.includes(ref.column);
+  // A named but excluded alias may never be silently replaced with its
+  // canonical source. A declared alias also needs an exact current name and
+  // explicit local declaration on reattachment, not a same-hash substitute.
+  let item=named.length===1&&ready(named[0])?named[0]:null;
+  if(named.length&&!item)return '';
+  if(ref.duplicate_review){
+    const review=item?.duplicateReview,prior=ref.duplicate_review;
+    if(!review||review.sha256!==ref.sha256||review.display_name!==prior.display_name||review.reason!==prior.reason||
+      review.duplicate_of?.sha256!==prior.duplicate_of?.sha256||review.duplicate_of?.display_name!==prior.duplicate_of?.display_name)return '';
+  }else {
+    if(item?.duplicateReview)return '';
+    if(!item&&sameHash.length===1&&ready(sameHash[0])&&!sameHash[0].duplicateReview)item=sameHash[0];
   }
-  return item&&item.parsed?.columns.includes(ref.column)?sourceKey(item.id,ref.column):'';
+  if(!item&&!ref.sha256){
+    const byName=files.filter(exactName);
+    if(byName.length===1&&ready(byName[0]))item=byName[0];
+  }
+  return item?sourceKey(item.id,ref.column):'';
 }
 async function applyWorkspace(w){
   w=migrateBrowserWorkspace(w);
@@ -2410,6 +2938,7 @@ async function applyWorkspace(w){
   renderSeriesSemanticsOverrides();
   const a=w.analysis||{};
   comparisonConfirmations=ICMComparisonReadiness.restoreConfirmations(w.comparison_readiness_confirmations);
+  comparisonPhysicalReviews=ICMComparisonReadiness.restorePhysicalReviews(w.comparison_physical_reviews);
   diagnostic.restoreSpillMatrixPreferences?.(w.spill_matrix||{});
   $('gapInput').value=a.max_gap_seconds??900;
   $('obsThreshold').value=a.observed_threshold??'';
@@ -2454,6 +2983,7 @@ async function applyWorkspace(w){
   if($('reportIncludeSpillsStorage')&&ro.include_spills_storage!==undefined)$('reportIncludeSpillsStorage').checked=Boolean(ro.include_spills_storage);
   if($('reportIncludeComparison')&&ro.include_comparison!==undefined)$('reportIncludeComparison').checked=Boolean(ro.include_comparison);
   if($('reportIncludeSurvey')&&ro.include_survey!==undefined)$('reportIncludeSurvey').checked=Boolean(ro.include_survey);
+  if($('reportSurveyScope'))$('reportSurveyScope').value=ro.survey_scope==='balance'?'balance':'full';
   if($('reportIncludeNetwork'))$('reportIncludeNetwork').checked=ro.include_network===true;
   if($('reportIncludeCalculations'))$('reportIncludeCalculations').checked=ro.include_calculations===true;
   diagnostic.restoreReportSheetChoices?.(ro.calculation_sheets);
@@ -2547,12 +3077,14 @@ function assertFreshResults(options=null){
   const includeSpills=options?options.include_spills_storage!==false:true;
   const includeComparison=options?options.include_comparison!==false:true;
   const includeSurvey=options?options.include_survey!==false:true;
+  const balanceOnly=includeSurvey&&options?.survey_scope==='balance';
   if(includeSpills&&state.spillSnapshot&&state.spillSnapshot.signature!==spillInputSignature())throw new Error('Spill results are stale. Recalculate after changing analytical inputs before exporting.');
   if(includeComparison&&state.comparisonSnapshot&&state.comparisonSnapshot.signature!==comparisonInputSignature())throw new Error('Comparison results are stale. Recalculate after changing analytical inputs before exporting.');
   if(includeSpills&&state.storage&&state.storageSignature&&state.storageSignature!==storageInputSignature())throw new Error('Storage results are stale. Recalculate after changing storage mappings, units, threshold, target, exclusions or analysis inputs before exporting.');
   if(includeComparison&&state.rating?.signature&&state.rating.signature!==ratingInputSignature())throw new Error('Rating results are stale. Recalculate the fitted relationship after changing mappings, exclusions or analysis inputs before exporting.');
-  if(includeSurvey&&diagnostic.lastProfessionalSurvey&&diagnostic.professionalSurveyFresh&&!diagnostic.professionalSurveyFresh())throw new Error('Professional flow-survey results are stale. Re-run before exporting.');
-  if(includeSurvey&&diagnostic.survey?.batch&&diagnostic.surveyFresh&&!diagnostic.surveyFresh('complete'))throw new Error('Complete flow-survey results are stale. Re-run before exporting.');
+  if(includeSurvey&&!balanceOnly&&diagnostic.lastProfessionalSurvey&&diagnostic.professionalSurveyFresh&&!diagnostic.professionalSurveyFresh())throw new Error('Professional flow-survey results are stale. Re-run before exporting.');
+  if(includeSurvey&&!balanceOnly&&diagnostic.survey?.batch&&diagnostic.surveyFresh&&!diagnostic.surveyFresh('complete'))throw new Error('Complete flow-survey results are stale. Re-run before exporting.');
+  if(balanceOnly&&!diagnostic.survey?.balance)throw new Error('Calculate independent volume balance before exporting the selected scope.');
   if(includeSurvey&&diagnostic.survey?.balance&&diagnostic.surveyFresh&&!diagnostic.surveyFresh('balance'))throw new Error('Volume-balance results are stale. Recalculate before exporting.');
 }
 
@@ -2596,6 +3128,7 @@ function reportCss(landscape=false){
   .report-page h2{margin:0 0 6px;font-size:15px;padding-bottom:3px}
   .period-figure{margin:0}
   .report-plot,.figure .report-static-plot{max-height:${landscape?'155mm':'205mm'};object-fit:contain}
+  .period-figure .report-plot,.period-figure .report-static-plot{max-height:137mm}
   .report-plot .svg-container,.report-plot .main-svg{width:100%!important;height:100%!important}
   .report-plot .modebar-container{display:none}
 }
@@ -2603,7 +3136,7 @@ function reportCss(landscape=false){
 }
 function reportShell(title,subtitle,body,landscape=false){
   const policy=`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; font-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">`;
-  return '<!doctype html><html lang="en"><head><meta charset="utf-8">'+policy+'<meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(title)+'</title><style>'+reportCss(landscape)+'</style></head><body><main class="report"><header class="report-header"><div><h1>'+esc(title)+'</h1><p>'+esc(subtitle)+'</p></div><div class="report-meta">Generated '+esc(new Date().toLocaleString())+'<br>Hydra Bench</div></header>'+body+'<footer class="report-footer"><span>Engineering review output · source data processed locally in the browser</span><span>HydraBench · Originally created by Anzar Sajid · © 2026 Anzar Sajid and other applicable rights holders</span></footer></main></body></html>';
+  return '<!doctype html><html lang="en"><head><meta charset="utf-8">'+policy+'<meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(title)+'</title><style>'+reportCss(landscape)+'</style></head><body><main class="report"><header class="report-header"><div><h1>'+esc(title)+'</h1><p>'+esc(subtitle)+'</p></div><div class="report-meta">Generated '+esc(new Date().toISOString())+' (UTC)<br>Hydra Bench</div></header>'+body+'<footer class="report-footer"><span>Engineering review output · source data processed locally in the browser</span><span>HydraBench · Originally created by Anzar Sajid · © 2026 Anzar Sajid and other applicable rights holders</span></footer></main></body></html>';
 }
 function reportMappingTable(w){
   const rows=[];
@@ -2761,34 +3294,54 @@ function hydraulicGraphLayout({fdvMode=false,clockUnits=null,quantities=[],stati
   if(!layout.yaxis)layout.yaxis={visible:false,domain:[0,1]};
   return layout;
 }
+function reportSampleCount(stats){
+  return Number.isSafeInteger(stats?.valid_count)&&stats.valid_count>=0?String(stats.valid_count):'—';
+}
+function reportValidSupport(stats){
+  const seconds=stats?.valid_support_seconds;
+  if(seconds==null||!Number.isFinite(Number(seconds))||Number(seconds)<0)return 'Unavailable';
+  if(Number(seconds)===0)return 'No valid intervals';
+  const duration=seconds>0&&seconds<3.6?fmt(seconds,2)+' s':fmt(Number(seconds)/3600,3)+' h';
+  const coverage=stats.coverage_fraction;
+  const percent=coverage==null||!Number.isFinite(Number(coverage))?'':coverage>0&&coverage<.0001?' · <0.01%':' · '+fmt(coverage*100,2)+'%';
+  // Presentation of the native support status, not an engineering pass threshold.
+  const status=stats.status==='partial'?'Partial':stats.status==='complete'?'Complete':'Coverage unavailable';
+  return duration+percent+' · '+status;
+}
+function reportTotalText(stats,factor=1,compact=false,precision=3){
+  if(stats?.total!=null&&Number.isFinite(Number(stats.total)))return fmt(Number(stats.total)*factor,precision)+(stats.total_unit?' '+stats.total_unit:'');
+  const quantity=String(stats?.quantity||'').toLowerCase();
+  return ['depth','level','velocity'].includes(quantity)?(compact?'N/A':'Not applicable'):'Unavailable';
+}
 function graphStatisticsHtml(rows){
   if(!rows?.length)return '<p class="muted">No graph statistics available.</p>';
   const value=v=>v==null||!Number.isFinite(Number(v))?'—':fmt(Number(v),4);
   const hasAssessed=rows.some(row=>String(row.statistics?.basis||'').startsWith('assessment;'));
-  return '<p class="muted graph-statistics-note">Native source statistics for the displayed period. Average is the arithmetic sample mean; time-weighted mean and totals use valid interval support. Totals are partial where coverage is incomplete. '+(hasAssessed?'Assessment rows clip applicable exclusions at their exact interval boundaries; raw rows retain the original source.':'These raw statistics do not apply graph exclusions.')+'</p><div class="table-wrap"><table class="graph-stats-compact data-table"><thead><tr><th>Series</th><th>Unit</th><th>Minimum</th><th>Maximum</th><th>Average</th><th>Time-weighted mean</th><th>Total (valid support)</th><th>Valid support</th><th>Status</th></tr></thead><tbody>'+rows.map(row=>{
+  return '<p class="muted graph-statistics-note">Native source statistics for the displayed period. Samples counts finite recorded values. Arithmetic sample mean uses finite samples and is not time-weighted. Time-weighted mean and totals use valid interval support. Totals are partial where coverage is incomplete. '+(hasAssessed?'Assessment rows clip applicable exclusions at their exact interval boundaries; raw rows retain the original source.':'These raw statistics do not apply graph exclusions.')+'</p><div class="table-wrap"><table class="graph-stats-compact data-table"><thead><tr><th>Series</th><th>Unit</th><th>Minimum</th><th>Maximum</th><th>Arithmetic sample mean</th><th>Time-weighted mean</th><th>Total (valid support)</th><th>Valid support</th><th>Status</th><th>Samples</th></tr></thead><tbody>'+rows.map(row=>{
     const s=row.statistics||{},factor=row.factor??1,scale=v=>v==null?v:Number(v)*factor;
     const label=row.compact_label||row.role||'Series';
-    return '<tr><td><strong>'+esc(label)+'</strong><br><small>'+esc(row.label||'')+'</small></td><td>'+esc(s.unit||'Unresolved')+'</td><td>'+value(scale(s.minimum))+'</td><td>'+value(scale(s.maximum))+'</td><td>'+value(scale(s.mean))+'</td><td>'+value(scale(s.time_weighted_mean))+'</td><td>'+value(scale(s.total))+(s.total!=null?' '+esc(s.total_unit||''):'')+'</td><td>'+value(Number(s.valid_support_seconds||0)/3600)+' h'+(s.coverage_fraction==null?'':' · '+fmt(s.coverage_fraction*100,1)+'%')+'</td><td>'+esc(s.status||'unavailable')+(s.unit?'':' · units unresolved')+'</td></tr>';
+    return '<tr><td><strong>'+esc(label)+'</strong><br><small>'+esc(row.label||'')+'</small></td><td>'+esc(s.unit||'Unresolved')+'</td><td>'+value(scale(s.minimum))+'</td><td>'+value(scale(s.maximum))+'</td><td>'+value(scale(s.mean))+'</td><td>'+value(scale(s.time_weighted_mean))+'</td><td>'+esc(reportTotalText(s,factor,false,4))+'</td><td>'+esc(reportValidSupport(s))+'</td><td>'+esc(s.status||'unavailable')+(s.unit?'':' · units unresolved')+'</td><td>'+esc(reportSampleCount(s))+'</td></tr>';
   }).join('')+'</tbody></table></div>';
 }
 function reportEngineeringStatisticsTrace(rows,domain=[0,.18]){
   const value=v=>v==null||!Number.isFinite(Number(v))?'—':fmt(Number(v),3);
   const data=(rows||[]).map(row=>{
     const s=row.statistics||{},factor=row.factor??1,scale=v=>v==null?v:Number(v)*factor;
-    const total=scale(s.total);
     return {
       series:row.compact_label||row.role||'Series',
       unit:s.unit||'—',
       minimum:value(scale(s.minimum)),
       maximum:value(scale(s.maximum)),
       average:value(scale(s.mean)),
-      total:total==null?'—':value(total)+(s.total_unit?' '+s.total_unit:''),
+      total:reportTotalText(s,factor,true),
+      samples:reportSampleCount(s),
+      support:reportValidSupport(s),
     };
   });
   return {
-    type:'table',name:'Statistics',domain:{x:[0,1],y:domain},columnwidth:[2.2,1,1,1,1,1.3],
-    header:{values:['Series','Unit','Min','Max','Average','Total'],align:['left','center','right','right','right','right'],fill:{color:'#f2f4f7'},line:{color:'#d9e1e8',width:1},font:{family:'Arial, sans-serif',size:11,color:'#263746'},height:27},
-    cells:{values:[data.map(x=>x.series),data.map(x=>x.unit),data.map(x=>x.minimum),data.map(x=>x.maximum),data.map(x=>x.average),data.map(x=>x.total)],align:['left','center','right','right','right','right'],fill:{color:'#ffffff'},line:{color:'#e4e9ed',width:1},font:{family:'Arial, sans-serif',size:10.5,color:'#253746'},height:25},
+    type:'table',name:'Statistics',domain:{x:[0,1],y:domain},columnwidth:[1.85,.65,.65,.65,1.0,1.05,.65,2.25],
+    header:{values:['Series','Unit','Min','Max','Sample avg.','Total','Samples','Valid support'],align:['left','center','right','right','right','right','right','right'],fill:{color:'#f2f4f7'},line:{color:'#d9e1e8',width:1},font:{family:'Arial, sans-serif',size:11,color:'#263746'},height:27},
+    cells:{values:[data.map(x=>x.series),data.map(x=>x.unit),data.map(x=>x.minimum),data.map(x=>x.maximum),data.map(x=>x.average),data.map(x=>x.total),data.map(x=>x.samples),data.map(x=>x.support)],align:['left','center','right','right','right','right','right','right'],fill:{color:'#ffffff'},line:{color:'#e4e9ed',width:1},font:{family:'Arial, sans-serif',size:10.5,color:'#253746'},height:25},
     hoverinfo:'skip'
   };
 }
@@ -2796,6 +3349,9 @@ function periodReportFigure(traces,layout,statistics){
   const graphBottom=.24,scaleY=value=>graphBottom+Number(value)*(1-graphBottom);
   const nextLayout=JSON.parse(JSON.stringify(layout||{}));
   for(const [key,axis] of Object.entries(nextLayout)){
+    // Model-clock period is labelled in the figure caption. A second x-axis
+    // title in this compact graph/table layout can overprint the table header.
+    if(/^xaxis\d*$/.test(key)&&axis&&typeof axis==='object')axis.title={text:''};
     if(!/^yaxis\d*$/.test(key)||!axis||typeof axis!=='object')continue;
     const domain=Array.isArray(axis.domain)&&axis.domain.length===2?axis.domain:[0,1];
     axis.domain=[scaleY(domain[0]),scaleY(domain[1])];
@@ -2823,7 +3379,7 @@ function reportPlotFigure(id,traces,layout,statistics,caption='',options={}){
   const stats=!period&&statistics?.length
     ?'<div class="report-figure-metrics"><div class="report-figure-metrics-title">Graph metrics</div>'+graphStatisticsHtml(statistics)+'</div>'
     :'';
-  const captionHtml=!period&&caption?'<figcaption>'+esc(caption)+'</figcaption>':'';
+  const captionHtml=caption?'<figcaption>'+esc(caption)+'</figcaption>':'';
   return '<figure class="figure'+(period?' period-figure':'')+'"><div class="report-plot" id="'+id+'" style="height:'+prepared.layout.height+'px"></div><script type="application/json" id="'+id+'-data">'+payload+'</script>'+stats+captionHtml+'</figure>';
 }
 function reportCalculationSnapshot(snapshot){
@@ -3001,7 +3557,10 @@ function reportExclusions(w){
 function reportSources(w){
   const rows=w.source_references||[];
   if(!rows.length)return '<p class="muted">No source fingerprints recorded.</p>';
-  return '<div class="table-wrap"><table class="report-sources"><thead><tr><th>File</th><th>Format</th><th>Size</th><th>SHA-256</th></tr></thead><tbody>'+rows.map(x=>'<tr><td>'+esc(x.display_name||x.name||'—')+'</td><td>'+esc(x.format||'—')+'</td><td>'+esc(mb(x.size||0))+'</td><td class="hash">'+esc(x.sha256||'—')+'</td></tr>').join('')+'</tbody></table></div>';
+  const notices=w.source_identity_notices||[];
+  const excluded=notices.filter(row=>row.status==='duplicate').length,repeats=notices.reduce((sum,row)=>sum+(Number(row.repeat_count)||0),0);
+  return '<div class="table-wrap"><table class="report-sources"><thead><tr><th>File</th><th>Format</th><th>Size</th><th>SHA-256</th></tr></thead><tbody>'+rows.map(x=>'<tr><td>'+esc(x.display_name||x.name||'—')+(x.duplicate_review?'<small>Engineer-declared distinct source context · '+esc(x.duplicate_review.reason)+' · '+esc(x.duplicate_review.reviewed_at||'')+'</small>':'')+'</td><td>'+esc(x.format||'—')+'</td><td>'+esc(mb(x.size||0))+'</td><td class="hash">'+esc(x.sha256||'—')+'</td></tr>').join('')+'</tbody></table></div>'+
+    (excluded||repeats?'<p class="muted">'+excluded+' exact duplicate source(s) excluded and '+repeats+' identical re-import(s) skipped. Excluded aliases are not part of the calculation.</p>':'');
 }
 function reportYearlySpills(r){
   const rows=(r&&r.yearly_summary)||[];
@@ -3187,26 +3746,43 @@ function mappedProfileSources(profile){
 async function compileAssessmentReport(){
   const options=reportOptions();
   assertFreshResults(options);
+  // An explicitly independent balance-only report captures only the selected
+  // flow calculation, not stale rain/monitor assessments or unrelated settings.
+  const balanceOnly=options.include_survey&&options.survey_scope==='balance';
+  const balanceOnlyReport=balanceOnly&&![options.include_time_series,options.include_spills_storage,options.include_comparison,
+    options.include_network,options.include_calculations,options.include_simulation].some(Boolean);
+  const selectedSurvey=()=>options.include_survey?diagnostic.reportSurveyContents?.(options.survey_scope):null;
+  const selectedProfessional=()=>options.include_survey&&!balanceOnly?diagnostic.professionalSurveyReportHtml||'':'';
+  const surveyState=()=>options.include_survey?JSON.stringify({
+    complete:balanceOnly?null:diagnostic.survey?.batchSignature,
+    balance:diagnostic.survey?.balanceSignature,
+    reviews:diagnostic.surveyReportQualification?.(options.survey_scope),
+    html:selectedSurvey(),professional:selectedProfessional()
+  }):null;
   // Bind the request before opening the network or awaiting any chart work.
-  const reportSignature=analysisSignature(),reportSettings=JSON.stringify(options);
+  const currentSignature=()=>balanceOnlyReport?diagnostic.surveyDependencySignature?.('balance'):analysisSignature();
+  const reportSignature=currentSignature(),reportSettings=JSON.stringify(options),capturedSurveyState=surveyState();
+  const capturedNotes=$('reviewNotes')?.value||'';
   const spillBasis=()=>{
-    const criteria=options.include_spills_storage?diagnostic.spillMatrixPreferences?.():null;
+    if(!options.include_spills_storage)return null;
+    const criteria=diagnostic.spillMatrixPreferences?.();
     return JSON.stringify([spillInputSignature(),criteria?.green,criteria?.amber]);
   };
   const reportSpillSignature=spillBasis();
   function verifyReportInputs(){
     assertFreshResults(options);
     if(reportSpillSignature!==spillBasis())throw new Error('Spill inputs or criteria changed. Check the assessment and generate the report again.');
-    if(reportSignature!==analysisSignature()||reportSettings!==JSON.stringify(reportOptions()))
-      throw new Error('Inputs or sections changed during report generation. Generate it again.');
+    if(reportSignature!==currentSignature()||reportSettings!==JSON.stringify(reportOptions())||capturedNotes!==($('reviewNotes')?.value||''))
+      throw new Error('Inputs or sections changed after report capture. Generate it again.');
+    if(capturedSurveyState!==surveyState())throw new Error('Survey evidence or review changed after report capture. Generate it again.');
   }
   const mapped=Boolean(state.mapping.observed||state.mapping.models?.length||state.mapping.rain);
   // A pool-only workspace can supply spill channels directly, without plot roles.
   const spillEvidence=options.include_spills_storage&&state.spillSnapshot&&
     ['observed','model'].some(role=>state.spills[role]&&workspaceSeries(state.spillSnapshot.evidenceSources?.[role]));
   const storageEvidence=options.include_spills_storage&&Boolean(state.storage&&state.storageSignature===storageInputSignature());
-  const survey=options.include_survey?diagnostic.reportSurveyContents?.():null;
-  const professional=options.include_survey?diagnostic.professionalSurveyReportHtml||'':'';
+  const survey=selectedSurvey();
+  const professional=selectedProfessional();
   const selectedSheets=()=>{
     const provider=window.HydraDesignCalculations;
     if(!provider)throw new Error('Calculate and select at least one current calculation sheet before generating the report.');
@@ -3225,6 +3801,7 @@ async function compileAssessmentReport(){
     if(!network)throw new Error('Import or create a network in Network Schematic to include its diagram.');
   }
   const surveyOnly=!mapped&&!network&&!sheets&&!profile&&survey;
+  const surveyFocused=Boolean(options.include_survey&&!options.include_spills_storage&&!options.include_comparison&&!options.include_network&&!options.include_calculations&&!options.include_simulation);
   if(!mapped&&!network&&!survey&&!professional&&!sheets&&!profile&&!storageEvidence&&!spillEvidence)
     throw new Error('Apply a series mapping or add current assessment evidence before exporting the report.');
   if(options.include_time_series&&mapped&&!$('timeChart')?.data?.length)await drawTimeChart();
@@ -3237,19 +3814,33 @@ async function compileAssessmentReport(){
     const reportSeries=await reportTraces(period);
     const {shapes,annotations,legends:thresholdLegendTraces}=window.ICMGraph.reportOverlays(reportSeries.axes);
     const fullLayout=hydraulicGraphLayout({...reportSeries,range:period[0]&&period[1]?period:null,title:'Full analysis period',shapes,annotations});
-    timeFigure=reportPlotFigure('assessment-time-graph',[...reportSeries.traces,...thresholdLegendTraces],fullLayout,reportSeries.statistics,'Declared report analysis period; zoom state is not used as an analytical input.');
+    timeFigure=reportPlotFigure('assessment-time-graph',[...reportSeries.traces,...thresholdLegendTraces],fullLayout,reportSeries.statistics,'Declared report analysis period includes recorded samples at both bounds; valid-interval totals are limited to actual support. Zoom state is not used as an analytical input.');
   }
 
-  const w=standalone?null:workspaceObject();
+  const w=standalone||balanceOnlyReport?null:workspaceObject();
   const scope=options.include_comparison?reportComparisonScope():null;
   const engineerReviews=scope?diagnostic.verificationReviews?.report(undefined,scope.selected)||[]:[];
   const readiness=standalone?'':diagnostic.reportReadinessSummary?.(options,scope)||'';
+  const currentReportEvidence=()=>{
+    const evidence=diagnostic.reportEvidenceQualification?.(options,options.include_comparison?reportComparisonScope():null)||
+      {status:'DRAFT / UNREVIEWED',reasons:['Assessment qualification unavailable.'],readiness:[]};
+    if(network?.overlayQualification==='DRAFT / UNREVIEWED'){
+      evidence.status='DRAFT / UNREVIEWED';
+      evidence.reasons.push('Network schematic contains a draft Detriment overlay; valid independently scoped evidence remains visible.');
+    }
+    return evidence;
+  };
+  const qualification=currentReportEvidence();
+  if(options.include_time_series&&!mapped)qualification.reasons.push('Full-period time series selected without mapped evidence.');
+  const draft=qualification.status==='DRAFT / UNREVIEWED'||qualification.reasons.length>0;
+  if(draft)qualification.status='DRAFT / UNREVIEWED';
+  const capturedQualification=JSON.stringify(currentReportEvidence()),capturedEngineerReviews=JSON.stringify(engineerReviews);
   const log=options.scatter_scale==='current'?$('scatterScale').value==='log':options.scatter_scale==='log';
   const comparisonPopulationNote=log
     ?'Positive observed/modelled pairs only (log₁₀ view; nonpositive values are filtered from this view, not altered).'
     :'All finite authoritative paired values (linear view).';
 
-  let body=standalone&&!sheets?'':standalone?'<div class="note">Each selected sheet records its reviewed inputs, calculation method, source evidence and build identity.</div>':
+  let body=balanceOnlyReport?'<div class="note">Independent volume balance only. The report preserves the selected common-period flow evidence and exact applied source basis.</div>':standalone&&!sheets?'':standalone?'<div class="note">Each selected sheet records its reviewed inputs, calculation method, source evidence and build identity.</div>':
     '<div class="note"><strong>Method note.</strong> Source files were processed locally in the browser. Results retain the current workspace time basis, exclusions, support/coverage status and source fingerprints. Mapped series document all applied sources. Comparison results and engineer reviews follow the report scenario selection. Open the audit appendix in the HTML report before printing to include the calculation snapshot.</div>'+
     '<h2>Assessment configuration</h2><div class="report-grid report-config"><div class="card"><h3>Mapped series</h3>'+reportMappingTable(w)+'</div><div class="card"><h3>Analysis settings</h3>'+reportSettingsTable(w)+'</div></div>';
 
@@ -3307,10 +3898,10 @@ async function compileAssessmentReport(){
   if(sheets)sections.calculations='<h2>Engineering calculation sheets</h2>'+sheets.html;
   if(readiness)body+='<section class="report-readiness">'+readiness+'</section>';
   body+=arrangeReportSections(sections,options.section_order);
-  if(!standalone)body+='<h2>Exclusions</h2>'+reportExclusions(w);
-  const notes=$('reviewNotes')&&$('reviewNotes').value||'';
+  if(!standalone&&!balanceOnlyReport)body+='<h2>Exclusions</h2>'+reportExclusions(w);
+  const notes=capturedNotes;
   body+='<h2>Reviewer notes</h2><div class="card">'+(notes?'<p>'+esc(notes).replaceAll('\n','<br>')+'</p>':'<p class="muted">No reviewer notes recorded.</p>')+'</div>';
-  if(!standalone)body+='<section class="report-register"><h2>Project data context</h2>'+reportProjectRegistry()+'<h2>Source provenance</h2>'+reportSources(w)+'</section>';
+  if(!standalone&&!balanceOnlyReport)body+='<section class="report-register"><h2>Project data context</h2>'+reportProjectRegistry()+'<h2>Source provenance</h2>'+reportSources(w)+'</section>';
   if(engineerReviews.length){
     body+='<h2>Verification engineer review</h2>'+engineerReviews.map(review=>
       '<section><h3>'+esc(review.asset+' · '+review.scenario)+'</h3><p>'+esc(review.decision)+'</p>'+
@@ -3318,29 +3909,48 @@ async function compileAssessmentReport(){
       '<p>'+esc(review.support)+'</p><p>'+esc(review.comments)+'</p><p>'+esc(review.references)+'</p></section>').join('');
   }
   if(!standalone)body+='<details class="audit-snapshot"><summary>Audit appendix · Calculation snapshot and workspace state</summary><pre>'+esc(JSON.stringify({
-    report_options:options,
+    report_options:options,report_qualification:qualification,
+    ...(network?{detriment_overlay:network.overlayEvidence||[]}:{}),
+    ...(options.include_survey?{survey_basis:{scope:options.survey_scope,complete_signature:balanceOnly?undefined:diagnostic.survey?.batchSignature,balance_signature:diagnostic.survey?.balanceSignature,independent_balance:balanceOnly?diagnostic.reportBalanceAudit?.():diagnostic.survey?.balance}}:{}),
     ...(options.include_spills_storage?{spills:reportCalculationSnapshot(state.spillSnapshot),storage:state.storage}:{}),
     ...(options.include_comparison?{comparison:scope.audit,verification_reviews:engineerReviews,rating_diagnostic:state.rating||null}:{}),
     ...(eventReview?{verification_event_review:{basis:eventReview.basis,metrics:eventReview.values}}:{}),
-    ...(options.include_survey?{professional_flow_survey:diagnostic.lastProfessionalSurvey||null}:{}),
-    project_registry:window.ICMProjectRegistry?.snapshot()||null,execution:diagnostic.execution||'unknown'
+    ...(options.include_survey&&!balanceOnly?{professional_flow_survey:diagnostic.lastProfessionalSurvey||null}:{}),
+    project_registry:balanceOnlyReport?undefined:window.ICMProjectRegistry?.snapshot()||null,execution:diagnostic.execution||'unknown'
   },null,2))+'</pre></details>';
   await window.HydraDesign.prepareReportFont();
-  const shell=standalone&&profile?reportShell(sheets?'Hydra Bench — Simulation and calculations':'Hydra Bench — Simulation profile','Saved hydraulic evidence',body,false):
-    standalone?reportShell('Hydra Bench — Engineering Calculations','Reviewed calculation sheets',body,true):
-    surveyOnly?reportShell('Hydra Bench — Flow Survey Assessment','Association-driven survey QA and flow-continuity review',body,true):
-    reportShell('Hydra Bench — Engineering Assessment','Professional hydraulic data review and model-verification output',body,false);
+  const title=balanceOnlyReport?'Hydra Bench — Independent volume-balance assessment':
+    standalone&&profile?(sheets?'Hydra Bench — Simulation and calculations':'Hydra Bench — Simulation profile'):
+    standalone?'Hydra Bench — Engineering Calculations':
+    surveyOnly||surveyFocused?'Hydra Bench — Flow Survey Assessment':'Hydra Bench — Engineering Assessment';
+  const subtitle=balanceOnlyReport?'Explicitly selected flow-continuity scope':
+    standalone&&profile?'Saved hydraulic evidence':standalone?'Reviewed calculation sheets':
+    surveyOnly||surveyFocused?'Association-driven survey QA and flow-continuity review':'Professional hydraulic data review and model-verification output';
+  const qualificationHtml='<div class="note"><strong>'+esc(qualification.status)+(draft?' — not a qualified engineering deliverable.':' · Selected report scope; not final release approval.')+'</strong>'+
+    (qualification.reasons.length?'<ul>'+qualification.reasons.map(reason=>'<li>'+esc(reason)+'</li>').join('')+'</ul>':'')+'</div>';
+  let shell=reportShell((draft?'DRAFT / UNREVIEWED — ':'')+title,subtitle,qualificationHtml+body,Boolean(balanceOnlyReport||standalone&&!profile||surveyOnly||surveyFocused));
+  // Chromium-tested pattern; no new network capability.
+  if(draft)shell=shell.replace('</head>','<style>@page{@top-right{content:"DRAFT / UNREVIEWED";font:700 11pt system-ui;color:#873b24;vertical-align:middle}}.hb-draft-repeat{display:none}@media print{.hb-draft-repeat{display:block;position:fixed;z-index:10000;top:50%;left:50%;transform:translate(-50%,-50%) rotate(-25deg);color:#873b24;opacity:.26;font:800 27pt system-ui;white-space:nowrap;pointer-events:none}}</style></head>')
+    .replace('</body>','<div class="hb-draft-repeat" aria-hidden="true">DRAFT / UNREVIEWED</div></body>');
   const html=body.includes('class="report-plot"')?await interactiveReportHtml(shell):shell;
-  if(profile&&(profile!==profileSnapshot||profile.mapped&&!profile.current()))throw new Error('Simulation profile changed. Generate the report again.');
-  verifyReportInputs();
-  if(eventReview!==reportEventSelection(options.include_comparison).review)
-    throw new Error('Event Review changed during report generation. Generate it again.');
-  if(sheets&&JSON.stringify(sheets.revisions)!==JSON.stringify(selectedSheets().reportSheets(options.calculation_sheets,false).revisions))
-    throw new Error('Calculation sheets changed during report generation. Generate it again.');
-  return {html,filename:(surveyOnly?'icm-workbench-survey-report-':'icm-workbench-report-')+new Date().toISOString().slice(0,10)+'.html',
-    status:surveyOnly?'Survey assessment HTML downloaded.':'Professional HTML engineering report downloaded.'};
+  function assertCurrent(){
+    if(profile&&(profile!==profileSnapshot||profile.mapped&&!profile.current()))throw new Error('Simulation profile changed. Generate the report again.');
+    verifyReportInputs();
+    if(network&&network.signature!==window.ICMNetworkSchematic?.reportEvidenceSignature?.())throw new Error('Network evidence changed after report capture. Generate the report again.');
+    if(eventReview!==reportEventSelection(options.include_comparison).review)
+      throw new Error('Event Review changed after report capture. Generate it again.');
+    if(sheets&&JSON.stringify(sheets.revisions)!==JSON.stringify(selectedSheets().reportSheets(options.calculation_sheets,false).revisions))
+      throw new Error('Calculation sheets changed after report capture. Generate it again.');
+    if(capturedQualification!==JSON.stringify(currentReportEvidence())||
+      capturedEngineerReviews!==JSON.stringify(scope?diagnostic.verificationReviews?.report(undefined,reportComparisonScope().selected)||[]:[]))
+      throw new Error('Assessment qualification or reviews changed after report capture. Generate it again.');
+  }
+  assertCurrent();
+  return {html,assertCurrent,filename:(balanceOnlyReport?'icm-workbench-volume-balance-':surveyOnly?'icm-workbench-survey-report-':'icm-workbench-report-')+new Date().toISOString().slice(0,10)+(draft?'-DRAFT':'')+'.html',
+    status:draft?'Draft assessment HTML downloaded; not a qualified engineering deliverable.':surveyOnly||balanceOnlyReport?'Survey assessment HTML downloaded.':'Professional HTML engineering report downloaded.'};
 }
 function downloadAssessmentReport(packet){
+  packet.assertCurrent?.();
   downloadBlob(packet.filename,packet.html,'text/html');
   $('workspaceStatus').textContent=packet.status;
 }
@@ -3348,7 +3958,9 @@ async function downloadReport(){
   downloadAssessmentReport(await compileAssessmentReport());
 }
 
-async function reportTraces(period){
+// Assessment windows include their recorded end sample, like the graph and
+// verification. Disjoint calendar partitions opt into a half-open window.
+async function reportTraces(period,{endExclusive=false}={}){
   const sources=observedGraphSeries(),models=modelGraphSeries(),fdvMode=sources.length>=2||models.some(s=>s.item.parsed?.format==='fdv_ascii'),traces=[],statistics=[],quantities=[],clockUnits=[];
   const axes=new Map(),traceQuantities=[];
   const entries=[...sources.map(s=>({key:s.key,role:'Observed',observed:true})),
@@ -3358,7 +3970,7 @@ async function reportTraces(period){
   for(const entry of entries){
     const source=mappingObject(entry.key);if(!source)continue;
     const d=await engine.call('series_data',{path:source.item.virtualPath,column:source.col,max_points:30000,
-      start:period[0],end:period[1],end_exclusive:true,max_gap_seconds:Number($('gapInput').value||900),
+      start:period[0],end:period[1],end_exclusive:endExclusive,max_gap_seconds:Number($('gapInput').value||900),
       exclusions_json:JSON.stringify(exclusionPayload(true,entry.observed?'observed':entry.role==='Rainfall'?'rain':'model',entry.key))});
     const quantity=String(seriesQuantity(source.item,source.col)||'').toLowerCase();
     if(quantity&&!quantities.includes(quantity))quantities.push(quantity);
@@ -3408,11 +4020,11 @@ async function downloadFourPeriod(){
   for(let i=0;i<periods.length;i++){
     $('workspaceStatus').textContent='Preparing '+periods[i][0]+' ('+(i+1)+'/4)…';
     await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-    const [title,a,b]=periods[i],result=await reportTraces([a,b]);
+    const [title,a,b]=periods[i],result=await reportTraces([a,b],{endExclusive:true});
     const {shapes,legends}=window.ICMGraph.reportOverlays(result.axes);
     result.traces.push(...legends);
     const layout=hydraulicGraphLayout({...result,range:[a,b],title:year+' — '+title,shapes});
-    body+='<section class="report-page"><h2>'+esc(title)+'</h2>'+reportPlotFigure('period-graph-'+i,result.traces,layout,result.statistics,'',{period:true})+'</section>';
+    body+='<section class="report-page"><h2>'+esc(title)+'</h2>'+reportPlotFigure('period-graph-'+i,result.traces,layout,result.statistics,'Model-clock period: '+a+' (start inclusive) to '+b+' (end exclusive). Samples = finite recorded values; support = valid intervals clipped to these bounds. Sample avg. = arithmetic sample mean, not time-weighted. Partial = incomplete interval support; N/A = quantity total not applicable; Unavailable = total not computed.',{period:true})+'</section>';
   }
   await window.HydraDesign.prepareReportFont();
   const html=await interactiveReportHtml(reportShell('Hydra Bench — '+year+' Four-Period Report','Annual hydraulic time-series review',body,true));
@@ -3420,7 +4032,7 @@ async function downloadFourPeriod(){
   downloadBlob('icm-'+year+'-four-period-report.html',html,'text/html');
   $('workspaceStatus').textContent='Interactive four-period HTML report downloaded.';
 }
-function downloadManifest(){const w=workspaceObject(),rows=['workflow_role,asset_id,domain_role,file,column,quantity,unit,sha256,size,format'],roles=[];if(w.mapping.observed)roles.push(['Observed',w.mapping.observed]);for(const x of w.mapping.models||[])roles.push(['Modelled/comparison',x]);if(w.mapping.rain)roles.push(['Rainfall',w.mapping.rain]);if(w.analysis.storage_level)roles.push(['Storage level',w.analysis.storage_level]);if(w.analysis.storage_flow)roles.push(['Overflow flow',w.analysis.storage_flow]);for(const[role,ref]of roles){const src=w.source_references.find(x=>x.sha256===ref.sha256)||{};rows.push([role,ref.asset_id||'',ref.role||'',ref.display_name,ref.column,ref.quantity||'',ref.unit||'',ref.sha256,src.size||'',src.format||''].map(ICMSafeCSV.cell).join(','));}downloadBlob('icm-workbench-provenance.csv',rows.join('\n'),'text/csv');}
+function downloadManifest(){const w=workspaceObject(),rows=['workflow_role,asset_id,domain_role,file,column,quantity,unit,sha256,size,format,distinct_source_declaration'],roles=[];if(w.mapping.observed)roles.push(['Observed',w.mapping.observed]);for(const x of w.mapping.models||[])roles.push(['Modelled/comparison',x]);if(w.mapping.rain)roles.push(['Rainfall',w.mapping.rain]);if(w.analysis.storage_level)roles.push(['Storage level',w.analysis.storage_level]);if(w.analysis.storage_flow)roles.push(['Overflow flow',w.analysis.storage_flow]);for(const[role,ref]of roles){const src=w.source_references.find(x=>x.sha256===ref.sha256)||{};rows.push([role,ref.asset_id||'',ref.role||'',ref.display_name,ref.column,ref.quantity||'',ref.unit||'',ref.sha256,src.size||'',src.format||'',JSON.stringify(ref.duplicate_review||null)].map(ICMSafeCSV.cell).join(','));}downloadBlob('icm-workbench-provenance.csv',rows.join('\n'),'text/csv');}
 
 async function fileFromEntry(entry,path=''){if(entry.isFile)return new Promise((resolve,reject)=>entry.file(f=>{f._relativePath=path+f.name;resolve([f]);},reject));if(entry.isDirectory){const reader=entry.createReader(),all=[];while(true){const batch=await new Promise((resolve,reject)=>reader.readEntries(resolve,reject));if(!batch.length)break;for(const child of batch)all.push(...await fileFromEntry(child,`${path}${entry.name}/`));}return all;}return[];}
 function snapshotDrop(dataTransfer){
@@ -3445,6 +4057,7 @@ async function chooseFolder(){if('showDirectoryPicker'in window){try{const handl
 function switchTab(btn){document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x===btn));document.querySelectorAll('.tab-panel').forEach(x=>x.classList.remove('active'));$(`tab-${btn.dataset.tab}`).classList.add('active');setTimeout(()=>window.dispatchEvent(new Event('resize')),0);}
 function eventGuard(buttonId,target,fn){$(buttonId).addEventListener('click',()=>guarded(target,fn));}
 function wireEvents(){
+  window.addEventListener('icm:comparison-readiness-changed',refreshPhysicalComparisonNotice);
   $('chooseFolderBtn').addEventListener('click',()=>void importGuard(chooseFolder));$('addFilesBtn').addEventListener('click',()=>$('fileInput').click());$('fileInput').addEventListener('change',e=>void importGuard(()=>ingestFiles(e.target.files)));$('folderInput').addEventListener('change',e=>void importGuard(()=>ingestFiles(e.target.files)));eventGuard('clearPoolBtn','poolSummary',async()=>{const hadSources=state.files.size>0;invalidatePendingSourceImports();state.files.clear();window.ICMProjectRegistry?.clearSources();state.mapping={observed:'',models:[],rain:''};state.comparisons=[];state.spills={};state.spillSnapshot=null;state.comparisonSnapshot=null;state.rainEvents=[];state.rainEventResult=null;state.rainEventSignature=null;++state.rainEventGeneration;state.dwfResult=null;state.dwfSignature=null;++state.dwfGeneration;state.healthResult=null;state.healthSignature=null;++state.healthGeneration;state.storage=null;state.storageSignature=null;state.rating=null;advancedSelectionTouched.clear();state.exclusions=[];state.exclusionHistory=[];state.modelColours={};state.seriesQuantityOverrides.clear();state.seriesUnitOverrides.clear();state.seriesSemanticsModelOrder=[];for(const id of ['obsThreshold','modelThreshold','graphObsThreshold','graphModelThreshold'])if($(id))$(id).value='';diagnostic.fastpathActiveSourceId=null;window.ICMFastPath?.clear?.();await engine.clear();renderPool();renderSeriesOptions();renderExclusions();for(const id of ['timeChart','scatterChart','residualChart','cumulativeChart','exceedanceChart','ratingChart'])globalThis.Plotly?.purge(id);$('mappingStatus').textContent='Source pool cleared. Mappings, exclusions and derived analytical state were invalidated.';if(hadSources)notifySourcePoolChanged('clear');});
   const dz=$('dropzone');for(const ev of ['dragenter','dragover'])dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.add('drag');});for(const ev of ['dragleave','drop'])dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.remove('drag');});dz.addEventListener('drop',e=>{const snapshot=snapshotDrop(e.dataTransfer);void importGuard(async()=>{const files=await droppedFiles(snapshot);$('poolSummary').textContent=files.length+' dropped file'+(files.length===1?'':'s')+' detected · preparing import…';await ingestFiles(files);});});
   eventGuard('applyMappingBtn','mappingStatus',applyMapping);$('applyMappingBtn').addEventListener('click',()=>{state.rating=null;});$('observedSelect').addEventListener('change',()=>{renderSeriesSemanticsOverrides();autoSuggestAdvanced(allSeries());});$('modelSelect').addEventListener('change',()=>{orderedSelectedModelKeys();renderModelColourControls();renderSeriesSemanticsOverrides();autoSuggestAdvanced(allSeries());});$('rainSelect').addEventListener('change',renderSeriesSemanticsOverrides);eventGuard('refreshGraphBtn','mappingStatus',drawTimeChart);for(const id of ['obsColor','rainColor','rainFactor','rainAxisMax','threshold1Label','threshold1Color','threshold2Label','threshold2Color','showEventOverlay','rainEventColor'])$(id).addEventListener('change',()=>guarded('mappingStatus',drawTimeChart));
@@ -3472,6 +4085,7 @@ function isIOSWebKitRuntime(){
   return /iPad|iPhone|iPod/.test(ua)||(navigator.platform==='MacIntel'&&Number(navigator.maxTouchPoints||0)>1);
 }
 async function start(){
+  wireOperationPresentation();
   window.ICMProjectRegistry?.mount();
   wireEvents();
   renderPool();

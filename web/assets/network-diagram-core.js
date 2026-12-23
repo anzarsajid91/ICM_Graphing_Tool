@@ -9,7 +9,7 @@ const primaryLinks=new Set(['hw_pump','hw_weir']);
 const normalise=value=>String(value??'').trim().toLowerCase().replace(/[_-]/g,' ').replace(/\s+/g,' ');
 const directionFields=new Set(['direction','flow direction','direction confidence','flow regime']);
 const kindFields=new Set(['route type','pipe type','hydraulic type','flow type','discharge type']);
-const defaults=mode=>({orientation:'horizontal',level:mode==='strategic'||mode==='system'?'compact':'standard',
+const defaults=mode=>({layout:'spatial',orientation:'horizontal',level:mode==='strategic'||mode==='system'?'compact':'standard',
   controls:mode==='engineering'||mode==='simplified',expanded:[],positions:[],routes:[],hidden:[]});
 const routeId=(key,members)=>JSON.stringify([key,members]);
 
@@ -29,7 +29,7 @@ function describeLink(edge){
   return {kind,classifications,uncertain,structure:table&&table!=='hw_conduit',primary:primaryLinks.has(table)};
 }
 
-function branchGroups(graph,protectedNodes,protectedLinks){
+function branchGroups(graph,protectedNodes,protectedLinks,minSize=2){
   // A folded feeder has one confirmed exit, no protected asset and no inlet from a retained branch.
   const eligible=new Set(),remaining=new Map(),minor=new Set();
   for(const [id,children] of graph.down){
@@ -56,7 +56,7 @@ function branchGroups(graph,protectedNodes,protectedLinks){
         sourceEdges.push(parent.edge);pending.push(parent.id);
       }
     }
-    if(sourceNodes.length>1)groups.push({id:root,key:'group:'+root,sourceNodes,sourceEdges,
+    if(sourceNodes.length>=minSize)groups.push({id:root,key:'group:'+root,sourceNodes,sourceEdges,
       to:graph.down.get(root)[0].id});
   }
   return groups.sort((a,b)=>compare(a.id,b.id));
@@ -91,6 +91,14 @@ function project(network,mode,settings={},showMonitors=true){
   const sourceGraph=R.index(nodes,edges),sourceEdges=new Map(edges.map(edge=>[edge.id,edge]));
   const descriptions=new Map(edges.map(edge=>[edge.id,describeLink(edge)]));
   const pins=new Set([...(network.overviewPins||[]),...(options.protectedRefs||[])].map(R.refKey));
+  // System abstraction must not absorb explicitly pinned, monitored, bound or
+  // hidden source elements into a different graph feature.
+  if(mode==='system'){
+    for(const point of options.positions)pins.add(R.refKey({kind:'node',id:point.id}));
+    for(const ref of options.hidden)pins.add(R.refKey(ref));
+    for(const node of nodes)if(node.pinned||node.bindings?.length||node.monitorId)pins.add(R.refKey({kind:'node',id:node.id}));
+    for(const edge of edges)if(edge.pinned||edge.bindings?.length||edge.monitorId)pins.add(R.refKey({kind:'edge',id:edge.id}));
+  }
   if(showMonitors&&(network.monitorLocations||[]).length){
     const {byAsset}=R.monitorIndex(network);
     for(const location of network.monitorLocations){
@@ -106,10 +114,25 @@ function project(network,mode,settings={},showMonitors=true){
     if(info.uncertain||info.structure||operationalRoute||pinned)keepLink.add(edge.id);
     // Geographic controls must stay on their own source segment. Schematic
     // views may fold a secondary control into a reach when emphasis is off.
-    const expandedControls=mode==='simplified'&&(info.structure||operationalRoute)||
+    const expandedControls=(mode==='simplified'||options.layout==='spatial')&&(info.structure||operationalRoute)||
       mode==='engineering'&&(info.primary||options.controls&&info.structure||operationalRoute);
     if(info.uncertain||pinned||expandedControls){
       keepNode.add(edge.from);keepNode.add(edge.to);
+    }
+  }
+  const guardedReceiver=new Set();
+  if(mode==='system'){
+    for(const id of keepLink){const edge=sourceEdges.get(id);guardedReceiver.add(edge.from);guardedReceiver.add(edge.to);}
+    const nominal=R.index(nodes,edges.filter(edge=>!descriptions.get(edge.id).uncertain));
+    const {groups:cyclicComponents}=R.strongComponents(nominal,nodes);
+    for(const group of cyclicComponents){
+      if(group.length>1||nominal.down.get(group[0]).some(link=>link.id===group[0]))for(const id of group)keepNode.add(id);
+    }
+    for(const route of options.routes){
+      const members=route.members.map(id=>sourceEdges.get(id)).filter(Boolean);
+      if(!members.length)continue;
+      keepNode.add(members[0].from);keepNode.add(members.at(-1).to);
+      for(const member of members)keepLink.add(member.id);
     }
   }
   // Preserve confirmed changes in imported conduit geometry on geographic views.
@@ -125,7 +148,7 @@ function project(network,mode,settings={},showMonitors=true){
     if(shapeA&&shapeB&&shapeA!==shapeB||dimensionChanged||gradientChanged)keepNode.add(node.id);
   }
   const expansion=new Set(options.expanded);
-  const groups=options.level==='compact'?branchGroups(sourceGraph,keepNode,keepLink):[];
+  const groups=options.level==='compact'?branchGroups(sourceGraph,keepNode,keepLink,mode==='strategic'||mode==='system'?1:2):[];
   const hiddenNodes=new Set(),nodeToGroup=new Map(),edgeToGroup=new Map(),expandedByNode=new Map(),expandedByEdge=new Map();
   const folded=[],attachments=new Map();
   for(const group of groups){
@@ -135,7 +158,7 @@ function project(network,mode,settings={},showMonitors=true){
       for(const id of group.sourceEdges)expandedByEdge.set(id,group.key);
       continue;
     }
-    const attached=mode==='system';
+    const attached=mode==='system'||mode==='strategic'&&group.sourceNodes.length===1;
     const connector=sourceGraph.down.get(group.id)[0].edge;
     const owned={...group,sourceEdges:attached?[...group.sourceEdges,connector]:group.sourceEdges,
       ...(attached?{outlet:group.to,connector}:{} )};
@@ -143,7 +166,8 @@ function project(network,mode,settings={},showMonitors=true){
       ...owned.sourceEdges.map(id=>({kind:'edge',id}))];
     folded.push(owned);
     if(attached){
-      keepNode.add(group.to);
+      const receiver=sourceGraph.byId.get(group.to);
+      if(mode!=='system'||!['manhole','junction'].includes(receiver.type)||guardedReceiver.has(group.to))keepNode.add(group.to);
       if(!attachments.has(group.to))attachments.set(group.to,[]);
       attachments.get(group.to).push(owned);
     }else keepNode.add(group.id);
@@ -191,11 +215,36 @@ function project(network,mode,settings={},showMonitors=true){
       members.forEach((id,index)=>{expandedByEdge.set(id,key);remember(makeReach(routeNodes.slice(index,index+2),[id],key));});
     }else remember(makeReach(routeNodes,members,key));
   }
+  // Attach compact feeder ownership to its exact original receiving node.
+  // A contracted receiver can be represented by its host reach; source position
+  // and order are evidence, never a claim of physical location on the schematic.
+  for(const [outlet,feeders] of attachments){
+    if(retain.has(outlet)||exposed.has(outlet)){
+      for(const group of feeders)group.host={kind:'node',id:outlet};
+      continue;
+    }
+    const reach=nodeToReach.get(outlet);
+    const sourceNodeIndex=reach?.sourceNodes.indexOf(outlet)??-1;
+    if(!reach||sourceNodeIndex<=0||sourceNodeIndex>=reach.sourceNodes.length-1)throw new Error('Unresolved feeder receiver in projection');
+    const receiver=sourceGraph.byId.get(outlet),imported=receiver.sourcePosition;
+    const {x,y}=imported&&[imported.x,imported.y].every(v=>Number.isFinite(v)&&Math.abs(v)<=1e6)?imported:receiver;
+    for(const group of feeders){
+      group.host={kind:'reach',id:reach.id,sourceNodeIndex};
+      (reach.feederAttachments??=[]).push({groupKey:group.key,outlet,connector:group.connector,sourceNodeIndex,
+        sourcePosition:{x,y},sourceNodeCount:group.sourceNodes.length,sourceEdgeCount:group.sourceEdges.length});
+    }
+  }
+  for(const reach of projectedEdges)reach.feederAttachments?.sort((a,b)=>a.sourceNodeIndex-b.sourceNodeIndex||compare(a.groupKey,b.groupKey));
   // Expanded reach interiors are retained after the traversal. Their links are already owned above.
   const projectedNodes=visibleNodes.filter(node=>retain.has(node.id)||exposed.has(node.id)).map(node=>{
     const group=nodeToGroup.get(node.id);
-    const diagramLabel=(mode!=='strategic'&&mode!=='system')||group||expandedByNode.has(node.id)||primaryNodes.has(node.type)||pins.has(R.refKey({kind:'node',id:node.id}))||
-      sourceGraph.up.get(node.id).length!==1||sourceGraph.down.get(node.id).length!==1;
+    const incoming=graph.up.get(node.id),outgoing=graph.down.get(node.id);
+    const protectedBoundary=[...incoming,...outgoing].some(link=>
+      descriptions.get(link.edge).uncertain||pins.has(R.refKey({kind:'edge',id:link.edge})));
+    const diagramLabel=(mode!=='strategic'&&mode!=='system')||group||expandedByNode.has(node.id)||
+      primaryNodes.has(node.type)||pins.has(R.refKey({kind:'node',id:node.id}))||protectedBoundary||
+      incoming.length===0||outgoing.length===0||
+      mode==='strategic'&&(incoming.length>1||outgoing.length>1);
     return {...node,pinned:false,labelOffset:undefined,nameOffset:undefined,
       diagramLabel:Boolean(diagramLabel),
       ...(attachments.has(node.id)?{systemFeeders:attachments.get(node.id)}:{}),

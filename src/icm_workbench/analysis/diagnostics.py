@@ -8,7 +8,7 @@ def residual_series(paired):
 
 
 def cumulative_volume(paired,max_gap_seconds=900.0):
-    x=paired[["timestamp","obs","sim"]].copy().sort_values("timestamp")
+    x=paired[["timestamp","obs","sim"]].copy().sort_values("timestamp", kind="stable")
     dt=pd.to_datetime(x.timestamp).diff().dt.total_seconds()
     valid=dt.gt(0)&dt.le(max_gap_seconds)&x.obs.notna()&x.sim.notna()&x.obs.shift().notna()&x.sim.shift().notna()
     for name in ("obs","sim"):
@@ -20,4 +20,4 @@ def cumulative_volume(paired,max_gap_seconds=900.0):
 
 
 def time_weighted_exceedance(df,value_col,max_gap_seconds=900.0):
-    x=df[["timestamp",value_col]].copy().sort_values("timestamp"); x[value_col]=pd.to_numeric(x[value_col],errors="coerce"); dt=pd.to_datetime(x.timestamp).diff().dt.total_seconds().shift(-1); x["weight"]=np.where(dt.gt(0)&dt.le(max_gap_seconds)&x[value_col].notna(),dt,0.0); x=x[x.weight>0].sort_values(value_col,ascending=False); total=x.weight.sum(); x["exceedance_fraction"]=x.weight.cumsum()/total if total else np.nan; return x[[value_col,"exceedance_fraction","weight"]].reset_index(drop=True)
+    x=df[["timestamp",value_col]].copy().sort_values("timestamp", kind="stable"); x[value_col]=pd.to_numeric(x[value_col],errors="coerce"); dt=pd.to_datetime(x.timestamp).diff().dt.total_seconds().shift(-1); x["weight"]=np.where(dt.gt(0)&dt.le(max_gap_seconds)&x[value_col].notna(),dt,0.0); x=x[x.weight>0].sort_values(value_col,ascending=False); total=x.weight.sum(); x["exceedance_fraction"]=x.weight.cumsum()/total if total else np.nan; return x[[value_col,"exceedance_fraction","weight"]].reset_index(drop=True)

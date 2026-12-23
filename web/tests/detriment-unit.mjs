@@ -141,3 +141,20 @@ assert.deepEqual(ids('Node ID,X\n"MH;1",123').ids,['MH;1'],'Quoted semicolon doe
 assert.deepEqual(ids('Node ID,X\n"MH\t1",123').ids,['MH\t1'],'Quoted tab does not change CSV grid delimiter');
 assert.deepEqual(ids('Node ID;X\n"MH,1";123').ids,['MH,1']);
 assert.deepEqual(ids('Node ID\n001,002\n003;004').ids,['001','002','003','004'],'A one-column heading can precede mixed-separator list rows');
+
+// A filtered table cannot turn unresolved applied evidence into a final report.
+const incomplete=[...r.rows,{asset_id:'missing',status:'unmatched',flags:['missing_scenario_b']}];
+const qualification=api.exportQualification({...r,rows:incomplete},incomplete,r.rows,{},true);
+assert.equal(qualification.status,'DRAFT / UNREVIEWED');
+assert.equal(qualification.unresolved,1);
+assert.equal(qualification.scope,'Filtered view of applied scope');
+assert.equal(api.exportQualification(r,r.rows,[],{},true).status,'BLOCKED');
+assert.equal(api.exportQualification(r,r.rows,r.rows,{absent:['not-found']},false).absent,1);
+assert.equal(api.exportQualification(r,r.rows,r.rows,{},false).status,'DRAFT / UNREVIEWED','Legacy checkbox evidence cannot qualify');
+assert.match(api.csv({...r,rows:incomplete,export_qualification:qualification},r.rows),/qualification_status/);
+console.log('Draft export qualification preserves applied scope and blocks empty views.');
+const batchApi=sandbox.window.HydraDetrimentScenarios;
+const draftBatch={kind:'flooding',scenarios:[{label:'Reviewed legacy',result:r},{label:'Unavailable proposal',result:null,unavailable:'Missing source'}]};
+assert.equal(batchApi.batchQualification(draftBatch),'DRAFT / UNREVIEWED');
+assert.equal(batchApi.batchQualification({scenarios:[]}),'DRAFT / UNREVIEWED');
+console.log('Scenario qualification keeps unavailable proposals explicitly unqualified.');
