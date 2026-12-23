@@ -301,3 +301,14 @@ body.operation-restoring [aria-disabled="true"]{cursor:not-allowed}
 /* Override the shared 720px table floor for this 720px dialog interior. */
 #hbDuplicateAuditDialog .table-wrap table.data-table{min-width:0;width:100%;max-width:100%;table-layout:fixed}
 @media(max-width:550px){#hbDuplicateAuditDialog .table-wrap table.data-table:has(#hbDuplicateAuditGroups){min-width:460px;max-width:none}}
+
+/* T2: explicit promised/generated scope receipt, no raw source values. */
+#v2NativeMismatch{border:1px solid #a34f1a;border-inline-start:4px solid #a34f1a;background:#fff6e9;border-radius:8px;padding:12px;color:#3d2717}
+#v2NativeMismatch[hidden],#v2NativeCopyReceipt[hidden]{display:none!important}
+#v2NativeMismatch h3{font-size:1rem;margin:0 0 6px}
+#v2NativeMismatch h3:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+#v2NativeMismatch p{margin:6px 0;overflow-wrap:anywhere}
+#v2NativeMismatch .native-mismatch-receipt{width:100%;border-collapse:collapse;table-layout:fixed;font-size:.82rem;font-variant-numeric:tabular-nums}
+#v2NativeMismatch .native-mismatch-receipt th,#v2NativeMismatch .native-mismatch-receipt td{padding:5px 4px;border-bottom:1px solid #cbb7a4;text-align:left;vertical-align:top;overflow-wrap:anywhere}
+#v2NativeMismatch .native-mismatch-receipt thead th{font-weight:700}
+#v2NativeExportDialog.has-mismatch-receipt{width:min(650px,calc(100vw - 32px))}

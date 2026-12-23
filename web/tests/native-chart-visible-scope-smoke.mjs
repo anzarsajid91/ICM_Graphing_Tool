@@ -8,7 +8,7 @@ const name=process.env.ICM_BROWSER||'chromium',base=process.env.ICM_BASE_URL,roo
 const launch=browserLaunchOptions();if(name==='firefox')launch.firefoxUserPrefs={'app.update.enabled':false,'app.update.auto':false,'app.update.background.enabled':false,'app.update.service.enabled':false};
 const browser=await {chromium,firefox}[name].launch(launch);
 try{
- const ctx=await browser.newContext({...browserContextOptions(),viewport:{width:900,height:900},acceptDownloads:true}),page=await ctx.newPage(),guard=installPrivacyGuard(ctx,base),errors=[];page.on('pageerror',e=>errors.push(e.message));await guard.navigate(page,base);await fs.mkdir(root,{recursive:true});page.setDefaultTimeout(180000);
+ const ctx=await browser.newContext({...browserContextOptions(),viewport:{width:Number(process.env.ICM_VIEWPORT_WIDTH||900),height:900},acceptDownloads:true}),page=await ctx.newPage(),guard=installPrivacyGuard(ctx,base),errors=[];page.on('pageerror',e=>errors.push(e.message));await guard.navigate(page,base);await fs.mkdir(root,{recursive:true});page.setDefaultTimeout(180000);
  const start=Date.UTC(2026,0,1),clock=i=>new Date(start+i*60000).toISOString().slice(0,19);
  const inspect=async(label)=>console.log(label,JSON.stringify(await page.evaluate(()=>({graph:document.getElementById('timeChart')?.layout?.xaxis?.range,full:document.getElementById('timeChart')?._fullLayout?.xaxis?.range,ui:__ICM_WORKBENCH__.uiV2.graphRange,gen:__ICM_WORKBENCH__.uiV2.graphGeneration,settled:__ICM_WORKBENCH__.uiV2.graphExportGeneration,timer:!!__ICM_WORKBENCH__.uiV2.graphTimer,refresh:__ICM_WORKBENCH__.uiV2.graphRefreshing,scope:document.getElementById('v2NativeExportScope')?.value,status:document.getElementById('v2NativeExportStatus')?.textContent,sources:document.getElementById('v2NativeExportSources')?.textContent}))));
  const ready=()=>page.waitForFunction(()=>!document.getElementById('v2ExportNativeData').disabled,null,{timeout:600000});
@@ -40,5 +40,32 @@ try{
  assert.match(status,/mismatch.*not downloaded|mismatch.*No file created/i);
  assert.equal(wrong,0);
  assert.match(download.suggestedFilename(),/visible-21rows\.csv$/);
+ console.log('PASS T2 wrong-file withheld and intended filename scope/count');
+ const alert=d.locator('#v2NativeMismatch');assert.equal(await alert.getAttribute('role'),'alert');assert.equal(await alert.isVisible(),true);
+ assert.match(await alert.innerText(),/Promised[\s\S]*Generated/);assert.match(await alert.innerText(),/21[\s\S]*2026-01-01T00:20/);
+ assert.match(await alert.innerText(),/2026-01-01T01:39/);assert.match(await alert.innerText(),/Scope SHA-256 [a-f0-9]{12}/);
+ assert.equal(await page.evaluate(()=>document.activeElement?.id),'v2NativeMismatchTitle');
+ console.log('PASS T2 mismatch structured bounds/count, scope fingerprint and focused error heading');
+ if(name==='chromium'){
+   await ctx.grantPermissions(['clipboard-read','clipboard-write']);
+   await d.getByRole('button',{name:'Copy diagnostics',exact:true}).click();
+   const diagnostic=JSON.parse(await page.evaluate(()=>navigator.clipboard.readText()));
+   assert.equal(diagnostic.promised.records,'21');assert.equal(diagnostic.generated.lastReturned,clock(99));
+   assert.equal(diagnostic.status,'withheld; no file created');
+   assert.ok(!JSON.stringify(diagnostic).includes('Native-chart-small'));assert.ok(!('values' in diagnostic));
+   assert.match(await page.locator('#v2NativeExportStatus').innerText(),/copied to local clipboard/);
+   console.log('PASS T2 explicit local diagnostics copy, no filenames/raw values');
+ }
+ assert.equal(await d.getByRole('button',{name:'Download CSV',exact:true}).count(),0);
+ const retry=d.getByRole('button',{name:'Retry current scope',exact:true});assert.equal(await retry.isEnabled(),true);
+ let interim=0;const interimListener=()=>interim++;page.on('download',interimListener);
+ await retry.click();await page.waitForFunction(()=>document.getElementById('v2NativeDownload').textContent==='Download CSV'&&!document.getElementById('v2NativeDownload').disabled);
+ assert.equal(interim,0);assert.equal(await alert.isVisible(),false);assert.match(await page.locator('#v2NativeExportStatus').innerText(),/21 native records/);
+ await page.screenshot({path:root+'/fresh-retry-receipt.png'});console.log('PASS T2 retry recounted current scope before separate download');
+ const retryPending=page.waitForEvent('download');await d.getByRole('button',{name:'Download CSV',exact:true}).click();const retryDownload=await retryPending;
+ await retryDownload.saveAs(root+'/retry-visible.csv');assert.match(retryDownload.suggestedFilename(),/visible-21rows\.csv$/);
+ assert.equal((await fs.readFile(root+'/retry-visible.csv','utf8')),csv);assert.equal(interim,1);page.off('download',interimListener);
+ await d.getByRole('button',{name:'Close',exact:true}).click();assert.equal(await page.evaluate(()=>document.activeElement?.id),'v2ExportNativeData');
+ console.log('PASS T2 exact retry bytes, one explicit download, focus returned to Export');
  guard.assertClean();assert.deepEqual(errors,[]);console.log('NATIVE_CHART_VISIBLE_SCOPE_PASS '+name);
 }finally{await browser.close();}
