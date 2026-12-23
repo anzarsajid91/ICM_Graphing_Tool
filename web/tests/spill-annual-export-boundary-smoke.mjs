@@ -72,6 +72,21 @@ try{
  verify('print has static hints only',!/Select a period for evidence|Scroll right/.test(printText),true);
  verify('print includes direct canonical annual table',await print.locator('.spill-annual-table tbody tr').count(),years.length);
  verify('print generation and baseline provenance',printText.includes('Generated')&&printText.includes('Development preview (not release-approved)'),true);
+ await page.emulateMedia({media:'print'});
+ const craft=await print.evaluate(el=>{
+   const tokens=[...el.querySelectorAll('.spill-print-source .spill-print-time,.spill-print-source .spill-print-hash')];
+   const annual=el.querySelector('.spill-annual-table'),col=[...annual.querySelectorAll('thead th')],cells=[...annual.querySelectorAll('tbody td')];
+   return {tokenCount:tokens.length,nonbreaking:tokens.every(t=>getComputedStyle(t).whiteSpace==='nowrap'),noTokenClip:tokens.every(t=>t.getBoundingClientRect().width<=t.closest('.spill-print-source').getBoundingClientRect().width+1),
+     yearWider:col[0].getBoundingClientRect().width>col[1].getBoundingClientRect().width,deltaWider:col[3].getBoundingClientRect().width>col[2].getBoundingClientRect().width,
+     numbersRight:cells.every(t=>getComputedStyle(t).textAlign==='right'),deltaEmphasised:cells.filter(t=>t.dataset.annualValue.endsWith('-delta')).every(t=>Number(getComputedStyle(t).fontWeight)>=700),
+     annualSpacing:parseFloat(getComputedStyle(annual.closest('.spill-annual-comparison')).marginTop)};
+ });
+ verify('V3 four timestamps and two complete source digests',craft.tokenCount,6);
+ verify('V3 no within-token date or hash wrap',craft.nonbreaking,true);verify('V3 provenance token fits source cell',craft.noTokenClip,true);
+ verify('V3 Year column wider than numeric count',craft.yearWider,true);verify('V3 decision delta column wider than count',craft.deltaWider,true);
+ verify('V3 numeric annual columns right-aligned',craft.numbersRight,true);verify('V3 delta decision emphasised',craft.deltaEmphasised,true);
+ verify('V3 annual breathing room at least four pt',craft.annualSpacing>=5.33,true);
+ await page.emulateMedia({media:null});
  verify('print maintains canonical annual note',/Annual values are canonical annual results/.test(printText),true);
  if(engine==='chromium'){const pdf=await page.pdf({format:'A4',landscape:true,printBackground:true,preferCSSPageSize:true});await fs.writeFile(root+'/annual.pdf',pdf);verify('actual PDF signature',pdf.subarray(0,5).toString(),'%PDF-');const pages=pdf.toString('latin1').match(/\/Type\s*\/Page\b/g)?.length;verify('compact 1/3-year landscape PDF no orphan note page',scenario===10?pages>=2:pages===1,true);console.log('actual PDF pages '+pages);}
  await page.evaluate(()=>window.dispatchEvent(new Event('afterprint')));

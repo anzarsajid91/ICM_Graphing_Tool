@@ -257,11 +257,11 @@
   }
   function clearChartMismatch(){
     const region=$('v2NativeMismatch');region.hidden=true;region.replaceChildren();chartExportState.diagnostics=null;$('v2NativeExportDialog').classList.remove('has-mismatch-receipt');
-    $('v2NativeCopyReceipt').hidden=true;$('v2NativeExportStatus').setAttribute('role','status');
+    $('v2NativeCopyReceipt').hidden=true;$('v2NativeExportStatus').hidden=false;$('v2NativeExportSources').hidden=false;$('v2NativeExportStatus').setAttribute('role','status');
   }
   function renderChartMismatch(error){
     const region=$('v2NativeMismatch'),status=$('v2NativeExportStatus'),r=error.scopeReceipt;
-    region.replaceChildren();status.removeAttribute('role');status.textContent=String(error.message);
+    region.replaceChildren();status.removeAttribute('role');status.textContent=String(error.message);status.hidden=true;$('v2NativeExportSources').hidden=true;
     const el=(tag,text,parent)=>{const node=document.createElement(tag);node.textContent=text;parent.append(node);return node;};
     const title=el('h3','Export withheld — scope mismatch',region);title.id='v2NativeMismatchTitle';title.tabIndex=-1;
     el('p','No partial file was created. Recount the current scope before downloading again.',region);
@@ -271,7 +271,7 @@
       const thead=document.createElement('thead'),head=document.createElement('tr');thead.append(head);table.append(thead);
       ['Scope receipt','Promised','Generated'].forEach(t=>{const h=el('th',t,head);h.scope='col';});
       const body=document.createElement('tbody');table.append(body);
-      ['Records','First recorded timestamp','Last recorded timestamp'].forEach((label,i)=>{const row=document.createElement('tr');body.append(row);el('th',label,row).scope='row';el('td',r.promised[i],row);el('td',r.generated[i],row);});
+      ['Records','First recorded timestamp','Last recorded timestamp'].forEach((label,i)=>{const row=document.createElement('tr');body.append(row);el('th',label,row).scope='row';el('td',r.promised[i],row);const generated=el('td',r.generated[i],row);if(r.promised[i]!==r.generated[i]){generated.classList.add('scope-receipt-difference');generated.setAttribute('aria-label',r.generated[i]+' differs from promised '+r.promised[i]);}});
       region.append(table);el('p',r.generatedBasis,region);el('p',r.detail,region);
       // Explicit local clipboard only. No filenames, raw values, paths or
       // full hashes. Timestamps/fingerprints remain protected local metadata.
@@ -391,7 +391,7 @@
       document.body.append(dialog);
       $('v2NativeExportScope').onchange=()=>void prepareNativeExport(dialog);
       $('v2NativeDownload').onclick=()=>{const retry=chartExportState.retry;if(retry)return void prepareNativeExport(dialog,retry);return void performNativeExport(dialog);};
-      $('v2NativeCopyReceipt').onclick=async()=>{const diagnostic=chartExportState.diagnostics;if(!diagnostic)return;$('v2NativeExportStatus').setAttribute('role','status');try{await navigator.clipboard.writeText(diagnostic);$('v2NativeExportStatus').textContent='Diagnostics copied to local clipboard. No file created.';}catch{$('v2NativeExportStatus').textContent='Clipboard unavailable. No information was copied.';}};
+      $('v2NativeCopyReceipt').onclick=async()=>{const diagnostic=chartExportState.diagnostics;if(!diagnostic)return;$('v2NativeExportStatus').hidden=false;$('v2NativeExportStatus').setAttribute('role','status');try{await navigator.clipboard.writeText(diagnostic);$('v2NativeExportStatus').textContent='Diagnostics copied to local clipboard. No file created.';}catch{$('v2NativeExportStatus').textContent='Clipboard unavailable. No information was copied.';}};
       $('v2NativeExportCancel').onclick=()=>{if(chartExportState.busy){chartExportState.cancelled=true;$('v2NativeExportStatus').textContent='Cancelling after the current native page. No partial file will be created.';}else dialog.close();};
       dialog.addEventListener('cancel',event=>{if(chartExportState.busy){event.preventDefault();chartExportState.cancelled=true;$('v2NativeExportStatus').textContent='Cancelling after the current native page.';}});
       dialog.addEventListener('close',()=>{chartExportState.generation++;chartExportState.plan=null;chartExportState.retry=null;clearChartMismatch();$('v2ExportNativeData')?.focus();});
@@ -1922,12 +1922,13 @@
         const coverage=spillSupport(bounds);
         const count=Number.isSafeInteger(bounds.recorded_sample_count)&&bounds.recorded_sample_count>=0?String(bounds.recorded_sample_count):'Unavailable; recalculate';
         const finite=Number.isSafeInteger(bounds.finite_sample_count)&&bounds.finite_sample_count>=0?String(bounds.finite_sample_count):'Unavailable';
-        return {label:role==='observed'?'Observed source':'Modelled source',text:(ref?.display_name||ref?.file_name||'Source')+
-          (ref?.asset_id?' · Asset '+ref.asset_id:'')+' · '+(ref?.column||'')+' · SHA-256 '+(ref?.sha256||'Unavailable')+
-          ' · Threshold '+spillNumber(threshold,3)+' '+(ref?.unit||'unit unresolved')+
-          (ref?.reference?' · Datum '+ref.reference:'')+' · '+bounds.analysis_start+' to '+bounds.analysis_end+
-          ' · Recorded samples '+count+' ('+finite+' finite, both bounds, before exclusions) · Interval support '+spillNumber(coverage?.valid)+' h valid, '+spillNumber(coverage?.unknown)+' h unknown, '+
-          spillNumber(coverage?.excluded)+' h excluded · '+(snapshot.config?.applied_exclusions?.[role]?.length||0)+' configured exclusion periods'};
+        const identity=[ref?.display_name||ref?.file_name||'Source',...(ref?.asset_id?['Asset '+ref.asset_id]:[]),ref?.column||''];
+        const fingerprint=ref?.sha256||'Unavailable';
+        const basis=['Threshold '+spillNumber(threshold,3)+' '+(ref?.unit||'unit unresolved'),...(ref?.reference?['Datum '+ref.reference]:[])];
+        const sampling=['Recorded samples '+count+' ('+finite+' finite, both bounds, before exclusions)','Interval support '+spillNumber(coverage?.valid)+' h valid, '+spillNumber(coverage?.unknown)+' h unknown, '+spillNumber(coverage?.excluded)+' h excluded',(snapshot.config?.applied_exclusions?.[role]?.length||0)+' configured exclusion periods'];
+        return {label:role==='observed'?'Observed source':'Modelled source',
+          text:[...identity,'SHA-256 '+fingerprint,...basis,bounds.analysis_start+' to '+bounds.analysis_end,...sampling].join(' · '),
+          printSource:{identity,fingerprint,basis,start:bounds.analysis_start,end:bounds.analysis_end,sampling}};
       }),
       ...(partialAnnual.length?[{label:'Partial source window',text:partialAnnual.join('; ')+'. Calendar bounds are not a statement of data coverage.',emphasis:true}]:[]),
       {label:'Applied basis',text:'Interpolation limit '+(analysis.max_gap_seconds??'—')+' s · '+readiness+' · '+thresholdSettings+' · '+triggerStatus},
@@ -2183,9 +2184,14 @@
     const sourceRows=context.rows.filter(r=>/source$/.test(r.label));
     const otherRows=context.rows.filter(r=>!/source$/.test(r.label)&&r.label!=='Qualification'&&r.label!=='Scope');
     const sourceHtml=sourceRows.map(r=>{
-      const match=r.text.match(/ · SHA-256 ([a-f0-9]{64}|Unavailable)/i);
-      const details=match?r.text.replace(match[0],''):r.text;
-      return '<section class="spill-print-source"><h3>'+esc(r.label)+':</h3><p>'+esc(details)+'</p>'+(match?'<span class="spill-print-hash">SHA-256 '+esc(match[1])+'</span>':'')+'</section>';
+      const p=r.printSource;
+      if(!p)return '<section class="spill-print-source"><h3>'+esc(r.label)+':</h3><p>'+esc(r.text)+'</p></section>';
+      // Render structured fields rather than parsing a source name or column
+      // that may itself contain a delimiter or a digest-looking string.
+      const field=(text)=>'<span class="spill-print-field">'+esc(text)+'</span>';
+      const time=(text)=>'<span class="spill-print-time">'+esc(text)+'</span>';
+      const fields=[...p.identity.map(field),...p.basis.map(field),time(p.start)+' to '+time(p.end),...p.sampling.map(field)];
+      return '<section class="spill-print-source"><h3>'+esc(r.label)+':</h3><p>'+fields.join(' · ')+'</p><span class="spill-print-hash">SHA-256 '+esc(p.fingerprint)+'</span></section>';
     }).join('');
     const generatedAt=new Date().toISOString();
     const scopeRow={...context.rows[1],text:context.rows[1].text+' · Generated '+generatedAt+' UTC · '+(development?'Pinned baseline '+buildToken+' · Development preview (not release-approved)':'Build '+buildToken)};

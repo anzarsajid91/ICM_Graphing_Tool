@@ -149,3 +149,24 @@
      one-row orphan sheet. Very long registers may paginate naturally. */
   #spillMatrixPrintDocument .spill-print-keep-yearly{break-inside:avoid-page;page-break-inside:avoid}
 }
+
+@media print{
+  /* V3: retained canonical values, room for long Year/decision text,
+     tabular numeric columns, and unbroken provenance tokens. */
+  #spillMatrixPrintDocument .spill-print-source .spill-print-time,
+  #spillMatrixPrintDocument .spill-print-source .spill-print-hash{white-space:nowrap;overflow-wrap:normal;word-break:normal}
+  #spillMatrixPrintDocument .spill-print-source .spill-print-field{overflow-wrap:anywhere}
+  #spillMatrixPrintDocument .spill-annual-table thead th:nth-child(1){width:18%}
+  #spillMatrixPrintDocument .spill-annual-table thead th:nth-child(2),
+  #spillMatrixPrintDocument .spill-annual-table thead th:nth-child(3),
+  #spillMatrixPrintDocument .spill-annual-table thead th:nth-child(5),
+  #spillMatrixPrintDocument .spill-annual-table thead th:nth-child(6){width:12%}
+  #spillMatrixPrintDocument .spill-annual-table thead th:nth-child(4),
+  #spillMatrixPrintDocument .spill-annual-table thead th:nth-child(7){width:17%}
+  #spillMatrixPrintDocument .spill-annual-table th:first-child{text-align:left}
+  #spillMatrixPrintDocument .spill-annual-table thead th:not(:first-child),
+  #spillMatrixPrintDocument .spill-annual-table td{text-align:right;font-variant-numeric:tabular-nums}
+  #spillMatrixPrintDocument .spill-annual-table td[data-annual-value$="-delta"]{font-weight:700}
+  #spillMatrixPrintDocument .spill-annual-table td small{font-weight:400}
+  #spillMatrixPrintDocument .spill-annual-comparison{margin-top:4pt}
+}

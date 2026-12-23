@@ -312,3 +312,4 @@ body.operation-restoring [aria-disabled="true"]{cursor:not-allowed}
 #v2NativeMismatch .native-mismatch-receipt th,#v2NativeMismatch .native-mismatch-receipt td{padding:5px 4px;border-bottom:1px solid #cbb7a4;text-align:left;vertical-align:top;overflow-wrap:anywhere}
 #v2NativeMismatch .native-mismatch-receipt thead th{font-weight:700}
 #v2NativeExportDialog.has-mismatch-receipt{width:min(650px,calc(100vw - 32px))}
+#v2NativeMismatch .scope-receipt-difference{font-weight:700;color:#7d2b16;background:#fce6d1}

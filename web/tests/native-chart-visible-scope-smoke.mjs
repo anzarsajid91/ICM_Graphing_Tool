@@ -45,6 +45,8 @@ try{
  assert.match(await alert.innerText(),/Promised[\s\S]*Generated/);assert.match(await alert.innerText(),/21[\s\S]*2026-01-01T00:20/);
  assert.match(await alert.innerText(),/2026-01-01T01:39/);assert.match(await alert.innerText(),/Scope SHA-256 [a-f0-9]{12}/);
  assert.equal(await page.evaluate(()=>document.activeElement?.id),'v2NativeMismatchTitle');
+ assert.equal(await page.locator('#v2NativeExportSources').isVisible(),false);assert.equal(await alert.locator('.scope-receipt-difference').count(),1);
+ assert.match(await alert.locator('.scope-receipt-difference').getAttribute('aria-label'),/differs from promised/);
  console.log('PASS T2 mismatch structured bounds/count, scope fingerprint and focused error heading');
  if(name==='chromium'){
    await ctx.grantPermissions(['clipboard-read','clipboard-write']);
