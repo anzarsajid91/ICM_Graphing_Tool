@@ -234,48 +234,74 @@
       seriesReference(m.item,m.col),JSON.stringify(m.item.duplicateReview||null),p.method,buildToken,part.buildBasis,part.previewHash,
       'Native retained recorded evidence; not an engineering approval',p.cohort,p.parsed_source_rows,p.retained_source_timestamps,p.duplicate_timestamps_reported,p.source_index_basis];
   }
+  class NativeExportReceiptError extends Error{
+    constructor(kind,detail,receipt=null){
+      super(detail);
+      this.kind=kind;
+      this.scopeReceipt=receipt;
+    }
+  }
   function receiptClock(value){
     if(value==null||value==='')return null;
     let text=String(value).trim().replace(' ','T');
     if(/^\d{4}-\d\d-\d\d$/.test(text))text+='T00:00:00';
     else if(/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(text))text+=':00';
     const match=text.match(/^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.(\d{1,9}))?$/);
-    if(!match)throw Error('Invalid native model-clock timestamp in export receipt.');
+    const second=match?.[1];
+    const date=second?new Date(second+'Z'):null;
+    if(typeof value!=='string'||!date||!Number.isFinite(date.getTime())||date.toISOString().slice(0,19)!==second)
+      throw new NativeExportReceiptError('invalid-clock','Invalid native model-clock timestamp in export receipt.');
     return match[1]+'.'+(match[2]||'').padEnd(9,'0');
   }
-  function chartScopeMismatch(plan,part,actual,packet=null){
-    const p=part.profile,rows=Array.isArray(packet?.rows)?packet.rows:[],display=v=>v==null||v===''?'Not confirmed':String(v);
-    const error=Error('Export scope mismatch: the generated records do not match the promised scope. Not downloaded.');
-    error.scopeReceipt={
-      scope:plan.scope,hash:plan.hash.slice(0,12),role:part.source.role,
+  function receiptCount(count){
+    return Number.isSafeInteger(count)&&count>=0?String(count):'Unavailable';
+  }
+  function receiptBound(value){
+    try{return receiptClock(value)?String(value).trim():'Unavailable';}
+    catch(error){if(error instanceof NativeExportReceiptError)return 'Unavailable';throw error;}
+  }
+  function chartScopeMismatch(plan,part,detail,packet=null,kind='scope-mismatch'){
+    const p=part.profile,rows=Array.isArray(packet?.rows)?packet.rows:[];
+    const initial=kind==='invalid-profile';
+    return new NativeExportReceiptError(kind,detail,{
+      scope:plan.scope,hash:plan.hash.slice(0,12),fullHash:plan.hash,signature:plan.signature,role:part.source.role,
       source:part.mapped.item.displayName,sourceFingerprint:part.mapped.item.hash.slice(0,12),
-      promised:[display(p.count),display(p.recorded_start),display(p.recorded_end)],
-      generated:[display(packet?.count),display(rows[0]?.timestamp??packet?.recorded_start),display(rows.at(-1)?.timestamp??packet?.recorded_end)],
-      detail:actual,generatedBasis:packet?'Reported cohort count; bounds of the returned page (not a confirmed full export).':'No complete generated cohort was confirmed.'
-    };
-    return error;
+      promised:initial?['Unavailable',receiptBound(plan.start),receiptBound(plan.end)]:
+        [receiptCount(p.count),receiptBound(p.recorded_start),receiptBound(p.recorded_end)],
+      generated:[receiptCount(packet?.count),receiptBound(rows[0]?.timestamp),receiptBound(rows.at(-1)?.timestamp)],
+      generatedBasis:packet?'Reported cohort count and returned page endpoints. The complete export was not confirmed.':
+        'No returned cohort was confirmed.'
+    });
+  }
+  function generatedClock(value,plan,part,packet,kind){
+    try{return receiptClock(value);}
+    catch(error){
+      if(!(error instanceof NativeExportReceiptError))throw error;
+      const detail=kind==='invalid-row-time'?'A generated record has an invalid timestamp.':'Generated page metadata has an invalid timestamp.';
+      throw chartScopeMismatch(plan,part,detail,packet,kind);
+    }
   }
   function clearChartMismatch(){
     const region=$('v2NativeMismatch');region.hidden=true;region.replaceChildren();chartExportState.diagnostics=null;$('v2NativeExportDialog').classList.remove('has-mismatch-receipt');
     $('v2NativeCopyReceipt').hidden=true;$('v2NativeExportStatus').hidden=false;$('v2NativeExportSources').hidden=false;$('v2NativeExportStatus').setAttribute('role','status');
   }
   function renderChartMismatch(error){
-    const region=$('v2NativeMismatch'),status=$('v2NativeExportStatus'),r=error.scopeReceipt;
-    region.replaceChildren();status.removeAttribute('role');status.textContent=String(error.message);status.hidden=true;$('v2NativeExportSources').hidden=true;
+    const region=$('v2NativeMismatch'),status=$('v2NativeExportStatus'),r=error.scopeReceipt,initial=error.kind==='invalid-profile';
+    region.replaceChildren();status.removeAttribute('role');status.textContent=(initial?'Count or basis unavailable: ':'Export scope mismatch: ')+error.message+' No file created.';status.hidden=true;$('v2NativeExportSources').hidden=true;
     const el=(tag,text,parent)=>{const node=document.createElement(tag);node.textContent=text;parent.append(node);return node;};
-    const title=el('h3','Export withheld — scope mismatch',region);title.id='v2NativeMismatchTitle';title.tabIndex=-1;
+    const title=el('h3',(initial?'Export unavailable — count or basis unconfirmed':'Export withheld — scope mismatch'),region);title.id='v2NativeMismatchTitle';title.tabIndex=-1;
     el('p','No partial file was created. Recount the current scope before downloading again.',region);
     if(r){
       el('p',r.role+' · '+r.source+' · Source fingerprint '+r.sourceFingerprint+' · Scope SHA-256 '+r.hash,region);
       const table=document.createElement('table');table.className='native-mismatch-receipt';
       const thead=document.createElement('thead'),head=document.createElement('tr');thead.append(head);table.append(thead);
-      ['Scope receipt','Promised','Generated'].forEach(t=>{const h=el('th',t,head);h.scope='col';});
+      ['Scope receipt',initial?'Requested':'Promised','Generated'].forEach(t=>{const h=el('th',t,head);h.scope='col';});
       const body=document.createElement('tbody');table.append(body);
-      ['Records','First recorded timestamp','Last recorded timestamp'].forEach((label,i)=>{const row=document.createElement('tr');body.append(row);el('th',label,row).scope='row';el('td',r.promised[i],row);const generated=el('td',r.generated[i],row);if(r.promised[i]!==r.generated[i]){generated.classList.add('scope-receipt-difference');generated.setAttribute('aria-label',r.generated[i]+' differs from promised '+r.promised[i]);}});
-      region.append(table);el('p',r.generatedBasis,region);el('p',r.detail,region);
+      ['Records',initial?'Start bound':'First recorded timestamp',initial?'End bound':'Last recorded timestamp'].forEach((label,i)=>{const row=document.createElement('tr');body.append(row);el('th',label,row).scope='row';el('td',r.promised[i],row);const generated=el('td',r.generated[i],row);if(r.promised[i]!==r.generated[i]){generated.classList.add('scope-receipt-difference');generated.setAttribute('aria-label',r.generated[i]+' differs from '+(initial?'requested ':'promised ')+r.promised[i]);}});
+      region.append(table);el('p',r.generatedBasis,region);el('p',error.message,region);
       // Explicit local clipboard only. No filenames, raw values, paths or
       // full hashes. Timestamps/fingerprints remain protected local metadata.
-      chartExportState.diagnostics=JSON.stringify({scope:r.scope,scopeFingerprint:r.hash,sourceRole:r.role,sourceFingerprint:r.sourceFingerprint,promised:{records:r.promised[0],first:r.promised[1],last:r.promised[2]},generated:{reportedRecords:r.generated[0],firstReturned:r.generated[1],lastReturned:r.generated[2]},generatedBasis:r.generatedBasis,status:'withheld; no file created'},null,2);
+      chartExportState.diagnostics=JSON.stringify({fault:error.kind,scope:r.scope,scopeFingerprint:r.hash,sourceRole:r.role,sourceFingerprint:r.sourceFingerprint,promised:{records:r.promised[0],first:r.promised[1],last:r.promised[2]},generated:{reportedRecords:r.generated[0],firstReturned:r.generated[1],lastReturned:r.generated[2]},generatedBasis:r.generatedBasis,status:'withheld; no file created'},null,2);
       $('v2NativeCopyReceipt').hidden=false;
     }
     region.hidden=false;$('v2NativeExportDialog').classList.add('has-mismatch-receipt');title.focus();
@@ -286,7 +312,7 @@
     if(!Number.isSafeInteger(profile.count)||profile.count<0||
        receiptClock(profile.requested_start)!==lower||receiptClock(profile.requested_end)!==upper||
        (profile.count>0&&(!first||!last||first>last||(lower&&first<lower)||(upper&&last>upper)))||
-       (profile.count===0&&(first||last)))throw Error('Export scope mismatch: native source receipt is outside the requested model-clock bounds. Not downloaded.');
+       (profile.count===0&&(first||last)))throw new NativeExportReceiptError('invalid-profile','The initial count or model-clock bounds could not be confirmed.');
   }
   async function prepareNativeExport(dialog,retry=null){
     const generation=++chartExportState.generation;chartExportState.plan=null;chartExportState.retry=null;clearChartMismatch();
@@ -316,10 +342,14 @@
         const mapped=mappingObject(source.key);
         const args={path:mapped.item.virtualPath,column:mapped.col,start,end,exclusions_json:JSON.stringify(exclusionPayload(true,source.role,source.key))};
         const profile=await engine.call('series_export_page',{...args,limit:16});
-        chartValidateProfile(profile,start,end);
         if(generation!==chartExportState.generation||!dialog.open)return;
         if(signature!==chartExportBasis())throw Error('Graph inputs or scope changed. Close and reopen the export.');
         const part={source:{...source},mapped,args,profile,buildBasis,previewHash};
+        try{chartValidateProfile(profile,start,end);}
+        catch(error){
+          if(!(error instanceof NativeExportReceiptError))throw error;
+          throw chartScopeMismatch({scope,hash,signature,start,end},part,'The initial count or model-clock bounds could not be confirmed.',null,'invalid-profile');
+        }
         const bytes=profile.rows.reduce((sum,r)=>sum+new TextEncoder().encode(exportRow(chartExportRow(r,part,scope,hash))).length,0);
         rows+=profile.count;estimated+=profile.rows.length?Math.ceil(bytes/profile.rows.length*profile.count):0;
         parts.push(part);
@@ -331,7 +361,18 @@
       status.textContent=rows.toLocaleString('en-GB')+' native records · estimated '+Math.max(.01,estimated/1048576).toFixed(2)+' MiB · estimate only · Scope SHA-256 '+hash.slice(0,12)+'. Includes missing/excluded records, not display gap separators.';
       startButton.disabled=false;
       if(retry)startButton.focus();
-    }catch(error){if(generation===chartExportState.generation)status.textContent=String(error?.message||error);}
+    }catch(error){
+      if(generation!==chartExportState.generation||!dialog.open)return;
+      if(error instanceof NativeExportReceiptError&&error.scopeReceipt){
+        renderChartMismatch(error);
+        chartExportState.retry={scope:error.scopeReceipt.scope,signature:error.scopeReceipt.signature,hash:error.scopeReceipt.fullHash};
+        startButton.textContent='Retry current scope';
+        startButton.disabled=false;
+      }else{
+        status.textContent=String(error?.message||error);
+        if(retry)status.focus();
+      }
+    }
   }
   async function performNativeExport(dialog){
     const plan=chartExportState.plan;if(!plan||chartExportState.busy)return;
@@ -346,18 +387,19 @@
           const packet=await engine.call('series_export_page',{...part.args,offset,limit:4096});
           stillCurrent();
           const p=part.profile,expectedRows=Math.min(4096,p.count-offset),expectedNext=offset+expectedRows<p.count?offset+expectedRows:null;
-          if(packet.count!==p.count||packet.offset!==offset||packet.column!==p.column||packet.canonical_unit!==p.canonical_unit||packet.unit_status!==p.unit_status||packet.quantity!==p.quantity||packet.retained_source_timestamps!==p.retained_source_timestamps||packet.parsed_source_rows!==p.parsed_source_rows||
-            receiptClock(packet.requested_start)!==receiptClock(p.requested_start)||receiptClock(packet.requested_end)!==receiptClock(p.requested_end)||
-            receiptClock(packet.recorded_start)!==receiptClock(p.recorded_start)||receiptClock(packet.recorded_end)!==receiptClock(p.recorded_end)||
+          const metadataChanged=['requested_start','requested_end','recorded_start','recorded_end']
+            .map(key=>generatedClock(packet[key],plan,part,packet,'invalid-metadata-time')!==receiptClock(p[key])).some(Boolean);
+          if(metadataChanged||packet.count!==p.count||packet.offset!==offset||packet.column!==p.column||packet.canonical_unit!==p.canonical_unit||packet.unit_status!==p.unit_status||packet.quantity!==p.quantity||packet.retained_source_timestamps!==p.retained_source_timestamps||packet.parsed_source_rows!==p.parsed_source_rows||
             !Array.isArray(packet.rows)||packet.rows.length!==expectedRows||packet.next_offset!==expectedNext)
             throw chartScopeMismatch(plan,part,'generated cohort changed (reported '+packet.count+' rows; page returned '+(packet.rows?.length??'unknown')+')',packet);
           const first=receiptClock(p.recorded_start),last=receiptClock(p.recorded_end);
           for(const row of packet.rows){
-            const clock=receiptClock(row.timestamp),index=row.source_index;
+            const clock=generatedClock(row.timestamp,plan,part,packet,'invalid-row-time'),index=row.source_index;
+            if(!clock)throw chartScopeMismatch(plan,part,'A generated record has no timestamp.',packet,'invalid-row-time');
             if(!clock||clock<first||clock>last||(previousClock&&clock<=previousClock)||
                !Number.isSafeInteger(index)||index<0||(previousIndex!=null&&index!==previousIndex+1)||
                (actualCount===0&&clock!==first)||(actualCount===p.count-1&&clock!==last))
-              throw chartScopeMismatch(plan,part,'generated record '+(actualCount+1)+' has bounds/index '+row.timestamp+' / '+index,packet);
+              throw chartScopeMismatch(plan,part,'A generated record has an unexpected timestamp or source index.',packet);
             previousClock=clock;previousIndex=index;actualCount++;
           }
           const chunk=packet.rows.map(r=>exportRow(chartExportRow(r,part,plan.scope,plan.hash))).join('');
@@ -369,10 +411,10 @@
         }
         if(actualCount!==part.profile.count)throw chartScopeMismatch(plan,part,'generated '+actualCount+' rows');
       }
-      stillCurrent();if(completed!==plan.rows)throw Error('Export scope mismatch: promised '+plan.rows+' rows; generated '+completed+' rows. Not downloaded.');
+      stillCurrent();if(completed!==plan.rows)throw new NativeExportReceiptError('scope-mismatch','The total generated count does not match the promised count.');
       const filename='hydra-chart-native-records-'+plan.scope+'-'+completed+'rows.csv';downloadBlob(filename,new Blob(chunks,{type:'text/csv;charset=utf-8'}),'text/csv;charset=utf-8');
       status.textContent='Download requested: '+filename+' · '+completed.toLocaleString('en-GB')+' records · '+plan.scope+' scope.';
-    }catch(error){status.textContent=String(error?.message||error);scopeMismatch=/Export scope mismatch/i.test(status.textContent);if(scopeMismatch)renderChartMismatch(error);}
+    }catch(error){status.textContent=String(error?.message||error);scopeMismatch=error instanceof NativeExportReceiptError;if(scopeMismatch)renderChartMismatch(error);}
     finally{
       chartExportState.busy=false;scope.disabled=false;cancel.textContent='Close';chunks.length=0;
       const retryable=(chartExportState.cancelled||scopeMismatch)&&!chartExportReason()&&plan.signature===chartExportBasis();
@@ -387,7 +429,7 @@
     let dialog=$('v2NativeExportDialog');if(!dialog){
       dialog=document.createElement('dialog');dialog.id='v2NativeExportDialog';dialog.className='operation-cancel-sheet';
       dialog.setAttribute('aria-labelledby','v2NativeExportTitle');
-      dialog.innerHTML='<h2 id="v2NativeExportTitle">Export native chart data</h2><p>Recorded values from mapped series in the selected hydraulic view, including legend-hidden series. This is source evidence, not a qualified assessment.</p><label>Export scope <select id="v2NativeExportScope"><option value="applied">Applied period (full native records)</option><option value="visible">Visible chart range (native records)</option></select></label><p id="v2NativeExportSources"></p><p role="status" id="v2NativeExportStatus"></p><section id="v2NativeMismatch" role="alert" hidden></section><div class="actions"><button type="button" class="btn" id="v2NativeCopyReceipt" hidden>Copy diagnostics</button><button type="button" class="btn" id="v2NativeExportCancel">Close</button><button type="button" class="btn primary" id="v2NativeDownload" disabled>Download CSV</button></div>';
+      dialog.innerHTML='<h2 id="v2NativeExportTitle">Export native chart data</h2><p>Recorded values from mapped series in the selected hydraulic view, including legend-hidden series. This is source evidence, not a qualified assessment.</p><label>Export scope <select id="v2NativeExportScope"><option value="applied">Applied period (full native records)</option><option value="visible">Visible chart range (native records)</option></select></label><p id="v2NativeExportSources"></p><p role="status" tabindex="-1" id="v2NativeExportStatus"></p><section id="v2NativeMismatch" role="alert" hidden></section><div class="actions"><button type="button" class="btn" id="v2NativeCopyReceipt" hidden>Copy diagnostics</button><button type="button" class="btn" id="v2NativeExportCancel">Close</button><button type="button" class="btn primary" id="v2NativeDownload" disabled>Download CSV</button></div>';
       document.body.append(dialog);
       $('v2NativeExportScope').onchange=()=>void prepareNativeExport(dialog);
       $('v2NativeDownload').onclick=()=>{const retry=chartExportState.retry;if(retry)return void prepareNativeExport(dialog,retry);return void performNativeExport(dialog);};

@@ -8,7 +8,7 @@ const name=process.env.ICM_BROWSER||'chromium',base=process.env.ICM_BASE_URL,roo
 const launch=browserLaunchOptions();if(name==='firefox')launch.firefoxUserPrefs={'app.update.enabled':false,'app.update.auto':false,'app.update.background.enabled':false,'app.update.service.enabled':false};
 const browser=await {chromium,firefox}[name].launch(launch);
 try{
- const ctx=await browser.newContext({...browserContextOptions(),viewport:{width:Number(process.env.ICM_VIEWPORT_WIDTH||900),height:900},acceptDownloads:true}),page=await ctx.newPage(),guard=installPrivacyGuard(ctx,base),errors=[];page.on('pageerror',e=>errors.push(e.message));await guard.navigate(page,base);await fs.mkdir(root,{recursive:true});page.setDefaultTimeout(180000);
+ const ctx=await browser.newContext({...browserContextOptions(),viewport:{width:Number(process.env.ICM_VIEWPORT_WIDTH||900),height:900},acceptDownloads:true}),page=await ctx.newPage(),guard=installPrivacyGuard(ctx,base,{canaries:['SYNTHETIC-MALFORMED-TIME']}),errors=[];page.on('pageerror',e=>errors.push(e.message));await guard.navigate(page,base);await fs.mkdir(root,{recursive:true});page.setDefaultTimeout(180000);
  const start=Date.UTC(2026,0,1),clock=i=>new Date(start+i*60000).toISOString().slice(0,19);
  const inspect=async(label)=>console.log(label,JSON.stringify(await page.evaluate(()=>({graph:document.getElementById('timeChart')?.layout?.xaxis?.range,full:document.getElementById('timeChart')?._fullLayout?.xaxis?.range,ui:__ICM_WORKBENCH__.uiV2.graphRange,gen:__ICM_WORKBENCH__.uiV2.graphGeneration,settled:__ICM_WORKBENCH__.uiV2.graphExportGeneration,timer:!!__ICM_WORKBENCH__.uiV2.graphTimer,refresh:__ICM_WORKBENCH__.uiV2.graphRefreshing,scope:document.getElementById('v2NativeExportScope')?.value,status:document.getElementById('v2NativeExportStatus')?.textContent,sources:document.getElementById('v2NativeExportSources')?.textContent}))));
  const ready=()=>page.waitForFunction(()=>!document.getElementById('v2ExportNativeData').disabled,null,{timeout:600000});
@@ -69,5 +69,112 @@ try{
  assert.equal((await fs.readFile(root+'/retry-visible.csv','utf8')),csv);assert.equal(interim,1);page.off('download',interimListener);
  await d.getByRole('button',{name:'Close',exact:true}).click();assert.equal(await page.evaluate(()=>document.activeElement?.id),'v2ExportNativeData');
  console.log('PASS T2 exact retry bytes, one explicit download, focus returned to Export');
+ const injectReceiptFault=async fault=>page.evaluate(fault=>{
+   const original=engine.call;
+   window.restoreNativeExportEngine=()=>{engine.call=original;};
+   engine.call=async function(method,args,...rest){
+     const result=await original.call(this,method,args,...rest);
+     if(method!=='series_export_page')return result;
+     if(fault==='profile'&&args.limit===16)result.count=-1;
+     if(args.limit===4096){
+       if(fault==='row')result.rows.at(-1).timestamp='SYNTHETIC-MALFORMED-TIME';
+       if(fault==='metadata')result.recorded_end='SYNTHETIC-MALFORMED-TIME';
+       if(fault==='transport')throw Error('Synthetic transport error');
+       if(fault==='cancel')await new Promise(resolve=>{window.releaseNativeExportPage=resolve;});
+     }
+     return result;
+   };
+ },fault);
+ const restoreReceiptEngine=()=>page.evaluate(()=>window.restoreNativeExportEngine());
+ const openVisible=async()=>{
+   const sheet=await open();
+   await sheet.locator('#v2NativeExportScope').selectOption('visible');
+   await page.waitForFunction(()=>!document.getElementById('v2NativeDownload').disabled);
+   return sheet;
+ };
+ let downloads=0;
+ page.on('download',()=>downloads++);
+ for(const [fault,kind,message] of [
+   ['row','invalid-row-time',/generated record has an invalid timestamp/],
+   ['metadata','invalid-metadata-time',/metadata has an invalid timestamp/],
+ ]){
+   d=await openVisible();
+   await injectReceiptFault(fault);
+   await d.getByRole('button',{name:'Download CSV',exact:true}).press('Enter');
+   await alert.waitFor();
+   assert.match(await alert.innerText(),message);
+   assert.match(await alert.innerText(),/21[\s\S]*Scope SHA-256|Scope SHA-256[\s\S]*21/);
+   if(fault==='row')assert.match(await alert.innerText(),/Last recorded timestamp[\s\S]*Unavailable/);
+   assert.doesNotMatch(await alert.innerText(),/SYNTHETIC-MALFORMED-TIME/);
+   assert.equal(await page.evaluate(()=>document.activeElement?.id),'v2NativeMismatchTitle');
+   assert.equal(downloads,0);
+   if(name==='chromium'){
+     await d.getByRole('button',{name:'Copy diagnostics'}).click();
+     const copied=await page.evaluate(()=>navigator.clipboard.readText());
+     assert.equal(JSON.parse(copied).fault,kind);
+     assert.doesNotMatch(copied,/SYNTHETIC-MALFORMED-TIME/);
+     assert.equal(await d.locator('#v2NativeExportStatus').getAttribute('role'),'status');
+   }
+   await page.screenshot({path:root+'/malformed-'+fault+'.png'});
+   await restoreReceiptEngine();
+   await d.getByRole('button',{name:'Retry current scope'}).press('Enter');
+   await page.waitForFunction(()=>document.activeElement?.id==='v2NativeDownload'&&!document.activeElement.disabled&&document.activeElement.textContent==='Download CSV');
+   assert.equal(downloads,0);
+   assert.match(await d.locator('#v2NativeExportStatus').innerText(),/21 native records/);
+   if(fault==='metadata'){
+     const save=page.waitForEvent('download');
+     await d.getByRole('button',{name:'Download CSV',exact:true}).press('Enter');
+     const recovered=await save;
+     await recovered.saveAs(root+'/malformed-retry.csv');
+     assert.equal(await fs.readFile(root+'/malformed-retry.csv','utf8'),csv);
+     assert.equal(downloads,1);
+   }
+   await d.getByRole('button',{name:'Close',exact:true}).click();
+   console.log('PASS P03 malformed generated '+fault+' receipt, keyboard recount and withheld download');
+ }
+ d=await openVisible();
+ await injectReceiptFault('profile');
+ await d.locator('#v2NativeExportScope').selectOption('applied');
+ await alert.waitFor();
+ assert.match(await alert.innerText(),/count or basis unconfirmed/i);
+ assert.match(await alert.innerText(),/No returned cohort was confirmed/);
+ assert.equal(await page.evaluate(()=>document.activeElement?.id),'v2NativeMismatchTitle');
+ await restoreReceiptEngine();
+ await d.getByRole('button',{name:'Retry current scope'}).press('Enter');
+ await page.waitForFunction(()=>!document.getElementById('v2NativeDownload').disabled);
+ assert.match(await d.locator('#v2NativeExportStatus').innerText(),/101 native records/);
+ assert.equal(downloads,1);
+ await d.getByRole('button',{name:'Close',exact:true}).click();
+ console.log('PASS P03 invalid initial count recovers without inventing a cohort');
+ d=await openVisible();
+ await injectReceiptFault('row');
+ await d.getByRole('button',{name:'Download CSV',exact:true}).click();
+ await alert.waitFor();
+ await restoreReceiptEngine();
+ await page.evaluate(()=>{__ICM_WORKBENCH__.uiV2.graphGeneration++;});
+ await d.getByRole('button',{name:'Retry current scope'}).click();
+ await page.waitForFunction(()=>document.getElementById('v2NativeExportStatus').role==='status'&&document.activeElement?.id==='v2NativeExportStatus');
+ assert.equal(await d.locator('#v2NativeDownload').isDisabled(),true);
+ assert.equal(downloads,1);
+ await page.evaluate(()=>{__ICM_WORKBENCH__.uiV2.graphGeneration--;});
+ await d.getByRole('button',{name:'Close',exact:true}).click();
+ console.log('PASS P03 stale retry refuses download and focuses live feedback');
+ for(const fault of ['transport','cancel']){
+   d=await openVisible();
+   await injectReceiptFault(fault);
+   await d.getByRole('button',{name:'Download CSV',exact:true}).click();
+   if(fault==='cancel'){
+     await page.waitForFunction(()=>typeof window.releaseNativeExportPage==='function');
+     await d.getByRole('button',{name:'Cancel export'}).click();
+     await page.evaluate(()=>window.releaseNativeExportPage());
+   }
+   await d.getByRole('button',{name:'Close',exact:true}).waitFor();
+   assert.match(await d.locator('#v2NativeExportStatus').innerText(),fault==='cancel'?/cancelled.*No file created/i:/Synthetic transport error/);
+   assert.equal(await alert.isVisible(),false);
+   assert.equal(downloads,1);
+   await restoreReceiptEngine();
+   await d.getByRole('button',{name:'Close',exact:true}).click();
+   console.log('PASS P03 '+fault+' remains distinct from receipt validation');
+ }
  guard.assertClean();assert.deepEqual(errors,[]);console.log('NATIVE_CHART_VISIBLE_SCOPE_PASS '+name);
 }finally{await browser.close();}
