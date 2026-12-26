@@ -11,6 +11,7 @@ import { writeEvidence } from "./evidence-output.mjs";
 
 const base = process.env.ICM_BASE_URL || "http://127.0.0.1:8007/";
 const name = process.env.ICM_BROWSER || "chromium";
+const coldWaitMs=Number(process.env.ICM_COLD_WAIT_MS||90000);
 const browser = await (name === "firefox" ? firefox : chromium).launch(
   browserLaunchOptions(),
 );
@@ -18,7 +19,7 @@ const outcomes = [];
 try {
   const context = await browser.newContext({
     ...browserContextOptions(),
-    viewport: { width: 1440, height: 1000 },
+    viewport: { width: Number(process.env.ICM_VIEWPORT_WIDTH||1440), height: Number(process.env.ICM_VIEWPORT_HEIGHT||1000) },
   });
   const privacy = installPrivacyGuard(context, base),
     page = await context.newPage(),
@@ -50,7 +51,7 @@ try {
       !engine.active &&
       !document.body.classList.contains("operation-busy"),
     null,
-    { timeout: 90000 },
+    { timeout: coldWaitMs },
   );
   const source = await page.evaluate(() =>
     [...state.files.values()].map((file) => ({
@@ -71,7 +72,8 @@ try {
     "reports/report-generation",
     "reports/workspace",
   ];
-  for (const route of routes) {
+  const selectedRoutes=process.env.ICM_QUEUE_ROUTE_LIMIT?routes.slice(0,Number(process.env.ICM_QUEUE_ROUTE_LIMIT)):routes;
+  for (const route of selectedRoutes) {
     await page.evaluate(
       (route) =>
         window.__ICM_PRECISION_WORKBENCH__.navigate(...route.split("/"), false),
@@ -131,6 +133,11 @@ try {
         buttons.map((button) => button.dataset.prioritiseJob),
       );
     await page.locator('[data-prioritise-job="' + queued[2] + '"]').click();
+    // Engine priority changes synchronously. Presentation deliberately
+    // coalesces until the activation frame, so separately require the
+    // authoritative queue order and the actual rendered order.
+    assert.equal(await page.evaluate(()=>engine.queueSnapshot().waiting[0]?.id),queued[2]);
+    await page.waitForFunction(id=>document.querySelector('[data-prioritise-job]')?.dataset.prioritiseJob===id,queued[2]);
     assert.equal(
       await page
         .locator("[data-prioritise-job]")
@@ -146,6 +153,8 @@ try {
       observed: "Third waiting job became first without replacing running job",
     });
     await page.locator('[data-cancel-job="' + queued[0] + '"]').click();
+    assert.equal(await page.evaluate(id=>engine.queueSnapshot().waiting.some(job=>job.id===id),queued[0]),false);
+    await page.locator('[data-cancel-job="' + queued[0] + '"]').waitFor({state:'detached'});
     assert.equal(
       await page.locator('[data-cancel-job="' + queued[0] + '"]').count(),
       0,
@@ -173,6 +182,26 @@ try {
       engine._message = window.queueAcceptanceOriginal;
     });
     await page.locator("#globalOperationCancel").click();
+    const cancelSheet=page.getByRole("dialog",{name:"Cancel running and queued analysis"});
+    let expectedRestarts=3;
+    if(route===routes[0]){
+      // Real queued native RPC added after the user sees the original scope.
+      await page.evaluate(()=>window.queueAcceptanceOutcomes.push(engine.call('circular_pipe_capacity',{
+        diameter_m:.45,gradient:.005,roughness_m:.0015,viscosity_m2_s:1e-6
+      }).then(value=>({ok:true,value}),error=>({ok:false,error:error.message}))));
+      await cancelSheet.getByRole("button",{name:"Cancel all"}).click();
+      assert.equal(await cancelSheet.isVisible(),true);
+      assert.match(await cancelSheet.innerText(),/Work has changed/);
+      assert.match(await cancelSheet.innerText(),/3 waiting|3 queued/);
+      await page.waitForFunction(()=>document.getElementById('globalOperationDetail').textContent.includes('3 waiting'));
+      assert.equal(await page.locator('#globalOperationDetail').innerText(),'1 ready source · 3 waiting');
+      const evidenceDir=process.env.ICM_EVIDENCE_DIR||"/tmp/hydra-queue-controls";
+      await fs.mkdir(evidenceDir,{recursive:true});
+      await page.screenshot({path:path.join(evidenceDir,"changed-scope-confirm.png")});
+      expectedRestarts=4;
+      console.log("QUEUE_SCOPE_CHANGE_RECONFIRM_PASS");
+    }
+    await cancelSheet.getByRole("button",{name:"Cancel all"}).click();
     const results = await page.evaluate(() =>
       Promise.all(window.queueAcceptanceOutcomes),
     );
@@ -180,7 +209,7 @@ try {
     assert.equal(
       results.filter((result) => /worker is restarting/.test(result.error))
         .length,
-      3,
+      expectedRestarts,
     );
     await page.waitForFunction(
       () =>
@@ -188,7 +217,7 @@ try {
         window.__ICM_WORKBENCH__.status === "ready" &&
         !document.body.classList.contains("operation-busy"),
       null,
-      { timeout: 90000 },
+      { timeout: coldWaitMs },
     );
     assert.equal(
       await page.evaluate(() => engine.worker !== window.queueAcceptanceWorker),
@@ -224,11 +253,14 @@ try {
       expected:
         "Restart worker, reject active/pending jobs, preserve ready sources and support a new calculation",
       observed:
-        "New worker identity, three restart rejections, unchanged source IDs/hashes/status, new 202.65 L/s result",
+        "New worker identity, expected restart rejections, unchanged source IDs/hashes/status, new 202.65 L/s result",
       scope:
         "First real worker result held at test message boundary to make queue actions deterministic; native OS/process scheduling not simulated",
     });
     console.log("QUEUE_CASE_PASS " + name + " " + route);
+    const evidenceDir=process.env.ICM_EVIDENCE_DIR||"/tmp/hydra-queue-controls";
+    await fs.mkdir(evidenceDir,{recursive:true});
+    await fs.writeFile(path.join(evidenceDir,"partial-outcomes.json"),JSON.stringify({browser:name,outcomes,completedRoute:route},null,2));
   }
   assert.deepEqual(errors, []);
   privacy.assertClean();
@@ -241,6 +273,11 @@ try {
   console.log(
     "PASS " + name + ": " + outcomes.length + " process queue outcomes.",
   );
+} catch(error) {
+  for(const context of browser.contexts())for(const page of context.pages())if(page.url().startsWith(base)){
+    console.error("QUEUE_FAILURE_STATE",JSON.stringify(await page.evaluate(()=>({summary:__ICM_WORKBENCH__.stateSummary(),queue:engine.queueSnapshot(),ready:engine.ready,status:__ICM_WORKBENCH__.status,busy:document.body.classList.contains('operation-busy'),current:__ICM_PRECISION_WORKBENCH__.route()})).catch(()=>null)));
+  }
+  throw error;
 } finally {
   await browser.close();
 }

@@ -115,6 +115,62 @@ try {
     assert(pixels>=4,'Mapped link must contain the exact legend colour in the downloaded PNG');
   };
   const baseline=await capture(),{svg}=baseline;
+  const holdViewportPng=()=>page.evaluate(()=>{
+    window.releaseViewportPng=null;
+    const revoke=URL.revokeObjectURL;
+    const create=URL.createObjectURL;
+    window.heldViewportRevoked=false;
+    let heldUrl;
+    URL.createObjectURL=function(blob){
+      const url=create.call(this,blob);
+      if(blob.type==='image/svg+xml'){
+        heldUrl=url;
+        URL.createObjectURL=create;
+      }
+      return url;
+    };
+    URL.revokeObjectURL=function(url){
+      revoke.call(this,url);
+      if(url===heldUrl){
+        window.heldViewportRevoked=true;
+        URL.revokeObjectURL=revoke;
+      }
+    };
+    const toBlob=HTMLCanvasElement.prototype.toBlob;
+    HTMLCanvasElement.prototype.toBlob=function(callback,...args){
+      HTMLCanvasElement.prototype.toBlob=toBlob;
+      toBlob.call(this,blob=>{window.releaseViewportPng=()=>callback(blob);},...args);
+    };
+  });
+  await holdViewportPng();
+  let lateViewportDownloads=0;
+  const onViewportDownload=()=>lateViewportDownloads++;
+  page.on('download',onViewportDownload);
+  await page.click('#nsCapture');
+  await page.waitForFunction(()=>window.releaseViewportPng);
+  const sample=playback.getByRole('slider',{name:'Simulation sample'});
+  await sample.press('Home');
+  await page.locator('#nsSimulationStamp').getByText('2025-01-01 00:00:00',{exact:false}).waitFor();
+  await sample.press('End');
+  await page.locator('#nsSimulationStamp').getByText('2025-01-01 00:15:00',{exact:false}).waitFor();
+  await page.evaluate(()=>window.releaseViewportPng());
+  await page.locator('#nsStatus').filter({hasText:'Viewport changed. Capture the current view again.'}).waitFor();
+  assert.equal(lateViewportDownloads,0);
+  const freshViewport=await capture();
+  assert.equal(lateViewportDownloads,1);
+  assert.match(freshViewport.visibleText,/2025-01-01 00:15:00/);
+  console.log('PASS R1.simulation.viewport.capture-aba holds old PNG bytes after A → B → A and issues a fresh PNG');
+  await holdViewportPng();
+  await page.click('#nsCapture');
+  await page.waitForFunction(()=>window.releaseViewportPng);
+  await capture();
+  await page.locator('#nsStatus').filter({hasText:'Simulation PNG captured.'}).waitFor();
+  await page.evaluate(()=>window.releaseViewportPng());
+  await page.waitForFunction(()=>window.heldViewportRevoked);
+  assert.equal(lateViewportDownloads,2);
+  assert.match(await page.locator('#nsStatus').textContent(),/Simulation PNG captured/);
+  page.off('download',onViewportDownload);
+  console.log('PASS R1.simulation.viewport.capture-owner superseded capture issues no bytes and preserves the winner status');
   assert.match(baseline.visibleText,/1\. Link 00127\.1/);
   assert.match(svg,/data-ns-capture-reference="1"/);
   assert.match(baseline.visibleText,/2\. Link B\.1 · Flow · Baseline 1 m³\/s · Proposal 1 m³\/s/);

@@ -41,17 +41,26 @@
 .spill-evidence-plot{display:block;max-width:100%;width:900px;height:auto;border:1px solid #d8e1e9}
 .spill-matrix-stale,.spill-matrix-comparison-note{background:#fff4d7;color:#6b4000;padding:8px;border-inline-start:3px solid #a15b00}
 #spillComparison.spill-matrix-expanded{position:fixed;inset:0;z-index:1000;padding:16px;background:#fff;overflow:auto}
+@page spillMatrix{size:A4 landscape;margin:8mm 6mm 10mm}
 @media print{
+  body:not(.spill-matrix-printing) #spillComparison>*{display:none!important}
+  body:not(.spill-matrix-printing) #spillComparison::before{content:"Print withheld. Use Print / PDF in the current spill assessment to issue a copy."}
+  #spillMatrixPrintDocument .spill-draft-repeat{display:block;position:fixed;z-index:10000;top:50%;left:50%;transform:translate(-50%,-50%) rotate(-25deg);color:#873b24;opacity:.25;font:800 27pt system-ui;white-space:nowrap;pointer-events:none}
   body.spill-matrix-printing{min-height:0;height:auto;margin:0;background:white}
   body.spill-matrix-printing> :not(#spillMatrixPrintDocument){display:none!important}
-  body.spill-matrix-printing #spillMatrixPrintDocument{display:block;color:#172a39;background:#fff}
+  body.spill-matrix-printing #spillMatrixPrintDocument{display:block;color:#172a39;background:#fff;page:spillMatrix}
   #spillMatrixPrintDocument .spill-matrix-publication{display:block;overflow-wrap:anywhere}
-  #spillMatrixPrintDocument .spill-matrix-publication p{margin:.3em 0;font-size:9pt}
+  #spillMatrixPrintDocument .spill-matrix-publication p{margin:.24em 0;font-size:8.5pt;line-height:1.18;break-inside:avoid}
+  #spillMatrixPrintDocument .spill-provenance-row strong{font-weight:700;color:#253746}
+  #spillMatrixPrintDocument .spill-provenance-emphasis{border-left:2pt solid #a96b11;padding-left:5pt;font-weight:600}
   #spillMatrixPrintDocument .spill-matrix-overflow-hint{display:none}
+  #spillMatrixPrintDocument .spill-matrix-block{margin-block:7px 8px}
+  #spillMatrixPrintDocument .spill-matrix-key{font-size:8pt;margin:4px 0}
   #spillMatrixPrintDocument .spill-matrix-scroll{overflow:visible}
   #spillMatrixPrintDocument .spill-matrix-table{min-width:0;font-size:7pt;print-color-adjust:exact}
   #spillMatrixPrintDocument .spill-matrix-table thead th,#spillMatrixPrintDocument .spill-matrix-table th:first-child{position:static}
   #spillMatrixPrintDocument .spill-matrix-table thead{display:table-header-group}
+  #spillMatrixPrintDocument .spill-matrix-cell button{min-height:3rem;padding:2px}
   #spillMatrixPrintDocument .spill-matrix-cell button span{white-space:normal}
   #spillMatrixPrintDocument .spill-matrix-table tr{break-inside:avoid}
 }
@@ -67,4 +76,99 @@
     outline:3px solid var(--hb-focus);
     outline-offset:-3px;
   }
+}
+
+/* Canonical year totals are visible without scrolling across 12 months.
+   Keep narrow-screen overflow within the table, not the page. */
+.spill-annual-comparison{margin-block:16px 20px;min-width:0;max-width:100%}
+.spill-annual-comparison h3{margin:0 0 6px}
+.spill-annual-scroll{max-inline-size:100%;overflow:auto}
+.spill-annual-table{min-width:640px;width:100%;font-variant-numeric:tabular-nums;font-size:.8rem}
+.spill-annual-table th,.spill-annual-table td{vertical-align:middle;text-align:center}
+.spill-annual-table small{display:block;font-size:.7rem;line-height:1.25}
+#spillComparison .spill-matrix-toolbar .spill-matrix-check{display:flex;flex-direction:row;align-items:center;gap:6px;white-space:nowrap}
+#spillComparison .spill-matrix-toolbar .spill-matrix-check input[type="checkbox"]{width:16px;height:16px;min-height:0;flex:0 0 16px;margin:0}
+
+/* S1–S4: engineering publication hierarchy, independent from screen controls. */
+.spill-matrix-table th[data-annual]{border-inline-start:2px solid #829ab1;background:#e8edf2}
+.spill-matrix-cell[data-annual].spill-tone-neutral{background:#eef2f5}
+@media print{
+  #spillMatrixPrintDocument .spill-print-title h2{margin:0 0 3pt;font-size:16pt;line-height:1.1}
+  #spillMatrixPrintDocument .spill-print-title>p{font-size:7.5pt;margin:1.5pt 0;line-height:1.13}
+  #spillMatrixPrintDocument .spill-print-title>p:nth-child(2){font-size:8.5pt;border-bottom:.5pt solid #aebbc7;padding-bottom:2pt}
+  #spillMatrixPrintDocument .spill-print-sources{width:100%;margin:2pt 0;border-collapse:collapse;font-size:7.5pt;line-height:1.1;table-layout:fixed}
+  #spillMatrixPrintDocument .spill-print-sources th{width:20mm;text-align:left;vertical-align:top;background:none}
+  #spillMatrixPrintDocument .spill-print-sources th,#spillMatrixPrintDocument .spill-print-sources td{padding:2pt 3pt;border-bottom:.5pt solid #c6cdd4;overflow-wrap:anywhere}
+  #spillMatrixPrintDocument .spill-print-hash{display:block;white-space:nowrap;max-width:100%;font:7.5pt/1.1 monospace;color:#334657}
+  #spillMatrixPrintDocument .spill-print-cell{display:flex;flex-direction:column;justify-content:center;align-items:center;min-height:26pt;padding:1pt;line-height:1.03;overflow-wrap:anywhere}
+  #spillMatrixPrintDocument .spill-matrix-block{margin:4pt 0}
+  #spillMatrixPrintDocument .spill-matrix-block h3,#spillMatrixPrintDocument .spill-annual-comparison h3{font-size:10pt;margin:2pt 0}
+  #spillMatrixPrintDocument .spill-matrix-cell:not([data-annual]).spill-tone-neutral{background:#fff}
+  #spillMatrixPrintDocument .spill-matrix-table th,#spillMatrixPrintDocument .spill-matrix-table td{padding:1pt}
+  #spillMatrixPrintDocument .spill-annual-scroll{overflow:visible;max-width:100%}
+  #spillMatrixPrintDocument .spill-annual-table{width:100%;min-width:0;font-size:7pt;table-layout:fixed;print-color-adjust:exact}
+  #spillMatrixPrintDocument .spill-annual-table th,#spillMatrixPrintDocument .spill-annual-table td{padding:1.5pt}
+  #spillMatrixPrintDocument .spill-annual-table tr{break-inside:avoid}
+  #spillMatrixPrintDocument .spill-annual-table thead{display:table-header-group}
+  #spillMatrixPrintDocument .spill-print-footer{margin-top:3pt;padding-top:2pt;border-top:.5pt solid #aebbc7;font-size:7pt;break-inside:avoid;color:#334657}
+  #spillMatrixPrintDocument .spill-matrix-key{margin:2pt 0;font-size:7.5pt;overflow-wrap:anywhere}
+}
+
+@media print{
+  #spillMatrixPrintDocument .spill-matrix-table thead th,
+  #spillMatrixPrintDocument .spill-matrix-table th:first-child,
+  #spillMatrixPrintDocument .spill-annual-table th{font:600 7.4pt/1.1 system-ui,sans-serif;white-space:normal;overflow-wrap:normal;letter-spacing:0}
+  #spillMatrixPrintDocument .spill-matrix-table th[data-annual]{white-space:normal;overflow-wrap:anywhere}
+  #spillMatrixPrintDocument .spill-print-cell{min-height:23pt;font:7pt/.95 system-ui,sans-serif;letter-spacing:0;padding:1pt}
+  #spillMatrixPrintDocument .spill-matrix-table td,#spillMatrixPrintDocument .spill-annual-table td{font-size:7pt;line-height:1.05;letter-spacing:0}
+  #spillMatrixPrintDocument .spill-annual-table small{font-size:6.8pt;line-height:1.02;letter-spacing:0}
+  #spillMatrixPrintDocument .spill-annual-comparison{margin:4pt 0}
+  #spillMatrixPrintDocument .spill-print-footer{display:block!important;position:static!important;line-height:1.05;padding:2pt 0 0!important;margin:2pt 0 0!important;letter-spacing:0}
+  #spillMatrixPrintDocument .spill-print-footer>div{display:block;white-space:normal}
+  #spillMatrixPrintDocument .spill-print-footer>.spill-print-hash{white-space:nowrap}
+}
+@page spillMatrix{
+  @bottom-right{content:"Page " counter(page) " of " counter(pages);font:7pt system-ui,sans-serif;color:#334657;vertical-align:top;padding-top:1mm}
+}
+@media print{
+  #spillMatrixPrintDocument .spill-matrix-block{margin:2pt 0}
+  #spillMatrixPrintDocument .spill-annual-comparison{margin:2pt 0}
+  #spillMatrixPrintDocument .spill-print-title>p{margin:1pt 0}
+}
+
+@media print{
+  #spillMatrixPrintDocument .spill-print-sources{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5pt;border-bottom:.5pt solid #c6cdd4;padding:1.5pt 0}
+  #spillMatrixPrintDocument .spill-print-sources:has(> :only-child){grid-template-columns:1fr}
+  #spillMatrixPrintDocument .spill-print-source{min-width:0;break-inside:avoid}
+  #spillMatrixPrintDocument .spill-print-source h3{font:700 7.7pt/1.05 system-ui,sans-serif;margin:0 0 1pt;color:#253746}
+  #spillMatrixPrintDocument .spill-print-source p{font:7.5pt/1.08 system-ui,sans-serif;margin:0 0 1pt;overflow-wrap:anywhere}
+  #spillMatrixPrintDocument .spill-print-source .spill-print-hash{white-space:normal;overflow-wrap:anywhere;font:7.5pt/1.05 monospace}
+  #spillMatrixPrintDocument .spill-print-rag{display:flex;flex-wrap:wrap;gap:2pt 8pt;font:7.5pt/1.05 system-ui,sans-serif;margin:1pt 0}
+  #spillMatrixPrintDocument .spill-print-rag span{white-space:normal}
+}
+@media print{
+  /* A complete compact annual summary should move together, not leave a
+     one-row orphan sheet. Very long registers may paginate naturally. */
+  #spillMatrixPrintDocument .spill-print-keep-yearly{break-inside:avoid-page;page-break-inside:avoid}
+}
+
+@media print{
+  /* V3: retained canonical values, room for long Year/decision text,
+     tabular numeric columns, and unbroken provenance tokens. */
+  #spillMatrixPrintDocument .spill-print-source .spill-print-time,
+  #spillMatrixPrintDocument .spill-print-source .spill-print-hash{white-space:nowrap;overflow-wrap:normal;word-break:normal}
+  #spillMatrixPrintDocument .spill-print-source .spill-print-field{overflow-wrap:anywhere}
+  #spillMatrixPrintDocument .spill-annual-table thead th:nth-child(1){width:18%}
+  #spillMatrixPrintDocument .spill-annual-table thead th:nth-child(2),
+  #spillMatrixPrintDocument .spill-annual-table thead th:nth-child(3),
+  #spillMatrixPrintDocument .spill-annual-table thead th:nth-child(5),
+  #spillMatrixPrintDocument .spill-annual-table thead th:nth-child(6){width:12%}
+  #spillMatrixPrintDocument .spill-annual-table thead th:nth-child(4),
+  #spillMatrixPrintDocument .spill-annual-table thead th:nth-child(7){width:17%}
+  #spillMatrixPrintDocument .spill-annual-table th:first-child{text-align:left}
+  #spillMatrixPrintDocument .spill-annual-table thead th:not(:first-child),
+  #spillMatrixPrintDocument .spill-annual-table td{text-align:right;font-variant-numeric:tabular-nums}
+  #spillMatrixPrintDocument .spill-annual-table td[data-annual-value$="-delta"]{font-weight:700}
+  #spillMatrixPrintDocument .spill-annual-table td small{font-weight:400}
+  #spillMatrixPrintDocument .spill-annual-comparison{margin-top:4pt}
 }

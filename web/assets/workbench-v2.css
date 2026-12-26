@@ -222,3 +222,94 @@ footer{max-width:1600px;padding:0 26px}
 .v2-point-navigator select{max-width:100%;min-width:0}
 #v2PointPosition{width:100px}
 #v2PointCohort{flex-basis:100%;margin:0;font-size:12px;overflow-wrap:anywhere}
+
+/* Local worker activity belongs to the shell, not over engineering evidence.
+   Full queue/cancel controls remain reachable; no global veil in the shell. */
+.topbar:has(.global-operation-inline:not([hidden])){gap:12px}
+.topbar:has(.global-operation-inline:not([hidden])) #engineStatus{display:none}
+.global-operation.global-operation-inline{position:relative;inset:auto;z-index:auto;pointer-events:auto;flex:0 1 520px;min-width:0;max-width:62%}
+.global-operation.global-operation-inline:before{display:none;backdrop-filter:none}
+.global-operation-inline .global-operation-card{position:static;width:100%;max-width:none;gap:9px;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;align-items:center}
+.global-operation-inline .global-operation-spinner{width:16px;height:16px;border-width:2px;margin:0}
+.global-operation-inline .global-operation-copy{gap:2px}
+.global-operation-inline .global-operation-track{height:4px;margin-top:2px}
+.global-operation-inline .operation-tasks{margin-top:1px}
+.global-operation-inline .operation-tasks summary{padding:2px 6px;min-height:0}
+.global-operation-inline .operation-tasks[open]{max-height:35vh;overflow:auto}
+.global-operation-inline .global-operation-cancel{white-space:nowrap}
+@media screen and (max-width:900px){
+  .topbar:has(.global-operation-inline:not([hidden]))>div:first-child p{display:none}
+}
+@media screen and (max-width:620px){
+  .topbar:has(.global-operation-inline:not([hidden])){flex-wrap:wrap}
+  .global-operation.global-operation-inline{flex:1 0 100%;max-width:100%}
+}
+
+/* Global native operation feedback; confirmation is an explicit user decision,
+   elapsed clock is kept out of live announcements and doesn't move hit targets. */
+.global-operation-heading{display:flex;align-items:baseline;gap:8px;justify-content:space-between;min-width:0}
+#globalOperationElapsed{font-size:10px;color:var(--hb-muted);white-space:nowrap;font-variant-numeric:tabular-nums;flex:0 0 auto}
+.operation-cancel-sheet{width:min(460px,calc(100vw - 32px));max-height:calc(100dvh - 48px);overflow:auto;padding:20px;border:1px solid var(--hb-border);border-radius:14px;color:var(--hb-text);background:#fff;box-shadow:0 12px 36px #172a3940}
+.operation-cancel-sheet::backdrop{background:#172a3955}
+.operation-cancel-sheet h2{font-size:18px;margin:0 0 12px}
+.operation-cancel-sheet p{font-size:13px;line-height:1.45}
+.operation-cancel-sheet .actions{margin-top:16px}
+#globalCancelAll{color:#9c2929;border-color:#9c2929}
+.operation-cancelled,.operation-failure{padding:10px 12px;border-inline-start:3px solid;border-radius:4px;margin:6px 0;font-size:12px;line-height:1.45}
+.operation-cancelled{color:#674b16;background:#fff7e3;border-color:#a36d19}
+.operation-failure,.operation-cancelled.operation-failure{color:#812a2a;background:#fff0ef;border-color:#9c2929}
+body.operation-restoring [aria-disabled="true"]{cursor:not-allowed}
+
+/* Recovery action is local as well as in the header; details are disclosed, not the primary message. */
+.operation-inline-retry{margin-inline-start:10px;min-height:32px;border-color:#9c2929;color:#812a2a;background:#fff}
+.operation-inline-retry:focus-visible{outline:2px solid #50419e;outline-offset:2px}
+.engine-error-detail{font-size:11px;max-width:24rem;overflow-wrap:anywhere}
+.engine-error-detail summary{cursor:pointer}
+
+.v2-native-export-control{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0 10px}
+.v2-native-export-control small{color:var(--hb-muted);font-size:12px}
+#v2NativeExportDialog label{display:grid;gap:4px}
+#v2NativeExportDialog select{max-width:100%}
+
+/* Survey CSV requires all draft reasons, but not a wall of unstructured text. */
+.survey-csv-reasons{margin:8px 0;padding-inline-start:20px;font-size:13px;line-height:1.4;max-height:32vh;overflow:auto;color:var(--hb-text)}
+.survey-csv-reasons li+li{margin-top:6px}
+/* Perceptible pending mapping/refresh state; no scope action on the old graph. */
+#timeChart[aria-busy="true"]{opacity:.48;pointer-events:none}
+
+.hb-timestamp-audit-sheet{width:min(720px,calc(100vw - 32px));max-height:calc(100dvh - 36px);padding:18px;border:1px solid var(--hb-border);border-radius:14px;overflow:auto;background:#fff;color:var(--hb-text)}
+.hb-timestamp-audit-sheet::backdrop{background:#172a3955}
+.hb-timestamp-audit-sheet h2{font-size:18px;margin:0 0 6px}
+.hb-timestamp-audit-sheet h3{font-size:15px;margin:12px 0 4px}
+.hb-timestamp-audit-sheet p{font-size:13px;overflow-wrap:anywhere;margin:8px 0}
+.hb-timestamp-audit-sheet .table-wrap{max-height:32vh;overflow:auto}
+.hb-timestamp-audit-sheet .actions{margin:6px 0;display:flex;flex-wrap:wrap;gap:6px}
+.hb-timestamp-audit-sheet table.data-table{min-width:0;width:100%;table-layout:fixed}
+.hb-timestamp-audit-sheet table.data-table th,.hb-timestamp-audit-sheet table.data-table td{padding:6px 8px;white-space:normal;overflow-wrap:anywhere;word-break:normal;position:static}
+.hb-timestamp-audit-sheet table.data-table:has(#hbDuplicateAuditGroups) th:nth-child(1){width:33%}
+.hb-timestamp-audit-sheet table.data-table:has(#hbDuplicateAuditGroups) th:nth-child(2){width:12%}
+.hb-timestamp-audit-sheet table.data-table:has(#hbDuplicateAuditGroups) th:nth-child(3){width:18%}
+.hb-timestamp-audit-sheet table.data-table:has(#hbDuplicateAuditGroups) th:nth-child(4){width:23%}
+.hb-timestamp-audit-sheet table.data-table:has(#hbDuplicateAuditGroups) th:nth-child(5){width:14%}
+.hb-timestamp-audit-sheet .table-wrap button{min-width:0;width:100%;padding:5px;white-space:normal}
+@media(max-width:550px){
+  .hb-timestamp-audit-sheet{padding:12px}
+  .hb-timestamp-audit-sheet table.data-table:has(#hbDuplicateAuditGroups){min-width:460px}
+  .hb-timestamp-audit-sheet .table-wrap:has(#hbDuplicateAuditGroups){overflow-x:auto}
+}
+.v2-operation-status.warn{background:#fff4d7;color:#6b4000;border-color:#d9b66f}
+/* Override the shared 720px table floor for this 720px dialog interior. */
+#hbDuplicateAuditDialog .table-wrap table.data-table{min-width:0;width:100%;max-width:100%;table-layout:fixed}
+@media(max-width:550px){#hbDuplicateAuditDialog .table-wrap table.data-table:has(#hbDuplicateAuditGroups){min-width:460px;max-width:none}}
+
+/* T2: explicit promised/generated scope receipt, no raw source values. */
+#v2NativeMismatch{border:1px solid #a34f1a;border-inline-start:4px solid #a34f1a;background:#fff6e9;border-radius:8px;padding:12px;color:#3d2717}
+#v2NativeMismatch[hidden],#v2NativeCopyReceipt[hidden]{display:none!important}
+#v2NativeMismatch h3{font-size:1rem;margin:0 0 6px}
+#v2NativeMismatch h3:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+#v2NativeMismatch p{margin:6px 0;overflow-wrap:anywhere}
+#v2NativeMismatch .native-mismatch-receipt{width:100%;border-collapse:collapse;table-layout:fixed;font-size:.82rem;font-variant-numeric:tabular-nums}
+#v2NativeMismatch .native-mismatch-receipt th,#v2NativeMismatch .native-mismatch-receipt td{padding:5px 4px;border-bottom:1px solid #cbb7a4;text-align:left;vertical-align:top;overflow-wrap:anywhere}
+#v2NativeMismatch .native-mismatch-receipt thead th{font-weight:700}
+#v2NativeExportDialog.has-mismatch-receipt{width:min(650px,calc(100vw - 32px))}
+#v2NativeMismatch .scope-receipt-difference{font-weight:700;color:#7d2b16;background:#fce6d1}

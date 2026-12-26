@@ -27,7 +27,7 @@ try{
  await page.waitForFunction(()=>window.__ICM_WORKBENCH__.survey.association?.records?.length===2,null,{timeout:90000});
  const navigate=async route=>{await page.locator('.pw-primary-nav [data-workspace="survey"]').click();await page.getByRole('tab',{name:route,exact:true}).click();};
  const run=async(label,seconds,volume,rag)=>{
-  console.log('DE02_STAGE '+label);await navigate('Volume balance');await page.click('#runSurveyBalanceBtn');await page.waitForFunction(()=>Boolean(window.__ICM_WORKBENCH__.survey.balance&&window.__ICM_WORKBENCH__.surveyFresh('balance'))&&!document.body.classList.contains('operation-busy'),null,{timeout:180000});
+  console.log('DE02_STAGE '+label);await navigate('Volume balance');await page.click('#runSurveyBalanceBtn');await page.waitForFunction(()=>Boolean(window.__ICM_WORKBENCH__.survey.balance&&window.__ICM_WORKBENCH__.surveyFresh('balance'))&&!document.body.classList.contains('operation-busy')&&!document.getElementById('runSurveyBalanceBtn').disabled,null,{timeout:180000});
   const result=await page.evaluate(()=>window.__ICM_WORKBENCH__.survey.balance),row=result.rows[0];
   near(row.common_valid_seconds,seconds);assert.equal(row.rag,rag);assert.equal(result.method,'weekly-volume-balance-v3-common-support');
   if(volume===null){assert.equal(row.balance_ratio,null);assert.equal(row.downstream_volume_m3,null);}else{near(row.downstream_volume_m3,volume);near(row.upstream_sum_m3,volume);near(row.balance_ratio,1);}
@@ -50,6 +50,19 @@ try{
    assert.deepEqual(await row.locator('.balance-label:visible').allTextContents(),width===1440?[]:headers);
    assert(await row.locator('td').evaluateAll(cells=>cells.every(c=>c.scrollWidth<=c.clientWidth+1 && c.clientWidth>=80)));
    assert(await balance.evaluate(el=>el.parentNode.scrollWidth<=el.parentNode.clientWidth+1));
+ }
+ // A separate balance uses only hydraulic flow support. Unfinished rainfall
+ // or depth-only exclusions must not block this independently valid run.
+ for(const [scope,label] of [['rainfall','incompleteRainOnly'],['survey:monitor:FM01:depth','incompleteDepthOnly']]){
+   await page.locator('.pw-primary-nav [data-workspace="spills"]').click();await openSpillExclusions(page);
+   await page.click('#addExclusionBtn');const draft=page.locator('#exclusionRows .ex-row').last();
+   await draft.locator('[data-field="scope"]').selectOption(scope);
+   await draft.locator('[data-field="start"]').fill('2026-01-05T00:00');await draft.locator('[data-field="start"]').press('Tab');
+   await draft.locator('[data-field="reason"]').fill('Synthetic unrelated incomplete exclusion');await draft.locator('[data-field="reason"]').press('Tab');
+   assert(await page.evaluate(()=>window.__ICM_WORKBENCH__.surveyFresh('balance')),'Unrelated exclusion edit must not stale continuity');
+   await run(label,240,24,'Green');
+   await page.locator('.pw-primary-nav [data-workspace="spills"]').click();await openSpillExclusions(page);
+   await page.locator('#exclusionRows .ex-row').last().locator('.remove-ex').click();
  }
  await page.locator('.pw-primary-nav [data-workspace="spills"]').click();await openSpillExclusions(page);await page.click('#addExclusionBtn');
  const exclusion=page.locator('#exclusionRows .ex-row').last();
@@ -74,8 +87,8 @@ try{
   proof.scenarios[oldSaved?'savedMissingSource':'missingSource']={advicePreserved:true};
  }
  // Compatibility reproduction: old saved evidence/review is retained, never current.
- proof.oldEvidence=await page.evaluate(()=>{const wb=window.__ICM_WORKBENCH__,s=wb.survey,row=s.balance.rows[0],signature=JSON.parse(s.balanceSignature);delete signature.volume_balance_method;s.balanceSignature=JSON.stringify(signature);wb.workflow26.applyReview('balance',wb.workflow26.balanceRowKey(row),row.rag,'Green','Synthetic historical judgement','DE02 reviewer');const state=wb.workflow26.reviewedBalanceState(row);wb.workflow26.render();return {fresh:wb.surveyFresh('balance'),review_current:state.review_current,historical:state.historical_review,reported:state.reviewed,calculated:state.calculated};});
- assert.deepEqual(proof.oldEvidence,{fresh:false,review_current:false,historical:true,reported:'Grey',calculated:'Grey'});
+ proof.oldEvidence=await page.evaluate(()=>{const wb=window.__ICM_WORKBENCH__,s=wb.survey,row=s.balance.rows[0],signature=JSON.parse(s.balanceSignature);wb.workflow26.applyReview('balance',wb.workflow26.balanceRowKey(row),row.rag,'Green','Synthetic historical judgement','DE02 reviewer');delete signature.volume_balance_method;s.balanceSignature=JSON.stringify(signature);let refused=false;try{wb.workflow26.applyReview('balance',wb.workflow26.balanceRowKey(row),row.rag,'Green','Synthetic stale judgement','DE02 reviewer');}catch(err){refused=/Re-run/.test(String(err.message));}const state=wb.workflow26.reviewedBalanceState(row);wb.workflow26.render();return {fresh:wb.surveyFresh('balance'),review_current:state.review_current,historical:state.historical_review,reported:state.reviewed,calculated:state.calculated,refused};});
+ assert.deepEqual(proof.oldEvidence,{fresh:false,review_current:false,historical:true,reported:'Grey',calculated:'Grey',refused:true});
  assert.deepEqual(errors,[]);guard.assertClean();proof.guard='pass';
  const artifact=await writeEvidence(evidence+'/de02-common-support-'+name+'.json',JSON.stringify(proof,null,2));console.log('DE02_COMMON_SUPPORT_PASS '+artifact);
 }catch(error){console.error('DE02_FAILURE',await page.evaluate(()=>({status:document.getElementById('completeSurveyStatus')?.textContent,balance:document.getElementById('surveyBalanceStatus')?.textContent,engine:window.__ICM_WORKBENCH__?.stateSummary(),text:document.body.innerText.slice(-5000)})).catch(()=>null));throw error;}finally{await browser.close();}

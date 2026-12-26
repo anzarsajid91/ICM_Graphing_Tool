@@ -1,0 +1,64 @@
+// Visible chart window is a descriptive subset, not the applied comparison.
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import {chromium,firefox} from 'playwright';
+import {browserLaunchOptions,browserContextOptions} from './browser-environment.mjs';
+import {installPrivacyGuard} from './privacy-network.mjs';
+const engine=process.env.ICM_BROWSER||'chromium',base=process.env.ICM_BASE_URL||'http://127.0.0.1:8166/';
+const browser=await {chromium,firefox}[engine].launch(browserLaunchOptions()),failures=[];
+const verify=(name,actual,expected)=>{const pass=Object.is(actual,expected);console.log(JSON.stringify({name,actual,expected,pass}));if(!pass)failures.push(name);};
+try{
+ const context=await browser.newContext({...browserContextOptions(),viewport:{width:1440,height:1000},acceptDownloads:true});
+ const page=await context.newPage(),guard=installPrivacyGuard(context,base),errors=[];
+ page.on('pageerror',e=>errors.push(e.message));await guard.navigate(page,base);
+ const route=(w,s)=>page.evaluate(([w,s])=>__ICM_PRECISION_WORKBENCH__.navigate(w,s,true),[w,s]);await route('data','time-series');
+ const file=(name,values)=>({name,mimeType:'text/csv',buffer:Buffer.from(['Timestamp,Depth (m),Hydra Bench fixed model clock',...values.map((v,i)=>'2026-01-01T00:'+String(i*15).padStart(2,'0')+':00,'+v+',synthetic-clock')].join('\n'))});
+ await page.setInputFiles('#fileInput',[file('Observed-period.csv',[.1,.2,.3,.4]),file('Model-period.csv',[.11,.22,.33,.44])]);
+ await page.waitForFunction(()=>state.files.size===2&&[...state.files.values()].every(x=>x.status==='ready')&&!document.body.classList.contains('operation-busy'),null,{timeout:180000});
+ const option=async(sel,name)=>page.locator(sel+' option').filter({hasText:name}).first().getAttribute('value');
+ await page.selectOption('#observedSelect',await option('#observedSelect','Observed-period'));await page.selectOption('#modelSelect',await option('#modelSelect','Model-period'));await page.locator('#applyMappingBtn').click();
+ const stats=()=>page.evaluate(()=>{const wb=__ICM_WORKBENCH__,r=wb.lastGraphStatistics?.find(x=>x.role.startsWith('Observed')),chart=document.getElementById('timeChart'),metrics=state.comparisonSnapshot?.results?.[0]?.result;return {graph:r?.statistics,range:wb.lastGraphPeriodSummary?.range,annotations:chart.layout?.annotations?.map(x=>x.text),header:chart.data?.find(x=>x.type==='table')?.header?.values,canonicalText:document.getElementById('v2CalibrationMetricsBody')?.innerText,signature:state.comparisonSnapshot?.signature,current:state.comparisonSnapshot?.signature===comparisonInputSignature(),rmse:metrics?.metrics?.rmse,coverage:metrics?.coverage?.common_support_seconds};});
+ await page.waitForFunction(()=>__ICM_WORKBENCH__.lastGraphStatistics?.length>=2&&state.comparisonSnapshot?.signature===comparisonInputSignature(),null,{timeout:120000});
+ const before=await stats();verify('full visible sample count',before.graph.valid_count,4);verify('full native visible peak',before.graph.maximum,.4);
+ await page.locator('#timeChart').evaluate(async chart=>{await Plotly.relayout(chart,{'xaxis.range':['2026-01-01T00:15:00','2026-01-01T00:30:00']});});
+ await page.waitForFunction(()=>__ICM_WORKBENCH__.lastGraphStatistics?.find(x=>x.role.startsWith('Observed'))?.statistics?.valid_count===2&&!__ICM_WORKBENCH__.uiV2.graphRefreshing,null,{timeout:120000});
+ const zoom=await stats();verify('visible zoom peak from subset',zoom.graph.maximum,.3);verify('ordinary zoom does not change canonical applied numerical signature',zoom.signature,before.signature);verify('ordinary zoom does not change canonical RMSE',zoom.rmse,before.rmse);
+ verify('visible table explicitly labels visible period',zoom.annotations.some(text=>/Visible.window statistics/i.test(text)),true);
+ verify('visible label includes both selected clock bounds',zoom.annotations.some(text=>text.includes('00:15')&&text.includes('00:30')),true);
+ verify('visible table explicit sample count',zoom.header.some(x=>/Samples|Native n/i.test(x)),true);
+ verify('canonical table explicitly labels applied analysis basis',/Applied analysis period|Full common period/i.test(zoom.canonicalText),true);
+ const chart=page.locator('#timeChart');await chart.hover();await chart.locator('.modebar-btn[data-title="Use visible period for analysis"]').click();
+ const adoptedInputs=await page.evaluate(()=>[document.getElementById('analysisStart').value,document.getElementById('analysisEnd').value]);
+ console.log('ACTUAL_ADOPTED_INPUTS',JSON.stringify(adoptedInputs));
+ verify('explicit adopt copies selected period',adoptedInputs[0].includes('00:15')&&adoptedInputs[1].includes('00:30'),true);
+ await route('graphs','comparison');await page.locator('#runCompareBtn').click();
+ await page.waitForFunction(()=>state.comparisonSnapshot?.signature===comparisonInputSignature()&&state.comparisonSnapshot.results[0]?.result?.coverage?.common_support_seconds===900,null,{timeout:120000});
+ await route('data','time-series');const adopted=await stats();verify('explicit adopt changes canonical support',adopted.coverage,900);verify('explicit adopt canonical RMSE matches independent reference',Math.abs(adopted.rmse-Math.sqrt((.02**2+.03**2)/2))<1e-9,true);
+ verify('canonical table after adopt shows exact bounds',adopted.canonicalText.includes('00:15')&&adopted.canonicalText.includes('00:30'),true);
+ const root=process.env.ICM_EVIDENCE_DIR||'./test-results';await fs.mkdir(root,{recursive:true});
+ const density=await page.locator('#graphDensity').innerText();
+ verify('graph resolution count scope explicitly describes combined plotted series',/across plotted series/i.test(density),true);
+ verify('human-readable chart range uses no raw ISO T separator',adopted.annotations.some(text=>/Visible.window statistics/.test(text)&&!/\dT\d/.test(text)),true);
+ const layouts=[];
+ for(const width of [1280,1024,900]){
+   await page.setViewportSize({width,height:850});
+   await page.waitForTimeout(350);
+   const layout=await page.evaluate(()=>{const g=document.getElementById('timeChart'),t=document.getElementById('v2CalibrationMetricsBody'),r=g.getBoundingClientRect(),z=t.getBoundingClientRect();return {width:innerWidth,graph:[r.left,r.right,r.width],canonical:[z.left,z.right,z.width],scroll:document.documentElement.scrollWidth,annotation:g.layout?.annotations?.find(a=>/Visible.window statistics/.test(a.text))?.text,canonicalText:t.innerText};});
+   layouts.push(layout);
+   verify('desktop '+width+' graph remains inside viewport',layout.graph[0]>=0&&layout.graph[1]<=width+2,true);
+   verify('desktop '+width+' applied period remains visible',layout.canonicalText.includes('00:15')&&layout.canonicalText.includes('00:30'),true);
+   await page.screenshot({path:root+'/visible-period-'+width+'.png'});
+ }
+ await page.setViewportSize({width:1440,height:1000});
+ await route('reports','report-generation');await page.getByLabel('Report template',{exact:true}).selectOption('verification');
+ const request=page.waitForEvent('download',{timeout:120000});await page.locator('#downloadReportBtn').click();const reportFile=await request;
+ const html=await fs.readFile(await reportFile.path(),'utf8');
+ const visible=html.replace(/<script\b[\s\S]*?<\/script>/gi,'').replace(/<style\b[\s\S]*?<\/style>/gi,'').replace(/<[^>]*>/g,' ');
+ verify('unreviewed physical basis report remains draft',/DRAFT/.test(reportFile.suggestedFilename()),true);
+ verify('actual report includes requested adopted interval',/00:15/.test(visible)&&/00:30/.test(visible),true);
+ verify('actual report contains adopted canonical RMSE rounded to four significant decimals',/0[.]0255|0[.]02549/.test(visible),true);
+ await fs.writeFile(root+'/actual-adopted-report.html',html);
+ await fs.writeFile(root+'/visible-period-actual.json',JSON.stringify({before,zoom,adopted,density,layouts,filename:reportFile.suggestedFilename()},null,2));
+ await page.screenshot({path:root+'/visible-period-report.png'});
+ assert.deepEqual(errors,[]);guard.assertClean();assert.deepEqual(failures,[]);console.log('DATA_VISIBLE_PERIOD_BASIS_PASS '+engine);
+}finally{await browser.close();}

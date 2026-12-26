@@ -11,7 +11,7 @@ let assessmentGroups=()=>[];
 const make=(tag,text)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;return el;};
 function button(text,handler){const el=make('button',text);el.type='button';el.onclick=handler;return el;}
 function labelled(text,el){const label=make('label');label.className='dt-field';el.setAttribute('aria-label',text);label.append(make('span',text),el);return label;}
-function choices(select,options){select.replaceChildren(...options.map(([value,label])=>new Option(label,value)));}
+function choices(select,options){select.replaceChildren(...options.map(([value,label,disabled])=>{const option=new Option(label,value);option.disabled=Boolean(disabled);return option;}));}
 function makeTable(caption,headers){
   const wrapper=make('div'),table=make('table');wrapper.className='table-wrap';wrapper.append(table);
   table.createCaption().textContent=caption;
@@ -55,26 +55,36 @@ function buildRegister(resultSets,baseline){
   }
   return [...index.values()].sort((a,b)=>a.assetId.localeCompare(b.assetId)||a.assetKind.localeCompare(b.assetKind)||a.proposal.localeCompare(b.proposal));
 }
+function proposalQualification(result,unavailable){
+  if(!result)return {status:'DRAFT / UNREVIEWED',reasons:[unavailable||'Proposal result unavailable.']};
+  return window.ICMDetriment.exportQualification(result,result.rows,result.rows,{},false);
+}
+function batchQualification(batch){
+  const proposals=(batch?.scenarios||[]).map(group=>proposalQualification(group.result,group.unavailable));
+  return proposals.length&&proposals.every(q=>q.status==='QUALIFIED')?'QUALIFIED':'DRAFT / UNREVIEWED';
+}
 function auditRows(batch,args){
   const rows=[['Record','Proposal','Category','Asset ID','Baseline','Proposed','Change','Unit','Overall status','Count status','Duration status',
     'Duration A (h)','Duration B (h)','Duration change (h)','Level criterion','Freeboard A (m)','Freeboard B (m)','Freeboard change (m)','Freeboard criterion',
-    'Scope','Period start','Period end','Criteria and sources','Raw baseline report','Raw proposed report','Assessment flags','Unavailable reason']];
+    'Scope','Period start','Period end','Criteria and sources','Raw baseline report','Raw proposed report','Assessment flags','Unavailable reason','Proposal qualification status','Proposal qualification reasons','Batch qualification status']];
   const base=JSON.parse(args.baseline_json),sources=JSON.parse(args.candidates_json);
   const exportSource=source=>{
     if(!source)return null;
     const {path,id,...provenance}=source;
     return provenance;
   };
+  const batchStatus=batchQualification(batch);
   batch.scenarios.forEach(({label,result,unavailable},index)=>{
-    const basis={schema:'hydra-detriment-scenarios-v1',build:buildToken,baseline:exportSource(result?.scenario_a||base),proposed:exportSource(result?.scenario_b||sources[index].report),
-      criteria:result?.criteria||JSON.parse(args.criteria_json),ground:exportSource(result?.ground_source),
+    const qualification=proposalQualification(result,unavailable),qualityFields=[qualification.status,qualification.reasons.join(' '),batchStatus];
+    const basis={schema:'hydra-detriment-scenarios-v1',build:buildToken,candidateProvenance:globalThis.document?.querySelector?.('meta[name="hb-development-preview"]')?.content||null,baseline:exportSource(result?.scenario_a||base),proposed:exportSource(result?.scenario_b||sources[index].report),
+      criteria:result?.criteria||JSON.parse(args.criteria_json),sourceScopeReview:result?.qualification||null,ground:exportSource(result?.ground_source),
       baselineDetail:exportSource(result?.detail_source_a),proposalDetail:exportSource(result?.detail_source_b),method:result?.method||null};
-    rows.push(['Proposal',label,batch.kind,...Array(16).fill(''),base.scope,base.period_start,base.period_end,JSON.stringify(basis),'','','',unavailable]);
+    rows.push(['Proposal',label,batch.kind,...Array(16).fill(''),base.scope,base.period_start,base.period_end,JSON.stringify(basis),'','','',unavailable,...qualityFields]);
     for(const row of result?.rows||[]){rows.push(['Asset',label,batch.kind,row.asset_id,row.a,row.b,row.delta,row.unit,row.status,
       row.count_status,row.duration_status,row.duration_a_hours,row.duration_b_hours,row.duration_delta_hours,
       batch.kind==='level'?levelCriterion(row):'',row.freeboard_a,row.freeboard_b,
       row.freeboard_change,batch.kind==='level'?freeboardCriterion(result,row):'',base.scope,base.period_start,base.period_end,'',
-      JSON.stringify({values:row.evidence_a,details:row.details_a}),JSON.stringify({values:row.evidence_b,details:row.details_b}),row.flags.join('; '),'']);}
+      JSON.stringify({values:row.evidence_a,details:row.details_a}),JSON.stringify({values:row.evidence_b,details:row.details_b}),row.flags.join('; '),'',...qualityFields]);}
   });
   return rows;
 }
@@ -144,7 +154,21 @@ function mountCombined(currentCategory,currentBatch,inspect,navigate){
   const map=button('Show proposal on network',async()=>{
     if(!mapConfirmed.checked){mapStatus.textContent='Confirm the active network revision and asset IDs first.';mapConfirmed.focus();return;}
     const selected=mapProposal.value,revision=reference.value;
-    const basisStamps=eligible().filter(group=>group.baseline===revision).map(group=>group.stamp);
+    const included=eligible().filter(group=>group.baseline===revision);
+    const basisStamps=included.map(group=>group.stamp);
+    const selectedCategoryQualifications=Object.fromEntries(included.map(group=>{
+      const scenario=group.data.scenarios.find(entry=>entry.label===selected);
+      return [group.data.kind,proposalQualification(scenario?.result,scenario?.unavailable||(!scenario?'Selected proposal is missing in this category.':undefined))];
+    }));
+    const sourceBasis=Object.fromEntries(included.map(group=>{
+      const scenario=group.data.scenarios.find(entry=>entry.label===selected);
+      return [group.data.kind,scenario?.result?window.ICMDetriment.publicationSourceBasis(scenario.result):null];
+    }));
+    const selectedReasons=Object.entries(selectedCategoryQualifications).flatMap(([kind,quality])=>
+      quality.status==='QUALIFIED'?[]:quality.reasons.map(reason=>categories[kind]+': '+reason));
+    const qualification={selected:selectedReasons.length?'DRAFT / UNREVIEWED':'QUALIFIED',
+      selectedReasons,category:selectedCategoryQualifications,
+      overall:included.every(group=>batchQualification(group.data)==='QUALIFIED')?'QUALIFIED':'DRAFT / UNREVIEWED'};
     const stillCurrent=()=>{
       const stamps=new Set(eligible().filter(group=>group.baseline===revision).map(group=>group.stamp));
       return stamps.size===basisStamps.length&&basisStamps.every(stamp=>stamps.has(stamp));
@@ -154,7 +178,7 @@ function mountCombined(currentCategory,currentBatch,inspect,navigate){
     dialog.close();navigate('network','schematic',true);
     await window.ICMNetworkSchematic?.open();
     if(window.__ICM_PRECISION_WORKBENCH__?.route().workspace!=='network')return;
-    window.ICMNetworkSchematic?.showDetrimentHotspots?.({revision,proposal:selected,records,stillCurrent,
+    window.ICMNetworkSchematic?.showDetrimentHotspots?.({revision,proposal:selected,records,stillCurrent,qualification,sourceBasis,
       openEvidence:(group,category)=>{
         if(!stillCurrent()||!group.entries[category])return false;
         const {result,row}=group.entries[category];
@@ -165,10 +189,11 @@ function mountCombined(currentCategory,currentBatch,inspect,navigate){
     const included=eligible().filter(group=>group.baseline===reference.value);
     const parts=included.map(group=>auditRows(group.data,group.args));
     if(!parts.length)return;
-    const rows=[['Baseline model revision','Report asset identity',...parts[0][0]]];
+    const combinedStatus=included.every(group=>batchQualification(group.data)==='QUALIFIED')?'QUALIFIED':'DRAFT / UNREVIEWED';
+    const rows=[['Baseline model revision','Report asset identity',...parts[0][0],'Combined qualification status']];
     for(let index=0;index<included.length;index++)for(const row of parts[index].slice(1))
-      rows.push([reference.value,included[index].assetKind,...row]);
-    saveCsv('hydra-combined-detriment.csv',rows);
+      rows.push([reference.value,included[index].assetKind,...row,combinedStatus]);
+    saveCsv('hydra-combined-detriment'+(combinedStatus==='QUALIFIED'?'':'-DRAFT')+'.csv',rows);
   });
   download.id='hbDetrimentCombinedExport';
   const previous=button('Previous combined results',()=>{page--;render();}),next=button('Next combined results',()=>{page++;render();});
@@ -235,7 +260,7 @@ function mount(navigate){
   const configure=button('Configure report basis',()=>navigate('detriment',select.value,true));
   const confirm=make('input');confirm.type='checkbox';
   const confirmLabel=make('label');confirmLabel.className='dt-check';confirmLabel.append(confirm,'I reviewed the shared proposal mapping and basis');
-  const add=button('Add proposal',()=>{drafts().rows.push({label:'',id:'',detail:''});invalidate();drawDraft(draftRows());});
+  const add=button('Add proposal',()=>{drafts().rows.push({label:'',id:'',detail:''});invalidate(true);drawDraft(draftRows());});
   const run=button('Compare against baseline',calculate);run.className='primary';
   const save=button('Download scenario audit CSV',download);save.id='hbDetrimentBatchExport';
   const search=make('input');search.type='search';
@@ -257,7 +282,7 @@ function mount(navigate){
   article.append(intro,controls,basis,mapping,draft,confirmLabel,actions,message,output,combined.controls,combined.dialog,dialog);root.replaceChildren(article);
   function drafts(){
     if(!savedDrafts.has(category())){const context=api.batchContext(category());
-      savedDrafts.set(category(),{rows:[{label:'',id:context.initialProposal,detail:context.initialDetail}],confirmed:false});}
+      savedDrafts.set(category(),{rows:[{label:'',id:context.initialProposal,detail:context.initialDetail}],confirmed:false,reviewStamp:null,attestations:[]});}
     return savedDrafts.get(category());
   }
   const draftRows=()=>api.batchContext(category());
@@ -272,30 +297,49 @@ function mount(navigate){
       const line=make('div');line.className='dt-fields dt-scenario-entry';const n=index+1;
       const name=make('input');name.type='text';name.maxLength=120;name.value=entry.label;
       const report=make('select');choices(report,[['','Choose a report'],...context.reports]);report.value=entry.id;
-      name.oninput=()=>{entry.label=name.value;invalidate();};report.onchange=()=>{entry.id=report.value;invalidate();};
+      name.oninput=()=>{entry.label=name.value;invalidate();};report.onchange=()=>{entry.id=report.value;invalidate(true);};
       line.append(labelled('Proposal '+n+' name',name),labelled('Proposal '+n+' report',report));
       if(category()==='spill'){
-        const details=make('select');choices(details,[['','No additional detail'],...context.reports]);details.value=entry.detail;
-        details.onchange=()=>{entry.detail=details.value;invalidate();};line.append(labelled('Proposal '+n+' detail report',details));
+        const details=make('select');choices(details,[['','No additional detail'],...context.detailReports]);details.value=entry.detail;
+        details.onchange=()=>{entry.detail=details.value;invalidate(true);};line.append(labelled('Proposal '+n+' detail report',details));
       }
-      const remove=button('Remove proposal '+n,()=>{rows.splice(index,1);invalidate();drawDraft(draftRows());add.focus();});
+      const remove=button('Remove proposal '+n,()=>{rows.splice(index,1);invalidate(true);drawDraft(draftRows());add.focus();});
       remove.disabled=rows.length===1;line.append(remove);grid.append(line);
     });
     draft.replaceChildren(grid);
   }
-  function readArgs(){return api.batchArguments(category(),drafts().rows);}
-  function currentBatch(key){
-    const candidate=savedResults.get(key);
-    if(!candidate)return null;
-    try{return candidate.stamp===JSON.stringify(api.batchArguments(key,savedDrafts.get(key).rows))?candidate:null;}
-    catch{return null;}
+  function readArgs(){const review=drafts();return api.batchArguments(category(),review.rows,review.confirmed?review.attestations:[]);}
+  // Bind the shared declaration to the actual ordered report identities,
+  // mapped columns and extraction basis. Names and decision tolerances do not
+  // constitute a different physical source; they still stale numerical results.
+  function batchReviewBasis(args){
+    return JSON.stringify({kind:args.kind,baseline:JSON.parse(args.baseline_json),
+      proposals:JSON.parse(args.candidates_json).map(row=>({report:row.report,detail:row.detail,detail_requested:row.detail_requested})),
+      ground:JSON.parse(args.ground_json),baselineDetail:JSON.parse(args.detail_a_json),
+      counting_mode:JSON.parse(args.criteria_json).counting_mode});
   }
-  function invalidate(){savedResults.delete(category());active=null;message.textContent='Inputs changed. Compare the proposals to update results.';renderResults();}
+  function currentBatch(key){
+    const candidate=savedResults.get(key),review=savedDrafts.get(key);
+    if(!candidate||!review?.confirmed)return null;
+    try{
+      const args=api.batchArguments(key,review.rows,review.attestations);
+      return review.reviewStamp===batchReviewBasis(args)&&candidate.stamp===JSON.stringify(args)?candidate:null;
+    }catch{return null;}
+  }
+  function invalidate(revoke=false){
+    if(revoke){const review=drafts();review.confirmed=false;review.reviewStamp=null;review.attestations=[];confirm.checked=false;}
+    savedResults.delete(category());active=null;
+    message.textContent=revoke?'Proposal source or mapping changed. Confirm the shared basis again.':'Inputs changed. Compare the proposals to update results.';
+    renderResults();
+  }
   function refresh(){
+    const review=drafts();
+    if(review.confirmed){
+      let currentBasis;try{currentBasis=batchReviewBasis(readArgs());}catch{}
+      if(review.reviewStamp!==currentBasis)invalidate(true);
+    }
     drawDraft(draftRows());active=savedResults.get(category())||null;
-    if(active){let current;
-      try{current=JSON.stringify(readArgs());}catch{/* A required report may have been removed. */}
-      if(active.stamp!==current){invalidate();return;}}
+    if(active&&!currentBatch(category())){invalidate();return;}
     message.textContent=active?active.caption:'';renderResults();
   }
   async function calculate(){
@@ -303,13 +347,14 @@ function mount(navigate){
     if(!confirm.checked){message.textContent='Confirm the common proposal mapping and assessment basis.';confirm.focus();return;}
     const requested=category();let args;
     try{args=readArgs();}catch(error){message.textContent=api.assessmentErrorMessage(error);return;}
+    if(drafts().reviewStamp!==batchReviewBasis(args)){invalidate(true);confirm.focus();return;}
     const stamp=JSON.stringify(args);running=true;run.disabled=true;save.disabled=true;message.textContent='Comparing local report evidence…';
     try{
       const data=await api.calculateBatch(args);
       if(category()!==requested)return;
       if(!confirm.checked||stamp!==JSON.stringify(readArgs())){invalidate();return;}
       const comparable=data.scenarios.filter(group=>group.result).length;
-      const caption=comparable+' scenarios compared · '+(data.scenarios.length-comparable)+' unavailable.';
+      const caption=comparable+' scenarios compared · '+(data.scenarios.length-comparable)+' unavailable. '+batchQualification(data)+'.';
       active={data,args,stamp,caption};savedResults.set(category(),active);
       message.textContent=caption;search.value='';renderResults();
     }catch(error){
@@ -373,15 +418,27 @@ function mount(navigate){
     dialog.showModal();
   }
   function download(){
-    if(!active)return;
-    saveCsv('hydra-detriment-scenarios.csv',auditRows(active.data,active.args));
+    const current=currentBatch(category());
+    if(!active||active!==current){invalidate();return;}
+    const status=batchQualification(active.data);
+    saveCsv('hydra-detriment-scenarios'+(status==='QUALIFIED'?'':'-DRAFT')+'.csv',auditRows(active.data,active.args));
   }
   select.onchange=refresh;
-  confirm.onchange=()=>{drafts().confirmed=confirm.checked;invalidate();};
+  confirm.onchange=()=>{
+    const review=drafts();
+    if(!confirm.checked){invalidate(true);return;}
+    try{
+      const args=api.batchArguments(category(),review.rows),baseline=JSON.parse(args.baseline_json),ground=JSON.parse(args.ground_json),baselineDetail=JSON.parse(args.detail_a_json),mode=JSON.parse(args.criteria_json).counting_mode,reviewedAt=new Date().toISOString();
+      review.reviewStamp=batchReviewBasis(args);
+      review.attestations=JSON.parse(args.candidates_json).map(row=>api.scopeAttestation(args.kind,mode,baseline,row.report,ground,baselineDetail,row.detail,reviewedAt));
+      review.confirmed=true;invalidate();
+    }
+    catch(error){invalidate(true);message.textContent=api.assessmentErrorMessage(error);}
+  };
   search.oninput=proposalFilter.onchange=()=>{page=0;renderAssets();};
   window.addEventListener('icm:source-pool-changed',refresh);
   window.addEventListener('icm:route-changed',event=>{if(event.detail.workspace==='detriment'&&event.detail.page==='comparison')refresh();});
   refresh();
 }
-window.HydraDetrimentScenarios={mount,buildRegister,assessmentGroups:()=>assessmentGroups()};
+window.HydraDetrimentScenarios={mount,buildRegister,batchQualification,auditRows,assessmentGroups:()=>assessmentGroups()};
 })();

@@ -200,17 +200,15 @@ try{
   await page.waitForFunction(()=>window.__ICM_PRECISION_WORKBENCH__.route().workspace==='graphs');
   await page.evaluate(()=>window.__ICM_PRECISION_WORKBENCH__.navigate('network','schematic'));
   const menu=page.locator('.ns-export-menu summary');
-  await menu.click();
   const networkDownload=page.waitForEvent('download');
-  await page.locator('#nsSave').click();
+  await page.locator('#nsExportNetwork').click();
   const networkJson=readFileSync(await (await networkDownload).path());
   const savedNetwork=JSON.parse(networkJson);
   assert.equal(savedNetwork.nodes.length,2);
   assert.equal(savedNetwork.edges.length,1);
   const chooseNetwork=async bytes=>{
-    await menu.click();
     const choice=page.waitForEvent('filechooser');
-    await page.locator('#nsLoad').click();
+    await page.locator('#nsStartImport').click();
     await (await choice).setFiles({name:'network.json',mimeType:'application/json',buffer:bytes});
   };
   await chooseNetwork(Buffer.from('{"schema":2,"nodes":null}'));
@@ -227,9 +225,8 @@ try{
     await layoutPrivacy.navigate(layoutPage,base);
     await layoutPage.getByRole('link',{name:'Open network schematic'}).click();
     const layoutMenu=layoutPage.locator('.ns-export-menu summary');
-    await layoutMenu.click();
     const chooser=layoutPage.waitForEvent('filechooser');
-    await layoutPage.locator('#nsLoad').click();
+    await layoutPage.locator('#nsStartImport').click();
     await (await chooser).setFiles({name:'network.csv',mimeType:'text/csv',buffer:Buffer.from(fixture)});
     const layoutAudit=layoutPage.getByRole('dialog',{name:'Model Context Import Audit'});
     await layoutAudit.getByLabel('Layout').selectOption('schematic');

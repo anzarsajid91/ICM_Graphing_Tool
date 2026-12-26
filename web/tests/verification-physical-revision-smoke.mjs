@@ -1,0 +1,71 @@
+// Actual generic Verification capture/replay across unreviewed and declared
+// physical site evidence, independently of the multi-event Matrix adapter.
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import {chromium,firefox} from 'playwright';
+import {browserLaunchOptions,browserContextOptions} from './browser-environment.mjs';
+import {installPrivacyGuard} from './privacy-network.mjs';
+const base=process.env.ICM_BASE_URL||'http://127.0.0.1:8122/';
+const name=process.env.ICM_BROWSER||'chromium';
+const browser=await {chromium,firefox}[name].launch(browserLaunchOptions());
+try{
+  const context=await browser.newContext({...browserContextOptions(),viewport:{width:1440,height:1000},acceptDownloads:true});
+  const page=await context.newPage(),guard=installPrivacyGuard(context,base),errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  const route=(workspace,subpage)=>page.evaluate(([w,s])=>__ICM_PRECISION_WORKBENCH__.navigate(w,s,true),[workspace,subpage]);
+  await guard.navigate(page,base);await route('data','time-series');
+  const file=(filename,values)=>({name:filename,mimeType:'text/csv',buffer:Buffer.from(['Timestamp,Depth (m),Hydra Bench fixed model clock',
+    ...values.map((v,i)=>'2026-01-05T00:'+String(i*5).padStart(2,'0')+':00,'+v+',synthetic-common-clock')].join('\n'))});
+  await page.setInputFiles('#fileInput',[file('Observed-Site-A.csv',[0,1,1,0,0]),file('Model-Site-B.csv',[0,.5,.5,0,0])]);
+  await page.waitForFunction(()=>__ICM_WORKBENCH__.stateSummary().readyFiles===2,null,{timeout:180000});
+  await page.selectOption('#observedSelect',await page.locator('#observedSelect option').filter({hasText:'Observed-Site-A'}).first().getAttribute('value'));
+  await page.selectOption('#modelSelect',await page.locator('#modelSelect option').filter({hasText:'Model-Site-B'}).first().getAttribute('value'));
+  await page.locator('#applyMappingBtn').click();await route('graphs','comparison');await page.locator('#runCompareBtn').click();
+  await page.waitForFunction(()=>state.comparisonSnapshot?.results?.[0]?.result?.coverage?.common_support_seconds===1200,null,{timeout:120000});
+  const revisions=page.locator('#tab-assessment-revision');
+  const open=async()=>{await page.locator('button[data-workspace="reports"]').click();await page.getByRole('tab',{name:'Revision comparison',exact:true}).click();await revisions.getByLabel('Revision name',{exact:true}).waitFor();};
+  const button=n=>revisions.getByRole('button',{name:n,exact:true});
+  const status=pattern=>revisions.locator('#hbAssessmentStatus').filter({hasText:pattern}).waitFor();
+  const read=async n=>{const pending=page.waitForEvent('download');await button(n).click();const file=await pending;return {filename:file.suggestedFilename(),body:await fs.readFile(await file.path(),'utf8')};};
+  const capture=async(side,label)=>{await open();await revisions.getByLabel('Revision name',{exact:true}).fill(label);await button('Capture '+side).click();await status(new RegExp(side[0].toUpperCase()+side.slice(1)+' assessment captured'));return read('Download '+side+' snapshot');};
+  const raw=await capture('baseline','Raw physical diagnostic');
+  const rawPacket=JSON.parse(raw.body);assert.match(raw.filename,/DRAFT/);
+  const rawRecord=rawPacket.records.find(r=>r.id.startsWith('verification:'));
+  assert(rawRecord.results.some(r=>r.key==='RMSE'&&Number.isFinite(r.value)));
+  assert.equal(rawRecord.review.find(r=>r.key==='Physical site declaration').value,null);
+  await route('data','time-series');
+  await page.waitForFunction(()=>state.comparisonSnapshot?.signature===comparisonInputSignature()&&state.comparisonSnapshot?.results?.[0]?.result?.coverage?.common_support_seconds===1200,null,{timeout:120000});
+  await page.locator('#v2CalibrationMetricsBody').getByRole('button',{name:'Review physical site'}).click();
+  await page.locator('#comparisonBasisNotice [data-physical-confirm="site"]').click();
+  const reviewed=await capture('proposed','Declared physical site');
+  const reviewedPacket=JSON.parse(reviewed.body);
+  assert.doesNotMatch(reviewed.filename,/DRAFT/);
+  const reviewedRecord=reviewedPacket.records.find(r=>r.id.startsWith('verification:'));
+  const declaration=JSON.parse(reviewedRecord.review.find(r=>r.key==='Physical site declaration').value);
+  assert.equal(declaration.kind,'site');assert(declaration.reviewed_at);
+  const qual=await page.evaluate(p=>HydraAssessmentRevision.snapshotQualification(HydraAssessmentRevision.readSnapshot(JSON.stringify(p))),reviewedPacket);
+  assert.equal(qual.status,'CURRENT RECORDED EVIDENCE');
+  await button('Compare assessment snapshots').click();await status(/Compared Raw physical diagnostic/);
+  await revisions.getByLabel('Change status',{exact:true}).selectOption('Not comparable');
+  await revisions.getByRole('table',{name:'Assessment changes',exact:true}).getByRole('row',{name:/RMSE.*physical site declaration/}).waitFor();
+  const rawAudit=await read('Download revision audit CSV');assert.match(rawAudit.filename,/DRAFT/);
+  const upload=(side,packet)=>revisions.getByLabel('Open '+side+' snapshot',{exact:true}).setInputFiles({name:'synthetic-'+side+'.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(packet))});
+  await upload('baseline',reviewedPacket);await status(/Baseline snapshot opened locally/);
+  const tampered=structuredClone(reviewedPacket);tampered.name='Mismatched declaration';
+  const rec=tampered.records.find(r=>r.id.startsWith('verification:'));
+  const bad=structuredClone(declaration),originalModelSha=JSON.parse(bad.scope).model.fingerprint;
+  // Replace exact fingerprint in canonical scope without disturbing sorted properties.
+  bad.scope=bad.scope.replace(originalModelSha,'c'.repeat(64));
+  rec.review.find(r=>r.key==='Physical site declaration').value=JSON.stringify(bad);
+  await upload('proposed',tampered);await status(/Proposed snapshot opened locally/);await button('Compare assessment snapshots').click();
+  await revisions.getByLabel('Change status',{exact:true}).selectOption('Not comparable');
+  await revisions.getByRole('table',{name:'Assessment changes',exact:true}).getByRole('row',{name:/RMSE.*physical site declaration/}).waitFor();
+  const tamperedAudit=await read('Download revision audit CSV');assert.match(tamperedAudit.filename,/DRAFT/);
+  await upload('proposed',reviewedPacket);await status(/Proposed snapshot opened locally/);
+  await button('Compare assessment snapshots').click();await revisions.getByLabel('Change status',{exact:true}).selectOption('Unchanged');
+  await revisions.getByRole('table',{name:'Assessment changes',exact:true}).getByRole('row',{name:/RMSE.*Unchanged/}).waitFor();
+  const currentAudit=await read('Download revision audit CSV');assert.doesNotMatch(currentAudit.filename,/DRAFT/);
+  const root=process.env.ICM_EVIDENCE_DIR||'./test-results';await fs.mkdir(root,{recursive:true});
+  for(const [filename,data] of [['raw-DRAFT.json',raw.body],['declared-current.json',reviewed.body],['raw-comparison-DRAFT.csv',rawAudit.body],['tampered-comparison-DRAFT.csv',tamperedAudit.body],['current-comparison.csv',currentAudit.body]])await fs.writeFile(root+'/'+filename,data);
+  assert.deepEqual(errors,[]);guard.assertClean();console.log('VERIFICATION_PHYSICAL_REVISION_CAPTURE_PASS '+name);
+}finally{await browser.close();}

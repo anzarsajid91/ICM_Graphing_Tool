@@ -334,5 +334,85 @@
     return {schemaVersion:1, scope:readiness.scope, dimensions:dimensions.filter(dimension => requested.includes(dimension))};
   }
 
-  root.ICMComparisonReadiness = Object.freeze({evaluate, scopeKey, recordConfirmation, restoreConfirmations});
+  // Physical review is intentionally separate from numerical readiness:
+  // matching timestamps, quantity and units do not prove a common site.
+  // Records are engineer declarations, not independently verified identity.
+  function physicalScope(input={},kind='site') {
+    const observed=sourceScope(input.observed),model=sourceScope(input.model);
+    if(!observed||!model||!['site','trigger'].includes(kind))return null;
+    const quantity=quantityCheck(observed,model);
+    if(quantity.status!==VERIFIED||unitsCheck(observed,model,quantity).status!==VERIFIED)return null;
+    const basis={schemaVersion:1,kind,observed,model};
+    if(kind==='trigger'){
+      if(!Array.isArray(input.thresholds)||input.thresholds.length!==2)return null;
+      const entries=[];
+      for(const role of ['observed','model']){
+        const source=role==='observed'?observed:model;
+        const matches=input.thresholds.filter(t=>t?.source===role);
+        if(matches.length!==1)return null;
+        const t=matches[0],definition=unitDefinition(source.quantity,t.unit);
+        const sourceDefinition=unitDefinition(source.quantity,source.unit);
+        if(fingerprint(t.fingerprint)!==source.fingerprint||t.column!==source.column||
+           word(t.quantity)!==source.quantity||!Number.isFinite(t.value)||!definition||
+           definition.canonical!==sourceDefinition?.canonical)return null;
+        const datum=word(t.datum),knownDatum=datumName(source.datum);
+        if(datumName(datum)&&knownDatum&&datum!==knownDatum)return null;
+        entries.push({source:role,fingerprint:source.fingerprint,column:source.column,
+          quantity:source.quantity,unit:definition.canonical,value:t.value*definition.factor,datum});
+      }
+      basis.thresholds=entries;
+    }
+    return stableJson(basis);
+  }
+
+  function currentReviewTime(value){
+    if(typeof value!=='string')return false;
+    const stamp=Date.parse(value);
+    return Number.isFinite(stamp)&&stamp<=Date.now()&&new Date(stamp).toISOString()===value;
+  }
+
+  function restorePhysicalReviews(records){
+    const valid=new Map();
+    for(const record of Array.isArray(records)?records:[]){
+      if(record?.schemaVersion!==1||!['site','trigger'].includes(record.kind)||
+        typeof record.scope!=='string'||record.scope.length>65536||!currentReviewTime(record.reviewed_at))continue;
+      try{
+        const basis=JSON.parse(record.scope);
+        if(basis.kind!==record.kind||physicalScope(basis,record.kind)!==record.scope)continue;
+      }catch{continue;}
+      const prior=valid.get(record.scope);
+      if(!prior||record.reviewed_at>prior.reviewed_at)
+        valid.set(record.scope,{schemaVersion:1,kind:record.kind,scope:record.scope,reviewed_at:record.reviewed_at});
+    }
+    return [...valid.values()];
+  }
+
+  function physicalBasis(input={},records=[],includeTrigger=false){
+    const reviews=restorePhysicalReviews(records),siteScope=physicalScope(input,'site');
+    const siteRecord=reviews.find(r=>r.scope===siteScope);
+    const site=!siteScope?check(INSUFFICIENT,'Resolve exact observed/modelled source quantities, units and identities before declaring a shared physical site.'):
+      siteRecord?check(CONFIRMED,'Engineer-declared same physical site for these exact source roles and interpretations.',{review:siteRecord}):
+      check(REVIEW,'Same physical measurement site is not established by filenames, matching timestamps or units. Confirm only against source records.',{confirmable:true});
+    let trigger=check(NOT_APPLICABLE,'Physical overflow-trigger equivalence is not required for this calculation.');
+    if(includeTrigger){
+      const triggerScope=physicalScope(input,'trigger'),triggerRecord=reviews.find(r=>r.scope===triggerScope);
+      trigger=!triggerScope?check(INSUFFICIENT,'Assign both exact hydraulic threshold sources and compatible threshold units before reviewing physical trigger equivalence.'):
+        triggerRecord?check(CONFIRMED,'Engineer-declared equivalent physical overflow trigger for these exact selected thresholds.',{review:triggerRecord}):
+        check(REVIEW,'Both thresholds can be calculated independently. Confirm that the selected thresholds represent the same physical overflow trigger before comparing their results.',{confirmable:true});
+    }
+    const qualified=accepted(site)&&accepted(trigger);
+    return {qualified,site,trigger,canConfirm:!qualified&&[site,trigger].every(item=>accepted(item)||item.confirmable),
+      reasons:[site,trigger].filter(item=>!accepted(item)).map(item=>item.reason)};
+  }
+
+  function recordPhysicalReview(input,includeTrigger=false,reviewedAt=new Date().toISOString()){
+    if(!currentReviewTime(reviewedAt))return [];
+    const required=includeTrigger?['site','trigger']:['site'];
+    const scopes=required.map(kind=>physicalScope(input,kind));
+    if(scopes.some(scope=>!scope))return [];
+    return required.map((kind,i)=>({schemaVersion:1,kind,scope:scopes[i],reviewed_at:reviewedAt}));
+  }
+
+  root.ICMComparisonReadiness = Object.freeze({evaluate, scopeKey, recordConfirmation, restoreConfirmations,
+    physicalBasis,recordPhysicalReview,restorePhysicalReviews});
 })(globalThis);

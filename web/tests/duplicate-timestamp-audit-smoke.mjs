@@ -1,0 +1,47 @@
+// Actual browser parser/audit on a synthetic CSV; no engineering attestations.
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import {chromium,firefox} from 'playwright';
+import {browserLaunchOptions,browserContextOptions} from './browser-environment.mjs';
+import {installPrivacyGuard} from './privacy-network.mjs';
+const name=process.env.ICM_BROWSER||'chromium',base=process.env.ICM_BASE_URL,root=process.env.ICM_EVIDENCE_DIR;
+const launch=browserLaunchOptions();if(name==='firefox')launch.firefoxUserPrefs={'app.update.enabled':false,'app.update.auto':false,'app.update.background.enabled':false,'app.update.service.enabled':false};
+const browser=await {chromium,firefox}[name].launch(launch);
+try{
+ const ctx=await browser.newContext({...browserContextOptions(),viewport:{width:900,height:900}}),page=await ctx.newPage(),guard=installPrivacyGuard(ctx,base),errors=[];page.on('pageerror',e=>errors.push(e.message));await guard.navigate(page,base);await fs.mkdir(root,{recursive:true});
+ await page.evaluate(()=>__ICM_PRECISION_WORKBENCH__.navigate('data','time-series',true));
+ const text='Timestamp,Depth (m)\n2026-01-01T00:00:00,99\n2026-01-01T00:01:00,2\n2026-01-01T00:02:00,8\n2026-01-01T00:00:00,1\n2026-01-01T00:01:00,2\n2026-01-01T00:02:00,\n2026-01-01T00:03:00,3\n';
+ await page.setInputFiles('#fileInput',{name:'Duplicate-audit-synthetic.csv',mimeType:'text/csv',buffer:Buffer.from(text)});
+ await page.waitForFunction(()=>__ICM_WORKBENCH__.stateSummary().readyFiles===1,null,{timeout:600000});
+ const actual=await page.evaluate(()=>[...state.files.values()][0].parsed.audit.duplicate_timestamps);assert.equal(actual,3);
+ const btn=page.getByRole('button',{name:'Inspect timestamp duplicates',exact:true});
+ assert.equal(await btn.count(),1,'RED: source audit must expose exact duplicate decision inspector');
+ await btn.click();const dialog=page.getByRole('dialog',{name:'Timestamp duplicate evidence'});await dialog.waitFor();
+ await page.waitForFunction(()=>/2 conflicting timestamp groups/.test(document.getElementById('hbDuplicateAuditStatus').textContent),null,{timeout:180000});
+ const status=await page.locator('#hbDuplicateAuditStatus').innerText();assert.match(status,/3 duplicate timestamp groups/);assert.match(status,/1 identical/);assert.match(status,/Unreviewed/i);
+ assert.equal(await dialog.locator('.table-wrap').first().evaluate(el=>el.scrollWidth<=el.clientWidth+1),true,'At 900px, no source timestamps or Inspect controls clipped');
+ await page.screenshot({path:root+'/duplicate-summary.png'});
+ await dialog.getByRole('button',{name:'Inspect 2026-01-01T00:00:00',exact:true}).click();
+ await page.waitForFunction(()=>document.getElementById('hbDuplicateAuditRecords').textContent.includes('99'),null,{timeout:180000});
+ const records=await page.locator('#hbDuplicateAuditRecords').innerText();assert.match(records,/99.*Discarded/s);assert.match(records,/1.*Retained/s);
+ await page.screenshot({path:root+'/duplicate-records.png'});
+ const stillConflict=await page.evaluate(()=>{const item=[...state.files.values()][0];return comparisonSource({item,col:'Depth (m)'}).timestampConflict});
+ assert.equal(stillConflict,true);
+ await dialog.getByRole('button',{name:'Close',exact:true}).click();
+ assert.equal(await btn.evaluate(el=>document.activeElement===el),true);
+ const obs=await page.locator('#observedSelect option').filter({hasText:'Duplicate-audit-synthetic'}).first().getAttribute('value');
+ await page.selectOption('#observedSelect',obs);await page.locator('#applyMappingBtn').click();
+ await page.waitForFunction(()=>!document.getElementById('v2ExportNativeData').disabled,null,{timeout:180000});
+ await page.evaluate(()=>__ICM_PRECISION_WORKBENCH__.navigate('spills','assessment',true));
+ const settings=page.locator('details.spill-assessment-configuration');if(!await settings.evaluate(el=>el.open))await settings.locator(':scope>summary').click();
+ await page.locator('#obsThreshold').fill('0.5');await page.locator('#runSpillsBtn').click();
+ await page.waitForFunction(()=>state.spillSnapshot?.signature===spillInputSignature()&&/Completed in/.test(document.getElementById('spillRunStatus').textContent),null,{timeout:480000});
+ const pending=page.waitForEvent('download');await page.locator('#spillMatrixExport').click();const downloaded=await pending;
+ const csv=await fs.readFile(await downloaded.path(),'utf8');await fs.writeFile(root+'/duplicate-spill-draft.csv',csv);
+ assert.match(downloaded.suggestedFilename(),/DRAFT/);assert.match(csv,/Unreviewed duplicate records/);
+ assert.match(await page.locator('#spillRunStatus').innerText(),/DRAFT \/ UNREVIEWED/);
+ assert.equal(await page.locator('#spillRunStatus').evaluate(el=>el.classList.contains('warn')),true);
+ await page.locator('#spillComparison [data-spill-timestamp-audit]').waitFor();
+ await page.screenshot({path:root+'/duplicate-spill-draft.png'});
+ guard.assertClean();assert.deepEqual(errors,[]);console.log('DUPLICATE_DECISION_VISIBILITY_PASS '+name);
+}finally{await browser.close();}

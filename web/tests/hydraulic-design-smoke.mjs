@@ -378,6 +378,8 @@ try{
 
   await page.getByRole('tab',{name:'Formula A',exact:true}).click();
   const design=page.locator('#tab-formula-a'),form=design.locator('form'),rows=form.locator('tbody tr');
+  await form.getByRole('combobox',{name:'Permitting framework',exact:true}).selectOption('england');
+  await rows.nth(0).locator('[name=classification]').selectOption('combined');
   await set(rows.nth(0),{id:'Combined-A',population:100,domestic_l_head_day:150,infiltration_l_day:3000,trade_l_day:2000});
   await form.getByRole('button',{name:'Add row'}).click();
   await set(rows.nth(1),{id:'Separate-B',population:50,domestic_l_head_day:120,infiltration_l_day:1000,trade_l_day:500,evidence:'Synthetic storm response review'});
@@ -739,6 +741,7 @@ try{
 
   await page.getByRole('tab',{name:'Treatment flows',exact:true}).click();
   const treatment=page.locator('#tab-design-treatment'),treatmentForm=treatment.locator('form');
+  await treatment.getByLabel('Treatment framework',{exact:true}).selectOption('sepa');
   await set(treatmentForm,{population:100,domestic_l_head_day:150,infiltration_dwf_l_day:2000,infiltration_max_l_day:6000,
     trade_l_day:4000,evidence:'Synthetic separately reviewed dry-weather and maximum infiltration'});
   await submit(treatment);await status(treatment,/DWF and full treatment flows calculated/);

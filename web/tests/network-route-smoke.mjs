@@ -44,7 +44,8 @@ try{
     await page.evaluate(()=>window.__ICM_PRECISION_WORKBENCH__.navigate('data','time-series',true));
     await page.setInputFiles('#fileInput',file('synthetic-model.csv','timestamp,Level (m)\n2024-01-01T00:00:00,10.2\n2024-01-01T00:15:00,10.25\n2024-01-01T00:30:00,10.24\n'));
     await page.waitForFunction(()=>[...state.files.values()].some(file=>file.status==='ready'),null,{timeout:120000});
-    await page.click('#pwImportMonitorLocations');
+    if(!await page.locator('#sourceAdvancedTools').evaluate(el=>el.open))await page.locator('#sourceAdvancedTools > summary').press('Enter');
+  await page.click('#pwImportMonitorLocations');
     await page.setInputFiles('#nsMonitorFile',file('locations.csv','Column 1,Column 2\n00127,FM-01\nB.1,FM-02\nB.1,FM-03\nmissing,FM-04\n'));
     await page.selectOption('#nsMonitorNameColumn','1');
     assert.match(await page.locator('#nsMonitorPreview').innerText(),/Ambiguous/);

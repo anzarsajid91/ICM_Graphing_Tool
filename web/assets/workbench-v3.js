@@ -249,6 +249,7 @@
     const selector=id=>$(id)?.value||'';
     const rain=mappingObject(selector('surveyRainSelect'));
     return JSON.stringify({
+      event_scope_method:'network-wapug-explicit-v2',
       analysis:typeof analysisSignature==='function'?analysisSignature():null,
       source_pool_revision:window.__ICM_WORKBENCH__.sourcePoolRevision||0,
       selections:{
@@ -290,6 +291,7 @@
       ['WAPUG intensity streak', fmt(c.minimum_intensity_duration_min,0) + ' min'],
       ['WAPUG total depth', fmt(c.minimum_depth_mm,2) + ' mm'],
       ['WAPUG minimum event duration', fmt(c.minimum_event_duration_min,0) + ' min'],
+      ['Weekly WAPUG basis',m.wapug_event_basis==='network-qualified'?'Network-qualified events only; a rejected network event is not a local substitute.':'Mapped gauge (standalone)'],
       ['Network CV gate', '≤ ' + fmt(c.spatial_cv_limit_percent,0) + '%'],
       ['Operational gauge support', '≥ ' + fmt(c.operational_coverage_percent,0) + '%'],
       ['Minimum operational gauges', String(c.minimum_operational_gauges ?? 2)],
@@ -329,7 +331,7 @@
       (m.dry_baseline_days_available ?? 0) + '</strong><span>complete dry baseline days</span></div></div>' +
       '<h3>Rain-gauge evidence</h3><div class="table-wrap"><table><thead><tr><th>Gauge</th><th>Operational %</th><th>Event strikes</th><th>Daily strikes</th><th>Dynamic status</th><th>Suggested cutoff</th><th>RAG</th></tr></thead><tbody>' +
       gauges + '</tbody></table></div>' +
-      '<h3>Weekly monitor response</h3><div class="table-wrap"><table><thead><tr><th>Week</th><th>Rain mm</th><th>WAPUG</th><th>D corr</th><th>D lag</th><th>D linked</th><th>D score</th><th>V corr</th><th>V linked</th><th>V score</th><th>Q linked</th><th>Q score</th><th>RAG</th><th>Decision</th></tr></thead><tbody>' +
+      '<h3>Weekly monitor response</h3><div class="table-wrap"><table><thead><tr><th>Week</th><th>Rain mm</th><th>Network WAPUG</th><th>D corr</th><th>D lag</th><th>D linked</th><th>D score</th><th>V corr</th><th>V linked</th><th>V score</th><th>Q linked</th><th>Q score</th><th>RAG</th><th>Decision</th></tr></thead><tbody>' +
       weeks + '</tbody></table></div>' + surveyMethodHtml(result);
   }
 

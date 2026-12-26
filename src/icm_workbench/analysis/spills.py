@@ -83,7 +83,7 @@ def detect_spill_intervals(df, value_col, threshold, *, start=None, end=None, ma
     x = df[["timestamp", value_col]].copy()
     x["timestamp"] = pd.to_datetime(x["timestamp"], errors="coerce")
     x[value_col] = pd.to_numeric(x[value_col], errors="coerce")
-    x = x.dropna(subset=["timestamp"]).sort_values("timestamp").drop_duplicates("timestamp", keep="last")
+    x = x.dropna(subset=["timestamp"]).sort_values("timestamp", kind="stable").drop_duplicates("timestamp", keep="last")
 
     if x.empty:
         validity = validity_summary(requested_seconds=0.0, valid_seconds=0.0)
@@ -98,6 +98,9 @@ def detect_spill_intervals(df, value_col, threshold, *, start=None, end=None, ma
             "validity": validity,
             "analysis_start": None,
             "analysis_end": None,
+            "recorded_sample_count": 0,
+            "finite_sample_count": 0,
+            "recorded_sample_basis": "distinct recorded timestamps, inclusive applied bounds, before exclusions",
         }
 
     s = pd.Timestamp(start) if start is not None else pd.Timestamp(x["timestamp"].iloc[0])
@@ -110,6 +113,16 @@ def detect_spill_intervals(df, value_col, threshold, *, start=None, end=None, ma
 
     timestamps = x["timestamp"].to_numpy(dtype="datetime64[ns]").astype(np.int64)
     values = x[value_col].to_numpy(dtype=float)
+    # These are source-record diagnostics, not counts of valid time intervals.
+    # Both recorded bounds are inclusive and the mask does not erase source
+    # records. Do not add these counts across adjacent calendar partitions.
+    lo = int(np.searchsorted(timestamps, int(s.value), side="left"))
+    hi = int(np.searchsorted(timestamps, int(e.value), side="right"))
+    sample_diagnostics = {
+        "recorded_sample_count": hi - lo,
+        "finite_sample_count": int(np.count_nonzero(np.isfinite(values[lo:hi]))),
+        "recorded_sample_basis": "distinct recorded timestamps, inclusive applied bounds, before exclusions",
+    }
 
     if len(timestamps) < 2:
         retained = sum((b - a).total_seconds() for a, b in _subtract(s, e, ex))
@@ -135,6 +148,7 @@ def detect_spill_intervals(df, value_col, threshold, *, start=None, end=None, ma
             "method": "instantaneous-linear-threshold-v2-vectorised",
             "analysis_start": s,
             "analysis_end": e,
+            **sample_diagnostics,
         }
 
     t0 = timestamps[:-1]
@@ -235,6 +249,7 @@ def detect_spill_intervals(df, value_col, threshold, *, start=None, end=None, ma
         "method": "instantaneous-linear-threshold-v2-vectorised",
         "analysis_start": s,
         "analysis_end": e,
+        **sample_diagnostics,
     }
 
 
@@ -400,7 +415,7 @@ def spill_assessment(df, value_col, threshold, *, start=None, end=None, max_gap_
     if physical.get("analysis_start") is not None and physical.get("analysis_end") is not None:
         frame = df[["timestamp", value_col]].copy()
         frame["timestamp"] = pd.to_datetime(frame["timestamp"], errors="coerce")
-        frame = frame.dropna(subset=["timestamp"]).sort_values("timestamp").drop_duplicates("timestamp", keep="last")
+        frame = frame.dropna(subset=["timestamp"]).sort_values("timestamp", kind="stable").drop_duplicates("timestamp", keep="last")
         stamps = frame["timestamp"]
         count_map = {(int(r.year), int(r.month)): int(r.spill_count) for r in counts.itertuples()}
         duration_map = {(int(r.year), int(r.month)): float(r.duration_hours) for r in durations.itertuples()}

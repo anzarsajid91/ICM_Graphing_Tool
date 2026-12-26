@@ -89,3 +89,20 @@ def test_monthly_summary_includes_dry_and_unavailable_months():
     assert pd.isna(feb['spill_count']) and pd.isna(feb['duration_hours'])
     assert feb['count_status'] == 'unavailable'
     assert feb['unknown_hours'] == 28*24
+
+
+def test_spill_recorded_samples_separate_from_interval_support():
+    # Duplicate timestamps use the same last-record semantics as the spill
+    # kernel. Count the recorded samples before masking, inclusive both ends;
+    # excluded, nonfinite and boundary records are not valid interval hours.
+    t=pd.to_datetime(["2026-01-01 00:00","2026-01-01 00:15","2026-01-01 00:15","2026-01-01 00:30","2026-01-01 00:45","2026-01-01 01:00"])
+    df=pd.DataFrame({"timestamp":t,"level":[0,0,2,float("nan"),2,0]})
+    exc=ExclusionPeriod(datetime(2026,1,1,0,0),datetime(2026,1,1,0,15),"masked")
+    result=spill_assessment(df,"level",1,start=t[0],end=t[-1],max_gap_seconds=900,exclusions=[exc])
+    assert result["recorded_sample_count"]==5
+    assert result["finite_sample_count"]==4
+    assert result["recorded_sample_basis"]=="distinct recorded timestamps, inclusive applied bounds, before exclusions"
+    assert result["valid_seconds"]==pytest.approx(900)
+    assert result["unknown_seconds"]==pytest.approx(1800)
+    assert result["excluded_seconds"]==pytest.approx(900)
+    assert result["count_status"]=="partial/unknown-gap"

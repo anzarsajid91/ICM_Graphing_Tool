@@ -292,10 +292,15 @@ body.precision-workbench{
 .pw-report-section-moves{display:flex;gap:4px;flex-shrink:0}
 .pw-report-section-moves button{min-width:32px;padding:4px 8px}
 .hb-report-preview{inline-size:min(1120px,calc(100vw - 32px));block-size:calc(100vh - 48px);padding:0;border:1px solid var(--hb-border);border-radius:var(--hb-radius-card);background:var(--hb-surface);box-shadow:var(--hb-shadow-popover)}
-.hb-report-preview[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}
+/* Controls, live status and report document are three separate grid children.
+ Keep the status row compact; otherwise it consumes the report's flexible row
+ and leaves a 150px iframe in an almost entirely blank dialog. */
+.hb-report-preview[open]{display:grid;grid-template-rows:auto auto minmax(0,1fr)}
+.hb-report-preview>[role="status"]{margin:0;padding-inline:16px;min-block-size:0;font-size:12px}
+.hb-report-preview>[role="status"]:not(:empty){padding-block:7px;border-bottom:1px solid var(--hb-border)}
 .hb-report-preview::backdrop{background:#0b294370}
 .hb-report-preview>.pw-surface-actions{margin:0;padding:12px 16px;border-bottom:1px solid var(--hb-border)}
-.hb-report-preview iframe{width:100%;height:100%;border:0;background:#fff}
+.hb-report-preview iframe{width:100%;height:100%;min-block-size:0;min-inline-size:0;border:0;background:#fff}
 .pw-domain-provenance{margin-top:0}
 .precision-workbench input[type="checkbox"],.precision-workbench input[type="radio"]{width:18px;height:18px;min-height:18px!important;flex:0 0 18px;padding:0}
 .precision-workbench .ex-row{grid-template-columns:72px minmax(180px,1fr) minmax(180px,1fr) minmax(160px,.8fr) auto;grid-template-areas:"enabled start end scope remove" ". reason reason reason .";gap:8px 12px;align-items:end}
@@ -610,6 +615,22 @@ body.precision-workbench{
 .hb-calculation-sheet :is(p,th,td){overflow-wrap:anywhere}
 .hb-calculation-sheet svg{max-width:100%;height:auto}
 .hb-calculation-sheet main>table{display:block;overflow:auto}
+/* Revision: actual baseline/proposed cards occupy the whole available
+ comparison width, with compact capture context and narrow-screen stacking. */
+#tab-assessment-revision .hb-revision-capture{grid-template-columns:repeat(6,minmax(0,1fr));align-items:start;margin-bottom:16px}
+#tab-assessment-revision .hb-revision-capture>*{grid-column:span 2;min-inline-size:0}
+#tab-assessment-revision .hb-revision-capture>label:has(textarea){grid-column:span 3}
+#hbAssessmentSides{grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;gap:12px}
+#hbAssessmentSides>fieldset{min-inline-size:0;margin:0;padding:12px 14px;border:1px solid var(--hb-border);border-radius:var(--hb-radius-card);display:flex;flex-direction:column;gap:8px}
+#hbAssessmentSides>fieldset>legend{font-weight:600;padding-inline:4px}
+#hbAssessmentSides>fieldset>label,#hbAssessmentSides input[type="file"]{min-inline-size:0;max-inline-size:100%}
+#hbAssessmentSides .hb-revision-side-summary{overflow-wrap:anywhere;margin:0;flex:1}
+#hbAssessmentSides .actions{justify-content:flex-start;flex-wrap:wrap;margin:0;gap:8px}
+#hbAssessmentComparison>.actions{flex-wrap:wrap;align-items:flex-end;gap:8px}
+@media(max-width:800px){
+  #tab-assessment-revision .hb-revision-capture,#hbAssessmentSides{grid-template-columns:minmax(0,1fr)}
+  #tab-assessment-revision .hb-revision-capture>*,#tab-assessment-revision .hb-revision-capture>label:has(textarea){grid-column:auto}
+}
 #hbAssessmentRows :is(th,td){overflow-wrap:anywhere}
 
 /* Additional reference: inset desktop navigation, with existing collapse/focus geometry. */
@@ -744,7 +765,14 @@ body.pw-route-about-security .panel:has(#reviewNotes){display:none!important}
 #hbVerifyView td:first-child time{display:block;white-space:nowrap}
 #hbVerifyView td:last-child{width:1%;white-space:nowrap}
 #hbVerifyView td:last-child button{white-space:nowrap}
-.hb-verification-pair{align-items:end;margin-block:8px}
+.precision-workbench .hb-verification-pair{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;align-items:start;margin-block:8px;padding-block-end:12px;border-bottom:1px solid var(--line)}
+.hb-verification-pair>button{align-self:end}
+.hb-verification-pair>.hb-pair-identity,.hb-verification-pair>.hb-pair-review,.hb-verification-pair>.hb-pair-readiness{grid-column:1/-1;min-width:0}
+.hb-pair-identity{font-size:12px;line-height:1.5;color:var(--muted);white-space:pre-line;overflow-wrap:anywhere;margin:0}
+.hb-pair-review{display:flex;gap:8px 16px;align-items:center;flex-wrap:wrap}
+#hbVerificationForm .hb-pair-review .hb-transform-confirm{flex-direction:row;align-items:center}
+.hb-pair-review p{font-size:12px;color:var(--muted);margin:0}
+@media(max-width:760px){.precision-workbench .hb-verification-pair{grid-template-columns:minmax(0,1fr)}.hb-verification-pair>button{justify-self:start}}
 #hbVerifyDetail textarea{width:100%}
 #hbVerifyRevisions{border-top:1px solid var(--hb-border);margin-top:24px;padding-top:16px}
 #hbVerifyRevisions :is(td,p){overflow-wrap:anywhere}
@@ -934,3 +962,13 @@ body.pw-route-about-security .panel:has(#reviewNotes){display:none!important}
   #tab-verification-matrix #hbVerifyView>.table-wrap :is(th,td):nth-child(2){left:130px;width:110px}
   #tab-verification-matrix #hbVerifyView>.table-wrap{scroll-padding-left:240px}
 }
+
+/* Exact duplicate source review remains in its row; no separate workflow. */
+.source-identity-note{display:block;white-space:normal;overflow-wrap:anywhere}
+.source-duplicate-review{margin-top:4px;max-width:260px;white-space:normal}
+.source-duplicate-review summary{cursor:pointer;color:var(--hb-text);font-weight:600}
+.source-duplicate-review p{font-size:12px;margin:6px 0}
+.source-duplicate-review label{display:grid;gap:3px;font-size:12px}
+.source-duplicate-review input{width:100%;min-width:0}
+.source-duplicate-review button{margin-top:6px}
+.source-duplicate-review [data-duplicate-message]{display:block;color:#875d00;white-space:normal}

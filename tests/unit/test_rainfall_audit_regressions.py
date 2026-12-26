@@ -115,6 +115,11 @@ def test_professional_survey_uses_equivalent_rainfall_sources(tmp_path):
             flow_path=str(flow),flow_col='Flow (m3/s)',rain_path=source,
             network_sources_json=json.dumps([dict(path=source,column='rainfall',name='synthetic')]))))
     assert results[0]['network']['daily'] == results[1]['network']['daily']
+    for result in results:
+        assert result['network']['candidate_wapug_events']
+        assert result['network']['qualified_wapug_events'] == []
+        assert result['monitor']['wapug_event_basis'] == 'network-qualified'
+        assert not any(row['wapug_storm'] for row in result['monitor']['weeks'])
 
 
 def test_event_window_crosses_midnight_without_changing_depth_basis():
@@ -155,3 +160,37 @@ def test_incremental_intensity_at_threshold_keeps_original_support():
         minimum_intensity_duration_min=41/60, minimum_depth_mm=0, minimum_event_duration_min=0)
     assert len(events) == 1
     assert events[0]['peak_intensity'] == 12
+
+
+def test_professional_survey_split_channel_duplicates_bound_join_and_keep_last(tmp_path, monkeypatch):
+    clock=pd.date_range('2026-01-01',periods=289,freq='5min')
+    source=rain_file(tmp_path,'mm/h',0,288)
+    columns={'depth':'Depth (m)','velocity':'Velocity (m/s)','flow':'Flow (m3/s)'}
+    values={'depth':0.2,'velocity':0.3,'flow':0.1}
+    sizes=[]
+    original=pd.DataFrame.merge
+    def watch(left,right,*args,**kwargs):
+        result=original(left,right,*args,**kwargs)
+        if kwargs.get('on')=='timestamp' and any(c in ['depth','velocity','flow'] for c in left.columns) and any(c in ['depth','velocity','flow'] for c in right.columns):
+            sizes.append((len(left),len(right),len(result)))
+        return result
+    monkeypatch.setattr(pd.DataFrame,'merge',watch)
+    def run(duplicate):
+        args={}
+        for quantity,column in columns.items():
+            path=tmp_path/(quantity+str(duplicate)+'.csv')
+            records=[(t,values[quantity]) for t in clock]
+            if duplicate:
+                # Earlier same-time records deliberately conflict. The last
+                # original retained record equals the unique fixture.
+                records[20:20]=[(clock[20],99.)]*20
+            path.write_text('Time,'+column+'\n'+'\n'.join(f'{t:%Y-%m-%d %H:%M:%S},{v}' for t,v in records))
+            args[quantity+'_path']=str(path);args[quantity+'_col']=column
+        return json.loads(advanced_api.professional_flow_survey_result(**args,rain_path=source,
+            network_sources_json=json.dumps([dict(path=source,column='rainfall',name='synthetic')])))
+    unique=run(False);duplicate=run(True)
+    assert duplicate['monitor']==unique['monitor']
+    assert sizes and all(a<=289 and b<=289 and c<=289 for a,b,c in sizes)
+    for quantity in columns:
+        assert duplicate['contracts'][quantity]['duplicate_records_discarded']==20
+        assert unique['contracts'][quantity]['duplicate_records_discarded']==0

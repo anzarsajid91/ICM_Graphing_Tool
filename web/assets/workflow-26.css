@@ -36,6 +36,15 @@
 
 .w26-monitor-review-panel>.subhead{align-items:flex-start}
 .w26-monitor-table td:first-child small{display:block;margin-top:4px;color:var(--hb-muted);font-weight:400}
+/* Monitor actions stay beside the monitor they affect, not beyond the last
+   horizontal column. At normal desktop widths allow scope text to wrap. */
+.w26-monitor-table.survey-table{width:100%;min-width:680px;table-layout:auto}
+.w26-monitor-table th,.w26-monitor-table td{max-width:220px;overflow-wrap:anywhere}
+.w26-monitor-table .w26-monitor-identity{min-width:104px}
+.w26-monitor-table .w26-review-button{display:block;margin-top:6px;white-space:normal;text-align:left}
+.w26-monitor-table .w26-week-counts{white-space:normal;display:flex;flex-wrap:wrap;gap:3px}
+.w26-monitor-table .w26-rag,.w26-monitor-table .w26-status{white-space:normal;text-align:center}
+
 .w26-week-counts{white-space:nowrap}
 .w26-muted{font-size:12px;color:var(--hb-muted)}
 .w26-review-button{white-space:nowrap}

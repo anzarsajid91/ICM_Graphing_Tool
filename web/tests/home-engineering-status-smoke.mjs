@@ -1,0 +1,72 @@
+// Synthetic different asset identities + same declared clock. Independent raw
+// spill counts are useful, but physical site/trigger equivalence is not proven.
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import {chromium,firefox} from 'playwright';
+import {browserLaunchOptions,browserContextOptions} from './browser-environment.mjs';
+import {installPrivacyGuard} from './privacy-network.mjs';
+const base=process.env.ICM_BASE_URL||'http://127.0.0.1:8113/';
+const browserName=process.env.ICM_BROWSER||'chromium';
+const browser=await {chromium,firefox}[browserName].launch(browserLaunchOptions());
+const failures=[];
+const verify=(name,actual,expected)=>{const pass=Object.is(actual,expected);console.log(JSON.stringify({name,actual,expected,pass}));if(!pass)failures.push(name);};
+try{
+  const context=await browser.newContext({...browserContextOptions(),viewport:{width:1440,height:1000},acceptDownloads:true});
+  const page=await context.newPage(),guard=installPrivacyGuard(context,base),errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await guard.navigate(page,base);
+  const route=(workspace,subpage)=>page.evaluate(([workspace,subpage])=>__ICM_PRECISION_WORKBENCH__.navigate(workspace,subpage,true),[workspace,subpage]);
+  await route('data','time-series');
+  const timestamps=['2026-01-05T00:00:00','2026-01-05T00:05:00','2026-01-05T00:10:00','2026-01-05T00:15:00','2026-01-05T00:20:00'];
+  const file=(name,values)=>({name,mimeType:'text/csv',buffer:Buffer.from(['Timestamp,Depth (m),Hydra Bench fixed model clock',
+    ...timestamps.map((time,i)=>time+','+values[i]+',synth-shared-clock')].join('\n'))});
+  await page.setInputFiles('#fileInput',[file('Observed-Site-A.csv',[0,1,1,0,0]),file('Model-Site-B.csv',[0,.5,.5,0,0])]);
+  await page.waitForFunction(()=>__ICM_WORKBENCH__.stateSummary().readyFiles===2,null,{timeout:180000});
+  const obs=await page.locator('#observedSelect option').filter({hasText:'Observed-Site-A'}).first().getAttribute('value');
+  const model=await page.locator('#modelSelect option').filter({hasText:'Model-Site-B'}).first().getAttribute('value');
+  await page.selectOption('#observedSelect',obs);await page.selectOption('#modelSelect',model);await page.locator('#applyMappingBtn').click();
+  await page.waitForFunction(()=>state.mapping.observed&&state.mapping.models.length===1);
+  await route('graphs','comparison');
+  await page.locator('#runCompareBtn').click();
+  await page.waitForFunction(()=>state.comparisonSnapshot?.results?.[0]?.result?.coverage?.common_support_seconds===1200,null,{timeout:120000});
+  const analysis=await page.evaluate(()=>({sourceA:comparisonSource(mappingObject(state.mapping.observed)),
+    sourceB:comparisonSource(currentModels()[0]),audit:comparisonAudit(),snapshot:state.comparisonSnapshot.results[0]}));
+  verify('actual pair has different registry identities',analysis.sourceA.interpretation.asset!==analysis.sourceB.interpretation.asset,true);
+  verify('actual clock verified',analysis.audit[0].conditions.clock,'Verified');
+  verify('actual full support retains raw numerical result',analysis.snapshot.result.coverage.common_support_seconds,1200);
+  await route('home','overview');
+  const card=label=>page.locator('#hbProjectDashboard article').filter({has:page.getByRole('button',{name:'Open workspace for '+label,exact:true})});
+  const verification=()=>card('Verification').innerText();
+  const spills=()=>card('Spills').innerText();
+  const survey=()=>card('Flow survey').innerText();
+  const states={initial:{comparison:await verification(),survey:await survey()}};
+  verify('unreviewed physical comparison visibly distinguished from current evidence',/Unreviewed|Review required|Draft/i.test(states.initial.comparison),true);
+  verify('unrun survey explicitly says Not run',/Not run/i.test(states.initial.survey),true);
+  await route('spills','assessment');await page.locator('#spillModelSelect').selectOption(model);
+  await page.locator('#obsThreshold').fill('0.5');await page.locator('#modelThreshold').fill('0.75');await page.locator('#runSpillsBtn').click();
+  await page.waitForFunction(()=>state.spillSnapshot?.results?.observed?.analysis_seconds===1200&&state.spillSnapshot?.results?.model?.analysis_seconds===1200,null,{timeout:120000});
+  await route('home','overview');states.raw={verification:await verification(),spills:await spills(),summary:await page.locator('#hbProjectDashboard').innerText()};
+  verify('unreviewed physical triggers distinguished from current evidence',/Unreviewed|Review required|Draft/i.test(states.raw.spills),true);
+  verify('dashboard counts actual unreviewed assessments',/2 unreviewed/i.test(states.raw.summary),true);
+  verify('dashboard names exact assessment denominator',/Assessment status \(5 assessments\)/i.test(states.raw.summary),true);
+  await route('data','time-series');await page.waitForFunction(()=>state.comparisonSnapshot?.signature===comparisonInputSignature(),null,{timeout:120000});
+  await page.locator('#v2CalibrationMetricsBody').getByRole('button',{name:'Review physical site'}).click();
+  await page.locator('#comparisonBasisNotice [data-physical-confirm="site"]').click();
+  await route('home','overview');states.site={verification:await verification(),spills:await spills()};
+  verify('confirmed data comparison reflects current evidence',/Current evidence/i.test(states.site.verification),true);
+  verify('independent spill trigger still explicitly unreviewed',/Unreviewed|Review required|Draft/i.test(states.site.spills),true);
+  await route('spills','assessment');
+  const basis=page.locator('#spillComparisonReadiness');if(!await basis.locator('details').evaluate(el=>el.open))await basis.locator('summary').click();
+  await basis.locator('[data-physical-confirm="trigger"]').click();
+  await route('home','overview');states.reviewed={comparison:await verification(),spills:await spills(),summary:await page.locator('#hbProjectDashboard').innerText()};
+  verify('reviewed paired spills reflects current evidence',/Current evidence/i.test(states.reviewed.spills),true);
+  verify('dashboard reflects two current assessments',/2 current/i.test(states.reviewed.summary),true);
+  await route('spills','assessment');await page.locator('#modelThreshold').fill('0.8');
+  await route('home','overview');states.changed={verification:await verification(),spills:await spills(),summary:await page.locator('#hbProjectDashboard').innerText()};
+  verify('changed threshold explicitly stales only spill evidence',/Stale/i.test(states.changed.spills)&&/Current evidence/i.test(states.changed.verification),true);
+  const root=process.env.ICM_EVIDENCE_DIR||'./test-results';await fs.mkdir(root,{recursive:true});
+  await fs.writeFile(root+'/home-engineering-status.json',JSON.stringify(states,null,2));
+  await page.screenshot({path:root+'/home-status.png'});
+  assert.deepEqual(errors,[]);guard.assertClean();assert.deepEqual(failures,[],'Home workspace readiness must match engineering evidence qualification');
+  console.log('HOME_ENGINEERING_STATUS_PASS '+browserName);
+}finally{await browser.close();}

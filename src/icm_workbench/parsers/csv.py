@@ -142,7 +142,7 @@ def parse_icm_hyd_csv(path):
     frame["timestamp"]=_parse_timestamps(frame.pop("raw_timestamp"))
     invalid=int(frame.timestamp.isna().sum());malformed+=invalid;frame=frame.dropna(subset=["timestamp"])
     if frame.empty:raise ValueError("No valid P_DATETIME/value rows found")
-    values,audit=clean_numeric(frame.pop("raw_value")); frame["value"]=values*(factor if factor is not None else 1.0); frame=frame.sort_values("timestamp")
+    values,audit=clean_numeric(frame.pop("raw_value")); frame["value"]=values*(factor if factor is not None else 1.0); frame=frame.sort_values("timestamp", kind="stable")
     reference=_vertical_reference(path,quantity)
     metadata={"quantity":quantity,"original_unit":unit,"canonical_unit":resolved,"unit_status":"resolved" if resolved else "unresolved","conversion_factor":factor if factor is not None else 1.0,"source_encoding":source_encoding,"time_basis":"model clock/unspecified","timestamp_convention":"instantaneous"}
     if reference is not None:
@@ -272,7 +272,7 @@ def parse_tabular_csv(path):
                 header_datum and declared_datum and header_datum.casefold() != declared_datum.casefold()
             ):
                 series_meta[c]["vertical_datum_conflict"] = True
-    invalid=int(out.timestamp.isna().sum());out=out.dropna(subset=["timestamp"]).sort_values("timestamp")
+    invalid=int(out.timestamp.isna().sum());out=out.dropna(subset=["timestamp"]).sort_values("timestamp", kind="stable")
     metadata={"columns":value_cols,"quantity_by_column":quantities,"series_metadata":series_meta,"source_encoding":source_encoding,"time_basis":time_basis,"time_resolution_required":time_basis=="timezone-aware/unresolved","timestamp_convention":"instantaneous"}
     if project_clock:
         metadata["project_clock"] = project_clock

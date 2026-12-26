@@ -66,7 +66,8 @@ function mount(navigate,routes){
   const assignments=node("details"),assigned=node("ul");
   assignments.id="hbAppliedSeries";
   assignments.append(node("summary","Applied series"),assigned);
-  dashboard.append(heading,actions,items,assignments);
+  const assessmentSummary=node("p");assessmentSummary.id="hbAssessmentSummary";assessmentSummary.setAttribute("aria-live","polite");
+  dashboard.append(heading,assessmentSummary,actions,items,assignments);
   recent.id="hbRecentWork";recent.className="panel";recent.setAttribute("aria-labelledby","hbRecentHeading");
   const recentHeading=node("h2","Resume work");recentHeading.id="hbRecentHeading";
   const recentList=node("div");
@@ -140,27 +141,68 @@ function mount(navigate,routes){
     const surveyCurrent=Boolean(survey?.batch&&wb.surveyFresh?.("complete"));
     const spillCurrent=Boolean(state.spillSnapshot&&state.spillSnapshot.signature===spillInputSignature());
     const storageCurrent=Boolean(state.storage&&state.storageSignature&&state.storageSignature===storageInputSignature());
-    const detrimentCount=["flooding","level","spill"].filter(kind=>window.ICMDetriment?.schematicEvidence?.(kind)).length;
-    const stale=(present,fresh)=>present?(fresh?"Current result available":"Review or recalculate"):"Awaiting assessment";
+    const detrimentViews=["flooding","level","spill"].map(kind=>window.ICMDetriment?.schematicEvidence?.(kind)).filter(Boolean);
+    const detrimentCount=detrimentViews.length;
+    // Use the same current, scoped engineering qualification as Reports,
+    // independently of whichever scenarios/templates are selected there.
+    const snapshot=state.comparisonSnapshot;
+    const readiness=wb.reportEvidenceQualification?.(
+      {include_comparison:true,include_spills_storage:true,include_survey:false},
+      {audit:snapshot,results:state.comparisons.filter(entry=>entry.result)}
+    )?.readiness||[];
+    const classify=(present,fresh,record)=>{
+      if(!present)return {state:"not-run",label:"Not run"};
+      if(!fresh)return {state:"stale",label:"Stale · recalculate"};
+      if(record?.state==="current"){
+        const reviewed=record.reason?.match(/Engineer-declared physical basis · ([^.]+)\./)?.[1];
+        return {state:"current",label:"Current evidence",reason:reviewed?"Physical basis reviewed "+reviewed:null};
+      }
+      if(record?.label==="Unreviewed")return {state:"unreviewed",label:"Unreviewed physical basis",reason:record.reason};
+      if(record?.state==="partial")return {state:"partial",label:"Partial evidence",reason:record.reason};
+      if(record?.state==="blocked"||record?.state==="error")return {state:"partial",label:record.label,reason:record.reason};
+      return {state:"partial",label:"Calculated · qualification unavailable"};
+    };
+    const keyed=key=>readiness.find(row=>row.key===key);
+    const verificationStatus=classify(Boolean(snapshot||reports),Boolean(snapshot&&snapshot.signature===comparisonInputSignature()),keyed("comparison"));
+    const spillStatus=classify(Boolean(state.spillSnapshot),spillCurrent,keyed("spill"));
+    const storageStatus=classify(Boolean(state.storage),storageCurrent,keyed("storage"));
+    const monthly=survey?.batch?wb.workflow26?.monthlyReportQualification?.():null;
+    const surveyStatus=!survey?.batch?{state:"not-run",label:"Not run"}:!surveyCurrent?{state:"stale",label:"Stale · recalculate"}:
+      monthly?.status==="qualified"?{state:"current",label:"Current evidence"}:
+      monthly?.status==="draft"?{state:"unreviewed",label:"Unreviewed monthly assessment",reason:monthly.reasons?.[0]}:
+      {state:"partial",label:"Calculated · review required",reason:monthly?.reasons?.[0]};
+    const detrimentDrafts=detrimentViews.filter(view=>view.qualification?.status!=="QUALIFIED").length;
+    const detrimentStatus=!detrimentCount?{state:"not-run",label:"Not run"}:
+      detrimentDrafts?{state:"unreviewed",label:detrimentCount+" calculated · "+detrimentDrafts+" draft/unreviewed"}:
+      {state:"current",label:detrimentCount+" current scoped assessments"};
+    const statuses=[verificationStatus,spillStatus,storageStatus,surveyStatus,detrimentStatus];
+    const count=key=>statuses.filter(status=>status.state===key).length;
+    assessmentSummary.textContent="Assessment status ("+statuses.length+" assessments) · "+[
+      [count("current"),"current"],[count("unreviewed"),"unreviewed"],[count("stale"),"stale"],
+      [count("partial"),"partial / blocked"],[count("not-run"),"not run"]
+    ].map(([n,label])=>n+" "+label).join(" · ");
     // Keep the visible order and keyboard order together when returning to a project.
     const active=Boolean(summary.files||schematic?.nodes?.length||reports||survey?.batch||state.spillSnapshot||state.storage||detrimentCount);
     if(active&&panels.firstElementChild!==recent)panels.prepend(recent,dashboard);
     if(!active&&panels.firstElementChild!==welcome)panels.prepend(welcome,dashboard);
     const values=[
       ["Imported sources",summary.readyFiles+" ready of "+summary.files,"data","time-series"],
-      ["Flow survey",monitoredAssets.length+" monitors · "+stale(survey?.batch,surveyCurrent),"survey","fdv-check"],
+      ["Flow survey",monitoredAssets.length+" monitors · "+surveyStatus.label+(survey?.balance&&wb.surveyFresh?.("balance")?" · Volume balance current":""),"survey","fdv-check",surveyStatus],
       ["Network",schematic?.nodes?.length?schematic.nodes.length+" points · "+schematic.edges.length+" links":"Open schematic to check","network","schematic"],
-      ["Verification",stale(reports,reports?.freshness==="current"),"verification","overview"],
-      ["Spills",stale(state.spillSnapshot,spillCurrent),"spills","assessment"],
-      ["Storage",stale(state.storage,storageCurrent),"spills","storage"],
-      ["Detriment",detrimentCount?detrimentCount+" assessments available":"Awaiting assessment","detriment","flooding"]
+      ["Verification",verificationStatus.label,"verification","overview",verificationStatus],
+      ["Spills",spillStatus.label,"spills","assessment",spillStatus],
+      ["Storage",storageStatus.label,"spills","storage",storageStatus],
+      ["Detriment",detrimentStatus.label,"detriment","flooding",detrimentStatus]
     ];
     items.replaceChildren();
-    for(const [label,value,workspace,page] of values){
+    for(const [label,value,workspace,page,status] of values){
       const item=node("article");
       const open=button(label,()=>navigate(workspace,page,true));
       open.setAttribute("aria-label","Open workspace for "+label);
-      item.append(open,node("p",value));items.append(item);
+      const text=node("p",value);if(status)text.dataset.evidenceState=status.state;
+      item.append(open,text);
+      if(status?.reason){const reason=node("small",status.reason);item.append(reason);}
+      items.append(item);
     }
     items.append(reportCard);
     assigned.replaceChildren();

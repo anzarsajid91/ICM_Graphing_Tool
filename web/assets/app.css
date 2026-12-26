@@ -114,3 +114,12 @@ h1,h2,h3,h4,h5,h6,strong,b{font-weight:600}th{font-weight:500}body{font-weight:4
 .hb-welcome-copy .hb-creator-credit { margin: 12px 0 0; }
 .hb-app-footer { flex-wrap: wrap; gap: 8px 16px; }
 .hb-licence-links { display: inline-flex; flex-wrap: wrap; gap: 8px 14px; }
+
+/* Workspace generation and recovery feedback stays visible across routes. */
+.workspace-generation-notice {
+  margin: .5rem auto;
+  padding: .25rem 1rem;
+  max-width: 90rem;
+}
+.workspace-generation-notice p { margin: .25rem 0; overflow-wrap: anywhere; }
+.workspace-generation-notice .actions:empty { display: none; }

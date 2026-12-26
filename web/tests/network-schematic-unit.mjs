@@ -242,3 +242,15 @@ assert.equal(C.applyContextRevision(enriched,C.importNativeContext(altered).netw
 assertJSON(C.validateNetwork(JSON.parse(JSON.stringify(enriched))),enriched);
 assert.throws(()=>C.validateNetwork({...enriched,nodes:[{...enriched.nodes[0],customProperties:[{name:'Test',value:'1',unit:''},{name:'test',value:'2',unit:''}]},...enriched.nodes.slice(1)]}),/duplicate custom/);
 console.log('Explorer native types, original values and units, migration, safe reimport and validation passed.');
+
+// Original canonical workspace schema remains compatible. A declared alias is
+// accepted only with the matching source identity and bounded non-future record.
+const distinctSha='d'.repeat(64),review={kind:'distinct-source-declaration-v1',reviewed_at:'2025-01-01T00:00:00Z',sha256:distinctSha,display_name:'Alias.csv',duplicate_of:{display_name:'Canonical.csv',sha256:distinctSha},reason:'Controlled separate context'};
+const distinctBinding={id:'alias-binding',sourceId:'alias',sourceName:'Alias.csv',sha256:distinctSha,column:'Depth',role:'observed',scenario:'Observed',years:[2025],quantity:'depth',unit:'m',duplicate_review:review};
+const distinctNetwork={...C.empty(),nodes:[{id:'n',type:'cso',colour:'blue',name:'Synthetic',x:100,y:100,bindings:[distinctBinding],exclusions:[],seriesLinks:[{sourceId:'alias',sourceName:'Alias.csv',sha256:distinctSha,column:'Depth',duplicate_review:review}]}]};
+assert.equal(C.validateNetwork(structuredClone(distinctNetwork)).nodes[0].bindings[0].duplicate_review.reason,review.reason);
+for(const [key,value] of [['sha256','a'.repeat(64)],['display_name','Wrong.csv'],['reviewed_at','2099-01-01T00:00:00Z'],['reason','']]){
+ const wrong=structuredClone(distinctNetwork);wrong.nodes[0].bindings[0].duplicate_review={...review,[key]:value};assert.throws(()=>C.validateNetwork(wrong),/Invalid source assignment/);
+ const wrongLink=structuredClone(distinctNetwork);wrongLink.nodes[0].seriesLinks[0].duplicate_review={...review,[key]:value};assert.throws(()=>C.validateNetwork(wrongLink),/Invalid asset time series reference/);
+}
+console.log('Distinct declared source context persisted; tampered alias reference rejected.');

@@ -142,7 +142,7 @@ def weekly_data_assessment(df,max_gap_seconds=900.0):
     logger is faulty.
     """
     if df is None or getattr(df,"empty",True) or "timestamp" not in df.columns:return pd.DataFrame()
-    x=df.copy(); x["timestamp"]=pd.to_datetime(x["timestamp"],errors="coerce"); x=x.dropna(subset=["timestamp"]).sort_values("timestamp")
+    x=df.copy(); x["timestamp"]=pd.to_datetime(x["timestamp"],errors="coerce"); x=x.dropna(subset=["timestamp"]).sort_values("timestamp", kind="stable")
     channels=[c for c in x.columns if c!="timestamp" and pd.to_numeric(x[c],errors="coerce").notna().any()]
     if not channels:return pd.DataFrame()
     dt=x.timestamp.diff().dt.total_seconds(); positive=dt[dt>0]; median=float(positive.median()) if len(positive) else np.nan
@@ -206,7 +206,7 @@ def dry_weather_flow(
     f = flow_df[["timestamp", flow_col]].copy()
     f["timestamp"] = pd.to_datetime(f["timestamp"], errors="coerce")
     f[flow_col] = pd.to_numeric(f[flow_col], errors="coerce")
-    f = f.dropna(subset=["timestamp"]).sort_values("timestamp").drop_duplicates("timestamp", keep="last")
+    f = f.dropna(subset=["timestamp"]).sort_values("timestamp", kind="stable").drop_duplicates("timestamp", keep="last")
     if f.empty:
         return {"available": "No", "reason": "No valid observed flow timestamps.", "calculation_status": "unavailable"}
 
@@ -406,8 +406,12 @@ def event_response_summary(
         x = frame[["timestamp", column]].copy()
         x["timestamp"] = pd.to_datetime(x["timestamp"], errors="coerce")
         x[column] = pd.to_numeric(x[column], errors="coerce")
+        x = (x.dropna(subset=["timestamp"]).sort_values("timestamp", kind="stable")
+             .drop_duplicates("timestamp", keep="last"))
+        # Use the identical retained record as interval coverage. An earlier
+        # conflicting duplicate must not become the reported peak/baseline.
         finite = np.isfinite(x[column].to_numpy(dtype=float))
-        x = x.loc[x["timestamp"].notna() & finite].sort_values("timestamp")
+        x = x.loc[finite]
         for exc in normalise_exclusions(exclusions):
             mask = (x["timestamp"] >= pd.Timestamp(exc.start)) & (x["timestamp"] < pd.Timestamp(exc.end))
             x = x.loc[~mask]

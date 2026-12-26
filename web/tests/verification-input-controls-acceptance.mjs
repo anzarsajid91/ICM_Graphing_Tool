@@ -113,6 +113,37 @@ try {
     () => state.comparisons[0].result.metrics.mae,
   );
   assert.ok(initial > 0.09);
+  await page.evaluate(()=>{
+    const original=Plotly.react,proof={};
+    window.comparisonRenderProof=proof;
+    Plotly.react=async function(target,...args){
+      const first=target?.previousElementSibling?.id==='scatterChart'&&!proof.claimed;
+      if(first)proof.claimed=true;
+      const result=await original.call(this,target,...args);
+      if(first){
+        proof.staged=target;
+        await new Promise(resolve=>{proof.release=resolve;});
+        Plotly.react=original;
+      }
+      return result;
+    };
+  });
+  await page.locator('#runCompareBtn').click();
+  await page.waitForFunction(()=>window.comparisonRenderProof.release);
+  await page.locator('#scatterScale').selectOption('log');
+  await page.waitForFunction(()=>$('scatterChart').layout?.xaxis?.type==='log');
+  await page.evaluate(()=>window.comparisonRenderProof.release());
+  await page.waitForFunction(()=>!document.body.classList.contains('operation-busy'));
+  assert.deepEqual(await page.evaluate(()=>({
+    oldAttached:window.comparisonRenderProof.staged.isConnected,
+    currentScale:$('scatterChart').layout.xaxis.type,
+    error:$('metricGrid').querySelector('.operation-failure')?.textContent??null,
+  })),{oldAttached:false,currentScale:'log',error:null});
+  await page.locator('#scatterScale').selectOption('linear');
+  await page.waitForFunction(()=>$('scatterChart').layout?.xaxis?.type==='linear');
+  record('graphs/comparison','R1.comparison.render.owner',
+    'Delay a real Plotly completion while the log view renders and preserve the newest chart',
+    {lateStageDisconnected:true,currentScale:'log'});
   await page.locator("#offsetInput").fill("-5");
   await page.locator("#offsetInput").press("Tab");
   await nav("data/time-series");

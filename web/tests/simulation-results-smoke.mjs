@@ -56,7 +56,7 @@ try {
   await panel.getByLabel('Mapping 3 Node or upstream ID').fill('00129');
   await panel.getByLabel('Mapping 3 Link suffix').fill('C');
   const [csvMapping]=await Promise.all([page.waitForEvent('download'),
-    panel.getByRole('button',{name:'Download CSV mapping',exact:true}).click({timeout:5000})]);
+    panel.getByRole('button',{name:'Download mapping JSON',exact:true}).click({timeout:5000})]);
   assert.equal(csvMapping.suggestedFilename(),'hydra-results-mapping.json');
   const mapping=JSON.parse(await fs.readFile(await csvMapping.path(),'utf8'));
   assert.equal(mapping.clockConfirmed,true);

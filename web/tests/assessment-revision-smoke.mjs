@@ -37,7 +37,7 @@ const upload=(side,packet)=>revisions.getByLabel('Open '+side+' snapshot',{exact
 const detrimentField=key=>page.locator(`#dtForm [data-key="${key}"]`);
 async function runFloodAssessment(){
   await page.locator('#runDetrimentBtn').click();
-  await page.locator('#dtStatus').filter({hasText:'Assessment complete'}).waitFor({timeout:90000});
+  await page.locator('#dtStatus').filter({hasText:'Assessment calculated'}).waitFor({timeout:90000});
 }
 async function openDetriment(){
   await page.locator('button[data-workspace="detriment"]').click();

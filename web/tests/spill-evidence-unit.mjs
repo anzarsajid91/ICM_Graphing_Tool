@@ -27,7 +27,7 @@ for (const tone of ['amber', 'red', 'green']) assert(html.includes('spill-tone-'
 assert.match(html, /12\/24 spill count/);
 assert.match(html, /Spill duration \(h\)/);
 assert.doesNotMatch(html, /<th>(Count|Duration) deviation|summary-box/);
-assert.match(html, />Jan<.*>Dec<.*>Annual</);
+assert.match(html, />Jan<.*>Dec<.*>Annual \(canonical\)</);
 assert.equal(run('spillDeviationRag(null,0).rag'),null);
 assert.equal(run('spillDeviationRag(0,0).rag'),'Green');
 assert.equal(run('spillDeviationRag(0,1).rag'),'Red');

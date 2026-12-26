@@ -59,4 +59,24 @@ api.clearMonitorComment('FM01','AS');
 assert.equal(survey.monitorComments.FM01,undefined);
 assert.equal(survey.commentLedger.length,commentEvents+1);
 assert.equal(survey.commentLedger.at(-1).event_type,'comment_cleared');
+// A migrated judgement without exact source basis or known review date
+// is visible history, never silently a current override.
+const historical=(event)=>{survey.reviewLedger.push({kind:'monitor-week',subject:keyA,event_type:'review_migrated',
+  calculated_status_at_review:a.rag,reviewed_status:'Red',reviewer:'LEGACY',event_id:'synthetic-'+survey.reviewLedger.length,
+  event_at:new Date().toISOString(),...event});api.rebuildReviewSnapshot();return api.reviewedWeekState('monitor-week','FM01',a);};
+let old=historical({calculation_signature_at_review:null});
+assert.equal(old.review_current,false);assert.equal(old.historical_review,true);assert.equal(old.reviewed,a.rag);
+assert.equal(old.review.reviewed_at,null,'Migration time is audit time, not a fabricated review date');
+old=historical({calculation_signature_at_review:survey.batchSignature});
+assert.equal(old.review_current,false,'Missing date cannot qualify even exact current source signature');
+old=historical({calculation_signature_at_review:survey.batchSignature,reviewed_at:'2099-01-01T00:00:00Z'});
+assert.equal(old.review_current,false,'Future review cannot override current calculated status');
+old=historical({calculation_signature_at_review:survey.batchSignature,reviewed_at:'2025-01-01T00:00:00Z',reviewer:null});
+assert.equal(old.review_current,false,'Missing reviewer cannot qualify review');
+assert.throws(()=>api.applyReview('gauge','RG01','Amber','Green','Synthetic direct change',''),/reviewer name or initials/);
+fresh=false;
+assert.throws(()=>api.applyReview('gauge','RG01','Amber','Green','Synthetic stale change','QA'),/Re-run/);
+fresh=true;
+api.applyWeeklyReview('monitor-week','FM01',keyA,'Red','Synthetic renewed review','QA');
+assert.equal(api.reviewedWeekState('monitor-week','FM01',a).review_current,true);
 console.log('Weekly review regressions passed: isolated weeks/authors, immutable calculated evidence, append-only review/comment ledgers, stale inputs, revert and gauge reviews.');

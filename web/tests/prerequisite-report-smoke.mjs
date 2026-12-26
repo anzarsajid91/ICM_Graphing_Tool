@@ -78,6 +78,7 @@ try{
   const [download]=await Promise.all([page.waitForEvent('download',{timeout:90000}),page.locator('#downloadReportBtn').click()]);
   const html=await fs.readFile(await download.path(),'utf8');
   assert(html.includes('<dt>Comparison · Partial</dt><dd>'+reason+'</dd>'));
+  assert.match(download.suggestedFilename(),/DRAFT/);assert.match(html,/<title>[^<]*DRAFT \/ UNREVIEWED/);
   assert(!html.includes('<dt>Survey association'));
   if(dir){
     const evidence=html.match(/<h2>Evidence readiness<\/h2><dl>[\s\S]*?<\/dl>/)?.[0];
@@ -105,6 +106,7 @@ try{
   const [spillDownload]=await Promise.all([page.waitForEvent('download',{timeout:90000}),page.locator('#downloadReportBtn').click()]);
   const spillHtml=await fs.readFile(await spillDownload.path(),'utf8');
   assert(spillHtml.includes('<dt>Spill / EDM · Partial</dt><dd>'+spillReason+'</dd>'));
+  assert.match(spillDownload.suggestedFilename(),/DRAFT/);assert.match(spillHtml,/<title>[^<]*DRAFT \/ UNREVIEWED/);
   assert(!spillHtml.includes('<dt>Comparison'));
   if(dir){
     await fs.writeFile(dir+'/'+engine+'-spill-readiness.html',spillHtml.match(/<h2>Evidence readiness<\/h2><dl>[\s\S]*?<\/dl>/)[0]);

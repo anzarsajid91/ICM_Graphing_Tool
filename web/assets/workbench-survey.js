@@ -9,9 +9,14 @@
     balance: null,
     balanceSignature: null,
     generation: 0,
+    balanceRunGeneration: 0,
+    completeRunGeneration: 0,
+    pendingBalanceSignature: null,
+    pendingCompleteSignature: null,
     rainConfirmations: {},
   };
   window.__ICM_WORKBENCH__.survey = survey;
+  const balanceJobs=workspaceJobSlot(), completeJobs=workspaceJobSlot(), balancePublications=workspaceJobSlot();
 
   const token = value => String(value || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
   const basename = value => String(value || '').split(/[\\/]/).pop() || '';
@@ -286,9 +291,9 @@
     };
   }
 
-  function inferredSurveyMetadata() {
+  function inferredSurveyMetadata(files=state.files) {
     const out = {};
-    for (const item of state.files.values()) {
+    for (const item of files.values()) {
       if (item.status !== 'ready' || String(item.parsed && item.parsed.format || '') !== 'fdv_ascii') continue;
       const metadata = item.parsed.metadata || {};
       const monitor = String(metadata.monitor || stem(item.displayName)).trim();
@@ -339,26 +344,43 @@
     invalidateSurveyResults('Association workbook changed.');
   }
 
-  async function refreshAssociationConflicts() {
-    if (!survey.association || !(survey.association.records || []).length) return;
+  function associationArguments(association,files) {
     const headers = ['monitor', 'rain gauge', 'diameter', 'upstream'];
-    const rows = survey.association.records.map(record => [
+    const rows = association.records.map(record => [
       record.monitor,
       record.rain_gauge || '',
       record.diameter_mm == null ? '' : record.diameter_mm,
       (record.upstream || []).join(', '),
     ]);
+    return {headers_json:JSON.stringify(headers),rows_json:JSON.stringify(rows),
+      inferred_json:JSON.stringify(inferredSurveyMetadata(files))};
+  }
+
+  async function refreshAssociationConflicts() {
+    if (!survey.association || !(survey.association.records || []).length) return;
+    const args=associationArguments(survey.association,state.files);
     await ensureEngineBoot();
-    const refreshed = await engine.call('survey_association_result', {
-      headers_json: JSON.stringify(headers),
-      rows_json: JSON.stringify(rows),
-      inferred_json: JSON.stringify(inferredSurveyMetadata()),
-    }, 'advanced_bridge');
+    const refreshed=await engine.call('survey_association_result',args,'advanced_bridge');
     refreshed.sheet_name = survey.association.sheet_name || survey.associationSource?.sheet || null;
     survey.association = refreshed;
     window.ICMProjectRegistry?.setRelationships(refreshed.records || [], survey.associationSource?.name || 'fm_rg_assoc.xlsx', refreshed.issues || []);
     renderAssociation();
   }
+
+  window.__ICM_WORKBENCH__.stageSurveyWorkspace = async (saved,worker,files,registry)=>{
+    const clean=saved?structuredClone(saved):{};
+    const source=clean.association_source||null;
+    let association=clean.association||null;
+    if(association?.records?.length){
+      const sheet=association.sheet_name||source?.sheet||null;
+      association=await worker.call('survey_association_result',associationArguments(association,files),'advanced_bridge');
+      association.sheet_name=sheet;
+    }
+    if(association)registry.setRelationships(association.records||[],source?.name||'fm_rg_assoc.xlsx',association.issues||[]);
+    return {association,associationSource:source,rainConfirmations:clean.rain_confirmations||{},
+      balanceTolerance:clean.balance_tolerance_percent??10,populationAbove50k:clean.population_above_50k!==false,
+      applyFaultCutoff:Boolean(clean.apply_fault_cutoff)};
+  };
 
   function fdvItems() {
     return [...state.files.values()].filter(item =>
@@ -393,8 +415,43 @@
     return { item: null, status: 'missing', matches: [] };
   }
 
+  function exactSourceSha(item) {
+    return typeof item?.hash==='string'&&/^[a-f0-9]{64}$/i.test(item.hash)?item.hash.toLowerCase():null;
+  }
+
   function rainSourceFingerprint(item) {
-    return String(item?.sha256 || item?.fingerprint || item?.virtualPath || item?.displayName || item?.file?.name || '');
+    // A previous name/path-only confirmation is historical, not evidence of
+    // an exact source. Do not silently migrate it to a different set of bytes.
+    return exactSourceSha(item)||'';
+  }
+
+  // Hashes establish byte identity, not a physical gauge context. Bind a
+  // heuristic review to the actual named source and any explicit declaration.
+  // Date is preserved in provenance; an equivalent deliberate reattachment
+  // can be reviewed without treating a changed name/reason as the old mapping.
+  function surveyDistinctReview(item) {
+    const review=item?.duplicateReview;
+    if(!review)return null;
+    return {
+      kind:review.kind||null,sha256:review.sha256||null,
+      display_name:review.display_name||null,reason:review.reason||null,
+      duplicate_of:{sha256:review.duplicate_of?.sha256||null,display_name:review.duplicate_of?.display_name||null},
+      reviewed_at:review.reviewed_at||null,
+    };
+  }
+  function sameSurveyDistinctReview(prior,current) {
+    if(!prior||!current)return !prior&&!current;
+    return prior.kind==='distinct-source-declaration-v1'&&current.kind===prior.kind&&
+      prior.sha256===current.sha256&&prior.display_name===current.display_name&&
+      Boolean(prior.reason)&&prior.reason===current.reason&&
+      prior.duplicate_of?.sha256===current.duplicate_of?.sha256&&
+      prior.duplicate_of?.display_name===current.duplicate_of?.display_name;
+  }
+  function rainMappingMatches(saved,item) {
+    const fingerprint=rainSourceFingerprint(item);
+    return Boolean(fingerprint&&saved?.kind==='survey-rain-mapping-v2'&&
+      saved.source_fingerprint===fingerprint&&saved.display_name===item.displayName&&
+      sameSurveyDistinctReview(saved.duplicate_review,surveyDistinctReview(item)));
   }
 
   function matchRain(gauge) {
@@ -410,8 +467,7 @@
     if (relaxed.length === 1) {
       const item = relaxed[0];
       const saved = survey.rainConfirmations?.[key];
-      const fingerprint = rainSourceFingerprint(item);
-      if (saved && saved.source_fingerprint === fingerprint) {
+      if (rainMappingMatches(saved,item)) {
         return { item, status: 'confirmed', confidence: 'engineer-confirmed-heuristic' };
       }
       return { item, status: 'candidate', confidence: 'heuristic-name', matches: relaxed };
@@ -510,16 +566,20 @@
       '<div><strong>' + monitorMatches + '/' + records.length + '</strong><span>FDV matches</span></div>' +
       '<div><strong>' + rainMatches + '/' + records.filter(x => x.rain_gauge).length + '</strong><span>rain-gauge matches</span></div>' +
       '<div><strong>' + issueCount + '</strong><span>conflicts / warnings</span></div></div>';
+    const sourceContext=item=>{
+      const r=surveyDistinctReview(item);
+      return r?'<br><small>Engineer-declared distinct context: '+esc(r.reason||'Unspecified')+'</small>':'';
+    };
     const rows = records.map(record => {
       const fm = matchMonitor(record.monitor);
       const rg = record.rain_gauge ? matchRain(record.rain_gauge) : { status: 'missing' };
       return '<tr><td><strong>' + esc(record.monitor) + '</strong></td><td>' + esc(record.rain_gauge || '—') + '</td>' +
         '<td>' + (record.diameter_mm == null ? '—' : fmt(record.diameter_mm, 0) + ' mm') + '</td>' +
         '<td>' + esc((record.upstream || []).join(', ') || '—') + '</td>' +
-        '<td><span class="source-match ' + esc(fm.status) + '">' + esc(fm.status) + '</span>' + (fm.item ? '<br><small>' + esc(fm.item.displayName) + '</small>' : '') + '</td>' +
+        '<td><span class="source-match ' + esc(fm.status) + '">' + esc(fm.status) + '</span>' + (fm.item ? '<br><small>' + esc(fm.item.displayName) + '</small>'+sourceContext(fm.item) : '') + '</td>' +
         '<td><span class="source-match ' + esc(rg.status) + '">' + esc(rg.status) + '</span>' +
-        (rg.item ? '<br><small>' + esc(rg.item.displayName) + '</small>' : '') +
-        (rg.status === 'candidate' ? '<br><button type="button" class="btn quiet confirm-rain-match" data-gauge="' + esc(record.rain_gauge) + '">Confirm mapping</button>' : '') +
+        (rg.item ? '<br><small>' + esc(rg.item.displayName) + '</small>'+sourceContext(rg.item) : '') +
+        (rg.status === 'candidate' ? (survey.rainConfirmations?.[token(record.rain_gauge)]?'<br><small>Prior review does not match this exact source context. Confirm only if the gauge relationship is correct.</small>':'')+'<br><button type="button" class="btn quiet confirm-rain-match" data-gauge="' + esc(record.rain_gauge) + '">Confirm mapping</button>' : '') +
         '</td>' +
         '<td class="survey-conflict">' + esc(associationConflictText(record)) + '</td></tr>';
     }).join('');
@@ -528,9 +588,12 @@
       const gauge = button.dataset.gauge || '';
       const match = matchRain(gauge);
       if (!match.item || match.status !== 'candidate') return;
+      if(!rainSourceFingerprint(match.item)){status.textContent='This rainfall source has no exact fingerprint. Reattach it before confirming the mapping.';return;}
       survey.rainConfirmations[token(gauge)] = {
+        kind:'survey-rain-mapping-v2',
         gauge,
         source_fingerprint: rainSourceFingerprint(match.item),
+        duplicate_review:surveyDistinctReview(match.item),
         display_name: match.item.displayName || match.item.file?.name || null,
         confirmed_at: new Date().toISOString(),
       };
@@ -540,54 +603,75 @@
     renderSurveySchematic(survey.balance);
   }
 
-  function currentControls(strict=true) {
-    const allExclusions = exclusionPayload(strict);
-    const hydraulicExclusions = allExclusions.filter(item => {
-      const scope = String(item.scope || 'both');
-      return scope === 'observed' || scope === 'both' || scope.startsWith('survey:monitor:');
-    });
-    const rainfallExclusions = allExclusions.filter(item => {
-      const scope = String(item.scope || '');
-      return scope === 'rainfall' || scope.startsWith('survey:gauge:');
-    });
+  function hydraulicScope(scope) {
+    return scope==='observed'||scope==='both'||scope.startsWith('survey:monitor:');
+  }
+  function rainScope(scope) {
+    return scope==='rainfall'||scope.startsWith('survey:gauge:');
+  }
+  function balanceScope(scope) {
+    return scope==='observed'||scope==='both'||(scope.startsWith('survey:monitor:')&&(/:(?:all|flow)$/.test(scope)));
+  }
+
+  function currentControls(strict=true,kind='complete') {
+    // The volume-balance engine consumes hydraulic flow exclusions only.
+    // An unfinished or invalid rainfall/depth-only edit must not prevent a
+    // separate valid continuity calculation, nor stale already valid evidence.
+    if(typeof syncExclusionsFromEditor==='function')syncExclusionsFromEditor();
+    const applicable=kind==='balance'?balanceScope:scope=>hydraulicScope(scope)||rainScope(scope);
+    const draft=(state.exclusions||[]).filter(item=>applicable(String(item.scope||'both')));
+    const rows=[];
+    for(const item of draft){
+      const scope=String(item.scope||'both'),reason=String(item.reason||'').trim();
+      if(!item.start&&!item.end&&!reason)continue;
+      const start=modelClock(item.start),end=modelClock(item.end);
+      if(!start||!end||!reason||end<=start){
+        if(strict&&item.enabled!==false)throw new Error(end&&start&&end<=start?'Exclusion end must be after start.':'Every applied survey exclusion requires start, end and a reason.');
+        continue;
+      }
+      rows.push({...item,id:item.id,start,end,reason,source:'user',scope,enabled:item.enabled!==false,
+        time_basis:'model clock/unspecified',target:null});
+    }
     const controls={
-      start: modelClock(document.getElementById('analysisStart') && document.getElementById('analysisStart').value) || null,
-      end: modelClock(document.getElementById('analysisEnd') && document.getElementById('analysisEnd').value) || null,
-      hydraulic_exclusions_json: JSON.stringify(hydraulicExclusions),
-      rainfall_exclusions_json: JSON.stringify(rainfallExclusions),
-      max_gap_seconds: Number(document.getElementById('gapInput') && document.getElementById('gapInput').value || 900),
-      amber_tolerance_percent: Number(document.getElementById('surveyBalanceTolerance') && document.getElementById('surveyBalanceTolerance').value || 10),
+      start: modelClock(document.getElementById('analysisStart')?.value) || null,
+      end: modelClock(document.getElementById('analysisEnd')?.value) || null,
+      hydraulic_exclusions_json: JSON.stringify(rows.filter(item=>hydraulicScope(item.scope))),
+      rainfall_exclusions_json: JSON.stringify(kind==='balance'?[]:rows.filter(item=>rainScope(item.scope))),
+      max_gap_seconds: Number(document.getElementById('gapInput')?.value || 900),
+      amber_tolerance_percent: Number(document.getElementById('surveyBalanceTolerance')?.value || 10),
     };
-    // Dependency/readiness checks must remain computable while the user is
-    // editing an exclusion row. Preserve the raw edit state in the signature so
-    // a partial row still makes prior results stale, while actual calculations
-    // retain strict exclusion validation.
-    if(!strict)controls.exclusion_edit_state=(state.exclusions||[]).map(item=>({
-      enabled:item.enabled!==false,
-      start:modelClock(item.start)||'',
-      end:modelClock(item.end)||'',
-      scope:item.scope||'both',
-      reason:String(item.reason||''),
+    // Include only this calculation's raw edit scope, even if not yet valid.
+    if(!strict)controls.exclusion_edit_state=draft.map(item=>({
+      enabled:item.enabled!==false,start:modelClock(item.start)||'',end:modelClock(item.end)||'',
+      scope:item.scope||'both',reason:String(item.reason||''),
     }));
     return controls;
   }
+  function fingerprintedSources(specs) {
+    const ready=new Map([...state.files.values()].filter(item=>item.status==='ready').map(item=>[item.virtualPath,item]));
+    return specs.map(spec=>{const item=ready.get(spec.path);return {...spec,source_sha256:exactSourceSha(item),duplicate_review:surveyDistinctReview(item)};});
+  }
   function surveyDependencySignature(kind='complete') {
-    const controls=currentControls(false);
+    const complete=kind==='complete',controls=currentControls(false,kind);
     const association=(survey.association?.records||[]).map(row=>({
       monitor:row.monitor||null,rain_gauge:row.rain_gauge||null,diameter_mm:row.diameter_mm??null,upstream:row.upstream||[]
     }));
+    const rainFactor=Number(document.getElementById('rainFactor')?.value||1);
+    // Bind the inputs actually passed to each native calculation, rather
+    // than a global analysis signature containing unrelated chart, rainfall,
+    // spill and model mapping state. The recorded source SHA is explicit.
     return JSON.stringify({
-      kind,
-      volume_balance_method:'weekly-volume-balance-v3-common-support',
-      analysis:typeof analysisSignature==='function'?analysisSignature():null,
+      kind,timestamp_record_policy:'stable-original-last-retained-v1',volume_balance_method:'weekly-volume-balance-v3-common-support',
+      ...(complete?{event_scope_method:'network-wapug-explicit-v2;dwf-full-window-v2;response-window-v4;native-channel-grid-v2;hydraulic-gap-v1'}:{}),
+      analysis:complete?JSON.stringify({analysis:{rain_factor:rainFactor}}):null,
       association,
       association_source:survey.associationSource?{name:survey.associationSource.name||null,sha256:survey.associationSource.sha256||null,sheet:survey.associationSource.sheet||null}:null,
-      monitor_sources:monitorSourceSpecs(),
-      rain_sources:kind==='complete'?rainSourceSpecs():[],
-      rain_confirmations:survey.rainConfirmations||{},
+      monitor_sources:fingerprintedSources(monitorSourceSpecs()),
+      rain_sources:complete?fingerprintedSources(rainSourceSpecs()):[],
+      rain_confirmations:complete?(survey.rainConfirmations||{}):{},
       controls,
-      population_above_50k:document.getElementById('surveyPopulation')?document.getElementById('surveyPopulation').value==='over50':true,
-      apply_fault_cutoff:Boolean(document.getElementById('surveyApplyFaultCutoff')&&document.getElementById('surveyApplyFaultCutoff').checked),
+      population_above_50k:complete?(document.getElementById('surveyPopulation')?document.getElementById('surveyPopulation').value==='over50':true):null,
+      apply_fault_cutoff:complete?Boolean(document.getElementById('surveyApplyFaultCutoff')?.checked):null,
     });
   }
   function surveyFresh(kind){
@@ -603,6 +687,12 @@
     // Preserve the previous evidence for review, but invalidate its dependency
     // signature immediately. Stale results are never exported as current.
     survey.generation += 1;
+    if(survey.pendingBalanceSignature!==null&&survey.pendingBalanceSignature!==surveyDependencySignature('balance')){
+      survey.balanceRunGeneration++;survey.pendingBalanceSignature=null;
+    }
+    if(survey.pendingCompleteSignature!==null&&survey.pendingCompleteSignature!==surveyDependencySignature('complete')){
+      survey.completeRunGeneration++;survey.pendingCompleteSignature=null;
+    }
     const status = document.getElementById('completeSurveyStatus');
     if (status && survey.batch) status.textContent = reason + (surveyFresh('complete') ? ' Survey assessment inputs are unchanged; existing results remain current.' : ' Previous complete-survey results are stale; re-run before relying on or exporting them.');
     const summary = document.getElementById('surveyBalanceSummary');
@@ -613,13 +703,16 @@
   async function runSurveyBalance() {
     if (!survey.association || !(survey.association.records || []).length) throw new Error('Load fm_rg_assoc.xlsx first.');
     const button = document.getElementById('runSurveyBalanceBtn');
-    const old = button.textContent;
+    if(button.disabled)return;
+    const idleLabel=button.textContent,job=balanceJobs.start(),publication=balancePublications.start();
+    let current=job.current;
     button.disabled = true;
     button.textContent = 'Calculating…';
     try {
-      const controls = currentControls();
-      const signature=surveyDependencySignature('balance'),generation=++survey.generation;
-      const result = await engine.call('survey_volume_balance_result', {
+      const controls = currentControls(true,'balance');
+      const signature=surveyDependencySignature('balance'),generation=++survey.balanceRunGeneration;survey.generation++;survey.pendingBalanceSignature=signature;
+      current=()=>job.current()&&generation===survey.balanceRunGeneration&&signature===surveyDependencySignature('balance');
+      const result = await job.worker.call('survey_volume_balance_result', {
         association_json: JSON.stringify(survey.association.records),
         monitor_sources_json: JSON.stringify(monitorSourceSpecs()),
         exclusions_json: controls.hydraulic_exclusions_json,
@@ -628,31 +721,41 @@
         end: controls.end,
         amber_tolerance_percent: controls.amber_tolerance_percent,
       }, 'advanced_bridge');
-      if(generation!==survey.generation||signature!==surveyDependencySignature('balance'))throw new Error('Volume-balance inputs changed while calculation was running. The late result was discarded.');
+      if(!current()||!publication.current())return;
       survey.balance = result;
       survey.balanceSignature=signature;
       renderVolumeBalance(result);
       renderReportPreflight();
       return result;
+    } catch(error){
+      if(current()&&publication.current())throw error;
     } finally {
-      button.disabled = false;
-      button.textContent = old;
+      publication.finish();
+      if(job.finish()){
+        survey.pendingBalanceSignature=null;
+        finishNativeRunControl(button);
+        button.textContent = idleLabel;
+      }
     }
   }
 
   async function runCompleteSurvey() {
     if (!survey.association || !(survey.association.records || []).length) throw new Error('Load fm_rg_assoc.xlsx first.');
     const button = document.getElementById('runCompleteSurveyBtn');
-    const old = button.textContent;
+    if(button.disabled)return;
+    const idleLabel=button.textContent,job=completeJobs.start(),publication=balancePublications.start();
+    let current=job.current;
     button.disabled = true;
     button.textContent = 'Assessing complete survey…';
     const status = document.getElementById('completeSurveyStatus');
-    status.textContent = 'Running network rainfall qualification, weekly monitor assessment, Event Response and flow-continuity diagnostics…';
+    const preparing='Running network rainfall qualification, weekly monitor assessment, Event Response and flow-continuity diagnostics…';
+    status.textContent = preparing;
     const started=performance.now();
     try {
       const controls = currentControls();
-      const signature=surveyDependencySignature('complete'),generation=++survey.generation;
-      const result = await engine.call('professional_survey_batch_result', {
+      const signature=surveyDependencySignature('complete'),generation=++survey.completeRunGeneration;survey.generation++;survey.pendingCompleteSignature=signature;
+      current=()=>job.current()&&generation===survey.completeRunGeneration&&signature===surveyDependencySignature('complete');
+      const result = await job.worker.call('professional_survey_batch_result', {
         association_json: JSON.stringify(survey.association.records),
         monitor_sources_json: JSON.stringify(monitorSourceSpecs()),
         rain_sources_json: JSON.stringify(rainSourceSpecs()),
@@ -667,20 +770,30 @@
         end: controls.end,
         amber_tolerance_percent: controls.amber_tolerance_percent,
       }, 'advanced_bridge');
-      if(generation!==survey.generation||signature!==surveyDependencySignature('complete'))throw new Error('Complete-survey inputs changed while calculation was running. The late result was discarded.');
+      if(!current())return;
       survey.batch = result;
       survey.batchSignature=signature;
-      survey.balance = result.volume_balance || null;
-      survey.balanceSignature=survey.balance?surveyDependencySignature('balance'):null;
+      if(publication.current()){
+        survey.balance = result.volume_balance || null;
+        survey.balanceSignature=survey.balance?surveyDependencySignature('balance'):null;
+        renderVolumeBalance(survey.balance);
+      }
       renderCompleteSurvey(result);
-      renderVolumeBalance(survey.balance);
       renderReportPreflight();
       const elapsed=(performance.now()-started)/1000;
       status.innerHTML='<strong>Complete survey assessment calculated.</strong> Workbook mappings were authoritative · '+fmt(elapsed,1)+' s.';
       return result;
+    } catch(error){
+      if(current())throw error;
     } finally {
-      button.disabled = false;
-      button.textContent = old;
+      publication.finish();
+      const superseded=job.owns()&&!current();
+      if(job.finish()){
+        survey.pendingCompleteSignature=null;
+        finishNativeRunControl(button);
+        button.textContent = idleLabel;
+        if(superseded&&status.textContent===preparing)status.textContent='Inputs changed. Run the assessment again for the current inputs.';
+      }
     }
   }
 
@@ -706,7 +819,7 @@
     status.innerHTML = '<strong>Complete survey assessment calculated.</strong> Workbook mappings were used as authoritative survey context.';
     summary.innerHTML =
       '<div class="summary-box survey-summary-box"><div><strong>' + monitors.length + '</strong><span>survey monitors</span></div>' +
-      '<div><strong>' + complete + '</strong><span>fully assessed</span></div>' +
+      '<div><strong>' + complete + '</strong><span>FDV / rainfall processed</span></div>' +
       '<div><strong>' + unavailable + '</strong><span>partial / unavailable</span></div>' +
       '<div><strong>' + networkEvents.length + '</strong><span>network-qualified WAPUG events</span></div></div>';
 
@@ -729,14 +842,14 @@
     for (const monitor of monitors) {
       for (const row of monitor.event_response && monitor.event_response.rows || []) {
         eventRows.push('<tr><td><strong>' + esc(monitor.monitor) + '</strong></td><td>' + esc(row.event || '—') + '</td><td>' + esc(row.event_start || '—') + '</td>' +
-          '<td>' + esc(row.depth_velocity_response || '—') + '</td><td>' + (row.min_depth_at_peak_flow_m == null ? '—' : fmt(row.min_depth_at_peak_flow_m, 3)) + '</td>' +
-          '<td>' + (row.min_depth_threshold_m == null ? '—' : fmt(row.min_depth_threshold_m, 3)) + '</td><td>' + boolMark(row.min_depth_pass) + '</td>' +
+          '<td>' + esc(row.rain_peak_time?(row.depth_velocity_support_complete===true?'':'Diagnostic only: ')+(row.depth_velocity_response||'—'):'Not assessed — mapped rain peak unavailable') + '</td><td>' + (row.min_depth_at_peak_flow_m == null ? '—' : fmt(row.min_depth_at_peak_flow_m, 3)) + '</td>' +
+          '<td>' + (row.min_depth_threshold_m == null ? '—' : fmt(row.min_depth_threshold_m, 3)) + '</td><td>' + (row.min_depth_pass==null?(row.observed_min_depth_pass!=null?'Diagnostic only (observed '+(row.observed_min_depth_pass?'pass':'fail')+')':row.diameter_mm!=null&&row.diameter_mm<300?'Not applicable':'Not assessed / not applicable'):boolMark(row.min_depth_pass)) + '</td>' +
           '<td>' + (row.response_ratio == null ? '—' : fmt(row.response_ratio, 2)) + '</td><td>' + (row.response_ratio_threshold == null ? '—' : fmt(row.response_ratio_threshold, 1)) + '</td>' +
-          '<td>' + boolMark(row.response_ratio_pass) + '</td><td>' + esc((row.comments || []).join(' ')) + '</td></tr>');
+          '<td>' + (row.response_ratio_pass==null?(row.observed_response_ratio_pass!=null?'Diagnostic only (observed '+(row.observed_response_ratio_pass?'pass':'fail')+')':row.diameter_mm!=null&&row.diameter_mm<300?'Not applicable':'Not assessed / not applicable'):boolMark(row.response_ratio_pass)) + '</td><td>' + esc((row.comments || []).join(' ')) + '</td></tr>');
       }
     }
     eventTable.innerHTML = eventRows.length ?
-      '<div class="survey-table-wrap tall"><table class="data-table survey-table"><thead><tr><th>Monitor</th><th>Event</th><th>Start</th><th>D/V response</th><th>Depth @ Qpeak (m)</th><th>Threshold (m)</th><th>Min D</th><th>Response ratio R</th><th>R threshold</th><th>R</th><th>Comments</th></tr></thead><tbody>' + eventRows.join('') + '</tbody></table></div>' :
+      '<div class="survey-table-wrap tall"><table class="data-table survey-table"><thead><tr><th>Monitor</th><th>Event</th><th>Start</th><th>D/V response</th><th>Observed depth @ Qpeak (m)</th><th>Threshold (m)</th><th>Min D</th><th>Observed response ratio R</th><th>R threshold</th><th>R</th><th>Comments</th></tr></thead><tbody>' + eventRows.join('') + '</tbody></table></div>' :
       '<div class="pool-summary">No qualified Event Response rows were generated.</div>';
   }
 
@@ -791,27 +904,44 @@
       '<thead role="rowgroup"><tr role="row">' + headers + '</tr></thead><tbody role="rowgroup">' + rows + '</tbody></table></div>';
   }
 
-  function surveyReportHtml() {
-    if (!survey.association && !survey.batch && !survey.balance) return '';
-    let html = '<h2>Complete flow-survey context</h2>';
-    if (survey.association) {
-      html += '<div class="note"><strong>Association precedence.</strong> fm_rg_assoc.xlsx is authoritative over inferred FDV/source metadata. Source: ' +
-        esc(survey.associationSource && survey.associationSource.name || 'workspace snapshot') + '.</div>';
-      const rows = (survey.association.records || []).map(row =>
-        '<tr><td>' + esc(row.monitor) + '</td><td>' + esc(row.rain_gauge || '—') + '</td><td>' + (row.diameter_mm == null ? '—' : fmt(row.diameter_mm, 0)) + '</td><td>' + esc((row.upstream || []).join(', ') || '—') + '</td></tr>'
-      ).join('');
-      html += '<div class="table-wrap"><table><thead><tr><th>Monitor</th><th>Rain gauge</th><th>Diameter mm</th><th>Upstream trace</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+  function surveyReportHtml(scope='full') {
+    const balanceOnly=scope==='balance';
+    if(balanceOnly&&!surveyFresh('balance'))return '';
+    if(!survey.association&&!survey.batch&&!survey.balance)return '';
+    let html=balanceOnly?'<h2>Independent volume-balance scope</h2><div class="note">Selected scope: flow continuity only. Complete and professional survey (including rainfall, monitor QA and Event Response) are not included. This report does not qualify those assessments.</div>':'<h2>Complete flow-survey context</h2>';
+    const week=value=>{
+      const match=String(value||'').match(/^(\d{4})-(\d{2})-(\d{2})/);
+      return match?match[3]+'/'+match[2]+'/'+match[1]:String(value||'—');
+    };
+    const number=(value,digits)=>value==null?'—':fmt(value,digits);
+    const balance=balanceOnly?survey.balance:survey.balance||survey.batch?.volume_balance;
+    if(balance?.rows?.length){
+      html+='<style>.survey-report-balance-table{table-layout:fixed;width:100%;min-width:0}.survey-report-balance-table th,.survey-report-balance-table td{overflow-wrap:normal;word-break:normal}.survey-report-balance-table :is(th,td):nth-child(4),.survey-report-balance-table :is(th,td):nth-child(5),.survey-report-balance-table td:nth-child(6){white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}.survey-report-balance-table th small{display:block;white-space:normal}.survey-report-balance-table td:last-child{overflow-wrap:break-word}.survey-report-diagnostics{table-layout:fixed;min-width:0}.survey-report-diagnostics td{overflow-wrap:break-word}@media print{.survey-report-balance-table th,.survey-report-balance-table td{font-size:10px;padding:5px 6px}.survey-report-balance-table td small{font-size:9px}}</style>';
+      html+='<h3>Flow continuity / volume balance</h3><div class="note">'+esc(balance.caveat||'')+'</div>';
+      const widths=balanceOnly?[12,9,11,11,11,7,10,29]:[11,9,10,11,11,6,7,9,26];
+      const columns='<colgroup>'+widths.map(width=>'<col style="width:'+width+'%">').join('')+'</colgroup>';
+      const rows=balance.rows.map(row=>{
+        const support=row.common_valid_seconds==null?'Common support unavailable.':
+          'Common support '+fmt(row.common_valid_seconds,0)+' / '+fmt(row.requested_seconds,0)+' requested s; '+fmt(row.eligible_retained_seconds,0)+' eligible retained s. '+balanceSupportSuffix(row);
+        return '<tr><td>'+esc(week(row.week_ending))+'</td><td>'+esc(row.downstream_monitor)+'</td><td>'+esc((row.upstream_monitors||[]).join(', '))+'</td><td>'+
+          number(row.downstream_volume_m3,1)+'</td><td>'+number(row.upstream_sum_m3,1)+'</td><td>'+number(row.balance_ratio,3)+'</td>'+
+          (balanceOnly?'':'<td>'+esc(row.legacy_fsat_status||'NA')+'</td>')+'<td>'+esc(row.rag||'Grey')+'</td><td>'+esc(row.rag_reason||'')+'<small>'+esc(support)+'</small></td></tr>';
+      }).join('');
+      html+='<div class="table-wrap"><table class="survey-report-balance-table">'+columns+'<thead><tr><th>Week ending</th><th>Downstream</th><th>Upstream</th><th>Downstream<small>m³</small></th><th>Upstream<small>m³</small></th><th>Ratio</th>'+
+        (balanceOnly?'':'<th>Legacy</th>')+'<th>Calculated RAG</th><th>Common-support basis</th></tr></thead><tbody>'+rows+'</tbody></table></div>';
+      if(!balanceOnly){
+        const diagnostics=balance.rows.map(row=>'<tr><td>'+esc(week(row.week_ending))+'</td><td>'+esc((row.upstream_monitors||[]).join(' + ')+' → '+row.downstream_monitor)+'</td><td>'+esc(row.likely_source||'—')+'</td><td>'+esc((row.qa_evidence||[]).map(x=>x.monitor+' '+x.rag).join('; ')||'—')+'</td><td>'+esc(balanceRecommendation(row))+'</td></tr>').join('');
+        html+='<h3>Balance diagnostics and recommendations</h3><div class="table-wrap"><table class="survey-report-diagnostics"><colgroup><col style="width:12%"><col style="width:19%"><col style="width:19%"><col style="width:20%"><col style="width:30%"></colgroup><thead><tr><th>Week ending</th><th>Network path</th><th>First check</th><th>QA evidence</th><th>Recommendation</th></tr></thead><tbody>'+diagnostics+'</tbody></table></div>';
+      }
     }
-    const balance = survey.balance || survey.batch && survey.batch.volume_balance;
-    if (balance && (balance.rows || []).length) {
-      html += '<h3>Flow continuity / volume balance</h3><div class="note">' + esc(balance.caveat || '') + '</div>';
-      const rows = balance.rows.map(row =>
-        '<tr><td>' + esc(row.week_ending || '—') + '</td><td>' + esc(row.downstream_monitor) + '</td><td>' + esc((row.upstream_monitors || []).join(', ')) + '</td><td>' + (row.downstream_volume_m3 == null ? '—' : fmt(row.downstream_volume_m3, 1)) + '</td><td>' + (row.upstream_sum_m3 == null ? '—' : fmt(row.upstream_sum_m3, 1)) + '</td><td>' + (row.balance_ratio == null ? '—' : fmt(row.balance_ratio, 3)) + '</td><td>' + esc(row.legacy_fsat_status || 'NA') + '</td><td>' + esc(row.rag || 'Grey') + '</td><td>' + esc(row.likely_source || '—') + '</td><td>' + esc((row.qa_evidence || []).map(x => x.monitor + ' ' + x.rag).join('; ') || '—') + '</td><td>' + esc(balanceRecommendation(row)) + (row.common_valid_seconds == null ? '' : '<small>Common valid support ' + fmt(row.common_valid_seconds,0) + ' / ' + fmt(row.requested_seconds,0) + ' requested s; ' + fmt(row.eligible_retained_seconds,0) + ' eligible retained s. ' + balanceSupportSuffix(row) + '</small>') + '</td></tr>'
-      ).join('');
-      html += '<div class="table-wrap"><table><thead><tr><th>Week</th><th>Downstream</th><th>Upstream</th><th>Downstream m³</th><th>Upstream m³</th><th>Ratio</th><th>Legacy</th><th>RAG</th><th>First check</th><th>QA evidence</th><th>Recommendation</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+    const reviewHtml=window.__ICM_WORKBENCH__.workflow26ReportHtml?.(scope)||'';
+    html+=reviewHtml;
+    if(survey.association){
+      html+='<h3>Applied association workbook</h3><div class="note"><strong>Association precedence.</strong> The association workbook is authoritative over inferred FDV/source metadata. Source: '+esc(survey.associationSource?.name||'workspace snapshot')+'.</div>';
+      const rows=(survey.association.records||[]).map(row=>'<tr><td>'+esc(row.monitor)+'</td>'+(balanceOnly?'':'<td>'+esc(row.rain_gauge||'—')+'</td>')+'<td>'+number(row.diameter_mm,0)+'</td><td>'+esc((row.upstream||[]).join(', ')||'—')+'</td></tr>').join('');
+      html+='<div class="table-wrap"><table><thead><tr><th>Monitor</th>'+(balanceOnly?'':'<th>Rain gauge</th>')+'<th>Diameter mm</th><th>Upstream trace</th></tr></thead><tbody>'+rows+'</tbody></table></div>';
     }
-    const reviewHtml = window.__ICM_WORKBENCH__.workflow26ReportHtml?.() || '';
-    return html + reviewHtml;
+    return html;
   }
 
   function addCollapseControl(container, header, label='section') {
@@ -935,41 +1065,18 @@
       return value;
     };
 
-    const coreApplyWorkspace = applyWorkspace;
-    applyWorkspace = async function(value) {
-      const saved = value && value.survey;
-      const status = document.getElementById('workspaceStatus');
-      if (status) {
-        status.setAttribute('aria-busy', 'true');
-        status.textContent = 'Restoring workspace… relinking sources, mappings, graph and survey context.';
-      }
-      try {
-        const restored = await coreApplyWorkspace(value);
-        if (saved && saved.association) {
-          survey.association = saved.association;
-          survey.associationSource = saved.association_source || null;
-          if (document.getElementById('surveyBalanceTolerance')) document.getElementById('surveyBalanceTolerance').value = saved.balance_tolerance_percent == null ? 10 : saved.balance_tolerance_percent;
-          if (document.getElementById('surveyPopulation')) document.getElementById('surveyPopulation').value = saved.population_above_50k === false ? 'under50' : 'over50';
-          if (document.getElementById('surveyApplyFaultCutoff')) document.getElementById('surveyApplyFaultCutoff').checked = Boolean(saved.apply_fault_cutoff);
-          survey.rainConfirmations = saved.rain_confirmations && typeof saved.rain_confirmations === 'object'
-            ? JSON.parse(JSON.stringify(saved.rain_confirmations))
-            : {};
-          await refreshAssociationConflicts();
-          renderAssociation();
-        }
-        if (status) {
-          const matched=Number(restored&&restored.matched||0),expected=Number(restored&&restored.expected||0);
-          status.textContent=matched<expected
-            ?'Workspace loaded with unresolved sources. '+matched+'/'+expected+' source fingerprint(s) matched. Reattach missing or changed files in Data / Time Series; derived results remain Not run or Stale until dependencies are verified and recalculated.'
-            :'Workspace loaded. '+matched+'/'+expected+' source fingerprint(s) matched the current pool; derived calculations must be rerun before report export.';
-        }
-        renderReportPreflight();
-        return restored;
-      } finally {
-        if (status) status.removeAttribute('aria-busy');
-      }
-    };
   }
+
+  window.__ICM_WORKBENCH__.installSurveyWorkspace=staged=>{
+    Object.assign(survey,{association:staged.association,associationSource:staged.associationSource,
+      rainConfirmations:staged.rainConfirmations,batch:null,balance:null,associationError:null});
+    if(document.getElementById('surveyBalanceTolerance'))document.getElementById('surveyBalanceTolerance').value=staged.balanceTolerance;
+    if(document.getElementById('surveyPopulation'))document.getElementById('surveyPopulation').value=staged.populationAbove50k?'over50':'under50';
+    if(document.getElementById('surveyApplyFaultCutoff'))document.getElementById('surveyApplyFaultCutoff').checked=staged.applyFaultCutoff;
+    invalidateSurveyResults('Workspace restored. Recalculate from the reattached sources.');
+    renderAssociation();
+    renderReportPreflight();
+  };
 
   function resultReadiness(payload,defaultReason='Dependencies match the current analytical state.') {
     const found=new Map(),seen=new Set();
@@ -1020,14 +1127,42 @@
     return resultReadiness(result,kind+' dependencies match the current workspace.');
   }
 
+  function reportPhysicalComparisonBasis(scope){
+    const selected=scope||reportComparisonScope();
+    const observed=mappingObject(state.mapping.observed);
+    return (selected?.results||[]).map(entry=>({
+      model:workspaceSeries(sourceKey(entry.model.id,entry.model.col)),
+      basis:comparisonPhysicalBasis(observed,entry.model)
+    }));
+  }
+  function applyPhysicalReadiness(readiness,entries){
+    if(!entries.length||!['current','partial'].includes(readiness.state))return readiness;
+    const reasons=entries.flatMap(item=>item.basis.reasons.map(reason=>(item.model?.display_name||item.label||'Selected pair')+' · '+reason));
+    if(reasons.length)return {state:'partial',label:readiness.state==='current'?'Unreviewed':readiness.label,
+      reason:[readiness.state==='partial'?readiness.reason:null,...new Set(reasons)].filter(Boolean).join(' ')};
+    const reviews=entries.flatMap(item=>[item.basis.site.review,item.basis.trigger.review].filter(Boolean));
+    return {...readiness,reason:readiness.reason+(reviews.length?' Engineer-declared physical basis · '+[...new Set(reviews.map(record=>new Date(record.reviewed_at).toLocaleDateString('en-GB')))].join(', ')+'.':'')};
+  }
+  function currentSpillPhysicalBasis(){
+    if(!state.spillSnapshot?.results?.observed||!state.spillSnapshot?.results?.model||
+        state.spillSnapshot.signature!==spillInputSignature())return null;
+    const observed=mappingObject(findSeriesFromWorkspace(thresholdWorkspaceSeries('observed')));
+    const model=mappingObject($('spillModelSelect')?.value);
+    return {label:'Spill pair',basis:comparisonPhysicalBasis(observed,model,{purpose:'spill',offsetMinutes:0,
+      thresholds:spillReadinessThresholds(observed,model)})};
+  }
   function reportReadinessRows(options,scope) {
     // Use the same canonical source keys for live preflight and the export.
     // An explicitly captured null audit must remain null while plots render.
-    const comparisonInputs=(scope||reportComparisonScope()).audit;
-    const comparison=comparisonInputs&&!comparisonInputs.results.length?
+    const balanceOnly=options.survey_scope==='balance';
+    const comparisonInputs=options.include_comparison?(scope||reportComparisonScope()).audit:state.comparisonSnapshot;
+    let comparison=comparisonInputs&&!comparisonInputs.results?.length?
       {state:'not-run',label:'No scenario',reason:'Select a mapped model scenario in Report options to include its diagnostics.'}:
       readinessState(comparisonInputs);
-    const spill = readinessState(state.spillSnapshot,spillInputSignature);
+    if(options.include_comparison&&comparisonInputs)comparison=applyPhysicalReadiness(comparison,reportPhysicalComparisonBasis(scope));
+    let spill = readinessState(state.spillSnapshot,spillInputSignature);
+    const spillPhysical=currentSpillPhysicalBasis();
+    if(spillPhysical)spill=applyPhysicalReadiness(spill,[spillPhysical]);
     const professional = freshSurveyReadiness(
       window.__ICM_WORKBENCH__.lastProfessionalSurvey,
       Boolean(window.__ICM_WORKBENCH__.professionalSurveyFresh?.()),
@@ -1052,8 +1187,8 @@
       ['comparison','Comparison',comparison,options.include_comparison,'graphs','overview'],
       ['spill','Spill / EDM',spill,options.include_spills_storage,'spills','assessment'],
       ['storage','Storage Assessment',storage,options.include_spills_storage,'spills','storage'],
-      ['professional-survey','Professional survey',professional,options.include_survey,'survey','fdv-check'],
-      ['complete-survey','Complete survey',complete,options.include_survey,'survey','monthly-review'],
+      ['professional-survey','Professional survey',professional,options.include_survey&&!balanceOnly,'survey','fdv-check'],
+      ['complete-survey','Complete survey',complete,options.include_survey&&!balanceOnly,'survey','monthly-review'],
       ['volume-balance','Volume balance',balance,options.include_survey,'survey','volume-balance'],
       ['rating','Rating / fitted relationship',rating,options.include_comparison,'graphs','rating'],
       ['survey-association','Survey association',association,options.include_survey,'survey','fdv-check'],
@@ -1086,6 +1221,27 @@
     document.addEventListener('change',event=>{
       if(event.target.closest('#pwReportOptions'))renderReportPreflight();
     });
+    window.__ICM_WORKBENCH__.reportEvidenceQualification=(options,scope)=>{
+      const items=reportReadinessRows(options,scope).filter(row=>row[3]);
+      const reasons=items.filter(([,label,status])=>['partial','blocked','stale','error'].includes(status.state))
+        .map(([,label,status])=>label+' · '+status.label+': '+status.reason);
+      // Unrun optional diagnostics do not invalidate independently current
+      // evidence; a selected family without any calculated result is draft.
+      for(const keys of [['comparison','rating'],['spill','storage']]){
+        const group=items.filter(([key])=>keys.includes(key));
+        if(group.length&&group.every(([,label,status])=>status.state==='not-run'))
+          reasons.push(group.map(([,label])=>label).join(' / ')+' selected without calculated evidence.');
+      }
+      let surveyQualification=null;
+      if(options.include_survey){
+        surveyQualification=window.__ICM_WORKBENCH__.surveyReportQualification?.(options.survey_scope||'full');
+        if(!surveyQualification||surveyQualification.status!=='qualified')
+          reasons.push(...(surveyQualification?.reasons||['Survey review qualification is unavailable.']));
+      }
+      return {status:reasons.length?'DRAFT / UNREVIEWED':'CURRENT EVIDENCE',reasons:[...new Set(reasons)],survey:surveyQualification,
+        physical_bases:{comparison:options.include_comparison?reportPhysicalComparisonBasis(scope):[],spill:options.include_spills_storage?currentSpillPhysicalBasis():null},
+        readiness:items.map(([key,label,status])=>({key,label,...status}))};
+    };
     window.__ICM_WORKBENCH__.reportReadinessSummary=(options,scope)=>{
       const items=reportReadinessRows(options,scope).filter(row=>row[3]);
       return items.length?'<h2>Evidence readiness</h2><dl>'+items.map(([,label,status])=>
@@ -1100,7 +1256,15 @@
   }
 
   function wireSurveyReport() {
-    window.__ICM_WORKBENCH__.reportSurveyContents=()=>survey.association||survey.batch||survey.balance?surveyReportHtml():'';
+    window.__ICM_WORKBENCH__.reportSurveyContents=(scope='full')=>survey.association||survey.batch||survey.balance?surveyReportHtml(scope):'';
+    window.__ICM_WORKBENCH__.reportBalanceAudit=()=>{
+      const balance=survey.balance;if(!balance||!surveyFresh('balance'))return null;
+      const rows=(balance.rows||[]).map(row=>{
+        const {qa_evidence,likely_source,recommendation,...raw}=row;
+        return raw;
+      });
+      return {method:balance.method,period:balance.period,caveat:balance.caveat,rows};
+    };
   }
 
   simplifyNavigation();

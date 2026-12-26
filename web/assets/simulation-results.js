@@ -152,7 +152,7 @@ function mount() {
       <p><label><input type="checkbox" name="unitRow"> The next record contains units</label></p>
       <p><label><input type="checkbox" name="clockConfirmed" required> The file contains instantaneous samples on the confirmed project clock</label></p>
       <div class="table-wrap"><table id="hbResultMappings"><caption>Asset column mappings</caption><thead><tr><th scope="col">CSV column number</th><th scope="col">Node or upstream ID</th><th scope="col">Link suffix</th><th scope="col">Action</th></tr></thead><tbody></tbody></table></div>
-      <div class="actions"><button type="button" id="hbAddResultMapping">Add mapped column</button><button type="submit" class="primary">Index simulation results</button><button type="button" id="hbExportResultMapping">Download CSV mapping</button><button type="button" id="hbCancelResult" hidden>Cancel import</button></div>
+      <div class="actions"><button type="button" id="hbAddResultMapping">Add mapped column</button><button type="submit" class="primary">Index simulation results</button><button type="button" id="hbExportResultMapping" title="CSV-column mapping configuration for the portable-results tool; no results data">Download mapping JSON</button><button type="button" id="hbCancelResult" hidden>Cancel import</button></div>
       <details id="hbResultPortable"><summary>Portable results package</summary>
         <p>Reopen a Hydra Bench package with its reviewed typed mappings, project clock and units. Check the declared model revision before indexing.</p>
         <label>Local results package<input type="file" name="portable" accept=".hbresults,application/octet-stream"></label>
@@ -210,7 +210,8 @@ function mount() {
     capacityRemove=$("hbCapacityRemove"),capacityProgress=$("hbCapacityProgress"),capacityPreview=$("hbCapacityPreview");
   const datasets=new Map(), mappings=[];
   let fileGeneration=0, packageGeneration=0, reviewedPackage=null, displayGeneration=0, envelopeGeneration=0, currentImport=null,
-    playback=null, playbackGeneration=0, serial=0,preferredSource="",capacityGeneration=0,reviewedCapacity=null;
+    playback=null, playbackGeneration=0, serial=0,preferredSource="",capacityGeneration=0,reviewedCapacity=null,
+    pendingDisplay=null,displayedFrame=null;
   const client=workerClient(()=>{datasets.clear();refreshSources();announceSources();review.textContent="The simulation worker stopped. Reimport the source to resume.";});
   session=Object.freeze({
     sources:()=>Array.from(datasets.values()),
@@ -395,7 +396,22 @@ function mount() {
       datasets.set(updated.sourceId,updated);announceSources();updateCapacitySource(selection().dataset);
     }catch(error){capacityStatus.textContent=error.message;}
   };
-  function stop(announce=false) {if(announce)$("hbResultSampleAnnouncement").textContent="Paused. "+(time.getAttribute("aria-valuetext")||"");++playbackGeneration;if (playback!==null) clearTimeout(playback);playback=null;play.textContent="Play";play.setAttribute("aria-pressed","false");}
+  function frameMatches(frame,dataset,column,index){
+    return Boolean(frame&&dataset&&column&&frame.sourceId===dataset.sourceId&&frame.seriesKey===column.series&&frame.index===index);
+  }
+  function stop(announce=false) {
+    ++playbackGeneration;if (playback!==null) clearTimeout(playback);playback=null;play.textContent="Play";play.setAttribute("aria-pressed","false");
+    if(!announce){if(pendingDisplay)pendingDisplay.pause=false;return;}
+    const live=$("hbResultSampleAnnouncement"),{dataset,column}=selection(),index=time.valueAsNumber;
+    // The slider moves before a worker frame is returned. A Pause must not
+    // announce the preceding rendered frame as though it were this selection.
+    if(frameMatches(displayedFrame,dataset,column,index)){
+      live.textContent="Paused. "+displayedFrame.accessible;return;
+    }
+    live.textContent="Paused. Loading selected sample.";
+    if(frameMatches(pendingDisplay,dataset,column,index))pendingDisplay.pause=true;
+    else void updateFrame("pause");
+  }
   function refreshSources() {
     const filtered=eventSources(eventFilter,Array.from(datasets.values()));
     source.replaceChildren(option("Select a results source",""),...sourceOptions(filtered));
@@ -403,7 +419,7 @@ function mount() {
     updateSource();
   }
   function updateSource() {
-    stop();review.textContent="";sample.textContent="";time.removeAttribute("aria-valuetext");$("hbResultSampleAnnouncement").textContent="";envelope.textContent="";displayGeneration++;envelopeGeneration++;
+    stop();pendingDisplay=null;displayedFrame=null;review.textContent="";sample.textContent="";time.removeAttribute("aria-valuetext");$("hbResultSampleAnnouncement").textContent="";envelope.textContent="";displayGeneration++;envelopeGeneration++;
     const {dataset}=selection();
     updateCapacitySource(dataset);
     transport.hidden=!dataset;series.replaceChildren();
@@ -423,6 +439,8 @@ function mount() {
   async function updateFrame(announce=false) {
     const {dataset,column}=selection();if (!dataset||!column) return;
     const generation=++displayGeneration,index=time.valueAsNumber;
+    const request={generation,index,sourceId:dataset.sourceId,seriesKey:column.series,pause:announce==="pause"};
+    pendingDisplay=request;
     back.disabled=index<=Number(time.min);step.disabled=index>=Number(time.max);play.disabled=time.min===time.max;
     try {
       const result=await client.request("frame",{sourceId:dataset.sourceId,index,keys:[column.series]}).result;
@@ -430,8 +448,15 @@ function mount() {
       sample.textContent=`${formatTime(result.time)} (project clock) · ${formatValue(result.values[0])} ${column.unit}${column.datum?" · "+column.datum:""}`;
       const accessible=series.selectedOptions[0].textContent+" · "+sample.textContent;
       time.setAttribute("aria-valuetext",accessible);
-      if(announce)$("hbResultSampleAnnouncement").textContent=accessible;
-    } catch(error) {if(generation===displayGeneration) review.textContent=error.message;}
+      displayedFrame={sourceId:dataset.sourceId,seriesKey:column.series,index,accessible};
+      if(request.pause)$("hbResultSampleAnnouncement").textContent="Paused. "+accessible;
+      else if(announce===true)$("hbResultSampleAnnouncement").textContent=accessible;
+    } catch(error) {
+      if(generation===displayGeneration){
+        review.textContent=error.message;
+        if(request.pause)$("hbResultSampleAnnouncement").textContent="Paused. Selected sample unavailable.";
+      }
+    } finally{if(pendingDisplay===request)pendingDisplay=null;}
   }
   async function updateSeries() {
     const {dataset,column}=selection();if (!dataset||!column) return;
@@ -454,6 +479,7 @@ function mount() {
   }
   play.onclick=()=>{
     if (playback!==null){stop(true);return;}
+    if(pendingDisplay)pendingDisplay.pause=false;
     if (time.value===time.max){time.value=time.min;void updateFrame();}
     play.textContent="Pause";play.setAttribute("aria-pressed","true");playback=schedule(++playbackGeneration);
   };
@@ -471,8 +497,11 @@ function mount() {
     const {dataset}=selection();if(!dataset)return;
     exportPackage.disabled=true;review.textContent="Preparing the portable package locally…";
     try{
+      const workspaceGeneration=await beginWorkspacePublication();
       const blob=await client.request("export-package",{sourceId:dataset.sourceId}).result;
-      downloadBlob("hydra-simulation-results.hbresults",blob);
+      await publishWorkspaceBlob(workspaceGeneration,"hydra-simulation-results.hbresults",blob,undefined,()=>{
+        if(selection().dataset!==dataset)throw Error("Selected results source changed before download.");
+      });
       if(selection().dataset===dataset)review.textContent="Portable results package downloaded.";
     }catch(error){review.textContent=error.message;}
     finally{exportPackage.disabled=false;}

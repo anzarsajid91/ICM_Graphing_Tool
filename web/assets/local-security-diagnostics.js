@@ -3,32 +3,11 @@
 (() => {
 "use strict";
 
-const SAVED_WORKSPACES='icm-workbench-named', RECOVERY_PREFIX='icm-workbench-named-corrupt-';
-const SCHEMATIC='hydra-network-schematic-v1';
 const SESSION_KEYS=['icm-pw-recent-pages-v1','icm-pw-route-scroll','icm-pw-focus-canvas','icm-pw-rail-collapsed'];
 const node=(tag,text)=>{const result=document.createElement(tag);if(text!==undefined)result.textContent=text;return result;};
 const showBytes=value=>new Intl.NumberFormat(undefined,{maximumFractionDigits:1}).format(value/1024)+' KiB';
 const countLabel=(count,singular,plural=singular+'s')=>count+' '+(count===1?singular:plural);
 let open;
-
-function workspaceKeys(storage){
-  return Array.from({length:storage.length},(_,i)=>storage.key(i)).filter(key=>key===SAVED_WORKSPACES||key?.startsWith(RECOVERY_PREFIX));
-}
-const textBytes=value=>new TextEncoder().encode(value||'').byteLength;
-
-function savedInventory(){
-  try{
-    const storage=window.localStorage,keys=workspaceKeys(storage),raw=storage.getItem(SAVED_WORKSPACES);
-    let count=0;
-    if(raw){
-      try{const record=JSON.parse(raw);count=record&&typeof record==='object'&&!Array.isArray(record)?Object.keys(record).length:null;}
-      catch{count=null;}
-    }
-    const copies=keys.filter(key=>key!==SAVED_WORKSPACES).length;
-    const bytes=keys.reduce((total,key)=>total+textBytes(storage.getItem(key)),0);
-    return {count,copies,bytes,schematic:storage.getItem(SCHEMATIC),hasCopies:keys.length>0};
-  }catch{return null;}
-}
 
 function mount(navigate){
   const dialog=node('dialog');dialog.id='hbLocalSecurity';dialog.setAttribute('aria-labelledby','hbLocalSecurityTitle');
@@ -47,35 +26,46 @@ function mount(navigate){
   document.body.append(dialog);
   const $=id=>dialog.querySelector('#'+id),body=$('hbLocalSecurityRows'),capabilities=$('hbLocalSecurityCapabilities');
   const action=$('hbLocalSecurityAction'),remove=$('hbLocalSecurityRemove');
-  let generation=0;
+  let generation=0, inventoryGeneration=0, selected=null, removing=false;
 
-  function inventory(){
+  async function inventory(){
+    const id=++inventoryGeneration;
     const files=[...state.files.values()],ready=files.filter(file=>file.status==='ready');
-    const results=window.HydraResultsWorkspace?.session?.sources()||[],saved=savedInventory();
+    const results=window.HydraResultsWorkspace?.session?.sources()||[];
     const readyBytes=ready.reduce((sum,item)=>sum+(Number.isFinite(item.file?.size)?item.file.size:0),0);
     const indexBytes=results.reduce((sum,result)=>sum+(Number.isFinite(result.allocationBytes)?result.allocationBytes:0),0);
-    let network='Unavailable',session='Unavailable';
-    if(saved){
-      network='No stored record';
-      if(saved.schematic){
-        try{
-          const record=JSON.parse(saved.schematic);
-          network=Array.isArray(record?.nodes)&&Array.isArray(record?.edges)?
-            `${record.nodes.length} nodes, ${record.edges.length} links · ${showBytes(textBytes(saved.schematic))} encoded text`:'Unreadable record';
-        }catch{network='Unreadable record';}
-      }
-    }
-    try{session=countLabel(SESSION_KEYS.filter(key=>window.sessionStorage.getItem(key)!==null).length,'navigation entry','navigation entries');}catch{}
+    let navigation='Unavailable';
+    try{navigation=countLabel(SESSION_KEYS.filter(key=>window.sessionStorage.getItem(key)!==null).length,'navigation entry','navigation entries');}catch{}
+    remove.disabled=true;
+    let saved;
+    try{saved=await window.HBWorkspaceSession?.inspectStorage();}
+    catch{}
+    if(id!==inventoryGeneration||!dialog.open)return;
+    selected=saved?.state==='saved'&&saved.named>0?saved.generation:null;
+    const known=Number.isSafeInteger(saved?.generation);
+    const description=saved?.state==='saved'?
+      'Generation '+saved.generation+' · Configuration only. Source files are held in the tab.':
+      saved?.state==='superseded'?'Generation '+saved.generation+' saved · This tab is viewing generation '+saved.viewing+'. Reload before making changes.':
+      saved?.state==='session'?'Session only · No workspace generation saved.':
+      'Storage recovery required. Check browser storage access and reload the workspace.';
+    const network=known&&saved.network?countLabel(saved.network.nodes,'node')+', '+countLabel(saved.network.links,'link'):
+      known||saved?.state==='session'?'No stored schematic':'Unavailable';
+    const legacy=Number.isSafeInteger(saved?.legacy)?
+      countLabel(saved.legacy,'entry','entries')+' · Migration or recovery input only.'+(saved.migrated?' Current generation came from legacy storage.':''):
+      'Presence could not be verified.';
     const rows=[['Ready source files',`${ready.length} ready / ${files.length} total · ${showBytes(readyBytes)} selected file size`,'Current tab'],
       ['Indexed simulation results',`${countLabel(results.length,'source')} · ${showBytes(indexBytes)} typed sample allocation`,'Current tab worker'],
-      ['Named workspace copies',saved?`${saved.count??'Unreadable count'} saved · ${countLabel(saved.copies,'recovery record')} · ${showBytes(saved.bytes)} encoded text`:'Unavailable','Browser local storage'],
-      ['Schematic autosave',network,'Browser local storage'],['Navigation state',session,'Tab session storage']];
+      ['Workspace storage',description,'Browser IndexedDB'],
+      ['Named workspace copies',known||saved?.state==='session'?countLabel(saved.named,'saved configuration'):'Unavailable','Browser IndexedDB'],
+      ['Active source fingerprints',known||saved?.state==='session'?countLabel(saved.fingerprints,'reference'):'Unavailable','Browser IndexedDB'],
+      ['Schematic autosave',network,'Browser IndexedDB'],['Legacy settings',legacy,'Legacy browser storage'],
+      ['Navigation state',navigation,'Tab session storage']];
     body.replaceChildren();
     for(const row of rows){const tr=body.insertRow();for(const value of row)tr.insertCell().textContent=value;}
-    remove.disabled=!saved?.hasCopies;
+    remove.disabled=removing||selected===null;
   }
   async function refresh(){
-    inventory();const id=++generation;
+    void inventory();const id=++generation;
     const available=[['Secure context',globalThis.isSecureContext===true],['Web Workers',typeof Worker==='function'],
       ['Web Crypto digest',typeof globalThis.crypto?.subtle?.digest==='function'],['Storage estimate API',typeof navigator.storage?.estimate==='function']];
     const list=node('ul');for(const [label,found] of available)list.append(node('li',label+' · '+(found?'available':'unavailable')));
@@ -94,18 +84,20 @@ function mount(navigate){
   $('hbLocalSecurityClose').onclick=()=>dialog.close();
   for(const [id,workspace,page] of [['Sources','data','time-series'],['Results','network','simulation-results'],
     ['Schematic','network','schematic'],['Saved','reports','workspace']])$('hbLocalSecurity'+id).onclick=()=>{dialog.close();navigate(workspace,page,true);};
-  remove.onclick=()=>{
-    if(!window.confirm('Remove all named Hydra Bench browser workspaces and their recovery copies? This affects saved browser copies. Export any setup you need first.'))return;
+  remove.onclick=async()=>{
+    if(removing||selected===null)return;
+    const target=selected;
+    if(!window.confirm('Remove all named Hydra Bench workspace copies from generation '+target+'? Export any setup you need first.'))return;
+    removing=true;remove.disabled=true;
     try{
-      const storage=window.localStorage,keys=workspaceKeys(storage);
-      for(const key of keys)storage.removeItem(key);
-      renderNamedWorkspaces();
-      action.textContent='Removed the named workspace and recovery copies. The current tab’s sources and schematic remain available.';
-    }catch{action.textContent='The browser restricted removal. Review the refreshed inventory.';}
-    void refresh();
+      await window.HBWorkspaceSession.removeNamedCopies(target);
+      action.textContent='Removed the named workspace copies. The active configuration and legacy migration inputs are retained.';
+    }catch{
+      action.textContent='Could not verify removal. Refresh diagnostics, then reload if the workspace changed in another tab.';
+    }finally{removing=false;void inventory();}
   };
-  window.addEventListener('icm:source-pool-changed',()=>{if(dialog.open)inventory();});
-  window.addEventListener('icm:simulation-sources-changed',()=>{if(dialog.open)inventory();});
+  for(const event of ['icm:source-pool-changed','icm:simulation-sources-changed','icm:workspace-authority-changed'])
+    window.addEventListener(event,()=>{if(dialog.open)void inventory();});
   window.addEventListener('icm:route-changed',({detail})=>{if(detail.page!=='security'&&dialog.open)dialog.close();});
   return ()=>{action.textContent='';if(!dialog.open)dialog.showModal();void refresh();};
 }

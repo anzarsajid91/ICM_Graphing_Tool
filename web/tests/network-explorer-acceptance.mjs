@@ -33,9 +33,8 @@ export async function verifyNetworkExplorer(page, browserName, record) {
       "hw_pump,B,C,P,automatic",
     ].join("\n");
   const selectFile = async ({ name, mimeType, buffer }) => {
-    await page.getByText("Save / Export / Load", { exact: true }).click();
     const opened = page.waitForEvent("filechooser");
-    await page.locator("#nsLoad").click();
+    await page.locator("#nsStartImport").click();
     await (await opened).setFiles({ name, mimeType, buffer });
   };
   const importNetwork = async (text) => {
@@ -290,9 +289,8 @@ export async function verifyNetworkExplorer(page, browserName, record) {
     revised.nodes[0].sourceAttributes.fields.at(-1).value,
     "Revised remarks",
   );
-  await page.getByText("Save / Export / Load", { exact: true }).click();
   const download = page.waitForEvent("download");
-  await page.locator("#nsSave").click();
+  await page.locator("#nsExportNetwork").click();
   const saved = await fs.readFile(await (await download).path());
   const exported = JSON.parse(saved.toString("utf8"));
   assert.deepEqual(
@@ -313,7 +311,7 @@ export async function verifyNetworkExplorer(page, browserName, record) {
     retained,
   );
   record(
-    "nsSave",
+    "nsExportNetwork",
     "Reimport matching native data and round-trip a saved explorer network",
     "New source fields, compatible local properties, references and notes preserved",
   );

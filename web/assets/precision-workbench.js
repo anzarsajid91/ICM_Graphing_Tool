@@ -7,6 +7,7 @@ const qsa=(sel,root=document)=>[...root.querySelectorAll(sel)];
 const optionalComponents=Object.freeze({
   calculations:{asset:'hydraulic-design.js',mount:()=>window.HydraDesignCalculations.mount(navigate)},
   simulation:{asset:'simulation-results.js',mount:()=>window.HydraResultsWorkspace.mount()},
+  coordinates:{asset:'coordinate-conversion.js',mount:()=>window.HydraCoordinateConversion.mount()},
   diagnostics:{asset:'series-quality.js',mount:()=>{}},
   monitorCompare:{asset:'monitor-comparison.js',mount:()=>{}},
   spillInquiry:{asset:'spill-inquiry.js',mount:()=>{}},
@@ -98,7 +99,8 @@ const ROUTES={
     icon:'network',
     pages:{
       schematic:{label:'Schematic',title:'Network schematic',description:'Arrange a site overview and review individual asset spill evidence across years and scenarios.',root:()=>$('tab-spill-network')},
-      'simulation-results':{label:'Simulation results',title:'Simulation results',description:'Index mapped ICM results and inspect exact project-clock samples and independent extrema.',component:'simulation',root:()=>optionalPanel('tab-simulation-results')}
+      'simulation-results':{label:'Simulation results',title:'Simulation results',description:'Index mapped ICM results and inspect exact project-clock samples and independent extrema.',component:'simulation',root:()=>optionalPanel('tab-simulation-results')},
+      'coordinate-conversion':{label:'Coordinate conversion',title:'Coordinate conversion',description:'Convert coordinate pairs between supported systems locally without changing the network.',component:'coordinates',root:()=>optionalPanel('tab-coordinate-conversion')}
     }
   },
   survey:{
@@ -524,7 +526,10 @@ function mountReportLayout(options){
     const row=document.createElement('li'),label=document.createElement('label'),input=document.createElement('input');
     const actions=makeActionGroup('pw-report-section-moves');
     input.type='checkbox';input.id=id;input.checked=presets.general.includes(key);
-    input.onchange=()=>{template.value='';};
+    input.onchange=()=>{
+      input.dataset.reportOmitted=String(!input.checked);
+      template.value='';
+    };
     label.append(input,document.createTextNode(caption));row.dataset.reportSection=key;row.append(label,actions);
     for(const [offset,arrow,phrase] of [[-1,'↑',' earlier'],[1,'↓',' later']]){
       const button=document.createElement('button');button.type='button';button.textContent=arrow;
@@ -552,19 +557,30 @@ function mountReportLayout(options){
   list.after(profileHint,forget);
   const emptyHint=profileHint.textContent;
   window.__ICM_WORKBENCH__.showReportProfile=profile=>{
-    profileHint.textContent=profile?profile.title+' · Session only':emptyHint;
+    profileHint.textContent=profile?profile.title+(profile.standaloneDiagnostic?' · Independent diagnostic · Session only':' · Session only'):emptyHint;
     forget.hidden=!profile;
     if(profile||profileInput.checked){profileInput.checked=Boolean(profile);template.value='';}
   };
+  const surveyInput=rows.get('survey').querySelector('input');
+  const surveyScope=document.createElement('select');surveyScope.id='reportSurveyScope';surveyScope.setAttribute('aria-label','Flow-survey report scope');
+  surveyScope.append(new Option('All survey evidence (complete / professional / balance)','full'),
+    new Option('Independent volume balance only','balance'));
+  const scopeLabel=document.createElement('label');scopeLabel.append('Flow-survey report scope',surveyScope);
+  const scopeHint=document.createElement('small');scopeHint.textContent='Balance-only excludes complete and professional survey results; other selected report sections remain unchanged.';
+  scopeHint.id='reportSurveyScopeHint';scopeLabel.append(scopeHint);surveyScope.setAttribute('aria-describedby',scopeHint.id);
+  list.after(scopeLabel);
+  const syncSurveyScope=()=>{scopeLabel.hidden=!surveyInput.checked;surveyScope.disabled=!surveyInput.checked;};
+  surveyInput.addEventListener('change',syncSurveyScope);surveyScope.addEventListener('change',()=>{template.value='';});
   const updateSheetChoices=mountReportSheetSelection(options,rows.get('calculations').querySelector('input'));
   template.onchange=()=>{
     const chosen=presets[template.value];
     if(!chosen)return;
     for(const [key,row] of rows)row.querySelector('input').checked=chosen.includes(key);
-    applyOrder(chosen);updateSheetChoices();announce.textContent=template.selectedOptions[0].textContent+' template applied.';
+    if(template.value==='survey')surveyScope.value='full';
+    syncSurveyScope();applyOrder(chosen);updateSheetChoices();announce.textContent=template.selectedOptions[0].textContent+' template applied.';
   };
-  window.__ICM_WORKBENCH__.restoreReportSectionOrder=order=>{template.value='';applyOrder(order);};
-  updateButtons();
+  window.__ICM_WORKBENCH__.restoreReportSectionOrder=order=>{template.value='';applyOrder(order);syncSurveyScope();};
+  syncSurveyScope();updateButtons();
 }
 function mountAssessmentPreview(actions,builder){
   const preview=document.createElement('button');preview.type='button';preview.textContent='Preview assessment report';
@@ -572,23 +588,70 @@ function mountAssessmentPreview(actions,builder){
   const controls=makeActionGroup(),close=document.createElement('button'),save=document.createElement('button');
   close.type=save.type='button';close.textContent='Close';save.textContent='Download preview';
   const frame=document.createElement('iframe');frame.title='Assessment report document';frame.setAttribute('sandbox','allow-scripts');
-  let packet=null;
+  let packet=null,preparation=null;
+  const previewStatus=document.createElement('p');previewStatus.setAttribute('role','status');
+  previewStatus.tabIndex=-1;
+  const sectionActions=makeActionGroup();
   close.onclick=()=>dialog.close();
-  save.onclick=()=>{if(packet)downloadAssessmentReport(packet);};
-  dialog.addEventListener('close',()=>{
-    packet=null;frame.remove();frame.removeAttribute('srcdoc');preview.focus();
-  });
-  preview.onclick=()=>guarded('workspaceStatus',async()=>{
-    preview.disabled=true;$('workspaceStatus').textContent='Preparing the report preview…';
+  save.onclick=async()=>{
+    const issuing=packet;
+    if(!issuing)return;
+    const ownsPreview=()=>packet===issuing&&dialog.open;
+    save.disabled=true;
     try{
-      packet=await compileAssessmentReport();
-      if(!preview.getClientRects().length){packet=null;return;}
-      frame.srcdoc=packet.html;
-      dialog.append(frame);
-      dialog.showModal();$('workspaceStatus').textContent='Report preview ready.';
-    }finally{preview.disabled=false;}
+      await downloadAssessmentReport(issuing,ownsPreview);
+      if(ownsPreview()){previewStatus.textContent='Report downloaded.';save.disabled=false;}
+    }catch(error){
+      if(ownsPreview()){
+        previewStatus.textContent=String(error?.message||error);
+        $('workspaceStatus').textContent=previewStatus.textContent;
+        packet=null;
+      }
+    }
+  };
+  dialog.addEventListener('close',()=>{
+    preparation=null;packet=null;preview.disabled=false;
+    frame.remove();frame.removeAttribute('srcdoc');preview.focus();
   });
-  controls.append(save,close);dialog.append(controls);
+  const generatePreview=()=>guarded('workspaceStatus',async()=>{
+    const owner=Symbol();
+    preparation=owner;
+    preview.disabled=true;$('workspaceStatus').textContent='Preparing the report preview…';
+    save.disabled=true;packet=null;sectionActions.replaceChildren();
+    try{
+      const candidate=await compileAssessmentReport();
+      await window.HBWorkspaceSession.publish(candidate.workspaceGeneration,()=>{
+        if(preparation!==owner||!preview.getClientRects().length)return;
+        candidate.assertCurrent();
+        packet=candidate;
+        save.disabled=false;previewStatus.textContent='Suggested filename: '+packet.filename;
+        for(const item of packet.withheld){
+          const omit=document.createElement('button');
+          omit.type='button';omit.textContent='Omit '+item.label+' and refresh';
+          omit.onclick=()=>{
+            const input=$(item.id);
+            if(!input)return;
+            input.checked=false;input.dispatchEvent(new Event('change',{bubbles:true}));
+            previewStatus.focus();
+            void generatePreview();
+          };
+          sectionActions.append(omit);
+        }
+        frame.srcdoc=packet.html;
+        if(!frame.isConnected)dialog.append(frame);
+        if(!dialog.open)dialog.showModal();
+        $('workspaceStatus').textContent='Report preview ready.';
+      });
+    }catch(error){
+      if(preparation!==owner)return;
+      if(dialog.open){frame.removeAttribute('srcdoc');previewStatus.textContent=String(error?.message||error);}
+      throw error;
+    }finally{
+      if(preparation===owner){preparation=null;preview.disabled=false;}
+    }
+  });
+  preview.onclick=generatePreview;
+  controls.append(save,close);dialog.append(controls,previewStatus,sectionActions);
   actions.prepend(preview);builder.append(dialog);
 }
 function ensureReportSurfaces(){
@@ -1216,7 +1279,7 @@ function wireVerificationOverview(){
   const available=row=>Boolean(row?.seriesKey);
   function acceptanceBasis(row){
     const support=row?.coverage;
-    return !row?.error && support?.comparison_method==='joint-support-v2' && support.comparable_quantities &&
+    return !row?.error && row?.physical_basis?.qualified===true && support?.comparison_method==='joint-support-v2' && support.comparable_quantities &&
       support.common_support_seconds>0 && support.supported_pairs>=2;
   }
   function decisionAllowed(row,choice,note,reference){
@@ -1231,16 +1294,20 @@ function wireVerificationOverview(){
     return [dependency.fingerprint,column,dependency.quantity,dependency.unit];
   }
   const evidenceKey=record=>JSON.stringify([record.signature,record.dependencies.map(dependencyKey),
-    record.scenarios.map(row=>[row.metrics,row.coverage,row.unit,row.error])]);
+    record.scenarios.map(row=>[row.metrics,row.coverage,row.unit,row.error,...(row.source_reference?.duplicate_review?[row.source_reference.duplicate_review]:[])])]);
+  const reviewKey=(record,row)=>JSON.stringify([evidenceKey(record),row?.physical_basis?.site?.review??null]);
   const scenarioKey=(record,key)=>{
     const dependency=record.dependencies.find(item=>item.seriesKey===key);
-    return dependency?JSON.stringify([record.asset.id,...dependencyKey(dependency)]):null;
+    const row=record.scenarios.find(item=>item.seriesKey===key),context=row?.source_reference?.duplicate_review;
+    // Preserve the canonical review key for existing unambiguous sources.
+    // A separately declared same-byte model receives its own persisted key.
+    return dependency?JSON.stringify([record.asset.id,...dependencyKey(dependency),...(context?[context]:[])]):null;
   };
   const active=()=>current.workspace==='graphs'&&current.page==='overview';
   function reviewFor(key){
     const review=reviews.get(scenarioKey(evidence,key));
     if(!review)return null;
-    return {...review,stale:evidence.freshness!=='current'||review.key!==evidenceKey(evidence)};
+    return {...review,stale:evidence.freshness!=='current'||review.key!==reviewKey(evidence,evidence.scenarios.find(row=>row.seriesKey===key))};
   }
   function updateFields(){
     const selected=evidence?.scenarios.find(row=>row.seriesKey===scenario.value);
@@ -1253,11 +1320,21 @@ function wireVerificationOverview(){
         (option.value==='Acceptable with caveats'&&!basis);
     }
     const decisionExplanation=!selected?'':!basis?
-      'Insufficient evidence for acceptance. Both series need confirmed comparable quantities and units, positive joint time and at least two supported paired timestamps. Point statistics remain exploratory.':
+      'Insufficient evidence for acceptance. Both series need an engineer-declared physical measurement site, comparable quantities and units, positive joint time and at least two supported paired timestamps. Point statistics remain diagnostic.':
       (selected.coverage.full_requested_support?'The full requested period has joint support. ':
       'The full requested period lacks joint support. ')+
       'For caveated acceptance, record the evidence gap or limitation in Review comments and the approved project criterion in Assumptions and evidence references.';
-    $('verificationReviewBasis').textContent=selected?[supportDescription(selected),decisionExplanation].join('. '):'';
+    const basisNotice=$('verificationReviewBasis');
+    basisNotice.textContent=selected?[supportDescription(selected),decisionExplanation].join('. '):'';
+    if(selected&&evidence.freshness==='current'&&!selected.physical_basis?.qualified){
+      const reviewSite=document.createElement('button');reviewSite.type='button';reviewSite.className='btn quiet';
+      reviewSite.textContent='Review physical site';
+      reviewSite.onclick=()=>{
+        window.__ICM_PRECISION_WORKBENCH__.navigate('data','time-series',true);
+        diagnostic.dataComparisonReadiness?.open(selected.seriesKey);
+      };
+      basisNotice.append(' ',reviewSite);
+    }
     decision.value=review&&!review.stale?review.decision:'Not reviewed';
     comments.value=review&&!review.stale?review.comments:'';
     references.value=review&&!review.stale?review.references:'';
@@ -1281,13 +1358,19 @@ function wireVerificationOverview(){
     const metric=value=>Number.isFinite(value)?Number(value.toPrecision(5)).toString():'—';
     for(const row of evidence.scenarios){
       const source=window.ICMProjectRegistry?.getSeries(row.seriesKey)?.label;
-      const label=source||'Unavailable source';
+      const mapped=mappingObject(row.seriesKey);
+      const label=mapped?.item?.nameCollision?seriesLabel(mapped.item,mapped.col):(source||'Unavailable source');
       scenario.add(new Option(label,row.seriesKey));
       const review=reviewFor(row.seriesKey);
       const values=[label,metric(row.metrics?.pairs),row.error||(row.coverage?.comparison_method==='joint-support-v2'?
         row.coverage.common_support_seconds+' / '+row.coverage.requested_seconds+' s common / requested':'Unavailable'),Number.isFinite(row.metrics?.rmse)?metric(row.metrics.rmse)+' '+(row.unit||'(unit unresolved)'):'—',metric(row.metrics?.nse),review?.stale?'Stale review':review?.decision||'Not reviewed'];
       const tr=body.insertRow();
       for(const value of values)tr.insertCell().textContent=value;
+      const site=document.createElement('small');site.style.display='block';
+      const reviewed=row.physical_basis?.site?.review;
+      site.textContent=evidence.freshness!=='current'?'Historical site basis':row.physical_basis?.qualified&&reviewed?
+        'Engineer-declared site · '+new Date(reviewed.reviewed_at).toLocaleDateString('en-GB'):'Site unreviewed · diagnostic only';
+      tr.cells[0].append(site);
     }
     if([...scenario.options].some(option=>option.value===previous))scenario.value=previous;
     else if(evidence.scenarios.some(available))scenario.value=evidence.scenarios.find(available).seriesKey;
@@ -1309,7 +1392,7 @@ function wireVerificationOverview(){
     if(decision.value==='Not reviewed'&&!comments.value.trim()&&!references.value.trim()){
       reviews.delete(scenarioKey(evidence,scenario.value));
     }else{
-      const key=scenarioKey(evidence,scenario.value),basis=evidenceKey(evidence);
+      const key=scenarioKey(evidence,scenario.value),basis=reviewKey(evidence,row);
       if((!reviews.has(key)&&reviews.size>=250)||basis.length>262144){
         status.textContent='This workspace has reached its review storage limit.';return;
       }
@@ -1339,7 +1422,7 @@ function wireVerificationOverview(){
       return record.scenarios.flatMap(row=>{
         if(selected&&!selected.has(row.seriesKey))return [];
         const review=reviews.get(scenarioKey(record,row.seriesKey));
-        if(!review||review.key!==evidenceKey(record)||!decisionAllowed(row,review.decision,review.comments,review.references))return [];
+        if(!review||review.key!==reviewKey(record,row)||!decisionAllowed(row,review.decision,review.comments,review.references))return [];
         const series=window.ICMProjectRegistry?.getSeries(row.seriesKey);
         return [{asset:record.asset.id,scenario:series?.label||row.seriesKey,decision:review.decision,
           comments:review.comments,references:review.references,period:record.period,support:supportDescription(row)}];
@@ -1348,6 +1431,7 @@ function wireVerificationOverview(){
   };
   window.addEventListener('icm:route-changed',()=>{if(active())render();});
   window.addEventListener('icm:source-pool-changed',()=>{if(active())render();});
+  window.addEventListener('icm:comparison-readiness-changed',()=>{if(active())render();});
 }
 function wireVerificationEvents(){
   const events=$('verificationEventSelect'),models=$('verificationEventModel');
@@ -1508,6 +1592,13 @@ function wirePipeCapacity(){
   function publishReport(trial){
     const {design,inputs,values}=trial;
     const method=design?'circular-darcy-colebrook-normal-depth-si-v1':'circular-darcy-colebrook-full-bore-si-v1';
+    // Capture the identity and source basis when the result is published,
+    // never when the trial table is exported later.
+    trial.identity=[['Hydra Bench version',document.querySelector('meta[name="hydra-bench-version"]')?.content||'Unavailable'],
+      ['Application revision',buildToken],['Calculation engine revision',diagnostic.workerBuildToken||'Unavailable'],
+      ['Method version',method],['Calculated at (UTC)',new Date().toISOString()]];
+    trial.sourceBasis=sourceTrial||null;
+    trial.gradientBasis=invertBasis?invertBasis.map(row=>row.slice()):null;
     const results=[['Full-bore capacity (m³/s)',capacity(trial)],['Flow status',design?values.status:values.regime]];
     const reviewInputs=[['Calculation',design?'Design-flow normal depth':'Full-bore capacity'],
       ['Internal diameter (m)',inputs.diameter_m],['Energy gradient (m/m)',inputs.gradient],
@@ -1532,9 +1623,7 @@ function wirePipeCapacity(){
     const geometry=sectionViews.cloneNode(true);geometry.removeAttribute('id');
     reportSheet.content.replaceChildren(rendered,geometry,applicability);
     reportSheet.snapshot={title:reportSheet.title,summary:reviewInputs[0][1]+' screening',inputs:reviewInputs,
-      identity:[['Hydra Bench version',document.querySelector('meta[name="hydra-bench-version"]')?.content||'Unavailable'],
-        ['Application revision',buildToken],['Calculation engine revision',diagnostic.workerBuildToken||'Unavailable'],
-        ['Method version',method],['Calculated at (UTC)',new Date().toISOString()]],
+      identity:trial.identity,
       rows:[['Reference','C. F. Colebrook (1939) and DOE Fundamentals Handbook DOE-HDBK-1012/3-92, Fluid Flow'],
         ['Equation','S = f V²/(2gDₕ); Q = A V; Re = VDₕ/ν; g = 9.80665 m/s².'],
         ['Equation','1/√f = −2 log₁₀(kₛ/(3.7Dₕ) + 2.51/(Re√f)) for turbulent flow.'],
@@ -1585,8 +1674,10 @@ function wirePipeCapacity(){
   $('pipeClearComparison').addEventListener('click',()=>{trials.length=0;showComparison();});
   $('pipeExportComparison').addEventListener('click',()=>{
     const headers=['trial','diameter_mm','gradient_m_per_m','roughness_mm','viscosity_m2_s',
-      'full_capacity_L_s','design_flow_L_s','normal_depths_mm','status'];
-    const rows=trials.map((trial,index)=>trialRow(trial,index).map(value=>Array.isArray(value)?value.join(' / '):value));
+      'full_capacity_L_s','design_flow_L_s','normal_depths_mm','status','hydra_bench_version','application_revision',
+      'calculation_engine_revision','method_version','calculated_at_utc','source_conduit_basis','invert_gradient_basis'];
+    const rows=trials.map((trial,index)=>[...trialRow(trial,index).map(value=>Array.isArray(value)?value.join(' / '):value),
+      ...trial.identity.map(([,value])=>value),trial.sourceBasis,trial.gradientBasis?JSON.stringify(trial.gradientBasis):null]);
     const csv=[headers,...rows].map(row=>row.map(ICMSafeCSV.cell).join(',')).join('\r\n');
     downloadBlob('hydrabench-pipe-comparison.csv',csv,'text/csv');
   });

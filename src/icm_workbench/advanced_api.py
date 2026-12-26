@@ -269,7 +269,7 @@ def cumulative_rainfall_series(path,column="rainfall",conversion_factor=1.0,max_
     x=frame[["timestamp",column]].copy()
     x["timestamp"]=pd.to_datetime(x["timestamp"],errors="coerce")
     x[column]=pd.to_numeric(x[column],errors="coerce")*float(conversion_factor)
-    x=x.dropna(subset=["timestamp"]).sort_values("timestamp").drop_duplicates("timestamp",keep="last").reset_index(drop=True)
+    x=x.dropna(subset=["timestamp"]).sort_values("timestamp", kind="stable").drop_duplicates("timestamp",keep="last").reset_index(drop=True)
     if x.empty:
         return json.dumps({"column":str(column),"timestamp":[],"value":[],"raw_count":0,"display_count":0,"missing_count":0,"final_total_mm":None,"complete":False,"calculation_status":"unavailable","conversion_factor":float(conversion_factor)},ensure_ascii=False)
 
@@ -588,6 +588,12 @@ def professional_flow_survey_result(
             required_canonical_unit=canonical,
         )
         out = frame[["timestamp", column]].copy().rename(columns={column: quantity})
+        out["timestamp"] = pd.to_datetime(out["timestamp"], errors="coerce")
+        out = out.dropna(subset=["timestamp"]).sort_values("timestamp", kind="stable")
+        contract = dict(contract)
+        contract["duplicate_records_discarded"] = int(out["timestamp"].duplicated(keep="last").sum())
+        contract["duplicate_record_policy"] = "last original retained record per timestamp; conflicts require source review"
+        out = out.drop_duplicates("timestamp", keep="last")
         return out, contract
 
     depth, depth_contract = _channel(
@@ -610,17 +616,17 @@ def professional_flow_survey_result(
             continue
         part = part.copy()
         part["timestamp"] = pd.to_datetime(part["timestamp"], errors="coerce")
-        part = part.dropna(subset=["timestamp"]).sort_values("timestamp")
+        part = part.dropna(subset=["timestamp"]).sort_values("timestamp", kind="stable")
         if hydraulic is None:
             hydraulic = part
         else:
-            hydraulic = hydraulic.merge(part, on="timestamp", how="outer")
+            hydraulic = hydraulic.merge(part, on="timestamp", how="outer", validate="one_to_one")
     if hydraulic is None or hydraulic.empty:
         raise ValueError(
             "Select at least one resolved SI hydraulic channel (depth, velocity or flow)."
         )
     hydraulic = (
-        hydraulic.sort_values("timestamp")
+        hydraulic.sort_values("timestamp", kind="stable")
         .drop_duplicates("timestamp", keep="last")
     )
 
@@ -709,7 +715,7 @@ def professional_flow_survey_result(
         velocity_col="velocity" if velocity is not None else None,
         flow_col="flow" if flow is not None else None,
         population_above_50k=bool(population_above_50k),
-        network_wapug_events=network.get("qualified_wapug_events") or None,
+        network_wapug_events=network.get("qualified_wapug_events") or [],
         analysis_start=analysis_start,
         analysis_end=analysis_end,
         exclusions=hydraulic_exclusions,
@@ -825,21 +831,28 @@ def _survey_channel(path, column, quantity, unit_override=None):
     return out, contract
 
 
-def _survey_hydraulic_bundle(source):
-    """Build one canonical hydraulic frame per source without repeating full-frame copies.
+def _survey_hydraulic_bundle(source, *, return_channels=False):
+    """Canonical hydraulic frame plus optional native per-channel support.
 
-    This preserves the existing dimensional contracts while avoiding three separate
-    _scaled_dimensional_frame calls and two outer merges for a normal FDV source.
+    Bind each primary column to its original timestamps before joining any
+    separately sampled channel. Outer-join NaNs indicate the absence of a
+    sample on another channel's grid, not a lost sample on its own grid.
     """
     path = source.get("path")
     if not path:
-        return None, {}
+        return (None, {}, {}) if return_channels else (None, {})
     parsed = python_bridge._load(path)
     base = parsed.frame
     if base is None or getattr(base, "empty", True) or "timestamp" not in base.columns:
-        return None, {}
-    out = pd.DataFrame({"timestamp": pd.to_datetime(base["timestamp"], errors="coerce")})
+        return (None, {}, {}) if return_channels else (None, {})
+    primary = pd.DataFrame({"timestamp": pd.to_datetime(base["timestamp"], errors="coerce")})
     contracts = {}
+    external = {}
+
+    def normalise(frame):
+        return (frame.dropna(subset=["timestamp"]).sort_values("timestamp", kind="stable")
+                .drop_duplicates("timestamp", keep="last").reset_index(drop=True))
+
     for quantity, key in (
         ("depth", "depth_col"),
         ("velocity", "velocity_col"),
@@ -850,19 +863,14 @@ def _survey_hydraulic_bundle(source):
         if not column or channel_path != path or column not in base.columns:
             if column and channel_path and channel_path != path:
                 frame, contract = _survey_channel(
-                    channel_path,
-                    column,
-                    quantity,
-                    source.get(f"{quantity}_unit_override"),
+                    channel_path, column, quantity, source.get(f"{quantity}_unit_override"),
                 )
                 if frame is not None:
-                    out = out.merge(frame, on="timestamp", how="outer")
+                    external[quantity] = normalise(frame)
                     contracts[quantity] = contract
             continue
         contract = python_bridge._series_contract(
-            path,
-            column,
-            unit_override=source.get(f"{quantity}_unit_override"),
+            path, column, unit_override=source.get(f"{quantity}_unit_override"),
         )
         allowed = {"depth", "level"} if quantity == "depth" else {quantity}
         if contract["quantity"] not in allowed:
@@ -876,17 +884,22 @@ def _survey_hydraulic_bundle(source):
                 f"Dimensional calculation withheld: resolve {column!r} to {required}. "
                 f"Current unit is {contract['original_unit'] or 'unknown'}."
             )
-        out[quantity] = pd.to_numeric(base[column], errors="coerce") * float(contract["scale_to_canonical"])
+        primary[quantity] = pd.to_numeric(base[column], errors="coerce") * float(contract["scale_to_canonical"])
         contracts[quantity] = contract
-    value_columns = [c for c in ("depth", "velocity", "flow") if c in out.columns]
-    if not value_columns:
-        return None, contracts
-    out = (
-        out.dropna(subset=["timestamp"])
-        .sort_values("timestamp")
-        .drop_duplicates("timestamp", keep="last")
-        .reset_index(drop=True)
-    )
+
+    original_columns = [c for c in ("depth", "velocity", "flow") if c in primary]
+    primary = normalise(primary)
+    out = primary if original_columns else None
+    for frame in external.values():
+        out = frame.copy() if out is None else out.merge(frame, on="timestamp", how="outer")
+    if out is None:
+        return (None, contracts, {}) if return_channels else (None, contracts)
+    out = normalise(out)
+    if return_channels:
+        # No copies or secondary support indexes for normal same-file FDV.
+        # Only split-source imports require the separate native grids.
+        channels = {**{c: primary[["timestamp", c]].copy() for c in original_columns}, **external} if external else {}
+        return out, contracts, channels
     return out, contracts
 
 
@@ -1038,7 +1051,7 @@ def survey_volume_balance_result(
     missing = []
     for source in sources:
         monitor = str(source.get("monitor") or "").strip()
-        path = source.get("path")
+        path = source.get("flow_path") or source.get("path")
         column = source.get("flow_col")
         if not monitor or not path or not column:
             if monitor:
@@ -1222,9 +1235,10 @@ def professional_survey_batch_result(
             continue
         hydraulic_started = time.perf_counter()
         try:
-            hydraulic, contracts = _survey_hydraulic_bundle(source)
+            hydraulic, contracts, native_channels = _survey_hydraulic_bundle(source, return_channels=True)
         except Exception as exc:
             hydraulic = None
+            native_channels = {}
             contracts = {"source": {"unit_status": "error", "reason": str(exc)}}
         monitor_perf["hydraulic_bundle_seconds"] = float(
             time.perf_counter() - hydraulic_started
@@ -1241,7 +1255,8 @@ def professional_survey_batch_result(
             })
             continue
         if "flow" in hydraulic.columns:
-            volume_flows[monitor] = hydraulic[["timestamp", "flow"]].copy()
+            volume_flows[monitor] = (native_channels["flow"].copy() if "flow" in native_channels
+                                     else hydraulic[["timestamp", "flow"]].copy())
 
         rg = str(assoc.get("rain_gauge") or "").strip()
         rain_spec = rain_lookup.get(_survey_name_token(rg))
@@ -1276,7 +1291,7 @@ def professional_survey_batch_result(
             velocity_col="velocity" if "velocity" in hydraulic.columns else None,
             flow_col="flow" if "flow" in hydraulic.columns else None,
             population_above_50k=bool(population_above_50k),
-            network_wapug_events=network.get("qualified_wapug_events") or None,
+            network_wapug_events=network.get("qualified_wapug_events") or [],
             analysis_start=analysis_start,
             analysis_end=analysis_end,
             exclusions=monitor_exclusions,
@@ -1319,6 +1334,8 @@ def professional_survey_batch_result(
             exclusions=monitor_exclusions,
             rain_exclusions=monitor_rain_exclusions,
             channel_exclusions=channel_exclusions,
+            native_channels=native_channels,
+            max_gap_seconds=float(max_gap_seconds),
         )
         monitor_perf["event_response_seconds"] = float(
             time.perf_counter() - event_started
@@ -1442,8 +1459,9 @@ def professional_survey_batch_result(
             "all_loaded_rainfall_used_for_network_context": False,
             "network_rainfall_membership": "authoritative association / explicitly supplied rain_sources only",
             "raw_sources_mutated": False,
+            "event_and_balance_native_channel_grids": True,
         },
-        "method": "complete-survey-fsat-v1",
+        "method": "complete-survey-fsat-v2-source-grid",
     }
     encoded = json.dumps(python_bridge._jsonable(payload), ensure_ascii=False)
     _SURVEY_BATCH_CACHE[cache_key] = encoded

@@ -41,3 +41,17 @@ def test_event_response_reports_uplift_and_lag():
     assert row['observed_uplift']>0
     assert row['modelled_uplift']>0
     assert row['peak_lag_minutes']==30.0
+
+
+def test_event_response_duplicate_timestamp_uses_same_retained_sample_as_support():
+    t=pd.date_range('2026-01-01',periods=13,freq='30min')
+    obs=pd.DataFrame({'timestamp':t,'flow':[1,1,1,1,1,2,99,3,2,1,1,1,1]})
+    obs=pd.concat([obs,pd.DataFrame({'timestamp':[t[6]],'flow':[4.]})],ignore_index=True)
+    sim=pd.DataFrame({'timestamp':t,'flow':[1,1,1,1,1,1.5,2,4,3,2,1,1,1]})
+    events=[{'event':1,'start':t[4],'end':t[6],'total_depth_mm':7.}]
+    row=event_response_summary(obs,sim,events,'flow','flow',baseline_hours=2,post_hours=2)[0]
+    assert row['calculation_status']=='complete'
+    assert row['observed_baseline']==1.
+    assert row['observed_uplift']==3.
+    assert row['peak_lag_minutes']==30.
+    assert row['uplift_error_percent']==0.

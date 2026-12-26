@@ -33,6 +33,7 @@ try{
     'Timestamp,Flow (L/s)\n2025-01-01T00:00:00,10\n2025-01-01T00:05:00,20\n'
   )});
   await page.waitForFunction(()=>window.__ICM_WORKBENCH__.stateSummary().readyFiles===1,null,{timeout:90000});
+  if(!await page.locator('#sourceAdvancedTools').evaluate(el=>el.open))await page.locator('#sourceAdvancedTools > summary').press('Enter');
   await page.click('#pwImportMonitorLocations');
   await page.setInputFiles('#nsMonitorFile',{name:'synthetic-revision-monitor-location.csv',mimeType:'text/csv',buffer:Buffer.from(
     'Column 1,Column 2\nFM-A,A\n=FM-LINK,A.1\n'

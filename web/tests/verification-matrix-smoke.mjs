@@ -48,7 +48,7 @@ try{
   await select('Observed record 2','SYNTHETIC-VERIFY-MONITOR-B');await select('Modelled scenario 2','SYNTHETIC-model-B');
   for(const [name,value] of Object.entries({gap:'60',minimum_coverage_percent:'90',peak_offset_minutes:'.5',flow_peak_error_percent:'10',
     flow_volume_error_percent:'5',flow_peak_floor_m3_s:'.0001',flow_volume_floor_m3:'.01'}))await root.locator('[name='+name+']').fill(value);
-  await root.getByRole('checkbox',{name:/Confirm each pair/}).check();
+  for(const checkbox of await root.getByRole('checkbox',{name:/Confirm pairing \d+ represents/}).all())await checkbox.check();
   const pairReadiness=pair=>confirmReviewedClock(page,{rainfall:true,target:'.hb-verification-pair:nth-child('+pair+') .comparison-readiness'});
   await pairReadiness(1);
   await pairReadiness(2);
@@ -125,8 +125,11 @@ try{
   await calibrate.click();await calibrationStatus.getByText('Confirm the appropriate rainfall source',{exact:false}).waitFor();
   await calibration.getByRole('checkbox',{name:/Reviewed the gauge/}).check();
   await calibration.locator('[name=pre_end]').fill('2025-01-01T00:02');
+  assert.equal(await calibration.locator('[name=rain_confirmed]').isChecked(),false);
+  await calibration.getByRole('checkbox',{name:/Reviewed the gauge/}).check();
   await calibrate.click();await calibrationStatus.getByText('The preceding period must end by the start',{exact:false}).waitFor();
   await calibration.locator('[name=pre_end]').fill('2025-01-01T00:01');
+  await calibration.getByRole('checkbox',{name:/Reviewed the gauge/}).check();
   await calibration.getByText('Paired depth evidence',{exact:true}).click();
   await select('Observed depth','SYNTHETIC-VERIFY-MONITOR-A');await select('Modelled depth','SYNTHETIC-model-A');
   await calibration.getByRole('checkbox',{name:/Confirmed the same site/}).check();
@@ -198,6 +201,8 @@ try{
   assert.equal(reportBaseline.records.length,24);
   const field=(record,section,key)=>record[section].find(item=>item.key===key).value;
   assert.equal(field(reportBaseline.records[0],'basis','Rainfall evidence SHA-256'),snapshot.rows[0].rainfall_provenance);
+  assert.equal(field(reportBaseline.records[0],'basis','Site review recorded'),true);
+  assert.deepEqual(JSON.parse(field(reportBaseline.records[0],'review','Site attestation')),snapshot.rows[0].site_attestation);
   assert.equal(field(reportBaseline.records[0],'basis','Common support'),120);
   assert.equal(field(reportBaseline.records[0],'review','Engineer comment'),'=SYNTHETIC-MATRIX-COMMENT');
   await open();
@@ -209,11 +214,14 @@ try{
   await revisionStatus.getByText('The selected file is not a readable verification snapshot.',{exact:true}).waitFor();
   assert.match(await tracking.locator('#hbRevisionBaseline').innerText(),/SYNTHETIC-BASELINE-REVISION.*24 saved comparisons/);
   await select('Modelled scenario 1','SYNTHETIC-model-C');
+  assert.equal(await root.locator('[name=site]').first().isChecked(),false);
+  assert.equal(await root.locator('[name=site]').last().isChecked(),true);
   await pairReadiness(1);
+  await root.locator('[name=site]').first().check();
   await tracking.getByRole('textbox',{name:'Revision name',exact:true}).fill('Proposal C');
   await run.click();await status.getByText('Verification matrix ready. 24 comparisons · 0 unavailable.',{exact:true}).waitFor();
   await tracking.getByRole('button',{name:'Compare with baseline',exact:true}).click();
-  await revisionStatus.getByText('Revision comparison ready.',{exact:true}).waitFor();
+  await revisionStatus.getByText(/Revision comparison ready\./).waitFor();
   const revisionTable=tracking.getByRole('table',{name:'Verification change by criterion',exact:true});
   assert.match(await revisionTable.locator('tbody tr').first().innerText(),/Peak error.*10.*-5.*Improved.*SYNTHETIC-MATRIX-COMMENT/s);
   await tracking.getByRole('combobox',{name:'Filter revision results',exact:true}).selectOption('Improved');
@@ -224,6 +232,32 @@ try{
   const revisionsAudit=await fs.readFile(await (await revisionsRequested).path(),'utf8');
   assert.match(revisionsAudit,/'=SYNTHETIC-BASELINE-REVISION/);assert.match(revisionsAudit,/'=SYNTHETIC-MATRIX-COMMENT/);assert.match(revisionsAudit,/"Unchanged"/);
   if(process.env.ICM_EVIDENCE_DIR)await tracking.screenshot({path:process.env.ICM_EVIDENCE_DIR+'/v3-verification-revisions-'+engine+'.png'});
+  // Real legacy direct import: keep existing numerical evidence, explicitly
+  // withhold a revision delta until matching recorded source review exists.
+  const legacySnapshot=structuredClone(snapshot);
+  for(const row of legacySnapshot.rows)delete row.site_attestation;
+  await tracking.getByLabel('Open baseline snapshot').setInputFiles({name:'synthetic-legacy-review.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(legacySnapshot))});
+  await revisionStatus.getByText(/Baseline loaded as DRAFT/).waitFor();
+  await tracking.getByRole('button',{name:'Compare with baseline',exact:true}).click();
+  await revisionStatus.getByText(/Revision comparison ready.*DRAFT/).waitFor();
+  await tracking.getByRole('combobox',{name:'Filter revision results',exact:true}).selectOption('Not comparable');
+  assert.match(await revisionTable.locator('tbody tr').first().innerText(),/Peak error.*10.*-5.*Not comparable.*matching dated site review/s);
+  const legacyRequested=page.waitForEvent('download');await tracking.getByRole('button',{name:'Download revision comparison CSV',exact:true}).click();
+  const legacyDownload=await legacyRequested,legacyAudit=await fs.readFile(await legacyDownload.path(),'utf8');
+  assert.match(legacyDownload.suggestedFilename(),/DRAFT/);
+  assert.match(legacyAudit,/"Qualification","DRAFT \/ UNREVIEWED"/);
+  assert.match(legacyAudit,/"Peak error".*"10(?:\.\d+)?".*"-5(?:\.\d+)?".*"Not comparable"/);
+  if(process.env.ICM_EVIDENCE_DIR)await fs.writeFile(process.env.ICM_EVIDENCE_DIR+'/legacy-verification-revision-DRAFT.csv',legacyAudit);
+  const alteredSnapshot=structuredClone(snapshot);
+  for(const row of alteredSnapshot.rows)row.site_attestation.basis.observed.source.interpretation.asset='Different synthetic measured site';
+  await tracking.getByLabel('Open baseline snapshot').setInputFiles({name:'synthetic-semantic-mismatch.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(alteredSnapshot))});
+  await revisionStatus.getByText('Baseline ready.',{exact:false}).waitFor();
+  await tracking.getByRole('button',{name:'Compare with baseline',exact:true}).click();
+  await revisionStatus.getByText(/Revision comparison ready.*DRAFT/).waitFor();
+  assert.match(await revisionTable.locator('tbody tr').first().innerText(),/Not comparable.*reviewed observed source interpretation changed/i);
+  await tracking.getByLabel('Open baseline snapshot').setInputFiles({name:'review.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(snapshot))});
+  await revisionStatus.getByText('Baseline ready.',{exact:false}).waitFor();
+
   const reportProposed=await captureReport('proposed','Matched proposal');
   assert.equal(reportProposed.records.length,24);
   assert.equal(reportProposed.records[0].id,reportBaseline.records[0].id);
@@ -238,7 +272,7 @@ try{
   assert(await revisionTable.isHidden());
   await run.click();await status.getByText('Verification matrix ready. 24 comparisons · 0 unavailable.',{exact:true}).waitFor();
   await tracking.getByRole('button',{name:'Compare with baseline',exact:true}).click();
-  await revisionStatus.getByText('Revision comparison ready.',{exact:true}).waitFor();
+  await revisionStatus.getByText(/Revision comparison ready\./).waitFor();
   assert.match(await revisionTable.locator('tbody tr').first().innerText(),/Not comparable.*same project basis/s);
 
   await root.getByRole('button',{name:'Remove pairing 2',exact:true}).click();assert(await table.isHidden());

@@ -20,7 +20,7 @@ const errors=[];page.on('pageerror',e=>errors.push(String(e)));
 const field=key=>page.locator('#dtForm [data-key="'+key+'"]');
 const route=kind=>page.evaluate(k=>window.__ICM_PRECISION_WORKBENCH__.navigate('detriment',k,true),kind);
 async function select(slot,file){const id=await page.locator('#dtForm [data-key="'+slot+'.id"] option').evaluateAll((options,name)=>options.find(o=>o.textContent===name)?.value,path.basename(file));assert.ok(id);await field(slot+'.id').selectOption(id);}
-async function run(){await page.click('#runDetrimentBtn');await page.waitForFunction(()=>!document.querySelector('#runDetrimentBtn').disabled&&document.querySelector('#dtStatus').textContent.startsWith('Assessment complete'),null,{timeout:60000});return page.evaluate(()=>window.ICMDetriment.result());}
+async function run(){await page.click('#runDetrimentBtn');await page.waitForFunction(()=>!document.querySelector('#runDetrimentBtn').disabled&&document.querySelector('#dtStatus').textContent.startsWith('Assessment calculated'),null,{timeout:60000});return page.evaluate(()=>window.ICMDetriment.result());}
 async function download(selector){const event=page.waitForEvent('download');await page.click(selector);const file=await event;return fs.readFile(await file.path(),'utf8');}
 function close(a,b){assert.ok(Math.abs(a-b)<1e-9,`${a} != ${b}`);}
 try{

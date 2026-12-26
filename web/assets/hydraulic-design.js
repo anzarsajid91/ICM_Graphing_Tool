@@ -325,7 +325,7 @@ function results(article,form,calculate) {
   let generation = 0, downloadable = null;
   const save = action("Download calculation CSV",() => {
     if (!downloadable) return;
-    const csv = [...downloadable.rows,...downloadable.exportRows].map(row=>row.map(value=>ICMSafeCSV.cell(value ?? "")).join(",")).join("\r\n");
+    const csv = [downloadable.rows[0],...downloadable.identity,...downloadable.rows.slice(1),...downloadable.exportRows].map(row=>row.map(value=>ICMSafeCSV.cell(value ?? "")).join(",")).join("\r\n");
     downloadBlob(downloadable.filename,csv,"text/csv");
   });
   const review=action("Review calculation sheet",()=>{
@@ -339,16 +339,28 @@ function results(article,form,calculate) {
     const file=standaloneSheet(downloadable,paper.firstElementChild);
     downloadBlob(downloadable.filename.replace(/\.csv$/,".html"),"<!doctype html>"+file.documentElement.outerHTML,"text/html");
   });
-  const print=action("Print calculation sheet",()=>{
+  const print=action("Print calculation sheet",async()=>{
     if(!downloadable||!paper.firstElementChild)return;
     const tab=window.open("","_blank");
     if(!tab){sheetStatus.textContent="Allow the local print window or download the HTML sheet.";return;}
-    tab.opener=null;
-    const file=standaloneSheet(downloadable,paper.firstElementChild);
-    tab.document.head.replaceChildren(...file.head.childNodes);
-    tab.document.body.replaceChildren(...file.body.childNodes);
-    tab.document.documentElement.lang="en";
-    tab.focus();tab.print();
+    const snapshot=downloadable,reviewedPaper=paper.firstElementChild;
+    const assertCurrent=()=>{
+      if(downloadable!==snapshot||paper.firstElementChild!==reviewedPaper)throw Error("Calculation sheet changed before printing.");
+    };
+    try{
+      const workspaceGeneration=await beginWorkspacePublication();
+      await window.HBWorkspaceSession.publish(workspaceGeneration,()=>{
+        assertCurrent();
+        tab.opener=null;
+        const file=standaloneSheet(snapshot,reviewedPaper);
+        tab.document.head.replaceChildren(...file.head.childNodes);
+        tab.document.body.replaceChildren(...file.body.childNodes);
+        tab.document.documentElement.lang="en";
+        const preview=guardWorkspacePrintPreview(tab,assertCurrent);
+        tab.focus();preview.print(workspaceGeneration,snapshot.title);
+      });
+    }catch(error){tab.close();sheetStatus.textContent=error.message;}
+
   });
   const close=action("Close",()=>dialog.close());
   sheetActions.append(downloadSheet,print,close);dialog.append(sheetActions,sheetStatus,paper);
@@ -1561,9 +1573,9 @@ function mount(navigate) {
     "Choose the applicable permitting framework and enter reviewed daily allowances for the retained continuation flow.");
   const form=element("form");form.id="designFlowForm";
   const framework=fields([{key:"framework",label:"Permitting framework",options:[
-    ["england","England · Environment Agency"],["scotland","Scotland · SEPA low-significance inland discharges"],
+    ["","Select reviewed permitting framework"],["england","England · Environment Agency"],["scotland","Scotland · SEPA low-significance inland discharges"],
     ["wales","Wales · Natural Resources Wales GN066"],["ireland","Ireland · EPA-published combined method"],
-    ["documented","Documented project method"]]}],{framework:"england"});
+    ["documented","Documented project method"]]}],{framework:""});
   const scotland=fields([number("dilution","River-to-DWF dilution at low river flow (ratio)",0,1e12),
     number("population_equivalent","Discharge population equivalent (PE)",0,1e9),
     {key:"evidence",label:"Permit and low-significance evidence",type:"text",maxLength:2000},
@@ -1592,7 +1604,7 @@ function mount(navigate) {
   const separateLabel=()=>["scotland","documented"].includes(frameworkKey())?"Reviewed separate foul":"Qualifying separate foul";
   const references={england:eaReference,scotland:sepaReference,wales:"NRW GN066, version 2.0, July 2026, section 2.7",
     ireland:"Department of the Environment, Procedures and Criteria in relation to Storm Water Overflows, section 6.2, published by the EPA"};
-  const catchments=editableRows("Catchment",catchmentFields,[{classification:"combined"}],controls=>{
+  const catchments=editableRows("Catchment",catchmentFields,[{classification:""}],controls=>{
     configureCatchment(controls);
     const option=controls.classification.querySelector('[value="qualifying-separate"]');
     option.textContent=separateLabel();option.disabled=frameworkKey()==="ireland";
@@ -1609,11 +1621,16 @@ function mount(navigate) {
       option.textContent=separateLabel();option.disabled=selected==="ireland";
     }
     methodNote.textContent={
+      "":"Select the permitting framework and explicitly review each catchment classification before calculating.",
       scotland:"Use reviewed Imax allowances and explicit allocations to combined and separate foul rows.",
       ireland:"Use the reviewed combined design basis for the EPA-published minimum setting. Add a documented project method for a separate allowance.",
       documented:"Use these factors only when they reproduce the documented project equation. Enter zero for terms absent from the method."
     }[selected]||"Record the design and current separation evidence and confirm minimal storm response at or below 3DWF for each qualifying row.";
   }
+  form.addEventListener("invalid",event=>{
+    if(event.target===framework.controls.framework)methodNote.textContent="Select the reviewed permitting framework before calculating.";
+    else if(event.target.name==="classification")methodNote.textContent="Review every catchment classification before calculating.";
+  },true);
   framework.controls.framework.onchange=()=>{
     scotland.controls.imax_confirmed.checked=false;reviewed.controls.evidence.value="";showFramework();
   };
@@ -1626,8 +1643,11 @@ function mount(navigate) {
   const invalidateFormula=results(formula,form,async()=>{
     catchmentSource.assertCurrent();
     const selected=frameworkKey(),sepa=selected==="scotland",documented=selected==="documented";
+    if(!selected)throw new Error("Select the reviewed permitting framework before calculating.");
+    const reviewedCatchments=catchments.values();
+    if(reviewedCatchments.some(row=>!row.classification))throw new Error("Explicitly review every catchment classification before calculating.");
     const trial=comparisons.pipeDetails(),trialSignature=trial?JSON.stringify(trial):null;
-    const args={catchments:catchments.values(),framework:selected,pipe:trial?.inputs??null,...comparisons.values()};
+    const args={catchments:reviewedCatchments,framework:selected,pipe:trial?.inputs??null,...comparisons.values()};
     if(sepa)args.basis={...scotland.values(),...simpler.values()};
     if(["wales","ireland"].includes(selected))args.basis=reviewed.values().evidence;
     if(documented)args.basis=project.values();
@@ -1698,7 +1718,7 @@ function mount(navigate) {
     number("infiltration_dwf_l_day","Dry-weather infiltration (L/day)",0,1e15),number("infiltration_max_l_day","Maximum infiltration Imax (L/day)",0,1e15),
     number("trade_l_day","Trade effluent (L/day)",0,1e15),{key:"evidence",label:"Source and design horizon",type:"text",maxLength:2000}];
   const treatmentControls=fields(treatmentFields);
-  const options=fields([{key:"framework",label:"Treatment framework",options:[["sepa","Scotland · SEPA WAT-G-065"],
+  const options=fields([{key:"framework",label:"Treatment framework",options:[["","Select reviewed treatment framework"],["sepa","Scotland · SEPA WAT-G-065"],
     ["england","England · Environment Agency"]]},
     {key:"seasonal",label:"Review different winter and summer populations or allowances",type:"checkbox",required:false}]);
   const baseGroup=element("fieldset"),baseLegend=element("legend","Annual design flow"),summerGroup=element("fieldset");
@@ -1713,12 +1733,14 @@ function mount(navigate) {
     summerGroup.hidden=!seasonal;
     for(const input of Object.values(summer.controls))input.disabled=!seasonal;
     baseLegend.textContent=seasonal?"Winter design flow":"Annual design flow";
-    method.textContent=england?"For a significant summer population increase, review both seasonal cases and use the higher FFT.":
+    method.textContent=!options.controls.framework.value?"Select the reviewed treatment framework before calculating.":england?"For a significant summer population increase, review both seasonal cases and use the higher FFT.":
       "Use the design basis under SEPA WAT-G-065 sections 3.2 and 3.3.";
   }
+  treatmentForm.addEventListener("invalid",event=>{if(event.target===options.controls.framework)method.textContent="Select the reviewed treatment framework before calculating.";},true);
   options.controls.framework.onchange=refreshTreatment;options.controls.seasonal.onchange=refreshTreatment;
   treatmentForm.append(options.group,method,baseGroup,summerGroup);refreshTreatment();
   results(treatment,treatmentForm,async()=>{
+    if(!options.controls.framework.value)throw new Error("Select the reviewed treatment framework before calculating.");
     const {evidence,...inputs}=treatmentControls.values();
     if(!evidence)throw new Error("Record the source and design horizon for the treatment allowances.");
     const equationRows=[["DWF equation","PG + Idwf + E"],["FFT equation","3PG + Imax + 3E"]];
