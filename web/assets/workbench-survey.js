@@ -16,6 +16,7 @@
     rainConfirmations: {},
   };
   window.__ICM_WORKBENCH__.survey = survey;
+  const balanceJobs=workspaceJobSlot(), completeJobs=workspaceJobSlot(), balancePublications=workspaceJobSlot();
 
   const token = value => String(value || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
   const basename = value => String(value || '').split(/[\\/]/).pop() || '';
@@ -290,9 +291,9 @@
     };
   }
 
-  function inferredSurveyMetadata() {
+  function inferredSurveyMetadata(files=state.files) {
     const out = {};
-    for (const item of state.files.values()) {
+    for (const item of files.values()) {
       if (item.status !== 'ready' || String(item.parsed && item.parsed.format || '') !== 'fdv_ascii') continue;
       const metadata = item.parsed.metadata || {};
       const monitor = String(metadata.monitor || stem(item.displayName)).trim();
@@ -343,26 +344,43 @@
     invalidateSurveyResults('Association workbook changed.');
   }
 
-  async function refreshAssociationConflicts() {
-    if (!survey.association || !(survey.association.records || []).length) return;
+  function associationArguments(association,files) {
     const headers = ['monitor', 'rain gauge', 'diameter', 'upstream'];
-    const rows = survey.association.records.map(record => [
+    const rows = association.records.map(record => [
       record.monitor,
       record.rain_gauge || '',
       record.diameter_mm == null ? '' : record.diameter_mm,
       (record.upstream || []).join(', '),
     ]);
+    return {headers_json:JSON.stringify(headers),rows_json:JSON.stringify(rows),
+      inferred_json:JSON.stringify(inferredSurveyMetadata(files))};
+  }
+
+  async function refreshAssociationConflicts() {
+    if (!survey.association || !(survey.association.records || []).length) return;
+    const args=associationArguments(survey.association,state.files);
     await ensureEngineBoot();
-    const refreshed = await engine.call('survey_association_result', {
-      headers_json: JSON.stringify(headers),
-      rows_json: JSON.stringify(rows),
-      inferred_json: JSON.stringify(inferredSurveyMetadata()),
-    }, 'advanced_bridge');
+    const refreshed=await engine.call('survey_association_result',args,'advanced_bridge');
     refreshed.sheet_name = survey.association.sheet_name || survey.associationSource?.sheet || null;
     survey.association = refreshed;
     window.ICMProjectRegistry?.setRelationships(refreshed.records || [], survey.associationSource?.name || 'fm_rg_assoc.xlsx', refreshed.issues || []);
     renderAssociation();
   }
+
+  window.__ICM_WORKBENCH__.stageSurveyWorkspace = async (saved,worker,files,registry)=>{
+    const clean=saved?structuredClone(saved):{};
+    const source=clean.association_source||null;
+    let association=clean.association||null;
+    if(association?.records?.length){
+      const sheet=association.sheet_name||source?.sheet||null;
+      association=await worker.call('survey_association_result',associationArguments(association,files),'advanced_bridge');
+      association.sheet_name=sheet;
+    }
+    if(association)registry.setRelationships(association.records||[],source?.name||'fm_rg_assoc.xlsx',association.issues||[]);
+    return {association,associationSource:source,rainConfirmations:clean.rain_confirmations||{},
+      balanceTolerance:clean.balance_tolerance_percent??10,populationAbove50k:clean.population_above_50k!==false,
+      applyFaultCutoff:Boolean(clean.apply_fault_cutoff)};
+  };
 
   function fdvItems() {
     return [...state.files.values()].filter(item =>
@@ -685,13 +703,16 @@
   async function runSurveyBalance() {
     if (!survey.association || !(survey.association.records || []).length) throw new Error('Load fm_rg_assoc.xlsx first.');
     const button = document.getElementById('runSurveyBalanceBtn');
-    const old = button.textContent;
+    if(button.disabled)return;
+    const idleLabel=button.textContent,job=balanceJobs.start(),publication=balancePublications.start();
+    let current=job.current;
     button.disabled = true;
     button.textContent = 'Calculating…';
     try {
       const controls = currentControls(true,'balance');
       const signature=surveyDependencySignature('balance'),generation=++survey.balanceRunGeneration;survey.generation++;survey.pendingBalanceSignature=signature;
-      const result = await engine.call('survey_volume_balance_result', {
+      current=()=>job.current()&&generation===survey.balanceRunGeneration&&signature===surveyDependencySignature('balance');
+      const result = await job.worker.call('survey_volume_balance_result', {
         association_json: JSON.stringify(survey.association.records),
         monitor_sources_json: JSON.stringify(monitorSourceSpecs()),
         exclusions_json: controls.hydraulic_exclusions_json,
@@ -700,32 +721,41 @@
         end: controls.end,
         amber_tolerance_percent: controls.amber_tolerance_percent,
       }, 'advanced_bridge');
-      if(generation!==survey.balanceRunGeneration||signature!==surveyDependencySignature('balance'))throw new Error('Volume-balance inputs changed while calculation was running. The late result was discarded.');
+      if(!current()||!publication.current())return;
       survey.balance = result;
       survey.balanceSignature=signature;
       renderVolumeBalance(result);
       renderReportPreflight();
       return result;
+    } catch(error){
+      if(current()&&publication.current())throw error;
     } finally {
-      survey.pendingBalanceSignature=null;
-      finishNativeRunControl(button);
-      button.textContent = old;
+      publication.finish();
+      if(job.finish()){
+        survey.pendingBalanceSignature=null;
+        finishNativeRunControl(button);
+        button.textContent = idleLabel;
+      }
     }
   }
 
   async function runCompleteSurvey() {
     if (!survey.association || !(survey.association.records || []).length) throw new Error('Load fm_rg_assoc.xlsx first.');
     const button = document.getElementById('runCompleteSurveyBtn');
-    const old = button.textContent;
+    if(button.disabled)return;
+    const idleLabel=button.textContent,job=completeJobs.start(),publication=balancePublications.start();
+    let current=job.current;
     button.disabled = true;
     button.textContent = 'Assessing complete survey…';
     const status = document.getElementById('completeSurveyStatus');
-    status.textContent = 'Running network rainfall qualification, weekly monitor assessment, Event Response and flow-continuity diagnostics…';
+    const preparing='Running network rainfall qualification, weekly monitor assessment, Event Response and flow-continuity diagnostics…';
+    status.textContent = preparing;
     const started=performance.now();
     try {
       const controls = currentControls();
       const signature=surveyDependencySignature('complete'),generation=++survey.completeRunGeneration;survey.generation++;survey.pendingCompleteSignature=signature;
-      const result = await engine.call('professional_survey_batch_result', {
+      current=()=>job.current()&&generation===survey.completeRunGeneration&&signature===surveyDependencySignature('complete');
+      const result = await job.worker.call('professional_survey_batch_result', {
         association_json: JSON.stringify(survey.association.records),
         monitor_sources_json: JSON.stringify(monitorSourceSpecs()),
         rain_sources_json: JSON.stringify(rainSourceSpecs()),
@@ -740,21 +770,30 @@
         end: controls.end,
         amber_tolerance_percent: controls.amber_tolerance_percent,
       }, 'advanced_bridge');
-      if(generation!==survey.completeRunGeneration||signature!==surveyDependencySignature('complete'))throw new Error('Complete-survey inputs changed while calculation was running. The late result was discarded.');
+      if(!current())return;
       survey.batch = result;
       survey.batchSignature=signature;
-      survey.balance = result.volume_balance || null;
-      survey.balanceSignature=survey.balance?surveyDependencySignature('balance'):null;
+      if(publication.current()){
+        survey.balance = result.volume_balance || null;
+        survey.balanceSignature=survey.balance?surveyDependencySignature('balance'):null;
+        renderVolumeBalance(survey.balance);
+      }
       renderCompleteSurvey(result);
-      renderVolumeBalance(survey.balance);
       renderReportPreflight();
       const elapsed=(performance.now()-started)/1000;
       status.innerHTML='<strong>Complete survey assessment calculated.</strong> Workbook mappings were authoritative · '+fmt(elapsed,1)+' s.';
       return result;
+    } catch(error){
+      if(current())throw error;
     } finally {
-      survey.pendingCompleteSignature=null;
-      finishNativeRunControl(button);
-      button.textContent = old;
+      publication.finish();
+      const superseded=job.owns()&&!current();
+      if(job.finish()){
+        survey.pendingCompleteSignature=null;
+        finishNativeRunControl(button);
+        button.textContent = idleLabel;
+        if(superseded&&status.textContent===preparing)status.textContent='Inputs changed. Run the assessment again for the current inputs.';
+      }
     }
   }
 
@@ -1026,41 +1065,18 @@
       return value;
     };
 
-    const coreApplyWorkspace = applyWorkspace;
-    applyWorkspace = async function(value) {
-      const saved = value && value.survey;
-      const status = document.getElementById('workspaceStatus');
-      if (status) {
-        status.setAttribute('aria-busy', 'true');
-        status.textContent = 'Restoring workspace… relinking sources, mappings, graph and survey context.';
-      }
-      try {
-        const restored = await coreApplyWorkspace(value);
-        if (saved && saved.association) {
-          survey.association = saved.association;
-          survey.associationSource = saved.association_source || null;
-          if (document.getElementById('surveyBalanceTolerance')) document.getElementById('surveyBalanceTolerance').value = saved.balance_tolerance_percent == null ? 10 : saved.balance_tolerance_percent;
-          if (document.getElementById('surveyPopulation')) document.getElementById('surveyPopulation').value = saved.population_above_50k === false ? 'under50' : 'over50';
-          if (document.getElementById('surveyApplyFaultCutoff')) document.getElementById('surveyApplyFaultCutoff').checked = Boolean(saved.apply_fault_cutoff);
-          survey.rainConfirmations = saved.rain_confirmations && typeof saved.rain_confirmations === 'object'
-            ? JSON.parse(JSON.stringify(saved.rain_confirmations))
-            : {};
-          await refreshAssociationConflicts();
-          renderAssociation();
-        }
-        if (status) {
-          const matched=Number(restored&&restored.matched||0),expected=Number(restored&&restored.expected||0);
-          status.textContent=matched<expected
-            ?'Workspace loaded with unresolved sources. '+matched+'/'+expected+' source fingerprint(s) matched. Reattach missing or changed files in Data / Time Series; derived results remain Not run or Stale until dependencies are verified and recalculated.'
-            :'Workspace loaded. '+matched+'/'+expected+' source fingerprint(s) matched the current pool; derived calculations must be rerun before report export.';
-        }
-        renderReportPreflight();
-        return restored;
-      } finally {
-        if (status) status.removeAttribute('aria-busy');
-      }
-    };
   }
+
+  window.__ICM_WORKBENCH__.installSurveyWorkspace=staged=>{
+    Object.assign(survey,{association:staged.association,associationSource:staged.associationSource,
+      rainConfirmations:staged.rainConfirmations,batch:null,balance:null,associationError:null});
+    if(document.getElementById('surveyBalanceTolerance'))document.getElementById('surveyBalanceTolerance').value=staged.balanceTolerance;
+    if(document.getElementById('surveyPopulation'))document.getElementById('surveyPopulation').value=staged.populationAbove50k?'over50':'under50';
+    if(document.getElementById('surveyApplyFaultCutoff'))document.getElementById('surveyApplyFaultCutoff').checked=staged.applyFaultCutoff;
+    invalidateSurveyResults('Workspace restored. Recalculate from the reattached sources.');
+    renderAssociation();
+    renderReportPreflight();
+  };
 
   function resultReadiness(payload,defaultReason='Dependencies match the current analytical state.') {
     const found=new Map(),seen=new Set();

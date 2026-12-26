@@ -339,16 +339,28 @@ function results(article,form,calculate) {
     const file=standaloneSheet(downloadable,paper.firstElementChild);
     downloadBlob(downloadable.filename.replace(/\.csv$/,".html"),"<!doctype html>"+file.documentElement.outerHTML,"text/html");
   });
-  const print=action("Print calculation sheet",()=>{
+  const print=action("Print calculation sheet",async()=>{
     if(!downloadable||!paper.firstElementChild)return;
     const tab=window.open("","_blank");
     if(!tab){sheetStatus.textContent="Allow the local print window or download the HTML sheet.";return;}
-    tab.opener=null;
-    const file=standaloneSheet(downloadable,paper.firstElementChild);
-    tab.document.head.replaceChildren(...file.head.childNodes);
-    tab.document.body.replaceChildren(...file.body.childNodes);
-    tab.document.documentElement.lang="en";
-    tab.focus();tab.print();
+    const snapshot=downloadable,reviewedPaper=paper.firstElementChild;
+    const assertCurrent=()=>{
+      if(downloadable!==snapshot||paper.firstElementChild!==reviewedPaper)throw Error("Calculation sheet changed before printing.");
+    };
+    try{
+      const workspaceGeneration=await beginWorkspacePublication();
+      await window.HBWorkspaceSession.publish(workspaceGeneration,()=>{
+        assertCurrent();
+        tab.opener=null;
+        const file=standaloneSheet(snapshot,reviewedPaper);
+        tab.document.head.replaceChildren(...file.head.childNodes);
+        tab.document.body.replaceChildren(...file.body.childNodes);
+        tab.document.documentElement.lang="en";
+        const preview=guardWorkspacePrintPreview(tab,assertCurrent);
+        tab.focus();preview.print(workspaceGeneration,snapshot.title);
+      });
+    }catch(error){tab.close();sheetStatus.textContent=error.message;}
+
   });
   const close=action("Close",()=>dialog.close());
   sheetActions.append(downloadSheet,print,close);dialog.append(sheetActions,sheetStatus,paper);

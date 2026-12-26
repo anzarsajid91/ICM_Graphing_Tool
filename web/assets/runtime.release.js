@@ -82,15 +82,33 @@ function safePlotFilename(name='icm-graph'){
   return stem+'_'+new Date().toISOString().slice(0,10);
 }
 function plotConfig(name='icm-graph',extra={}){
-  return {
-    responsive:true,
-    displaylogo:false,
-    displayModeBar:'hover',
-    scrollZoom:false,
-    toImageButtonOptions:{format:'png',filename:safePlotFilename(name),width:1600,height:900,scale:2},
-    ...extra,
-  };
+  const imageOptions={format:'png',filename:safePlotFilename(name),width:1600,height:900,scale:2,
+    ...extra.toImageButtonOptions};
+  const excluded=extra.modeBarButtonsToRemove||[];
+  const custom=extra.modeBarButtonsToAdd||[];
+  const camera=globalThis.Plotly?.Icons?.camera;
+  const save={name:'Download plot as a png',icon:camera,click:async chart=>{
+    try{
+      const rating=chart.id==='ratingChart'?state.rating:undefined;
+      const assertChart=()=>{
+        if(!chart.isConnected||(rating!==undefined&&(!rating||state.rating!==rating||rating.signature!==ratingInputSignature())))
+          throw Error('The chart changed before download. Recalculate for the current inputs.');
+      };
+      assertChart();
+      const workspaceGeneration=await beginWorkspacePublication();
+      assertChart();
+      const data=await Plotly.toImage(chart,imageOptions);
+      const prefix='data:image/png;base64,';
+      if(!data.startsWith(prefix))throw Error('The chart did not return a PNG.');
+      const bytes=Uint8Array.from(atob(data.slice(prefix.length)),character=>character.charCodeAt(0));
+      await publishWorkspaceBlob(workspaceGeneration,imageOptions.filename+'.png',bytes,'image/png',assertChart);
+    }catch(error){window.HBWorkspaceSession?.publicationError(error);}
+  }};
+  return {responsive:true,displaylogo:false,displayModeBar:'hover',scrollZoom:false,...extra,
+    toImageButtonOptions:imageOptions,modeBarButtonsToRemove:[...new Set([...excluded,'toImage'])],
+    modeBarButtonsToAdd:camera&&!excluded.includes('toImage')?[...custom,save]:custom};
 }
+
 const sourceKey=(id,col)=>JSON.stringify([id,col]);
 const parseSourceKey=value=>{
   try{
@@ -605,13 +623,15 @@ const showError=(target,message)=>{
   console.error(raw);
 };
 async function guarded(target,fn){
-  if(cancellingOperation||document.body?.classList?.contains('operation-restoring'))return null;
+  if(window.HBWorkspaceSession?.locked()||cancellingOperation||document.body?.classList?.contains('operation-restoring'))return null;
+  const view=browserWorkspaceEpoch,worker=engine;
   operationBegin(target);
   try{
     await operationPaint();
+    if(view!==browserWorkspaceEpoch||worker!==engine)return null;
     return await fn();
   }catch(err){
-    showError(target,err?.message||err);
+    if(view===browserWorkspaceEpoch&&worker===engine)showError(target,err?.message||err);
     return null;
   }finally{
     operationEnd();
@@ -675,7 +695,8 @@ class BrowserFastPathEngine {
   }
 }
 class BrowserPythonEngine {
-  constructor(){
+  constructor({detached=false}={}){
+    this.detached=detached;
     this.worker=null;
     this.ready=false;
     this.sequence=0;
@@ -683,10 +704,12 @@ class BrowserPythonEngine {
     this.booting=null;
     this.queue=[];
     this.active=null;
+    this.sourceRevision=0;
   }
   queueSnapshot(){return {running:this.active?{id:this.active.id,label:this.active.label}:null,waiting:this.queue.map(job=>({id:job.id,label:job.label,priority:job.priority}))};}
   _independent(job){return job?.message?.type==='call'&&!['parse_source','set_series_quantity','clear_cache','drop_cache'].includes(job.message.name);}
   _renderQueue(){
+    if(this.detached||this!==engine)return;
     diagnostic.processQueue=this.queueSnapshot();
     if(this.active&&operationDepth===0&&typeof document.createElement==='function')operationUpdate(operationJobLabel(this.active.label),null,'',true);
     if(!this.active&&!this.queue.length&&operationDepth===0){
@@ -730,17 +753,20 @@ class BrowserPythonEngine {
     this.worker.addEventListener('error',event=>{
       if(this.worker!==spawnedWorker)return;
       const message=event?.message||'Python analysis worker failed.';
-      diagnostic.errors.push({time:new Date().toISOString(),target:'analysis-worker',message});
+      if(!this.detached)diagnostic.errors.push({time:new Date().toISOString(),target:'analysis-worker',message});
       for(const [,entry] of this.pending)entry.reject(new Error(message));
       this.pending.clear();
       this.queue=[];this.active=null;this._renderQueue();
       this.ready=false;
-      diagnostic.status='failed';
-      setEngineStatus('Advanced analysis unavailable: '+message,'error');
+      if(!this.detached){
+        diagnostic.status='failed';
+        setEngineStatus('Advanced analysis unavailable: '+message,'error');
+      }
     });
   }
   _message(message){
     if(message.type==='progress'){
+      if(this.detached)return;
       diagnostic.worker={stage:message.stage,progress:message.percent,detail:message.detail,time:new Date().toISOString()};
       if(operationDepth>0&&message.stage!=='Analysis complete'){
         if(operationRecoveryTrace)presentRecoveryPhase();
@@ -760,6 +786,9 @@ class BrowserPythonEngine {
   }
   _request(type,payload={},transfer=[],priority=20,label=type){
     if(!this.worker)throw new Error('Python analysis worker has not started.');
+    if(['addFile','removeFile','clear'].includes(type)||
+      ['parse_source','parse_detriment_report','set_series_quantity','clear_cache','drop_cache'].includes(payload.name))
+      this.sourceRevision++;
     const id=`analysis-${++this.sequence}`;
     return new Promise((resolve,reject)=>{
       this.pending.set(id,{resolve,reject,type});
@@ -773,14 +802,16 @@ class BrowserPythonEngine {
     if(this.booting)return this.booting;
     this._spawn();
     const booting=this._request('boot').then(info=>{
-      diagnostic.execution='web-worker';
-      diagnostic.manifestCount=Number(info?.manifestCount||0);
-      diagnostic.workerBuildToken=info?.buildToken||null;
-      if(diagnostic.workerBuildToken&&diagnostic.workerBuildToken!==buildToken){
-        throw new Error(`Worker asset version mismatch: page ${buildToken}, worker ${diagnostic.workerBuildToken}.`);
+      if(!this.detached){
+        diagnostic.execution='web-worker';
+        diagnostic.manifestCount=Number(info?.manifestCount||0);
+        diagnostic.workerBuildToken=info?.buildToken||null;
+      }
+      if(info?.buildToken&&info.buildToken!==buildToken){
+        throw new Error(`Worker asset version mismatch: page ${buildToken}, worker ${info.buildToken}.`);
       }
       this.ready=true;
-      diagnostic.status='ready';
+      if(!this.detached)diagnostic.status='ready';
       return info;
     }).finally(()=>{if(this.booting===booting)this.booting=null;});
     this.booting=booting;
@@ -799,7 +830,12 @@ class BrowserPythonEngine {
   async call(name,args={},module='python_bridge',priority='normal'){
     if(!this.ready)throw new Error('Reference Python worker is not ready.');
     if(!['python_bridge','advanced_bridge'].includes(module))throw new Error('Unsupported browser bridge.');
-    return this._request('call',{name,args,module},[],priority==='background'?0:20,name);
+    const detached=this.detached,view=browserWorkspaceEpoch,worker=this.worker;
+    if(!detached&&this!==engine)throw Error('Workspace changed before the analysis request started.');
+    const value=await this._request('call',{name,args,module},[],priority==='background'?0:20,name);
+    if(!detached&&(this!==engine||view!==browserWorkspaceEpoch||worker!==this.worker))
+      throw Error('Workspace changed before the analysis result was applied.');
+    return value;
   }
   async clear(){if(this.ready)return this._request('clear');return true;}
   async restart(items=[],progress=null){
@@ -829,7 +865,26 @@ class BrowserPythonEngine {
     this.queue=[];this.active=null;this._renderQueue();
   }
 }
-const engine=new BrowserPythonEngine();
+let browserWorkspaceEpoch=0;
+let engine=new BrowserPythonEngine();
+function workspaceViewAuthority({transport=true}={}){
+  const worker=engine, instance=worker.worker, epoch=browserWorkspaceEpoch;
+  const session=window.HBWorkspaceSession, generation=session?.generation();
+  return {worker,current:()=>worker===engine&&epoch===browserWorkspaceEpoch&&
+    session?.generation()===generation&&session?.currentView?.()!==false&&(!transport||worker.worker===instance)};
+}
+function workspaceJobSlot(){
+  let owner;
+  return {
+    start(view=workspaceViewAuthority()){
+      const job={worker:view.worker,owns:()=>owner===job,current:()=>owner===job&&view.current(),
+        finish(){if(owner===job){owner=null;return true;}return false;}};
+      owner=job;
+      return job;
+    },
+    clear(){owner=null;},
+  };
+}
 const fastpathEngine=new BrowserFastPathEngine();
 let engineBootPromise=null;
 let sourceImportEpoch=0;
@@ -1238,24 +1293,23 @@ async function applySeriesSemanticsChange(key,quantity,options={}){
   try{return await guarded('mappingStatus',()=>applySeriesQuantityOverride(key,quantity,options));}
   finally{state.seriesSemanticsPending.delete(key);renderSeriesSemanticsOverrides();if(focusAttr&&document.activeElement===document.body){[...document.querySelectorAll('['+focusAttr+']')].find(select=>select.getAttribute(focusAttr)===key)?.focus({preventScroll:true});}}
 }
-async function applySeriesQuantityOverride(key,quantity,{refresh=true,unit=null}={}){
-  const mapped=mappingObject(key);
+async function setSeriesInterpretation(worker,overlays,key,mapped,quantity,unit){
   if(!mapped)throw new Error('The selected generic series is no longer available.');
   const declared=declaredSeriesQuantity(mapped.item,mapped.col);
-  if(seriesQuantityIsAuthoritative(mapped.item,mapped.col)&&!state.seriesQuantityOverrides.has(key)&&String(declared||'').toLowerCase()!==String(quantity||'').toLowerCase()){
+  if(seriesQuantityIsAuthoritative(mapped.item,mapped.col)&&!overlays.seriesQuantityOverrides.has(key)&&String(declared||'').toLowerCase()!==String(quantity||'').toLowerCase()){
     throw new Error('Quantity overrides are not available for sources with authoritative native quantity metadata.');
   }
   const requested=quantity?String(quantity).toLowerCase():null;
   const quantityWasAuthoritative=seriesQuantityIsAuthoritative(mapped.item,mapped.col);
-  const result=await engine.call('set_series_quantity',{path:mapped.item.virtualPath,column:mapped.col,quantity:requested,unit});
+  const result=await worker.call('set_series_quantity',{path:mapped.item.virtualPath,column:mapped.col,quantity:requested,unit});
   const metadata=mapped.item.parsed.metadata||(mapped.item.parsed.metadata={});
   const seriesMetadata=metadata.series_metadata||(metadata.series_metadata={});
   const details=seriesMetadata[mapped.col]||(seriesMetadata[mapped.col]={});
   const quantityByColumn=metadata.quantity_by_column||(metadata.quantity_by_column={});
-  if(requested&&!quantityWasAuthoritative)state.seriesQuantityOverrides.set(key,requested);
-  else state.seriesQuantityOverrides.delete(key);
-  if(result.user_unit)state.seriesUnitOverrides.set(key,result.user_unit);
-  else state.seriesUnitOverrides.delete(key);
+  if(requested&&!quantityWasAuthoritative)overlays.seriesQuantityOverrides.set(key,requested);
+  else overlays.seriesQuantityOverrides.delete(key);
+  if(result.user_unit)overlays.seriesUnitOverrides.set(key,result.user_unit);
+  else overlays.seriesUnitOverrides.delete(key);
   details.quantity=result.quantity??null;
   details.quantity_source=result.quantity_source||'unresolved';
   if(result.inferred_quantity!==undefined)details.inferred_quantity=result.inferred_quantity;
@@ -1269,6 +1323,12 @@ async function applySeriesQuantityOverride(key,quantity,{refresh=true,unit=null}
   details.conversion_factor=result.conversion_factor??null;
   details.unit_status=result.unit_status||'unresolved';
   quantityByColumn[mapped.col]=result.quantity??null;
+  return { requested, result };
+}
+
+async function applySeriesQuantityOverride(key,quantity,{refresh=true,unit=null}={}){
+  const mapped=mappingObject(key);
+  const { requested, result }=await setSeriesInterpretation(engine,state,key,mapped,quantity,unit);
   window.ICMProjectRegistry?.registerSource(mapped.item);
   if(requested==='rainfall')window.dispatchEvent(new CustomEvent('icm:rainfall-interpretation-changed'));
   window.dispatchEvent(new CustomEvent('icm:comparison-interpretation-changed',{detail:{}}));
@@ -1380,6 +1440,10 @@ async function handoffFastPath(item){
   if(window.ICMFastPath&&window.ICMFastPath.clear)window.ICMFastPath.clear();
 }
 async function importGuard(fn){
+  if(window.HBWorkspaceSession?.locked()){
+    showError('poolSummary','Wait for the workspace operation to finish, then retry the import.');
+    return null;
+  }
   operationBegin('poolSummary');
   try{return await fn();}
   catch(err){showError('poolSummary',err&&err.message||err);return null;}
@@ -2093,6 +2157,7 @@ function confirmComparisonReadiness(observed,model,dimension,options={}){
   }
   window.dispatchEvent(new Event('icm:comparison-readiness-changed'));
 }
+const comparisonJobs=workspaceJobSlot();
 let comparisonCalculation=null;
 let comparisonCancellationGeneration=0;
 let backgroundComparisonInterruptPromise=null;
@@ -2132,26 +2197,28 @@ async function ensureComparisonResults({background=false}={}){
   const obs=mappingObject(state.mapping.observed),models=currentModels();
   if(!obs||!models.length)throw new Error('Apply an observed and at least one modelled series first.');
   const signature=comparisonInputSignature();
-  if(state.comparisonSnapshot?.signature===signature&&(state.comparisons||[]).length)return;
-  if(comparisonCalculation?.signature===signature){
-    await comparisonCalculation.promise;
-    return;
-  }
+  if(state.comparisonSnapshot?.signature===signature&&(state.comparisons||[]).length)return true;
+  if(comparisonCalculation?.signature===signature&&comparisonCalculation.current())return comparisonCalculation.promise;
   const gap=Number($('gapInput').value||900),offset=Number($('offsetInput').value||0),bounds=analysisBounds(),config=workspaceObject();
   const cancellationGeneration=comparisonCancellationGeneration;
-  const promise=(async()=>{
+  const job=comparisonJobs.start();
+  const current=()=>job.current()&&cancellationGeneration===comparisonCancellationGeneration&&signature===comparisonInputSignature();
+  const requests=models.map(m=>{
+    const mismatch=comparisonQuantityMismatch(obs,m);
+    return {m,mismatch,args:mismatch?null:{
+      obs_path:obs.item.virtualPath,obs_col:obs.col,model_path:m.item.virtualPath,model_col:m.col,
+      max_gap_seconds:gap,offset_minutes:offset,...bounds,
+      exclusions_json:JSON.stringify([...exclusionPayload(true,'observed',state.mapping.observed),...exclusionPayload(true,'model',sourceKey(m.id,m.col))])
+    }};
+  });
+  const promise=Promise.resolve().then(async()=>{
     const results=[];
-    for(const m of models){
-      if(cancellationGeneration!==comparisonCancellationGeneration)throw new Error('Background comparison superseded by an interactive graph request.');
-      const mismatch=comparisonQuantityMismatch(obs,m);
+    for(const {m,mismatch,args} of requests){
+      if(!current())return false;
       if(mismatch){results.push({model:m,error:mismatch});continue;}
       try{
-        const result=await engine.call('compare_series',{
-          obs_path:obs.item.virtualPath,obs_col:obs.col,model_path:m.item.virtualPath,model_col:m.col,
-          max_gap_seconds:gap,offset_minutes:offset,...bounds,
-          exclusions_json:JSON.stringify([...exclusionPayload(true,'observed',state.mapping.observed),...exclusionPayload(true,'model',sourceKey(m.id,m.col))])
-        },'python_bridge',background?'background':'normal');
-        if(cancellationGeneration!==comparisonCancellationGeneration)throw new Error('Background comparison superseded by an interactive graph request.');
+        const result=await job.worker.call('compare_series',args,'python_bridge',background?'background':'normal');
+        if(!current())return false;
         const readiness=comparisonReadiness(obs,m,{coverage:result.coverage});
         if(readiness.canUseMetrics)results.push({model:m,result});
         else if(result.coverage){
@@ -2164,15 +2231,13 @@ async function ensureComparisonResults({background=false}={}){
           }});
         }else results.push({model:m,error:readiness.checks.support.reason});
       }catch(err){
-        if(cancellationGeneration!==comparisonCancellationGeneration)throw err;
+        if(!current())return false;
         results.push({model:m,error:conciseErrorMessage(err)});
       }
     }
-    if(cancellationGeneration!==comparisonCancellationGeneration)throw new Error('Background comparison superseded by an interactive graph request.');
-    if(signature!==comparisonInputSignature())throw new Error('Comparison inputs changed while calculation was running. The late result was discarded.');
+    if(!current())return false;
     state.comparisons=results;
     state.comparisonSnapshot={signature,config:{...config,comparison_physical_reviews:comparisonPhysicalReviews.slice(),comparison_readiness:comparisonAudit()},results:JSON.parse(JSON.stringify(results.map(x=>({model:workspaceSeries(sourceKey(x.model.id,x.model.col)),result:x.result,error:x.error}))))};
-    window.dispatchEvent(new Event('icm:comparison-readiness-results'));
     const registry=window.ICMProjectRegistry;
     const asset=registry?.source(obs.id);
     registry?.removeAssessment('verification:comparison');
@@ -2192,18 +2257,19 @@ async function ensureComparisonResults({background=false}={}){
         })),
       });
     }
-  })();
-  comparisonCalculation={signature,promise,background:Boolean(background),cancellationGeneration};
+    window.dispatchEvent(new Event('icm:comparison-readiness-results'));
+    return true;
+  });
+  comparisonCalculation={signature,promise,current,background:Boolean(background),cancellationGeneration};
   try{
-    await promise;
+    return await promise;
   }finally{
+    job.finish();
     if(comparisonCalculation?.promise===promise)comparisonCalculation=null;
   }
 }
 async function runCompare(){
-  await ensureComparisonResults({background:false});
-  await renderComparisons();
-  window.__ICM_WORKBENCH__.renderTimeSeriesComparisonMetrics?.();
+  if(await ensureComparisonResults({background:false}))await renderComparisons();
 }
 async function ensureTimeSeriesComparisonMetrics(){
   if(!state.mapping.observed||!currentModels().length){
@@ -2212,8 +2278,7 @@ async function ensureTimeSeriesComparisonMetrics(){
     window.__ICM_WORKBENCH__.renderTimeSeriesComparisonMetrics?.();
     return;
   }
-  await ensureComparisonResults({background:true});
-  window.__ICM_WORKBENCH__.renderTimeSeriesComparisonMetrics?.();
+  if(await ensureComparisonResults({background:true}))window.__ICM_WORKBENCH__.renderTimeSeriesComparisonMetrics?.();
 }
 window.__ICM_WORKBENCH__.ensureTimeSeriesComparisonMetrics=ensureTimeSeriesComparisonMetrics;
 window.__ICM_WORKBENCH__.readVerificationEvidence=()=>{
@@ -2289,7 +2354,36 @@ function refreshPhysicalComparisonNotice(){
     window.__ICM_PRECISION_WORKBENCH__?.navigate('data','time-series',true);diagnostic.dataComparisonReadiness?.open(sourceKey(row.model.id,row.model.col));};
   notice.append(' ',button);note.append(notice);
 }
+const comparisonRenderJobs=workspaceJobSlot(),ratingJobs=workspaceJobSlot();
+async function renderOwnedPlot(current,id,data,layout,config){
+  const previous=$(id);
+  if(!current()||!previous)return false;
+  const staged=document.createElement('div');
+  staged.className=previous.className;
+  const width=previous.getBoundingClientRect().width;
+  staged.style.cssText='position:absolute;visibility:hidden;pointer-events:none;'+(width?'width:'+width+'px;':'width:100%;');
+  staged.setAttribute('aria-hidden','true');
+  previous.after(staged);
+  try{
+    await Plotly.react(staged,data,layout,config);
+    if(!current()||$(id)!==previous)return false;
+    staged.id=id;
+    staged.style.cssText=previous.style.cssText;
+    staged.removeAttribute('aria-hidden');
+    Plotly.purge(previous);
+    previous.replaceWith(staged);
+    return true;
+  }catch(error){
+    if(current())throw error;
+    return false;
+  }finally{
+    if(!staged.id){Plotly.purge(staged);staged.remove();}
+  }
+}
+
 async function renderComparisons(){
+  const job=comparisonRenderJobs.start(), signature=comparisonInputSignature(), results=state.comparisons;
+  const stillCurrent=()=>job.current()&&results===state.comparisons&&signature===comparisonInputSignature();
   const owners=comparisonChartOwners=new WeakSet();
   const available=state.comparisons.filter(x=>x.result),ok=available.filter(x=>!x.result.support_only),first=ok[0]||available[0];
   if(!first){
@@ -2300,8 +2394,8 @@ async function renderComparisons(){
     window.__ICM_WORKBENCH__.renderTimeSeriesComparisonMetrics?.();
     return;
   }
-  await loadVendorScript('Plotly');
-  if(!state.comparisons.includes(first))return;
+  try{await loadVendorScript('Plotly');}catch(error){if(stillCurrent())throw error;return;}
+  if(!stillCurrent())return;
   const log=$('scatterScale').value==='log',firstPopulation=scatterPopulation(first.result,log),m=firstPopulation.metrics||{};
   const status=first.result.calculation_status||'unavailable',coverage=first.result.coverage_fraction,unit=comparisonUnit(first.result);
   const metric=(label,key,withUnit=false)=>{const p=metricPresentation(m,key,withUnit?unit:'');return metricCard(label,p.text,p.reason);};
@@ -2350,7 +2444,7 @@ async function renderComparisons(){
   const quantity=comparisonQuantity(first.result),unitSuffix=unit?` (${unit})`:'',axisUnitSuffix=` (${unit||'unit unresolved'})`,bounds=analysisBounds();
   const period=bounds.start||bounds.end?` · ${bounds.start||'data start'} → ${bounds.end||'data end'}`:' · full common support';
   const axisRange=Number.isFinite(lo)&&Number.isFinite(hi)&&hi>lo?(log?[Math.log10(lo),Math.log10(hi)]:[lo,hi]):undefined;
-  await Plotly.react('scatterChart',scatter,{
+  await renderOwnedPlot(stillCurrent,'scatterChart',scatter,{
     template:'plotly_white',...(window.HydraDesign?.chartLayout()||{}),
     title:`Observed vs modelled ${quantity}${log?' · log₁₀ positive pairs':' · linear'}${period}`,
     legend:{orientation:'h',y:1.04,yanchor:'bottom',x:0,xanchor:'left'},
@@ -2360,17 +2454,20 @@ async function renderComparisons(){
     annotations:log&&firstPopulation.removed_count?[{xref:'paper',yref:'paper',x:1,y:-.17,xanchor:'right',showarrow:false,text:`${firstPopulation.removed_count} nonpositive pair(s) removed from log view`,font:{size:11,color:'#667085'}}]:[]
   },plotConfig('engineering-graph'));
 
-  const stillCurrent=()=>owners===comparisonChartOwners&&state.comparisons.includes(first);
   if(!stillCurrent())return;
   const rawFirst=scatterPopulation(first.result,false).pairs;
-  await Plotly.react('residualChart',[{x:rawFirst.map(x=>x.timestamp),y:rawFirst.map(x=>x.residual),mode:'lines',name:'Model − observed',line:{color:'#a62929',width:1.4}}],{template:'plotly_white',...(window.HydraDesign?.chartLayout()||{}),title:'Residual through time · all valid pairs',xaxis:{title:'Time'},yaxis:{title:`Residual${unitSuffix}`},margin:{l:60,r:20,t:50,b:50}},plotConfig('engineering-graph'));
+  await renderOwnedPlot(stillCurrent,'residualChart',[{x:rawFirst.map(x=>x.timestamp),y:rawFirst.map(x=>x.residual),mode:'lines',name:'Model − observed',line:{color:'#a62929',width:1.4}}],{template:'plotly_white',...(window.HydraDesign?.chartLayout()||{}),title:'Residual through time · all valid pairs',xaxis:{title:'Time'},yaxis:{title:`Residual${unitSuffix}`},margin:{l:60,r:20,t:50,b:50}},plotConfig('engineering-graph'));
   if(!stillCurrent())return;
-  const obs=mappingObject(state.mapping.observed),d=first.result.support_only?{}:await engine.call('diagnostic_result',{obs_path:obs.item.virtualPath,obs_col:obs.col,model_path:first.model.item.virtualPath,model_col:first.model.col,max_gap_seconds:Number($('gapInput').value||900),offset_minutes:Number($('offsetInput').value||0),...analysisBounds(),exclusions_json:JSON.stringify([...exclusionPayload(true,'observed',state.mapping.observed),...exclusionPayload(true,'model',sourceKey(first.model.id,first.model.col))])}),cum=d.cumulative||[];
+  const obs=mappingObject(state.mapping.observed);
+  let d={};
+  try{if(!first.result.support_only)d=await job.worker.call('diagnostic_result',{obs_path:obs.item.virtualPath,obs_col:obs.col,model_path:first.model.item.virtualPath,model_col:first.model.col,max_gap_seconds:Number($('gapInput').value||900),offset_minutes:Number($('offsetInput').value||0),...analysisBounds(),exclusions_json:JSON.stringify([...exclusionPayload(true,'observed',state.mapping.observed),...exclusionPayload(true,'model',sourceKey(first.model.id,first.model.col))])});}
+  catch(error){if(stillCurrent())throw error;return;}
+  const cum=d.cumulative||[];
   if(!stillCurrent())return;
-  await Plotly.react('cumulativeChart',[{x:cum.map(x=>x.timestamp),y:cum.map(x=>x.obs_cumulative_m3),name:'Observed cumulative',mode:'lines',line:{color:$('obsColor').value}},{x:cum.map(x=>x.timestamp),y:cum.map(x=>x.sim_cumulative_m3),name:'Model cumulative',mode:'lines',line:{color:state.modelColours[sourceKey(first.model.id,first.model.col)]||palette[0]}}],{template:'plotly_white',...(window.HydraDesign?.chartLayout()||{}),title:d.flow_diagnostics_available?'Cumulative volume':'Unavailable — flow inputs and unmasked support required',xaxis:{title:'Time'},yaxis:{title:/flow/i.test(obs.col)?'m³':'value × s'},margin:{l:55,r:20,t:45,b:50}},plotConfig('engineering-graph'));
+  await renderOwnedPlot(stillCurrent,'cumulativeChart',[{x:cum.map(x=>x.timestamp),y:cum.map(x=>x.obs_cumulative_m3),name:'Observed cumulative',mode:'lines',line:{color:$('obsColor').value}},{x:cum.map(x=>x.timestamp),y:cum.map(x=>x.sim_cumulative_m3),name:'Model cumulative',mode:'lines',line:{color:state.modelColours[sourceKey(first.model.id,first.model.col)]||palette[0]}}],{template:'plotly_white',...(window.HydraDesign?.chartLayout()||{}),title:d.flow_diagnostics_available?'Cumulative volume':'Unavailable — flow inputs and unmasked support required',xaxis:{title:'Time'},yaxis:{title:/flow/i.test(obs.col)?'m³':'value × s'},margin:{l:55,r:20,t:45,b:50}},plotConfig('engineering-graph'));
   const oe=d.observed_exceedance||[],me=d.modelled_exceedance||[],okey=oe.length?Object.keys(oe[0]).find(k=>!['exceedance_fraction','weight'].includes(k)):null,mkey=me.length?Object.keys(me[0]).find(k=>!['exceedance_fraction','weight'].includes(k)):null;
   if(!stillCurrent())return;
-  await Plotly.react('exceedanceChart',[{x:oe.map(x=>100*x.exceedance_fraction),y:oe.map(x=>x[okey]),name:'Observed',mode:'lines',line:{color:$('obsColor').value}},{x:me.map(x=>100*x.exceedance_fraction),y:me.map(x=>x[mkey]),name:'Modelled',mode:'lines',line:{color:state.modelColours[sourceKey(first.model.id,first.model.col)]||palette[0]}}],{template:'plotly_white',...(window.HydraDesign?.chartLayout()||{}),title:d.flow_diagnostics_available?'Flow duration — left-support time weighting':'Unavailable — flow inputs and unmasked support required',xaxis:{title:'Exceedance %'},yaxis:{title:'Value'},margin:{l:55,r:20,t:45,b:50}},plotConfig('engineering-graph'));
+  await renderOwnedPlot(stillCurrent,'exceedanceChart',[{x:oe.map(x=>100*x.exceedance_fraction),y:oe.map(x=>x[okey]),name:'Observed',mode:'lines',line:{color:$('obsColor').value}},{x:me.map(x=>100*x.exceedance_fraction),y:me.map(x=>x[mkey]),name:'Modelled',mode:'lines',line:{color:state.modelColours[sourceKey(first.model.id,first.model.col)]||palette[0]}}],{template:'plotly_white',...(window.HydraDesign?.chartLayout()||{}),title:d.flow_diagnostics_available?'Flow duration — left-support time weighting':'Unavailable — flow inputs and unmasked support required',xaxis:{title:'Exceedance %'},yaxis:{title:'Value'},margin:{l:55,r:20,t:45,b:50}},plotConfig('engineering-graph'));
 
   if(!stillCurrent())return;
   if(!first.result.support_only)owners.add(first);
@@ -2469,19 +2566,21 @@ async function runRating(){
   const od=mappingObject($('ratingObsDepth').value),of=mappingObject($('ratingObsFlow').value),md=mappingObject($('ratingModelDepth').value),mf=mappingObject($('ratingModelFlow').value);
   if(!od)throw new Error('Select observed depth or level.');
   const gap=Number($('gapInput').value||900),requestSignature=ratingInputSignature();
+  const job=ratingJobs.start(), current=()=>job.current()&&requestSignature===ratingInputSignature();
+  try{
   await loadVendorScript('Plotly');
+  if(!current())return;
 
   // Depth/level agreement uses the canonical Python comparison regression. Do
   // not create a second JavaScript regression implementation.
   if(md && (!of || !mf)){
-    if(requestSignature!==ratingInputSignature())throw new Error('Rating inputs changed while the chart was loading. Calculate again.');
     const options=ratingAgreementOptions();
     const readiness=comparisonReadiness(od,md,options);
     if(!readiness.canCalculate){
       diagnostic.ratingComparisonReadiness?.open();
       throw new Error('Depth / level agreement requires like-for-like vertical quantities and a reviewed basis. '+readiness.reason);
     }
-    const depth=await engine.call('compare_series',{
+    const depth=await job.worker.call('compare_series',{
       obs_path:od.item.virtualPath,obs_col:od.col,
       model_path:md.item.virtualPath,model_col:md.col,
       max_gap_seconds:gap,...analysisBounds(),
@@ -2492,6 +2591,7 @@ async function runRating(){
         ...ratingExclusions('model',[md]),
       ]),
     });
+    if(!current())return;
     const support=comparisonReadiness(od,md,{...options,coverage:depth.coverage});
     if(!support.canUseMetrics)throw new Error(support.checks.support.reason);
     const points=(depth.paired||[]).filter(row=>Number.isFinite(row.obs)&&Number.isFinite(row.sim));
@@ -2502,17 +2602,18 @@ async function runRating(){
     const [obsLo,obsHi]=finiteBounds(xs),[simLo,simHi]=finiteBounds(ys),lo=Math.min(obsLo,simLo),hi=Math.max(obsHi,simHi);
     const fitAvailable=Number.isFinite(slope)&&Number.isFinite(intercept);
     const unit=depth.observed_unit||seriesUnit(od.item,od.col)||'';
-    if(requestSignature!==ratingInputSignature())throw new Error('Rating inputs changed while calculation was running. The late result was discarded.');
-    $('ratingSummary').innerHTML=`<div class="summary-box"><div><strong>${fmt(points.length,0)}</strong><span>Valid paired points</span></div><div><strong>${fmt(metrics.rmse,4)}${unit?' '+esc(unit):''}</strong><span>RMSE</span></div><div><strong>${fmt(metrics.mean_bias,4)}${unit?' '+esc(unit):''}</strong><span>Mean error (model − observed)</span></div><div><strong>${fmt(metrics.regression_r2,4)}</strong><span>Regression R²</span></div><div><strong>${fitAvailable?'Hmodel = '+fmt(intercept,4)+' + '+fmt(slope,4)+' Hobs':'Unavailable'}</strong><span>Authoritative Python least-squares fit</span></div></div><div class="pool-summary">Depth/level agreement fit from canonical bounded pairs. Add observed and model flow selections to switch to the empirical Q–H rating diagnostic.</div>`;
     const traces=[
       {x:xs,y:ys,mode:'markers',name:'Paired depth / level',marker:{size:5,opacity:.38,color:$('obsColor').value},
        customdata:points.map(x=>x.timestamp),hovertemplate:'Observed %{x:.4g}<br>Modelled %{y:.4g}<extra></extra>'},
       {x:[lo,hi],y:[lo,hi],mode:'lines',name:'1:1',line:{dash:'dash',color:'#667085'}},
     ];
     if(fitAvailable)traces.push({x:[lo,hi],y:[intercept+slope*lo,intercept+slope*hi],mode:'lines',name:'Python fitted relationship',line:{width:2,color:state.modelColours[state.mapping.models[0]]||palette[0]}});
-    state.rating={kind:'depth-agreement',result:depth,context:null,signature:requestSignature};
+    if(!await renderOwnedPlot(current,'ratingChart',traces,{template:'plotly_white',...(window.HydraDesign?.chartLayout()||{}),title:'Observed vs modelled depth / level agreement',xaxis:{title:'Observed'+(unit?' ('+unit+')':'')},yaxis:{title:'Modelled'+(unit?' ('+unit+')':'')},margin:{l:65,r:24,t:48,b:58},legend:{orientation:'h',y:1.13}},plotConfig('engineering-graph')))return;
+    $('ratingSummary').innerHTML=`<div class="summary-box"><div><strong>${fmt(points.length,0)}</strong><span>Valid paired points</span></div><div><strong>${fmt(metrics.rmse,4)}${unit?' '+esc(unit):''}</strong><span>RMSE</span></div><div><strong>${fmt(metrics.mean_bias,4)}${unit?' '+esc(unit):''}</strong><span>Mean error (model − observed)</span></div><div><strong>${fmt(metrics.regression_r2,4)}</strong><span>Regression R²</span></div><div><strong>${fitAvailable?'Hmodel = '+fmt(intercept,4)+' + '+fmt(slope,4)+' Hobs':'Unavailable'}</strong><span>Authoritative Python least-squares fit</span></div></div><div class="pool-summary">Depth/level agreement fit from canonical bounded pairs. Add observed and model flow selections to switch to the empirical Q–H rating diagnostic.</div>`;
+    state.rating={kind:'depth-agreement',result:depth,context:null,signature:requestSignature,
+      config:{observedDepth:workspaceSeries($('ratingObsDepth').value),observedDepthUnit:options.observedUnit,
+        modelDepth:workspaceSeries($('ratingModelDepth').value),modelDepthUnit:options.modelUnit}};
     diagnostic.ratingComparisonReadiness?.refresh();
-    await Plotly.react('ratingChart',traces,{template:'plotly_white',...(window.HydraDesign?.chartLayout()||{}),title:'Observed vs modelled depth / level agreement',xaxis:{title:'Observed'+(unit?' ('+unit+')':'')},yaxis:{title:'Modelled'+(unit?' ('+unit+')':'')},margin:{l:65,r:24,t:48,b:58},legend:{orientation:'h',y:1.13}},plotConfig('engineering-graph'));
     return;
   }
 
@@ -2535,7 +2636,8 @@ async function runRating(){
     monitor:diameterContext.monitor||null,
   };
   if(md&&mf)Object.assign(args,{model_depth_path:md.item.virtualPath,model_depth_col:md.col,model_flow_path:mf.item.virtualPath,model_flow_col:mf.col});
-  const r=await engine.call('rating_sources_result',args,'advanced_bridge');
+  const r=await job.worker.call('rating_sources_result',args,'advanced_bridge');
+  if(!current())return;
   const o=r.observed||{},m=r.modelled||null;
   const mode=o.rating_mode==='diameter-informed-data-fit'?'Diameter-informed data fit':'Data-fitted / Generic Rating Curve';
   const provenance=diameterContext.status==='diameter-informed'
@@ -2543,7 +2645,6 @@ async function runRating(){
     :esc(diameterContext.reason||'No reliable diameter association available.');
   const observedEquation=o.ok?`Q = ${fmt(o.a,5)} H^${fmt(o.b,4)}`:'Unavailable';
   const normalised=o.ok&&o.rating_mode==='diameter-informed-data-fit'?`Q = ${fmt(o.k_at_h_over_d_1,5)} (H/D)^${fmt(o.b,4)}`:'—';
-  $('ratingSummary').innerHTML=`<div class="summary-box"><div><strong>${esc(mode)}</strong><span>Rating method</span></div><div><strong>${observedEquation}</strong><span>Observed empirical fit · m³/s, m</span></div><div><strong>${fmt(o.r2,4)}</strong><span>Observed log-space R²</span></div><div><strong>${o.n??0}</strong><span>Positive valid fit pairs</span></div><div><strong>${normalised}</strong><span>${o.rating_mode==='diameter-informed-data-fit'?'Diameter-normalised form':'H/D not available'}</span></div><div><strong>${o.rating_mode==='diameter-informed-data-fit'?(o.free_surface_pairs+' / '+o.surcharged_pairs):'—'}</strong><span>Below crown / at-or-above crown pairs</span></div><div><strong>${m?.ok?`Q = ${fmt(m.a,5)} H^${fmt(m.b,4)}`:'Unavailable'}</strong><span>Model empirical fit</span></div><div><strong>${m?.ok?fmt(m.r2,4):'—'}</strong><span>Model log-space R²</span></div></div><div class="pool-summary"><strong>Association:</strong> ${provenance}<br><strong>Method:</strong> Positive finite canonical depth/flow pairs at source resolution; bounded interpolation; exclusions and selected analysis period applied before fitting. Diameter provides H/D/crown context only and does not imply a theoretical Manning capacity.</div>`;
   const traces=[],shapes=[],annotations=[];
   for(const [label,fit,color] of [['Observed',o,$('obsColor').value],['Modelled',m,state.modelColours[state.mapping.models[0]]||palette[0]]]){
     if(!fit?.ok)continue;
@@ -2557,10 +2658,12 @@ async function runRating(){
     shapes.push({type:'line',xref:'x',yref:'paper',x0:o.diameter_m,x1:o.diameter_m,y0:0,y1:1,line:{dash:'dot',width:1.5,color:'#667085'}});
     annotations.push({xref:'x',yref:'paper',x:o.diameter_m,y:1,text:`Pipe crown D = ${fmt(o.diameter_mm,1)} mm`,showarrow:false,yanchor:'bottom',font:{size:10,color:'#475467'}});
   }
-  if(requestSignature!==ratingInputSignature())throw new Error('Rating inputs changed while calculation was running. The late result was discarded.');
+  if(!await renderOwnedPlot(current,'ratingChart',traces,{template:'plotly_white',...(window.HydraDesign?.chartLayout()||{}),title:'Flow–depth rating relationship',xaxis:{title:'Depth / hydraulic head (m)'},yaxis:{title:'Flow (m³/s)'},margin:{l:68,r:24,t:52,b:60},legend:{orientation:'h',y:1.15},shapes,annotations},plotConfig('engineering-graph')))return;
+  $('ratingSummary').innerHTML=`<div class="summary-box"><div><strong>${esc(mode)}</strong><span>Rating method</span></div><div><strong>${observedEquation}</strong><span>Observed empirical fit · m³/s, m</span></div><div><strong>${fmt(o.r2,4)}</strong><span>Observed log-space R²</span></div><div><strong>${o.n??0}</strong><span>Positive valid fit pairs</span></div><div><strong>${normalised}</strong><span>${o.rating_mode==='diameter-informed-data-fit'?'Diameter-normalised form':'H/D not available'}</span></div><div><strong>${o.rating_mode==='diameter-informed-data-fit'?(o.free_surface_pairs+' / '+o.surcharged_pairs):'—'}</strong><span>Below crown / at-or-above crown pairs</span></div><div><strong>${m?.ok?`Q = ${fmt(m.a,5)} H^${fmt(m.b,4)}`:'Unavailable'}</strong><span>Model empirical fit</span></div><div><strong>${m?.ok?fmt(m.r2,4):'—'}</strong><span>Model log-space R²</span></div></div><div class="pool-summary"><strong>Association:</strong> ${provenance}<br><strong>Method:</strong> Positive finite canonical depth/flow pairs at source resolution; bounded interpolation; exclusions and selected analysis period applied before fitting. Diameter provides H/D/crown context only and does not imply a theoretical Manning capacity.</div>`;
   state.rating={kind:'flow-depth',result:r,context:diameterContext,signature:requestSignature,config:{observedDepth:workspaceSeries($('ratingObsDepth').value),observedDepthUnit:$('ratingObsDepthUnit')?.value||null,observedFlow:workspaceSeries($('ratingObsFlow').value),observedFlowUnit:$('ratingObsFlowUnit')?.value||null,modelDepth:workspaceSeries($('ratingModelDepth').value),modelDepthUnit:$('ratingModelDepthUnit')?.value||null,modelFlow:workspaceSeries($('ratingModelFlow').value),modelFlowUnit:$('ratingModelFlowUnit')?.value||null}};
   diagnostic.lastRating={mode:o.rating_mode||'data-fitted-generic',monitor:diameterContext.monitor||null,diameter_mm:diameterContext.diameter_mm||null,pairs:o.n||0};
-  await Plotly.react('ratingChart',traces,{template:'plotly_white',...(window.HydraDesign?.chartLayout()||{}),title:'Flow–depth rating relationship',xaxis:{title:'Depth / hydraulic head (m)'},yaxis:{title:'Flow (m³/s)'},margin:{l:68,r:24,t:52,b:60},legend:{orientation:'h',y:1.15},shapes,annotations},plotConfig('engineering-graph'));
+  }catch(error){if(current())throw error;}
+  finally{job.finish();}
 }
 
 async function runDwf(){
@@ -2721,13 +2824,16 @@ function monthlyTable(r){if(!r)return'';const c=new Map((r.monthly_counts||[]).m
 function spillComparisonHtml(){const o=state.spills.observed,m=state.spills.model;if(!o||!m)return'<div class="pool-summary">Calculate both observed and modelled spills to compare.</div>';if(o.count_status!=='definitive'||m.count_status!=='definitive')return'<div class="privacy-note"><strong>Comparison withheld:</strong> one or both series contain unexcluded unknown coverage. Resolve the data gap or explicitly exclude the unusable period before interpreting count differences.</div>';const om=new Map((o.monthly_counts||[]).map(x=>[`${x.year}-${x.month}`,x.spill_count])),mm=new Map((m.monthly_counts||[]).map(x=>[`${x.year}-${x.month}`,x.spill_count])),keys=[...new Set([...om.keys(),...mm.keys()])].sort();return `<div class="table-wrap"><table class="data-table"><thead><tr><th>Year-month</th><th>Observed</th><th>Modelled</th><th>Difference (model−obs)</th></tr></thead><tbody>${keys.map(k=>`<tr><td>${k}</td><td>${om.get(k)||0}</td><td>${mm.get(k)||0}</td><td>${(mm.get(k)||0)-(om.get(k)||0)}</td></tr>`).join('')}</tbody></table></div>`;}
 function renderSpills(){$('obsSpillSummary').innerHTML=spillSummaryHtml(state.spills.observed);$('modelSpillSummary').innerHTML=spillSummaryHtml(state.spills.model);$('obsMonthly').innerHTML=monthlyTable(state.spills.observed);$('modelMonthly').innerHTML=monthlyTable(state.spills.model);$('spillComparison').innerHTML=spillComparisonHtml();const rows=[];for(const[name,r]of[['Observed',state.spills.observed],['Modelled',state.spills.model]])for(const e of r?.events||[])rows.push(`<tr><td>${name}</td><td>${esc(e.start)}</td><td>${esc(e.end)}</td><td>${fmt(Number(e.duration_seconds)/3600,3)}</td></tr>`);$('eventBody').innerHTML=rows.join('');diagnostic.lastSpills={observed:state.spills.observed?{excluded_seconds:state.spills.observed.excluded_seconds,count:state.spills.observed.total_spill_count}:null,modelled:state.spills.model?{excluded_seconds:state.spills.model.excluded_seconds,count:state.spills.model.total_spill_count}:null};}
 
+let storageRun=0;
 async function runStorage(){
+  const job=++storageRun, view=browserWorkspaceEpoch, worker=engine, transport=engine.worker;
   const level=mappingObject($('storageLevelSelect').value),flow=mappingObject($('storageFlowSelect').value);
   if(!level||!flow)throw new Error('Select modelled level and overflow flow series.');
   if($('storageThreshold').value==='')throw new Error('Set the modelled level threshold.');
   const threshold=Number($('storageThreshold').value);
   if(!Number.isFinite(threshold))throw new Error('Storage level threshold must be a finite numeric value.');
   const signature=storageInputSignature();
+  const isCurrent=()=>job===storageRun&&view===browserWorkspaceEpoch&&worker===engine&&worker.worker===transport&&signature===storageInputSignature();
   const args={
     level_path:level.item.virtualPath,level_col:level.col,flow_path:flow.item.virtualPath,flow_col:flow.col,threshold,
     level_unit_override:$('storageLevelUnit')?.value||null,flow_unit_override:$('storageFlowUnit')?.value||null,
@@ -2735,10 +2841,17 @@ async function runStorage(){
     exclusions_json:JSON.stringify(exclusionPayload(true,'model',$('storageLevelSelect').value)),
     ...analysisBounds(),target_count:Number($('targetCount').value||10),max_gap_seconds:Number($('gapInput').value||900)
   };
-  const r=await engine.call('storage_result',args);
-  if(signature!==storageInputSignature())throw new Error('Storage inputs changed while calculation was running. The late result was discarded.');
-  const mv=await engine.call('monthly_spill_volume_result',{...args,target_count:undefined},'advanced_bridge');
-  if(signature!==storageInputSignature())throw new Error('Storage inputs changed while calculation was running. The late result was discarded.');
+  let r,mv;
+  try{
+    if(!isCurrent())return;
+    r=await worker.call('storage_result',args);
+    if(!isCurrent())return;
+    mv=await worker.call('monthly_spill_volume_result',{...args,target_count:undefined},'advanced_bridge');
+  }catch(error){
+    if(isCurrent())throw error;
+    return;
+  }
+  if(!isCurrent())return;
   state.storage={...r,monthly_volumes:mv.rows||[]};state.storageSignature=signature;
   $('storageSummary').innerHTML=storageSummaryHtml(r);
   $('storageBody').innerHTML=(r.blocks||[]).map(x=>`<tr><td>${x.year}</td><td>${x.counting_block}</td><td>${esc(x.start)}</td><td>${esc(x.end)}</td><td>${x.volume_m3==null?'Withheld':fmt(x.volume_m3,3)}</td><td>${x.requested_seconds?fmt(100*Number(x.valid_seconds||0)/Number(x.requested_seconds),1)+'%':'—'}</td><td>${esc(x.status||'unknown')}</td><td>${x.physical_discharges}</td><td>${x.compatibility_spill_count??'—'}</td></tr>`).join('');
@@ -2784,21 +2897,6 @@ function migrateBrowserWorkspace(input){
   w.schema_version=3;
   return w;
 }
-function readNamedWorkspaces(){
-  const key='icm-workbench-named',raw=localStorage.getItem(key);
-  if(!raw)return {};
-  try{
-    const parsed=JSON.parse(raw);
-    if(!parsed||typeof parsed!=='object'||Array.isArray(parsed))throw new Error('Named workspace store is not an object.');
-    return parsed;
-  }catch(err){
-    const quarantine='icm-workbench-named-corrupt-'+new Date().toISOString();
-    try{localStorage.setItem(quarantine,raw);}catch{}
-    localStorage.removeItem(key);
-    diagnostic.errors.push({time:new Date().toISOString(),target:'workspace-local-storage',message:'Corrupt named workspace storage quarantined: '+String(err?.message||err)});
-    return {};
-  }
-}
 function workspaceSeries(key){
   const x=mappingObject(key);
   if(!x)return null;
@@ -2818,6 +2916,12 @@ diagnostic.setProfileSnapshot=profile=>{
 };
 diagnostic.clearMappedProfile=()=>{
   if(profileSnapshot?.mapped)diagnostic.setProfileSnapshot(null);
+};
+diagnostic.clearProfileSnapshot=profile=>{
+  if(profileSnapshot===profile)diagnostic.setProfileSnapshot(null);
+};
+diagnostic.clearStaleDiagnosticProfile=()=>{
+  if(profileSnapshot?.standaloneDiagnostic&&!profileSnapshot.current())diagnostic.setProfileSnapshot(null);
 };
 const reportSectionKeys=['time-series','spill-storage','comparison','survey','network','calculations','simulation'];
 function reportSectionOrder(order){
@@ -2864,11 +2968,87 @@ function thresholdWorkspaceSeries(role){
   return model&&['depth','level'].includes(String(seriesQuantity(model.item,model.col)||'').toLowerCase())?workspaceSeries(key):null;
 }
 function workspaceObject(strictExclusions=true){return {schema_version:3,application:'Hydra Bench GitHub Pages',time_basis:'model clock/source-specific readiness',comparison_readiness_confirmations:comparisonConfirmations.map(record=>({...record})),comparison_physical_reviews:comparisonPhysicalReviews.map(record=>({...record})),comparison_readiness:comparisonAudit(),spill_matrix:diagnostic.spillMatrixPreferences?.()||null,saved_at:new Date().toISOString(),network_schematic:window.ICMNetworkSchematic?.snapshot?.()||state.networkSchematicWorkspace||null,navigation:window.__ICM_PRECISION_WORKBENCH__?.route?.()||null,verification_reviews:diagnostic.verificationReviews?.snapshot()||[],source_references:[...state.files.values()].filter(x=>x.status==='ready').map(x=>({name:x.file.name,display_name:x.displayName,size:x.file.size,last_modified:x.file.lastModified,sha256:x.hash,format:x.parsed.format,columns:x.parsed.columns,...(x.duplicateReview?{duplicate_review:x.duplicateReview}:{})})),source_identity_notices:[...state.files.values()].filter(x=>x.status==='duplicate'||x.nameCollision||x.duplicateImportCount||x.duplicateReview).map(x=>({name:x.displayName,sha256:x.hash,status:x.status,duplicate_of:x.duplicateOf||null,repeat_count:x.duplicateImportCount||0,name_collision:Boolean(x.nameCollision),duplicate_review:x.duplicateReview||null})),series_quantity_overrides:[...state.seriesQuantityOverrides.entries()].map(([key,quantity])=>({series:workspaceSeries(key),quantity,unit:state.seriesUnitOverrides.get(key)||null})).filter(x=>x.series&&x.quantity),series_unit_overrides:[...state.seriesUnitOverrides.entries()].map(([key,unit])=>({series:workspaceSeries(key),unit})).filter(x=>x.series&&x.unit),rainfall_semantics_overrides:[...state.rainfallSemanticsOverrides.entries()].map(([key,semantics])=>({series:workspaceSeries(key),semantics})).filter(x=>x.series&&x.semantics),mapping:{observed:workspaceSeries(state.mapping.observed),models:state.mapping.models.map(workspaceSeries).filter(Boolean),rain:workspaceSeries(state.mapping.rain)},analysis:{max_gap_seconds:Number($('gapInput').value||900),observed_threshold:nullableNumber($('obsThreshold').value),model_threshold:nullableNumber($('modelThreshold').value),observed_threshold_series:thresholdWorkspaceSeries('observed'),model_threshold_series:thresholdWorkspaceSeries('model'),time_offset_minutes:Number($('offsetInput').value||0),analysis_start:modelClock($('analysisStart').value)||null,analysis_end:modelClock($('analysisEnd').value)||null,storage_threshold:nullableNumber($('storageThreshold').value),storage_threshold_unit:$('storageThresholdUnit')?.value||null,target_count:Number($('targetCount').value||10),storage_level:workspaceSeries($('storageLevelSelect').value),storage_flow:workspaceSeries($('storageFlowSelect').value),storage_level_unit:$('storageLevelUnit')?.value||null,storage_flow_unit:$('storageFlowUnit')?.value||null,dwf_flow:workspaceSeries($('dwfFlowSelect')?.value),dwf_flow_unit:$('dwfFlowUnit')?.value||null,dwf_dry_day_mm:Number($('dwfDryDay')?.value||1),dwf_baseline_days:Number($('dwfBaselineDays')?.value||28),dwf_adp_hours:Number($('dwfAdpHours')?.value||6),rating_obs_depth_unit:$('ratingObsDepthUnit')?.value||null,rating_obs_flow_unit:$('ratingObsFlowUnit')?.value||null,rating_model_depth_unit:$('ratingModelDepthUnit')?.value||null,rating_model_flow_unit:$('ratingModelFlowUnit')?.value||null,rain_factor:Number($('rainFactor').value||1)},appearance:{observed_color:$('obsColor').value,observed_quantity_colours:{flow:$('observedFlowColour')?.value||'#ff0000',depth:$('observedDepthColour')?.value||$('obsColor').value,velocity:$('observedVelocityColour')?.value||'#ff0000'},rain_color:$('rainColor').value,model_colours:state.modelColours,threshold1_label:$('threshold1Label').value,threshold1_color:$('threshold1Color').value,threshold2_label:$('threshold2Label').value,threshold2_color:$('threshold2Color').value},rain_events:{criteria_mode:$('rainCriteriaMode').value,events:rainEventsFresh()?state.rainEvents:[],manual:Object.fromEntries(['rainMinIntensity','rainIntensityDuration','rainEventDuration','rainTotalDepth','rainDryGap'].map(id=>[id,$(id).value]))},exclusions:exclusionPayload(strictExclusions),exclusion_history:state.exclusionHistory||[],review_notes:$('reviewNotes')?.value||'',project_registry:window.ICMProjectRegistry?.snapshot()||null,report_options:{...reportOptions(),include_simulation:false},active_spill_observed:state.spillObservedKey===undefined?undefined:workspaceSeries(state.spillObservedKey),active_spill_model:workspaceSeries($('spillModelSelect')?.value),model_styles:state.mapping.models.map(key=>({series:workspaceSeries(key),color:state.modelColours[key]}))};}
-function downloadBlob(name,content,type='application/octet-stream'){const blob=new Blob([content],{type}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},1000);}
-function downloadWorkspace(){downloadBlob(`icm-workbench-${new Date().toISOString().slice(0,10)}.json`,JSON.stringify(workspaceObject(),null,2),'application/json');$('workspaceStatus').textContent='Workspace downloaded. Raw files were not embedded.';}
-function findSeriesFromWorkspace(ref){
+function issueLocalDownload(name,content,type='application/octet-stream'){
+  if(window.HBWorkspaceSession?.inspectionAllowed?.()===false)throw Error('Export withheld. Reload the current workspace generation.');
+  const blob=new Blob([content],{type}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},1000);
+}
+async function beginWorkspacePublication(){
+  return (await loadWorkspaceSession()).beginPublication();
+}
+function workspacePrintReceipt(generation,scope){
+  const utc=new Date().toISOString();
+  return Object.freeze({generation,scope,utc,
+    text:'Issued '+utc+' · Workspace generation '+generation+' · '+scope+' · Basis frozen at issue'});
+}
+const workspacePrintWindows=new Set();
+function guardWorkspacePrintPreview(printWindow,assertCurrent){
+  const doc=printWindow.document,body=doc.body;
+  workspacePrintWindows.add(printWindow);
+  printWindow.addEventListener('pagehide',()=>workspacePrintWindows.delete(printWindow),{once:true});
+  const receipt=doc.createElement('p'),notice=doc.createElement('p'),style=doc.querySelector('style')||doc.createElement('style');
+  receipt.id='hbPrintReceipt';receipt.hidden=true;
+  notice.id='hbPrintWithheld';
+  notice.textContent='Print withheld. Use the current workbench print action to issue a fresh copy.';
+  style.append('#hbPrintWithheld{display:none}@media print{body:not([data-hb-print-issued])>*{display:none!important}body:not([data-hb-print-issued])>#hbPrintWithheld{display:block!important}}');
+  if(!style.isConnected)doc.head.append(style);
+  body.prepend(receipt,notice);
+  let issue=null;
+  const disarm=()=>{issue=null;body.removeAttribute('data-hb-print-issued');receipt.hidden=true;};
+  printWindow.addEventListener('beforeprint',()=>{
+    try{if(issue)assertCurrent();else disarm();}
+    catch{disarm();}
+  });
+  printWindow.addEventListener('afterprint',disarm);
+  return {
+    print(generation,scope){
+      if(printWindow.closed||issue)throw Error('Print preview is unavailable. Open a fresh preview.');
+      assertCurrent();
+      issue=workspacePrintReceipt(generation,scope);
+      receipt.textContent=issue.text;
+      receipt.hidden=false;
+      body.setAttribute('data-hb-print-issued','');
+      try{printWindow.print();}
+      finally{disarm();}
+    },
+    withheld(reason){disarm();notice.textContent=reason;notice.style.display='block';},
+  };
+}
+async function publishWorkspaceBlob(generation,name,content,type,assertCurrent=()=>{}){
+  const session=await loadWorkspaceSession();
+  await session.publish(generation,()=>{assertCurrent();issueLocalDownload(name,content,type);});
+}
+function downloadBlob(name,content,type){
+  const admitted=window.HBWorkspaceSession?.generation()??0;
+  return publishWorkspaceBlob(admitted,name,content,type).then(()=>true,error=>{
+    window.HBWorkspaceSession?.publicationError(error);
+    return false;
+  });
+}
+async function downloadWorkspace(){
+  const session=await loadWorkspaceSession();
+  const generation=await session.beginPublication();
+  await session.publish(generation,()=>{
+    issueLocalDownload(`icm-workbench-${new Date().toISOString().slice(0,10)}.json`,JSON.stringify(workspaceObject(),null,2),'application/json');
+    $('workspaceStatus').textContent='Workspace downloaded. Raw files were not embedded.';
+  });
+}
+function retireWithheldWorkspace(){
+  browserWorkspaceEpoch++;
+  comparisonCancellationGeneration++;
+  diagnostic.invalidateWorkspaceGraph?.();
+  invalidatePendingSourceImports();
+  engine.terminate('Source access changed. Reload the current workspace generation.');
+  state.files.clear();
+  state.mapping={observed:'',models:[],rain:''};
+  state.comparisons=[];state.comparisonSnapshot=null;state.spills={};state.spillSnapshot=null;
+  state.rating=null;state.storage=null;state.dwfResult=null;state.healthResult=null;state.rainEventResult=null;
+  diagnostic.setProfileSnapshot(null);
+  for(const preview of workspacePrintWindows)preview.close();
+  workspacePrintWindows.clear();
+}
+function resolveWorkspaceSeries(ref,pool){
   if(!ref)return'';
-  const files=[...state.files.values()];
+  const files=[...pool.values()];
   const sameHash=ref.sha256?files.filter(x=>x.hash===ref.sha256):[];
   const exactName=x=>ref.display_name?x.displayName===ref.display_name:ref.file_name&&x.file?.name===ref.file_name;
   const named=sameHash.filter(exactName);
@@ -2892,45 +3072,101 @@ function findSeriesFromWorkspace(ref){
   }
   return item?sourceKey(item.id,ref.column):'';
 }
-async function applyWorkspace(w){
-  w=migrateBrowserWorkspace(w);
+function findSeriesFromWorkspace(ref){return resolveWorkspaceSeries(ref,state.files);}
+
+// Internal R1 stage. This function does not install the candidate, change
+// persistence, redraw, dispatch events, or treat staged results as qualified.
+function stageBrowserWorkspaceSources(workspace,{signal,pool=state.files}={}){
+  const stageError=(code,cause)=>new window.HBWorkspaceRestore.WorkspaceRestoreError(code,null,'Candidate preparation failed.',cause);
+  const originals=[...pool.values()].map(item=>({...item,
+    duplicateReview:item.duplicateReview?structuredClone(item.duplicateReview):null}));
+  return window.HBWorkspaceRestore.stageSources({
+    sources:originals.filter(item=>item.status==='ready'),
+    createEngine:()=>new BrowserPythonEngine({detached:true}),
+    signal,requiresWorker:Boolean(workspace.survey?.association?.records?.length),
+    prepare:async({engine:worker,parsedSources,checkCancellation})=>{
+      const stagedFiles=new Map(originals.map(item=>{
+        const parsed=parsedSources.get(item.id)?.parsed;
+        return [item.id,{...item,parsed:parsed||null,_buffer:null,preview:null,fastpathReconciliation:null}];
+      }));
+      const overlays={seriesQuantityOverrides:new Map(),seriesUnitOverrides:new Map(),rainfallSemanticsOverrides:new Map()};
+      const resolve=reference=>resolveWorkspaceSeries(reference,stagedFiles);
+      const interpret=async(key,mapped,quantity,unit)=>{
+        try{await setSeriesInterpretation(worker,overlays,key,mapped,quantity,unit);}
+        catch(error){throw stageError('source-interpretation',error);}
+      };
+      for(const entry of workspace.series_quantity_overrides||[]){
+        checkCancellation();
+        const key=resolve(entry.series);
+        if(!key)continue;
+        const [id,col]=parseSourceKey(key);
+        await interpret(key,{item:stagedFiles.get(id),col},entry.quantity,entry.unit||null);
+      }
+      for(const entry of workspace.series_unit_overrides||[]){
+        checkCancellation();
+        const key=resolve(entry.series);
+        if(!key||overlays.seriesQuantityOverrides.has(key))continue;
+        const [id,col]=parseSourceKey(key),item=stagedFiles.get(id);
+        await interpret(key,{item,col},declaredSeriesQuantity(item,col),entry.unit);
+      }
+      for(const entry of workspace.rainfall_semantics_overrides||[]){
+        const key=resolve(entry.series);
+        if(key)overlays.rainfallSemanticsOverrides.set(key,entry.semantics);
+      }
+      const mapping={
+        observed:resolve(workspace.mapping?.observed),
+        models:(workspace.mapping?.models||[]).map(resolve).filter(Boolean),
+        rain:resolve(workspace.mapping?.rain),
+      };
+      let registry,survey,weekly,detriment;
+      try{registry=window.ICMProjectRegistry.stageWorkspace(stagedFiles,workspace.project_registry);}
+      catch(error){throw stageError('registry-stage',error);}
+      try{survey=await diagnostic.stageSurveyWorkspace(workspace.survey,worker,stagedFiles,registry);}
+      catch(error){throw stageError('survey-stage',error);}
+      checkCancellation();
+      try{weekly=diagnostic.stageWeeklyWorkspace(workspace.survey);}
+      catch(error){throw stageError('weekly-stage',error);}
+      try{detriment=window.ICMDetriment.stageWorkspace(workspace.detriment,stagedFiles);}
+      catch(error){throw stageError('detriment-stage',error);}
+      return {files:stagedFiles,overlays,mapping,registry,survey,weekly,detriment};
+    },
+  });
+}
+async function projectBrowserWorkspace(w,candidate){
+  if(window.HBWorkspaceSession?.inspectionAllowed?.()===false){
+    candidate.engine.terminate('Source access changed. Reload the current workspace generation.');
+    throw Error('Workspace display withheld. Reload the current workspace generation.');
+  }
+  const prior=engine,staged=candidate.staged;
+  browserWorkspaceEpoch++;
+  comparisonCancellationGeneration++;
+  diagnostic.invalidateWorkspaceGraph?.();
+  engine=candidate.engine;
+  engine.detached=false;
+  engineBootPromise=null;
+  prior.terminate('Workspace generation changed.');
+  state.files=staged.files;
+  Object.assign(state,staged.overlays);
+  state.mapping=staged.mapping;
+  state.seriesSemanticsModelOrder=[...state.mapping.models];
+  diagnostic.fastpathActiveSourceId=null;
+  window.ICMFastPath?.clear?.();
+  staged.registry.detached=false;
+  window.ICMProjectRegistry=staged.registry;
+  staged.registry.render();
+  renderPool();
   diagnostic.setProfileSnapshot(null);
   if($('reportIncludeSimulation'))$('reportIncludeSimulation').checked=false;
   state.networkSchematicWorkspace=w.network_schematic||null;
-  window.ICMNetworkSchematic?.restore?.(state.networkSchematicWorkspace);
-  const stamped=[w.analysis?.analysis_start,w.analysis?.analysis_end,...(w.exclusions||[]).flatMap(row=>[row.start,row.end])].filter(Boolean);
-  if(stamped.some(value=>/(?:Z|[+-]\d{2}:?\d{2})$/i.test(String(value))))throw new Error('Workspace contains timezone-aware assessment bounds. Convert them explicitly to the common model-clock time basis before importing.');
-  window.ICMProjectRegistry?.restoreDerived(w.project_registry?.derived);
-  window.ICMProjectRegistry?.restoreSourceReviews(w.project_registry?.source_quality_reviews);
-  window.dispatchEvent(new Event('icm:assessment-context-restored'));
+  window.ICMNetworkSchematic?.restore?.(state.networkSchematicWorkspace,{save:false});
   ++state.rainEventGeneration;state.rainEvents=[];state.rainEventResult=null;state.rainEventSignature=null;
   ++state.dwfGeneration;state.dwfResult=null;state.dwfSignature=null;
   ++state.healthGeneration;state.healthResult=null;state.healthSignature=null;
-  state.rating=null;
+  state.comparisons=[];state.comparisonSnapshot=null;state.spills={};state.spillSnapshot=null;
+  state.storage=null;state.storageSignature=null;state.rating=null;
   diagnostic.lastRating=null;
   globalThis.Plotly?.purge('ratingChart');
-  if($('ratingSummary'))$('ratingSummary').innerHTML='<div class="pool-summary">Workspace restored. Recalculate the fitted relationship for the restored inputs.</div>';
-  renderSeriesOptions();
-  state.seriesQuantityOverrides.clear();
-  state.seriesUnitOverrides.clear();
-  state.rainfallSemanticsOverrides.clear();
-  for(const entry of w.series_quantity_overrides||[]){
-    const key=findSeriesFromWorkspace(entry?.series);
-    if(key&&entry?.quantity)await applySeriesQuantityOverride(key,entry.quantity,{refresh:false,unit:entry.unit||null});
-  }
-  for(const entry of w.series_unit_overrides||[]){
-    const key=findSeriesFromWorkspace(entry?.series);
-    if(key&&entry?.unit&&!state.seriesQuantityOverrides.has(key)){
-      const mapped=mappingObject(key);
-      await applySeriesQuantityOverride(key,seriesQuantity(mapped.item,mapped.col),{refresh:false,unit:entry.unit});
-    }
-  }
-  for(const entry of w.rainfall_semantics_overrides||[]){const key=findSeriesFromWorkspace(entry?.series);if(key&&['intensity','incremental_depth'].includes(String(entry?.semantics||'')))state.rainfallSemanticsOverrides.set(key,String(entry.semantics));}
-  renderSeriesOptions();
-  state.mapping.observed=findSeriesFromWorkspace(w.mapping?.observed);
-  state.mapping.models=(w.mapping?.models||[]).map(findSeriesFromWorkspace).filter(Boolean);
-  state.seriesSemanticsModelOrder=[...state.mapping.models];
-  state.mapping.rain=findSeriesFromWorkspace(w.mapping?.rain);
+  if($('ratingSummary'))$('ratingSummary').textContent='Workspace restored. Recalculate the fitted relationship for the restored inputs.';
   renderSeriesOptions(state.mapping);
   $('observedSelect').value=state.mapping.observed;
   [...$('modelSelect').options].forEach(o=>o.selected=state.mapping.models.includes(o.value));
@@ -2996,20 +3232,25 @@ async function applyWorkspace(w){
   state.rainEvents=[];
   state.rainEventResult=null;state.rainEventSignature=null;
   if(w.rain_events?.events?.length&&$('rainEventSummary'))$('rainEventSummary').innerHTML='<div class="pool-summary">Workspace contained derived rainfall events. They were not reactivated automatically; re-run the Time Series rainfall-event assessment against the reattached authoritative sources.</div>';
-  const expected=(w.source_references||[]).length;
-  const matched=(w.source_references||[]).filter(r=>[...state.files.values()].some(x=>x.hash===r.sha256)).length;
-  $('workspaceStatus').textContent=`Restoring workspace… ${matched}/${expected} source fingerprint(s) matched; rebuilding mappings and graph.`;
-  if(!window.ICMDetriment?.reportOnlyWorkspace(w))await applyMapping({allowEmpty:true});
-  // Rebuild report scenario choices only after the restored model mapping is
-  // authoritative, then re-apply the persisted scenario subset by fingerprint.
+  const manual=w.rain_events?.manual||{};
+  for(const id of ['rainMinIntensity','rainIntensityDuration','rainEventDuration','rainTotalDepth','rainDryGap']){
+    if(!$(id))continue;
+    $(id).value=manual[id]??$(id).defaultValue;
+    $(id).dataset.manualValue=$(id).value;
+  }
+  $('rainCriteriaMode').value=w.rain_events?.criteria_mode||'manual';
+  criteriaModeChanged();
+  diagnostic.installSurveyWorkspace(staged.survey);
+  diagnostic.installWeeklyWorkspace(staged.weekly);
+  window.ICMDetriment.installWorkspace(staged.detriment);
+  diagnostic.verificationReviews?.restore(w.verification_reviews);
+  window.dispatchEvent(new Event('icm:assessment-context-restored'));
+  if(!window.ICMDetriment.reportOnlyWorkspace(w))await applyMapping({allowEmpty:true});
   $('modelSelect')?.dispatchEvent(new Event('change',{bubbles:true}));
   if($('reportScenarioSelect')&&Array.isArray(ro.scenarios)){
     const restoredScenarioKeys=ro.scenarios.map(findSeriesFromWorkspace).filter(Boolean);
     [...$('reportScenarioSelect').options].forEach(o=>o.selected=restoredScenarioKeys.includes(o.value));
   }
-  for(const [id,value] of Object.entries(w.rain_events?.manual||{})){if($(id)){$(id).value=value;$(id).dataset.manualValue=value;}}
-  $('rainCriteriaMode').value=w.rain_events?.criteria_mode||'manual';
-  criteriaModeChanged();
   for(const style of w.model_styles||[]){
     const key=findSeriesFromWorkspace(style.series);
     if(key)state.modelColours[key]=style.color;
@@ -3025,14 +3266,13 @@ async function applyWorkspace(w){
   if(w.navigation?.workspace&&w.navigation?.page&&window.__ICM_PRECISION_WORKBENCH__?.navigate){
     window.__ICM_PRECISION_WORKBENCH__.navigate(w.navigation.workspace,w.navigation.page,false);
   }
-  diagnostic.verificationReviews?.restore(w.verification_reviews);
-  diagnostic.workspaceRestore={expected,matched,navigation:w.navigation||null,completedAt:new Date().toISOString()};
-  return {expected,matched,navigation:w.navigation||null};
 }
-async function loadWorkspaceFile(file){await applyWorkspace(JSON.parse(await file.text()));}
-function saveNamedWorkspace(){const name=$('workspaceName').value.trim();if(!name)throw new Error('Enter a workspace name.');const all=readNamedWorkspaces();all[name]=workspaceObject();localStorage.setItem('icm-workbench-named',JSON.stringify(all));renderNamedWorkspaces();$('workspaceStatus').textContent=`Saved named browser workspace: ${name}.`;}
-function renderNamedWorkspaces(){const all=readNamedWorkspaces(),s=$('namedWorkspaceSelect'),prev=s.value;s.innerHTML='<option value="">Select saved workspace…</option>'+Object.keys(all).sort().map(k=>`<option value="${esc(k)}">${esc(k)}</option>`).join('');if(all[prev])s.value=prev;}
-async function loadNamedWorkspace(){const name=$('namedWorkspaceSelect').value,all=readNamedWorkspaces();if(!name||!all[name])throw new Error('Select a saved browser workspace.');await applyWorkspace(all[name]);}
+
+function renderNamedWorkspaces(){
+  const all=window.HBWorkspaceSession?.named()||{},select=$('namedWorkspaceSelect'),previous=select.value;
+  select.replaceChildren(new Option('Select saved workspace…',''),...Object.keys(all).sort().map(name=>new Option(name,name)));
+  if(Object.hasOwn(all,previous))select.value=previous;
+}
 
 function analysisSignature(){
   // Signatures must tolerate a partially edited exclusion row so existing
@@ -3743,9 +3983,78 @@ function mappedProfileSources(profile){
     '<colgroup><col style="width:24%"><col style="width:34%"><col style="width:42%"></colgroup>'+
     '<thead><tr>'+headers+'</tr></thead><tbody>'+rows+'</tbody></table></div></section>';
 }
+function canonicalReportManifest(value){
+  return JSON.stringify(value,(_key,item)=>item&&typeof item==='object'&&!Array.isArray(item)?
+    Object.fromEntries(Object.keys(item).sort().map(key=>[key,item[key]])):item);
+}
+function reportContentHash(text){
+  return sha256Bytes(new TextEncoder().encode(text));
+}
 async function compileAssessmentReport(){
-  const options=reportOptions();
-  assertFreshResults(options);
+  const requested=reportOptions(),options={...requested};
+  const definitions=[
+    ['time-series','include_time_series','Full-period time series','reportIncludeTimeSeries'],
+    ['spill-storage','include_spills_storage','Spills and storage','reportIncludeSpillsStorage'],
+    ['comparison','include_comparison','Comparison diagnostics','reportIncludeComparison'],
+    ['survey','include_survey','Flow-survey evidence','reportIncludeSurvey'],
+    ['network','include_network','Network schematic','reportIncludeNetwork'],
+    ['calculations','include_calculations','Engineering calculation sheets','reportIncludeCalculations'],
+    ['simulation','include_simulation','Simulation profile','reportIncludeSimulation'],
+  ];
+  const selection=()=>JSON.stringify([reportOptions(),definitions.map(([, , ,id])=>$(id)?.dataset.reportOmitted==='true')]);
+  const selectedAtCapture=selection();
+  const workspaceGeneration=await beginWorkspacePublication();
+  if(selectedAtCapture!==selection())throw Error('Report selection changed. Generate it again.');
+  const receipt=definitions.map(([key,option,label,id])=>({key,option,label,id,state:requested[option]?'included':
+    $(id)?.dataset.reportOmitted==='true'?'intentionally omitted':'never selected'}));
+  if(!receipt.some(item=>item.state==='included'))throw Error('Select at least one report section before exporting.');
+  const withhold=(option,reason)=>{
+    const item=receipt.find(item=>item.option===option);
+    if(!options[option])return;
+    options[option]=false;
+    Object.assign(item,{state:'withheld',reason});
+  };
+  const mapped=Boolean(state.mapping.observed||state.mapping.models?.length||state.mapping.rain);
+  if(!mapped)withhold('include_time_series','Apply a series mapping with valid samples.');
+  const spillAtCapture=state.spillSnapshot,storageAtCapture=state.storage,comparisonAtCapture=state.comparisonSnapshot;
+  const spillEvidence=Boolean(spillAtCapture&&['observed','model'].some(role=>state.spills[role]&&workspaceSeries(spillAtCapture.evidenceSources?.[role])));
+  const storageEvidence=Boolean(storageAtCapture&&state.storageSignature===storageInputSignature());
+  if(!spillEvidence&&!storageEvidence)withhold('include_spills_storage','Calculate spills or storage on the current inputs.');
+  let initialScope=null;
+  if(options.include_comparison){
+    try{initialScope=reportComparisonScope();}
+    catch{withhold('include_comparison','Recalculate comparison diagnostics before including this section.');}
+  }
+  const rating=options.include_comparison?state.rating:null;
+  const ratingChart=rating?$('ratingChart'):null;
+  if(initialScope&&!initialScope.results.some(row=>(row.result.paired||[]).some(point=>Number.isFinite(point.obs)&&Number.isFinite(point.sim)))&&
+      !(rating&&chartHasReportData('ratingChart')))withhold('include_comparison','Choose a scenario with valid comparison pairs, or calculate a Rating diagnostic.');
+  if(!(requested.survey_scope==='balance'?diagnostic.survey?.balance:
+    diagnostic.survey?.batch||diagnostic.lastProfessionalSurvey))
+    withhold('include_survey','Calculate the selected survey or balance scope.');
+  for(const option of ['include_comparison','include_spills_storage','include_survey']){
+    if(!options[option])continue;
+    try{assertFreshResults({include_comparison:false,include_spills_storage:false,include_survey:false,
+      [option]:true,survey_scope:options.survey_scope});}
+    catch(error){withhold(option,error.message);}
+  }
+  const selectedSheets=()=>window.HydraDesignCalculations;
+  let sheets=null;
+  if(options.include_calculations){
+    try{sheets=selectedSheets()?.reportSheets(options.calculation_sheets,true)||null;}catch{}
+    if(!sheets?.html)withhold('include_calculations','Calculate and select a current calculation sheet.');
+  }
+  const profile=options.include_simulation&&(!profileSnapshot?.current||profileSnapshot.current())?profileSnapshot:null;
+  if(!profile?.svg)withhold('include_simulation','Open the current long section and attach a valid profile.');
+  let network=null;
+  if(options.include_network){
+    await window.ICMNetworkSchematic?.open();
+    network=window.ICMNetworkSchematic?.reportGeometry?.();
+    if(!network?.nodes||!network.figure){
+      network=null;
+      withhold('include_network','Import or create a network diagram.');
+    }
+  }
   // An explicitly independent balance-only report captures only the selected
   // flow calculation, not stale rain/monitor assessments or unrelated settings.
   const balanceOnly=options.include_survey&&options.survey_scope==='balance';
@@ -3761,7 +4070,7 @@ async function compileAssessmentReport(){
   }):null;
   // Bind the request before opening the network or awaiting any chart work.
   const currentSignature=()=>balanceOnlyReport?diagnostic.surveyDependencySignature?.('balance'):analysisSignature();
-  const reportSignature=currentSignature(),reportSettings=JSON.stringify(options),capturedSurveyState=surveyState();
+  const reportSignature=currentSignature(),capturedSurveyState=surveyState();
   const capturedNotes=$('reviewNotes')?.value||'';
   const spillBasis=()=>{
     if(!options.include_spills_storage)return null;
@@ -3771,50 +4080,59 @@ async function compileAssessmentReport(){
   const reportSpillSignature=spillBasis();
   function verifyReportInputs(){
     assertFreshResults(options);
+    if(options.include_comparison&&(rating!==state.rating||(rating&&ratingChart!==$('ratingChart'))))
+      throw Error('Rating results changed after report capture. Generate the report again.');
     if(reportSpillSignature!==spillBasis())throw new Error('Spill inputs or criteria changed. Check the assessment and generate the report again.');
-    if(reportSignature!==currentSignature()||reportSettings!==JSON.stringify(reportOptions())||capturedNotes!==($('reviewNotes')?.value||''))
+    if(options.include_comparison&&comparisonAtCapture!==state.comparisonSnapshot||
+       options.include_spills_storage&&(spillAtCapture!==state.spillSnapshot||storageAtCapture!==state.storage))
+      throw Error('Calculated evidence changed after report capture. Generate the report again.');
+    if(reportSignature!==currentSignature()||selectedAtCapture!==selection()||capturedNotes!==($('reviewNotes')?.value||''))
       throw new Error('Inputs or sections changed after report capture. Generate it again.');
     if(capturedSurveyState!==surveyState())throw new Error('Survey evidence or review changed after report capture. Generate it again.');
   }
-  const mapped=Boolean(state.mapping.observed||state.mapping.models?.length||state.mapping.rain);
-  // A pool-only workspace can supply spill channels directly, without plot roles.
-  const spillEvidence=options.include_spills_storage&&state.spillSnapshot&&
-    ['observed','model'].some(role=>state.spills[role]&&workspaceSeries(state.spillSnapshot.evidenceSources?.[role]));
-  const storageEvidence=options.include_spills_storage&&Boolean(state.storage&&state.storageSignature===storageInputSignature());
-  const survey=selectedSurvey();
-  const professional=selectedProfessional();
-  const selectedSheets=()=>{
-    const provider=window.HydraDesignCalculations;
-    if(!provider)throw new Error('Calculate and select at least one current calculation sheet before generating the report.');
-    return provider;
-  };
-  const sheets=options.include_calculations?selectedSheets().reportSheets(options.calculation_sheets,true):null;
-  const profile=options.include_simulation?profileSnapshot:null;
-  if(options.include_simulation&&!profile)throw new Error('Open a simulation or mapped network long section and choose Use in report first.');
-  if(profile?.mapped&&!profile.current())throw new Error('The network profile changed. Select a current sample in the long section.');
+  let ratingImg='',ratingFailure=null,ratingBasis=null,ratingBasisHash=null;
+  if(options.include_comparison&&rating){
+    verifyReportInputs();
+    ratingImg=await reportChart('ratingChart',760,500);
+    verifyReportInputs();
+    if(!ratingImg){
+      ratingFailure='Rating plot capture failed. Recalculate Rating and generate the report again.';
+      if(!initialScope?.results.some(row=>(row.result.paired||[]).some(point=>
+        Number.isFinite(point.obs)&&Number.isFinite(point.sim))))
+        withhold('include_comparison',ratingFailure);
+    }else{
+      const fit=rating.result?.observed||rating.result?.metrics||{};
+      const sources=['observedDepth','observedFlow','modelDepth','modelFlow'].flatMap(role=>{
+        const source=rating.config?.[role];
+        return source?[{role,sha256:source.sha256,name:source.display_name,column:source.column,
+          unit:rating.config[role+'Unit']||source.unit||null}]:[];
+      });
+      ratingBasis={workspace_generation:workspaceGeneration,kind:rating.kind,
+        mode:fit.rating_mode||(rating.kind==='depth-agreement'?'depth-agreement':'data-fitted-generic'),
+        diameter_mm:rating.context?.diameter_mm||null,sources,
+        diameter_source:rating.context?.source||null,
+        input_sha256:await reportContentHash(rating.signature)};
+      ratingBasisHash=await reportContentHash(canonicalReportManifest(ratingBasis));
+    }
+  }
+  const survey=selectedSurvey(),professional=selectedProfessional();
   const standalone=Boolean(sheets||profile)&&![options.include_time_series,options.include_spills_storage,options.include_comparison,
     options.include_survey,options.include_network].some(Boolean);
-  let network=null;
-  if(options.include_network){
-    await window.ICMNetworkSchematic?.open();
-    network=window.ICMNetworkSchematic?.reportGeometry?.();
-    if(!network)throw new Error('Import or create a network in Network Schematic to include its diagram.');
-  }
   const surveyOnly=!mapped&&!network&&!sheets&&!profile&&survey;
   const surveyFocused=Boolean(options.include_survey&&!options.include_spills_storage&&!options.include_comparison&&!options.include_network&&!options.include_calculations&&!options.include_simulation);
-  if(!mapped&&!network&&!survey&&!professional&&!sheets&&!profile&&!storageEvidence&&!spillEvidence)
-    throw new Error('Apply a series mapping or add current assessment evidence before exporting the report.');
   if(options.include_time_series&&mapped&&!$('timeChart')?.data?.length)await drawTimeChart();
   const period=!mapped&&storageEvidence?
     [state.storage.physical?.analysis_start,state.storage.physical?.analysis_end]:reportAnalysisPeriod();
   const eventReview=reportEventSelection(options.include_comparison).review;
-  const sections={};
+  const sections={},sectionImages={};
   let timeFigure='';
   if(options.include_time_series&&mapped){
     const reportSeries=await reportTraces(period);
+    if(!reportSeries.traces.some(trace=>trace.y?.some(value=>Number.isFinite(value))))
+      withhold('include_time_series','Choose a mapped source and a period with valid samples.');
     const {shapes,annotations,legends:thresholdLegendTraces}=window.ICMGraph.reportOverlays(reportSeries.axes);
     const fullLayout=hydraulicGraphLayout({...reportSeries,range:period[0]&&period[1]?period:null,title:'Full analysis period',shapes,annotations});
-    timeFigure=reportPlotFigure('assessment-time-graph',[...reportSeries.traces,...thresholdLegendTraces],fullLayout,reportSeries.statistics,'Declared report analysis period includes recorded samples at both bounds; valid-interval totals are limited to actual support. Zoom state is not used as an analytical input.');
+    if(options.include_time_series)timeFigure=reportPlotFigure('assessment-time-graph',[...reportSeries.traces,...thresholdLegendTraces],fullLayout,reportSeries.statistics,'Declared report analysis period includes recorded samples at both bounds; valid-interval totals are limited to actual support. Zoom state is not used as an analytical input.');
   }
 
   const w=standalone||balanceOnlyReport?null:workspaceObject();
@@ -3822,8 +4140,15 @@ async function compileAssessmentReport(){
   const engineerReviews=scope?diagnostic.verificationReviews?.report(undefined,scope.selected)||[]:[];
   const readiness=standalone?'':diagnostic.reportReadinessSummary?.(options,scope)||'';
   const currentReportEvidence=()=>{
+    if(standalone&&profile?.standaloneDiagnostic&&!sheets)
+      return {status:'INDEPENDENT DIAGNOSTIC',reasons:[],readiness:[]};
     const evidence=diagnostic.reportEvidenceQualification?.(options,options.include_comparison?reportComparisonScope():null)||
       {status:'DRAFT / UNREVIEWED',reasons:['Assessment qualification unavailable.'],readiness:[]};
+    if(options.include_comparison&&ratingFailure)evidence.reasons.push(ratingFailure);
+    if(profile?.standaloneDiagnostic){
+      evidence.status='DRAFT / UNREVIEWED';
+      evidence.reasons.push('The independent solver profile is supporting material outside the workspace assessment.');
+    }
     if(network?.overlayQualification==='DRAFT / UNREVIEWED'){
       evidence.status='DRAFT / UNREVIEWED';
       evidence.reasons.push('Network schematic contains a draft Detriment overlay; valid independently scoped evidence remains visible.');
@@ -3831,9 +4156,11 @@ async function compileAssessmentReport(){
     return evidence;
   };
   const qualification=currentReportEvidence();
-  if(options.include_time_series&&!mapped)qualification.reasons.push('Full-period time series selected without mapped evidence.');
-  const draft=qualification.status==='DRAFT / UNREVIEWED'||qualification.reasons.length>0;
-  if(draft)qualification.status='DRAFT / UNREVIEWED';
+  const withheld=receipt.filter(item=>item.state==='withheld');
+  qualification.reasons.push(...withheld.map(item=>item.label+' withheld. '+item.reason));
+  const independent=qualification.status==='INDEPENDENT DIAGNOSTIC';
+  const draft=independent||qualification.status==='DRAFT / UNREVIEWED'||qualification.reasons.length>0;
+  if(draft&&!independent)qualification.status='DRAFT / UNREVIEWED';
   const capturedQualification=JSON.stringify(currentReportEvidence()),capturedEngineerReviews=JSON.stringify(engineerReviews);
   const log=options.scatter_scale==='current'?$('scatterScale').value==='log':options.scatter_scale==='log';
   const comparisonPopulationNote=log
@@ -3853,6 +4180,7 @@ async function compileAssessmentReport(){
   }
 
   if(options.include_comparison){
+    verifyReportInputs();
     const {results:selectedComparisons,allSelected}=scope;
     let comparison='<h2>Observed vs modelled comparison</h2><p class="muted">'+esc(comparisonPopulationNote)+'</p>';
     for(const {model,result} of selectedComparisons){
@@ -3866,20 +4194,28 @@ async function compileAssessmentReport(){
     comparison+=reportComparisonScatterFigure(selectedComparisons,log);
     const owner=allSelected&&selectedComparisons.find(row=>comparisonChartOwners.has(row));
     const chartCaption=owner?esc(owner.model.item.displayName+' · '+owner.model.col)+' — ':'';
-    const images=owner?await Promise.all([reportChart('residualChart',680,440),reportChart('cumulativeChart',680,440),reportChart('exceedanceChart',680,440),reportChart('ratingChart',760,500)]):['','','',await reportChart('ratingChart',760,500)];
+    const images=owner?await Promise.all([reportChart('residualChart',680,440),reportChart('cumulativeChart',680,440),reportChart('exceedanceChart',680,440)]):[];
+    verifyReportInputs();
     if(owner&&(!comparisonChartOwners.has(owner)||!state.comparisons.includes(owner)))
       throw Error('Comparison charts changed during export. Generate the report again.');
-    const [residImg,cumulativeImg,exceedanceImg,ratingImg]=images,diag=[];
+    const [residImg,cumulativeImg,exceedanceImg]=images,diag=[];
+    sectionImages.comparison={residual:residImg,cumulative:cumulativeImg,exceedance:exceedanceImg,rating:ratingImg};
     if(residImg)diag.push('<figure class="figure"><img src="'+residImg+'" alt="Residual plot"><figcaption>'+chartCaption+'Model minus observed residual through time using all valid pairs.</figcaption></figure>');
     if(cumulativeImg)diag.push('<figure class="figure"><img src="'+cumulativeImg+'" alt="Cumulative flow volume plot"><figcaption>'+chartCaption+'Cumulative-volume diagnostic where dimensional flow support is available.</figcaption></figure>');
     if(exceedanceImg)diag.push('<figure class="figure"><img src="'+exceedanceImg+'" alt="Flow duration plot"><figcaption>'+chartCaption+'Time-weighted exceedance diagnostic where available.</figcaption></figure>');
-    if(ratingImg&&state.rating){
-      const rc=state.rating.context||{},rr=state.rating.result?.observed||state.rating.result?.metrics||{};
-      const ratingCaption=state.rating.kind==='flow-depth'
-        ?((rr.rating_mode==='diameter-informed-data-fit'?'Diameter-informed empirical Q–H rating curve':'Generic data-fitted Q–H rating curve')+(rc.diameter_mm?' · D = '+fmt(rc.diameter_mm,1)+' mm':'')+(rc.source?.file?' · '+rc.source.file:''))
+    if(ratingBasis){
+      const ratingCaption=ratingBasis.kind==='flow-depth'
+        ?((ratingBasis.mode==='diameter-informed-data-fit'?'Diameter-informed empirical Q–H rating curve':'Generic data-fitted Q–H rating curve')+
+          (ratingBasis.diameter_mm?' · D = '+fmt(ratingBasis.diameter_mm,1)+' mm':'')+
+          (ratingBasis.diameter_source?.file?' · '+ratingBasis.diameter_source.file:''))
         :'Observed versus modelled depth / level fitted relationship using authoritative Python regression coefficients.';
-      diag.push('<figure class="figure"><img src="'+ratingImg+'" alt="Rating or fitted relationship plot"><figcaption>'+esc(ratingCaption)+'</figcaption></figure>');
+      const sourceBasis=ratingBasis.sources.map(source=>source.name+' · '+source.column+(source.unit?' ('+source.unit+')':''));
+      const ratingAlt=ratingBasis.kind==='flow-depth'?'Flow–depth rating plot':'Observed versus modelled depth or level plot';
+      diag.push('<figure class="figure"><img src="'+ratingImg+'" alt="'+ratingAlt+'"><figcaption>'+esc(ratingCaption)+
+        '</figcaption><p class="rating-issue-basis">'+esc(['Workspace generation '+ratingBasis.workspace_generation,...sourceBasis].join(' · '))+
+        ' · Rating basis SHA-256 <span class="hash">'+ratingBasisHash+'</span></p></figure>');
     }
+    if(ratingFailure)comparison+='<p><strong>Rating plot withheld.</strong> '+esc(ratingFailure)+'</p>';
     if(!allSelected)comparison+='<p class="muted">Select all calculated scenarios to include the diagnostic plots for the first eligible scenario.</p>';
     if(diag.length)comparison+='<div class="report-grid">'+diag.join('')+'</div>';
     sections.comparison=(eventReview?reportEventReview(eventReview):'')+comparison;
@@ -3889,14 +4225,34 @@ async function compileAssessmentReport(){
   if(network)sections.network='<h2>Network schematic</h2><figure class="figure">'+network.figure+'<figcaption>'+
     esc(network.modeLabel)+' · '+network.nodes+(network.overview?' points · ':' nodes · ')+
     network.links+(network.overview?' reaches and links':' links')+' · Nominal connectivity</figcaption></figure>';
+  if(profile)sectionImages.simulation={profile:'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(profile.svg)};
   if(profile)sections.simulation='<h2>Simulation profile</h2><figure class="figure">'+
-    '<img alt="'+esc(profile.description)+'" style="width:100%;height:auto" src="data:image/svg+xml;charset=utf-8,'+encodeURIComponent(profile.svg)+'">'+
+    '<img alt="'+esc(profile.description)+'" style="width:100%;height:auto" src="'+sectionImages.simulation.profile+'">'+
     '<figcaption style="overflow-wrap:anywhere">'+esc(profile.title)+
     (profile.mapped?' · Imported level samples on the selected network route. Missing samples remain gaps. ':
       ' · Standalone INP run, independent of schematic and mapped scenarios. ')+
-    esc(profile.provenance)+'</figcaption></figure>'+(profile.mapped?mappedProfileSources(profile):'');
+    esc(profile.provenance)+(profile.standaloneDiagnostic?
+      ' · Independent diagnostic attached at '+esc(profile.attachedAt)+' for workspace generation '+esc(profile.attachmentGeneration)+'. Source basis frozen in this issued copy.':'')+
+    '</figcaption></figure>'+(profile.mapped?mappedProfileSources(profile):'');
   if(sheets)sections.calculations='<h2>Engineering calculation sheets</h2>'+sheets.html;
   if(readiness)body+='<section class="report-readiness">'+readiness+'</section>';
+  const readinessKeys={comparison:['comparison','rating'],'spill-storage':['spill','storage'],survey:['complete-survey','volume-balance','professional-survey']};
+  for(const item of receipt){
+    if(item.state==='withheld'){
+      item.qualification='DRAFT';
+      sections[item.key]='<section><h2>'+esc(item.label)+' · Withheld</h2><p><strong>DRAFT</strong> · '+esc(item.reason)+'</p></section>';
+    }else if(item.state==='included'){
+      const problem=qualification.readiness?.find(row=>readinessKeys[item.key]?.includes(row.key)&&['partial','blocked','stale','error'].includes(row.state));
+      const reason=(item.key==='comparison'&&ratingFailure)||problem?.reason||(item.key==='survey'&&qualification.survey&&qualification.survey.status!=='qualified'?
+        qualification.survey.reasons?.[0]:item.key==='network'&&network?.overlayQualification==='DRAFT / UNREVIEWED'?
+          'The diagram contains a draft detriment overlay.':item.key==='simulation'&&profile?.standaloneDiagnostic?
+            'Independent solver diagnostic on its original run, source, clock and datum.':'');
+      item.qualification=reason?'DRAFT':'CURRENT';
+      item.reason=reason||'Evidence captured in the selected scope.';
+      sections[item.key]='<section aria-label="'+esc(item.label)+'"><p><strong>'+item.qualification+'</strong> · '+esc(item.reason)+'</p>'+
+        (sections[item.key]||'')+'</section>';
+    }
+  }
   body+=arrangeReportSections(sections,options.section_order);
   if(!standalone&&!balanceOnlyReport)body+='<h2>Exclusions</h2>'+reportExclusions(w);
   const notes=capturedNotes;
@@ -3913,7 +4269,7 @@ async function compileAssessmentReport(){
     ...(network?{detriment_overlay:network.overlayEvidence||[]}:{}),
     ...(options.include_survey?{survey_basis:{scope:options.survey_scope,complete_signature:balanceOnly?undefined:diagnostic.survey?.batchSignature,balance_signature:diagnostic.survey?.balanceSignature,independent_balance:balanceOnly?diagnostic.reportBalanceAudit?.():diagnostic.survey?.balance}}:{}),
     ...(options.include_spills_storage?{spills:reportCalculationSnapshot(state.spillSnapshot),storage:state.storage}:{}),
-    ...(options.include_comparison?{comparison:scope.audit,verification_reviews:engineerReviews,rating_diagnostic:state.rating||null}:{}),
+    ...(options.include_comparison?{comparison:scope.audit,verification_reviews:engineerReviews,rating_diagnostic:ratingBasis?rating:null}:{}),
     ...(eventReview?{verification_event_review:{basis:eventReview.basis,metrics:eventReview.values}}:{}),
     ...(options.include_survey&&!balanceOnly?{professional_flow_survey:diagnostic.lastProfessionalSurvey||null}:{}),
     project_registry:balanceOnlyReport?undefined:window.ICMProjectRegistry?.snapshot()||null,execution:diagnostic.execution||'unknown'
@@ -3926,15 +4282,52 @@ async function compileAssessmentReport(){
   const subtitle=balanceOnlyReport?'Explicitly selected flow-continuity scope':
     standalone&&profile?'Saved hydraulic evidence':standalone?'Reviewed calculation sheets':
     surveyOnly||surveyFocused?'Association-driven survey QA and flow-continuity review':'Professional hydraulic data review and model-verification output';
-  const qualificationHtml='<div class="note"><strong>'+esc(qualification.status)+(draft?' — not a qualified engineering deliverable.':' · Selected report scope; not final release approval.')+'</strong>'+
+  const stateLabel=draft?'DRAFT':'CURRENT';
+  const issuedAt=new Date().toISOString();
+  const manifestSections=await Promise.all(receipt.map(async({key,state,qualification,reason})=>({
+    key,state,qualification:qualification||null,reason:reason||null,
+    ...(key==='comparison'&&ratingBasis?{rating_basis:ratingBasis,rating_basis_sha256:ratingBasisHash}:{}),
+    payload_sha256:sections[key]?await reportContentHash(sections[key]):null,
+    image_uri_sha256:Object.fromEntries(await Promise.all(Object.entries(sectionImages[key]||{})
+      .filter(([,uri])=>uri).map(async([name,uri])=>[name,await reportContentHash(uri)])))
+  })));
+  const sourceFingerprints=[...new Set([
+    ...(w?.source_references||[]).map(source=>source.sha256),
+    ...(ratingBasis?.sources||[]).map(source=>source.sha256),
+    ratingBasis?.diameter_source?.sha256,
+  ].filter(Boolean))].sort();
+  const capturedManifest=canonicalReportManifest({
+    schema_version:1,workspace_generation:workspaceGeneration,captured_at_utc:issuedAt,
+    state:stateLabel,qualification:qualification.status,reasons:qualification.reasons,
+    source_sha256:sourceFingerprints,
+    scope_sha256:await reportContentHash(canonicalReportManifest({
+      options,signature:reportSignature,survey:capturedSurveyState,spill:reportSpillSignature,
+      comparison:scope?.audit,rating:ratingBasisHash,network:network?.signature,
+      profile:profile?.provenance,sheets:sheets?.revisions
+    })),
+    body_sha256:await reportContentHash(body),sections:manifestSections
+  });
+  const digest=await reportContentHash(capturedManifest);
+  const issue='g'+workspaceGeneration+'-'+digest.slice(0,12);
+  const filename=(balanceOnlyReport?'icm-workbench-volume-balance-':surveyOnly?'icm-workbench-survey-report-':'icm-workbench-report-')+
+    issuedAt.slice(0,10)+'-'+issue+'-'+stateLabel+'.html';
+  const qualificationHtml='<div class="note"><strong>'+esc(qualification.status)+'</strong>'+
     (qualification.reasons.length?'<ul>'+qualification.reasons.map(reason=>'<li>'+esc(reason)+'</li>').join('')+'</ul>':'')+'</div>';
-  let shell=reportShell((draft?'DRAFT / UNREVIEWED — ':'')+title,subtitle,qualificationHtml+body,Boolean(balanceOnlyReport||standalone&&!profile||surveyOnly||surveyFocused));
+  const receiptHtml='<section><h2>Issue receipt</h2><p>'+esc(stateLabel+' · '+issue+' · '+issuedAt+' · '+filename)+
+    '</p><p>Issue manifest SHA-256 <span class="hash">'+digest+'</span></p><ul>'+
+    receipt.map(item=>'<li>'+esc(item.label+' · '+item.state+(item.reason?' · '+item.reason:''))+'</li>').join('')+'</ul></section>';
+  const sectionMetadata=JSON.stringify(receipt.map(({key,state,qualification,reason})=>({key,state,qualification,reason})));
+  let shell=reportShell(stateLabel+' · '+issue+' · '+title,subtitle,qualificationHtml+receiptHtml+body,Boolean(balanceOnlyReport||standalone&&!profile||surveyOnly||surveyFocused))
+    .replace('</head>','<meta name="hb-report-issue" content="'+esc(issue)+'"><meta name="hb-report-state" content="'+stateLabel+
+      '"><meta name="hb-report-filename" content="'+esc(filename)+'"><meta name="hb-report-sections" content="'+
+      esc(sectionMetadata)+'"><meta name="hb-report-manifest-sha256" content="'+digest+
+      '"><meta name="hb-report-manifest" content="'+esc(capturedManifest)+'"></head>');
   // Chromium-tested pattern; no new network capability.
   if(draft)shell=shell.replace('</head>','<style>@page{@top-right{content:"DRAFT / UNREVIEWED";font:700 11pt system-ui;color:#873b24;vertical-align:middle}}.hb-draft-repeat{display:none}@media print{.hb-draft-repeat{display:block;position:fixed;z-index:10000;top:50%;left:50%;transform:translate(-50%,-50%) rotate(-25deg);color:#873b24;opacity:.26;font:800 27pt system-ui;white-space:nowrap;pointer-events:none}}</style></head>')
     .replace('</body>','<div class="hb-draft-repeat" aria-hidden="true">DRAFT / UNREVIEWED</div></body>');
   const html=body.includes('class="report-plot"')?await interactiveReportHtml(shell):shell;
   function assertCurrent(){
-    if(profile&&(profile!==profileSnapshot||profile.mapped&&!profile.current()))throw new Error('Simulation profile changed. Generate the report again.');
+    if(profile&&(profile!==profileSnapshot||profile.current&&!profile.current()))throw new Error('Simulation profile changed. Generate the report again.');
     verifyReportInputs();
     if(network&&network.signature!==window.ICMNetworkSchematic?.reportEvidenceSignature?.())throw new Error('Network evidence changed after report capture. Generate the report again.');
     if(eventReview!==reportEventSelection(options.include_comparison).review)
@@ -3946,16 +4339,21 @@ async function compileAssessmentReport(){
       throw new Error('Assessment qualification or reviews changed after report capture. Generate it again.');
   }
   assertCurrent();
-  return {html,assertCurrent,filename:(balanceOnlyReport?'icm-workbench-volume-balance-':surveyOnly?'icm-workbench-survey-report-':'icm-workbench-report-')+new Date().toISOString().slice(0,10)+(draft?'-DRAFT':'')+'.html',
-    status:draft?'Draft assessment HTML downloaded; not a qualified engineering deliverable.':surveyOnly||balanceOnlyReport?'Survey assessment HTML downloaded.':'Professional HTML engineering report downloaded.'};
+  return {html,assertCurrent,workspaceGeneration,filename,withheld,
+    status:independent?'Independent diagnostic HTML downloaded.':
+      draft?'Draft assessment HTML downloaded; not a qualified engineering deliverable.':
+      surveyOnly||balanceOnlyReport?'Survey assessment HTML downloaded.':'Professional HTML engineering report downloaded.'};
 }
-function downloadAssessmentReport(packet){
-  packet.assertCurrent?.();
-  downloadBlob(packet.filename,packet.html,'text/html');
-  $('workspaceStatus').textContent=packet.status;
+async function downloadAssessmentReport(packet,isActive=()=>true){
+  await window.HBWorkspaceSession.publish(packet.workspaceGeneration,()=>{
+    if(!isActive())return;
+    packet.assertCurrent();
+    issueLocalDownload(packet.filename,packet.html,'text/html');
+    $('workspaceStatus').textContent=packet.status;
+  });
 }
 async function downloadReport(){
-  downloadAssessmentReport(await compileAssessmentReport());
+  await downloadAssessmentReport(await compileAssessmentReport());
 }
 
 // Assessment windows include their recorded end sample, like the graph and
@@ -4004,6 +4402,7 @@ async function reportTraces(period,{endExclusive=false}={}){
   return {traces,statistics,quantities,fdvMode:stacked,hasRain,rainMax,clockUnits,axes};
 }
 async function downloadFourPeriod(){
+  const workspaceGeneration=await beginWorkspacePublication();
   assertFreshResults({include_spills_storage:false,include_comparison:false,include_survey:false});
   if(!state.mapping.observed&&!(state.mapping.models||[]).length&&!state.mapping.rain)throw new Error('Apply at least one observed, modelled or rainfall mapping before exporting.');
   const year=Number($('reportYear').value);
@@ -4028,8 +4427,10 @@ async function downloadFourPeriod(){
   }
   await window.HydraDesign.prepareReportFont();
   const html=await interactiveReportHtml(reportShell('Hydra Bench — '+year+' Four-Period Report','Annual hydraulic time-series review',body,true));
-  if(signature!==analysisSignature())throw new Error('Inputs changed during report generation. Retry export.');
-  downloadBlob('icm-'+year+'-four-period-report.html',html,'text/html');
+  await window.HBWorkspaceSession.publish(workspaceGeneration,()=>{
+    if(signature!==analysisSignature())throw new Error('Inputs changed during report generation. Retry export.');
+    issueLocalDownload('icm-'+year+'-four-period-report.html',html,'text/html');
+  });
   $('workspaceStatus').textContent='Interactive four-period HTML report downloaded.';
 }
 function downloadManifest(){const w=workspaceObject(),rows=['workflow_role,asset_id,domain_role,file,column,quantity,unit,sha256,size,format,distinct_source_declaration'],roles=[];if(w.mapping.observed)roles.push(['Observed',w.mapping.observed]);for(const x of w.mapping.models||[])roles.push(['Modelled/comparison',x]);if(w.mapping.rain)roles.push(['Rainfall',w.mapping.rain]);if(w.analysis.storage_level)roles.push(['Storage level',w.analysis.storage_level]);if(w.analysis.storage_flow)roles.push(['Overflow flow',w.analysis.storage_flow]);for(const[role,ref]of roles){const src=w.source_references.find(x=>x.sha256===ref.sha256)||{};rows.push([role,ref.asset_id||'',ref.role||'',ref.display_name,ref.column,ref.quantity||'',ref.unit||'',ref.sha256,src.size||'',src.format||'',JSON.stringify(ref.duplicate_review||null)].map(ICMSafeCSV.cell).join(','));}downloadBlob('icm-workbench-provenance.csv',rows.join('\n'),'text/csv');}
@@ -4071,18 +4472,55 @@ function wireEvents(){
   },true);
   window.addEventListener('icm:source-pool-changed',()=>{invalidateRainEvents('Source pool changed.');invalidateDwf('Source pool changed.');invalidateHealth('Source pool changed.');});
   $('addExclusionBtn').addEventListener('click',()=>addExclusionRow());eventGuard('runSpillsBtn','obsSpillSummary',runSpills);eventGuard('runStorageBtn','storageSummary',runStorage);
-  for(const id of ['storageLevelSelect','storageFlowSelect','storageLevelUnit','storageFlowUnit','storageThreshold','storageThresholdUnit','targetCount'])$(id)?.addEventListener('change',()=>{
+  const storageFieldIds=new Set(['storageLevelSelect','storageFlowSelect','storageLevelUnit','storageFlowUnit','storageThreshold','storageThresholdUnit','targetCount','analysisStart','analysisEnd','gapInput','offsetInput']);
+  const storageInputEdited=event=>{
+    if(!storageFieldIds.has(event.target?.id)&&!event.target?.closest?.('#exclusionRows'))return;
+    storageRun++;
     if(state.storage&&state.storageSignature!==storageInputSignature()){
       $('storageSummary').innerHTML='<div class="pool-summary">Storage inputs changed. Recalculate to refresh the assessment.</div>';
       $('storageBody').innerHTML='';$('monthlyVolume').innerHTML='';
       if($('storageCalendarVolume'))$('storageCalendarVolume').innerHTML='';
     }
+  };
+  document.addEventListener('input',storageInputEdited);
+  document.addEventListener('change',storageInputEdited);
+  window.addEventListener('icm:source-pool-changed',()=>{storageRun++;});
+  $('downloadWorkspaceBtn').addEventListener('click',()=>guarded('workspaceStatus',downloadWorkspace));
+  $('loadWorkspaceBtn').addEventListener('click',()=>$('workspaceInput').click());
+  $('workspaceInput').addEventListener('change',event=>{
+    const file=event.target.files[0];event.target.value='';
+    if(file)void loadWorkspaceSession().then(session=>session.loadFile(file)).catch(error=>showError('workspaceStatus',error.message));
   });
-  $('downloadWorkspaceBtn').addEventListener('click',()=>guarded('workspaceStatus',downloadWorkspace));$('loadWorkspaceBtn').addEventListener('click',()=>$('workspaceInput').click());$('workspaceInput').addEventListener('change',e=>e.target.files[0]&&guarded('workspaceStatus',()=>loadWorkspaceFile(e.target.files[0])));eventGuard('saveNamedWorkspaceBtn','workspaceStatus',saveNamedWorkspace);eventGuard('loadNamedWorkspaceBtn','workspaceStatus',loadNamedWorkspace);eventGuard('downloadReportBtn','workspaceStatus',downloadReport);eventGuard('downloadFourPeriodBtn','workspaceStatus',downloadFourPeriod);$('downloadManifestBtn')?.addEventListener('click',()=>guarded('workspaceStatus',downloadManifest));document.querySelectorAll('.tab').forEach(btn=>btn.addEventListener('click',()=>switchTab(btn)));
+  eventGuard('saveNamedWorkspaceBtn','workspaceStatus',async()=>{
+    const session=await loadWorkspaceSession();
+    await session.saveNamed($('workspaceName').value.trim());
+  });
+  $('loadNamedWorkspaceBtn').addEventListener('click',()=>void loadWorkspaceSession()
+    .then(session=>session.loadNamed($('namedWorkspaceSelect').value)).catch(error=>showError('workspaceStatus',error.message)));
+  eventGuard('downloadReportBtn','workspaceStatus',downloadReport);eventGuard('downloadFourPeriodBtn','workspaceStatus',downloadFourPeriod);$('downloadManifestBtn')?.addEventListener('click',()=>guarded('workspaceStatus',downloadManifest));document.querySelectorAll('.tab').forEach(btn=>btn.addEventListener('click',()=>switchTab(btn)));
 }
 function isIOSWebKitRuntime(){
   const ua=String(navigator.userAgent||'');
   return /iPad|iPhone|iPod/.test(ua)||(navigator.platform==='MacIntel'&&Number(navigator.maxTouchPoints||0)>1);
+}
+let workspaceSessionReady;
+function loadWorkspaceSession(){
+  if(!workspaceSessionReady){
+    workspaceSessionReady=(async()=>{
+      const load=source=>new Promise((resolve,reject)=>{
+        const script=document.createElement('script');
+        script.src=source+'?v='+encodeURIComponent(buildToken);
+        script.onload=resolve;
+        script.onerror=()=>{script.remove();reject(Error('Could not open browser workspace storage. Reload to retry.'));};
+        document.head.append(script);
+      });
+      if(!window.ICMNetworkCore)await load('assets/network-schematic-core.js');
+      await load('assets/workspace-restore-core.js');
+      await load('assets/workspace-restore.js');
+      return window.HBWorkspaceSession;
+    })().catch(error=>{workspaceSessionReady=null;throw error;});
+  }
+  return workspaceSessionReady;
 }
 async function start(){
   wireOperationPresentation();
@@ -4092,6 +4530,7 @@ async function start(){
   renderSeriesOptions();
   renderExclusions();
   renderNamedWorkspaces();
+  void loadWorkspaceSession().catch(error=>showError('workspaceStatus',error.message));
   criteriaModeChanged();
   // Cold start must stay lightweight on every browser. FastPath can render
   // useful previews immediately after source selection while the authoritative

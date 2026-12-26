@@ -4,7 +4,9 @@ import {chromium} from 'playwright';
 import {browserLaunchOptions,browserContextOptions} from './browser-environment.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
-const browser=await chromium.launch(browserLaunchOptions()),page=await browser.newPage({...browserContextOptions(),viewport:{width:1600,height:1050},acceptDownloads:true});
+const browser=await chromium.launch(browserLaunchOptions());
+const context=await browser.newContext({...browserContextOptions(),viewport:{width:1600,height:1050},acceptDownloads:true});
+const page=await context.newPage();
 await observeControls(page);
 const errors=[];page.on('pageerror',e=>{errors.push(e.message);console.error('PAGE ERROR:',e.message);});
 const evidence=process.env.ICM_EVIDENCE_DIR||'/tmp/hydra-annual-review';await fs.mkdir(evidence,{recursive:true});
@@ -125,10 +127,27 @@ try{
   await page.locator('.ns-export-menu summary').click();const reportPromise=page.waitForEvent('popup');await page.click('#nsReportExport');const report=await reportPromise;await report.waitForLoadState();assert.match(await report.locator('body').innerText(),/2023/);assert.match(await report.locator('body').innerText(),/2024/);assert.match(await report.locator('body').innerText(),/Review annual count/);await recordControls(report,evidence,'annual-report');
   // Headless mode cannot operate the OS print dialog. Verify the button calls
   // the browser print entry point, then generate and inspect the print layout.
-  await report.evaluate(()=>{window.print=()=>{window.__printCalls=(window.__printCalls||0)+1;};});
+  await report.evaluate(()=>{window.print=()=>{
+    window.__printCalls=(window.__printCalls||0)+1;
+    window.__issuedReview=document.documentElement.outerHTML;
+  };});
   await report.getByRole('button',{name:'Print / save PDF',exact:true}).click();
   assert.equal(await report.evaluate(()=>window.__printCalls),1);
-  await report.emulateMedia({media:'print'}); const basis=report.locator('details').filter({hasText:'Assessment basis'}); assert.equal(await basis.count(),3); for(const detail of await basis.all()){assert.equal(await detail.getAttribute('open'),''); assert.equal(await detail.locator('p').first().isVisible(),true,'Printed assessment basis remains visible');} await report.pdf({path:evidence+'/annual-network-report.pdf',format:'A4',landscape:true});await report.close();
+  await report.emulateMedia({media:'print'});
+  assert.equal(await report.locator('#hbPrintWithheld').isVisible(),true);
+  const issued=await report.evaluate(()=>window.__issuedReview);
+  assert.match(issued,/Basis frozen at issue/);
+  const printCopy=await context.newPage();
+  await printCopy.setContent(issued);
+  await printCopy.emulateMedia({media:'print'});
+  const basis=printCopy.locator('details').filter({hasText:'Assessment basis'});
+  assert.equal(await basis.count(),3);
+  for(const detail of await basis.all()){
+    assert.equal(await detail.getAttribute('open'),'');
+    assert.equal(await detail.locator('p').first().isVisible(),true,'Issued assessment basis remains visible');
+  }
+  await printCopy.pdf({path:evidence+'/annual-network-report.pdf',format:'A4',landscape:true});
+  await printCopy.close();await report.close();
   // Adversarial imported labels remain text in SVG, settings and local reports.
   const beforeInjection=await snapshot();
   const injection='<img class="hydra-security-injection" src="https://collector.invalid/c">&\'"';

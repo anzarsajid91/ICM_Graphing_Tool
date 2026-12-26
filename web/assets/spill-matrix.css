@@ -43,6 +43,8 @@
 #spillComparison.spill-matrix-expanded{position:fixed;inset:0;z-index:1000;padding:16px;background:#fff;overflow:auto}
 @page spillMatrix{size:A4 landscape;margin:8mm 6mm 10mm}
 @media print{
+  body:not(.spill-matrix-printing) #spillComparison>*{display:none!important}
+  body:not(.spill-matrix-printing) #spillComparison::before{content:"Print withheld. Use Print / PDF in the current spill assessment to issue a copy."}
   #spillMatrixPrintDocument .spill-draft-repeat{display:block;position:fixed;z-index:10000;top:50%;left:50%;transform:translate(-50%,-50%) rotate(-25deg);color:#873b24;opacity:.25;font:800 27pt system-ui;white-space:nowrap;pointer-events:none}
   body.spill-matrix-printing{min-height:0;height:auto;margin:0;background:white}
   body.spill-matrix-printing> :not(#spillMatrixPrintDocument){display:none!important}

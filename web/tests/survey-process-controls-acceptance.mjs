@@ -299,6 +299,7 @@ try {
     "Open and restore actual serialized calculation evidence",
     "Disclosure content visibility toggled and restored",
   );
+
   const green = page
     .locator("#surveyBalanceReviewTable [data-balance-matrix]")
     .filter({ hasText: /^Green$/ })
@@ -390,6 +391,72 @@ try {
   assert(packet.records.some(item=>item.id.startsWith('survey:week:["FM03"')));
   record('monthly-review','Reports revision snapshot','Retain the exact monitor, reviewed basis, signed volumes and reported RAG locally',
     {monitor:'FM03',downstreamM3:value(result,'results','Downstream volume'),reported:value(result,'review','Reported rating')});
+  const surveyRoutes={
+    balance:{button:'#runSurveyBalanceBtn',page:'volume-balance',rpc:'survey_volume_balance_result'},
+    complete:{button:'#runCompleteSurveyBtn',page:'monthly-review',rpc:'professional_survey_batch_result'},
+  };
+  for(const [first,second,releaseFirst] of [['complete','balance',true],['balance','complete',false]]){
+    await page.evaluate(({first,second})=>{
+      const original=engine.call,hold={};
+      window.surveyOwnerProof={hold,restore:()=>{engine.call=original;}};
+      engine.call=async function(name,...args){
+        const value=await original.call(this,name,...args);
+        if(name!==first&&name!==second)return value;
+        return new Promise((resolve,reject)=>{
+          hold[name]={resolve:()=>resolve(value),reject:()=>reject(Error('Synthetic late survey error'))};
+        });
+      };
+    },{first:surveyRoutes[first].rpc,second:surveyRoutes[second].rpc});
+    const clickRun=async(key)=>{
+      const route=surveyRoutes[key];
+      await navigate(route.page);
+      const button=page.locator(route.button);
+      await button.click();
+      await page.waitForFunction(rpc=>Boolean(window.surveyOwnerProof.hold[rpc]),route.rpc,{timeout:120000});
+      assert.equal(await button.isDisabled(),true);
+      return button;
+    };
+    const oldButton=await clickRun(first);
+    const held=await page.evaluate(()=>HBWorkspaceSession.generation());
+    const before=await page.evaluate(()=>workspaceObject(false));
+    await page.setInputFiles('#workspaceInput',{name:'synthetic-survey-config.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(before))});
+    const dialog=page.getByRole('dialog',{name:'Restore workspace'});
+    await dialog.getByRole('button',{name:'Close',exact:true}).waitFor();
+    assert.match(await dialog.getByRole('status').innerText(),/current workspace work to finish/);
+    await dialog.getByRole('button',{name:'Close',exact:true}).click();
+    assert.equal(await page.evaluate(()=>HBWorkspaceSession.generation()),held);
+    assert.equal(await oldButton.isDisabled(),true);
+    const newButton=await clickRun(second);
+    const release=async(key,action)=>page.evaluate(([rpc,action])=>window.surveyOwnerProof.hold[rpc][action](),[surveyRoutes[key].rpc,action]);
+    if(releaseFirst){
+      await release(first,'resolve');
+      await page.waitForFunction(id=>!$(id).disabled,surveyRoutes[first].button.slice(1));
+      assert.equal(await newButton.isDisabled(),true);
+      assert.notEqual(await page.evaluate(()=>__ICM_WORKBENCH__.survey.pendingBalanceSignature),null);
+      await release(second,'resolve');
+    }else{
+      await release(second,'resolve');
+      await page.waitForFunction(id=>!$(id).disabled,surveyRoutes[second].button.slice(1));
+      assert.equal(await oldButton.isDisabled(),true);
+      await release(first,'reject');
+    }
+    await page.waitForFunction(()=>!document.body.classList.contains('operation-busy'));
+    assert.equal(await newButton.isDisabled(),false);
+    assert.doesNotMatch(await newButton.innerText(),/Calculating|Assessing/);
+    assert.equal(await page.evaluate(()=>__ICM_WORKBENCH__.surveyFresh('balance')),true);
+    assert.doesNotMatch(await page.locator('#surveyBalanceSummary').textContent(),/Synthetic late survey error/);
+    await page.evaluate(()=>window.surveyOwnerProof.restore());
+    record(surveyRoutes[second].page,'R1.survey.owner.'+second,
+      'Mount both controls and release real replies in opposite orders. Refuse same-tab restore while a run is active.',
+      {old:first,new:second,releasedOldFirst:releaseFirst,generation:held});
+  }
+  const initialGeneration=await page.evaluate(()=>HBWorkspaceSession.generation());
+  const appliedConfig=await page.evaluate(()=>workspaceObject(false));
+  await page.setInputFiles('#workspaceInput',{name:'synthetic-applied-survey-config.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(appliedConfig))});
+  await page.waitForFunction(prior=>HBWorkspaceSession.generation()===prior+1&&!HBWorkspaceSession.locked(),initialGeneration,{timeout:120000});
+  assert.equal(await page.evaluate(()=>__ICM_WORKBENCH__.surveyFresh('complete')||__ICM_WORKBENCH__.surveyFresh('balance')),false);
+  record('workspace','R1.survey.owner.restore','Apply the workspace after both jobs finish and require recalculation',
+    {before:initialGeneration,after:initialGeneration+1});
   guard.assertClean();
   assert.deepEqual(errors, []);
 } finally {

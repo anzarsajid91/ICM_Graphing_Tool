@@ -444,6 +444,7 @@ function mount(){
     baseline={snapshot,summary};clearRevisionResult();revisionStatus.textContent=summary.review_qualification==='draft'?'Baseline loaded as DRAFT / UNREVIEWED. Recorded values remain available; missing or incompatible site reviews cannot qualify a revision comparison.':'Baseline ready. Calculate and name the proposed revision when available.';
   }
   $('hbRevisionSave').onclick=()=>void revisionOperation(async current=>{
+    const workspaceGeneration=await beginWorkspacePublication();
     const snapshot=await captureSnapshot(),summary=await engine.call('validate_verification_snapshot',{snapshot});
     const draft=summary.review_qualification!=='reviewed'||snapshot.rows.some(row=>!row.complete_support);
     snapshot.qualification_status=draft?'DRAFT / UNREVIEWED':'CURRENT REVIEWED';
@@ -453,7 +454,9 @@ function mount(){
     const content=JSON.stringify(snapshot,null,2)+'\n';
     if(new Blob([content]).size>revisionLimit)throw new Error('Reduce the number of rows or review notes before saving this snapshot.');
     if(!current())return;
-    downloadBlob('hydra-verification-snapshot'+(draft?'-DRAFT':'')+'.json',content,'application/json');
+    await publishWorkspaceBlob(workspaceGeneration,'hydra-verification-snapshot'+(draft?'-DRAFT':'')+'.json',content,'application/json',()=>{
+      if(!current())throw Error('Verification inputs changed before download.');
+    });
     revisionStatus.textContent=draft?'DRAFT verification snapshot downloaded.':'Verification snapshot downloaded.';
   });
   $('hbRevisionSet').onclick=()=>void revisionOperation(async current=>await setBaseline(await captureSnapshot(),current));

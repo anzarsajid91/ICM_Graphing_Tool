@@ -1,3 +1,4 @@
+import {captureSpillPrint,disposeSpillPrint} from './spill-print-fixture.mjs';
 // Synthetic 3-year reporting span with partial first/last calendar years.
 // Native canonical counts and duration remain distinct; actual CSV, PNG and
 // browser-generated print PDF must state partial-window scope.
@@ -58,8 +59,7 @@ try{
   verify('CSV '+r.role+' '+r.year+' '+r.metric+' qualified RAG',r.rag,r.metric==='spill_count'?'Green':'Red');
  }
  const {b:png}=await get('#spillMatrixPng','annual.png');verify('actual PNG signature',png.subarray(1,4).toString(),'PNG');
- await page.evaluate(()=>window.print=()=>{});
- await page.locator('#spillMatrixPrint').click();
+ await captureSpillPrint(page);
  const print=page.locator('#spillMatrixPrintDocument');
  await print.waitFor({state:'attached'});const printText=await print.innerText();await fs.writeFile(root+'/print-dom.txt',printText);
  // The explicit annual-extent caption is shared by PNG and print. The
@@ -89,7 +89,7 @@ try{
  await page.emulateMedia({media:null});
  verify('print maintains canonical annual note',/Annual values are canonical annual results/.test(printText),true);
  if(engine==='chromium'){const pdf=await page.pdf({format:'A4',landscape:true,printBackground:true,preferCSSPageSize:true});await fs.writeFile(root+'/annual.pdf',pdf);verify('actual PDF signature',pdf.subarray(0,5).toString(),'%PDF-');const pages=pdf.toString('latin1').match(/\/Type\s*\/Page\b/g)?.length;verify('compact 1/3-year landscape PDF no orphan note page',scenario===10?pages>=2:pages===1,true);console.log('actual PDF pages '+pages);}
- await page.evaluate(()=>window.dispatchEvent(new Event('afterprint')));
+ await disposeSpillPrint(page);
  await fs.writeFile(root+'/annual-native.json',JSON.stringify(native,null,2));
  await annual.scrollIntoViewIfNeeded();await page.screenshot({path:root+'/annual-screen.png'});
  assert.deepEqual(errors,[]);guard.assertClean();assert.deepEqual(failures,[]);console.log('ANNUAL_EXPORT_BOUNDARY_PASS '+engine);

@@ -1,3 +1,4 @@
+import {captureSpillPrint,disposeSpillPrint} from './spill-print-fixture.mjs';
 import assert from 'node:assert/strict';
 import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import {chromium,firefox} from 'playwright';
@@ -283,8 +284,7 @@ try{
     await page.locator('#spillMatrixAmber').press('Tab');
 
     // Prepare the normal print document without invoking the native print dialog.
-    await page.evaluate(()=>{window.print=()=>{};});
-    await page.locator('#spillMatrixPrint').click();
+    await captureSpillPrint(page);
     const printDocument=page.locator('#spillMatrixPrintDocument');await printDocument.waitFor({state:'attached'});
     assert.equal(await printDocument.locator('.spill-matrix-table').count(),2);
     assert.equal(await printDocument.locator('.spill-matrix-toolbar').count(),0);
@@ -296,7 +296,7 @@ try{
       assert.equal(pdf.toString('latin1').match(/\/Type\s*\/Page\b/g)?.length,1,
         'The two-year A4 landscape fixture must fit one sheet without a trailing blank page');
     }
-    await page.evaluate(()=>window.dispatchEvent(new Event('afterprint')));
+    await disposeSpillPrint(page);
     assert.equal(await printDocument.count(),0);
     await page.locator('#spillMatrixDensity').selectOption('compact');
     assert.equal(await page.evaluate(()=>state.spillSnapshot.signature),signature,'Presentation changes preserve canonical calculation');

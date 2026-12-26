@@ -28,6 +28,44 @@ try{
  };
  const root=process.env.ICM_EVIDENCE_DIR||'./test-results';await fs.mkdir(root,{recursive:true});
  const a=await run('Storage-Source-A');verify('source A raw storage',a.screening[0].required_storage_m3,24);
+ // Hold only the first storage reply after the actual worker RPC has completed.
+ // The mounted Run action handles the original request. Start the competing
+ // run directly because the app normally disables buttons while busy.
+ await page.evaluate(()=>{
+   const worker=engine, original=worker._request;
+   const evidence={storage:0,monthly:0};
+   worker._request=async function(type,payload,...rest){
+     const method=type==='call'?payload.name:null;
+     const first=method==='storage_result'&&++evidence.storage===1;
+     if(method==='monthly_spill_volume_result')evidence.monthly++;
+     const result=await original.call(this,type,payload,...rest);
+     if(first)await new Promise(resolve=>{evidence.release=resolve;});
+     return result;
+   };
+   window.storageFenceEvidence=evidence;
+   evidence.restore=()=>{worker._request=original;};
+ });
+ await page.locator('#runStorageBtn').click();
+ await page.waitForFunction(()=>typeof window.storageFenceEvidence.release==='function');
+ const race=await page.evaluate(async()=>{
+   const evidence=window.storageFenceEvidence, signature=storageInputSignature();
+   await runStorage();
+   evidence.current=state.storage;
+   evidence.release();
+   return signature;
+ });
+ await page.waitForFunction(()=>!document.body.classList.contains('operation-busy'));
+ const late=await page.evaluate(()=>{
+   const evidence=window.storageFenceEvidence;
+   evidence.restore();
+   return {storage:evidence.storage,monthly:evidence.monthly,signature:state.storageSignature,
+     stillCurrent:state.storage===evidence.current,error:$('storageSummary').querySelector('.operation-failure')?.textContent||null};
+ });
+ verify('equal-input late storage run reached native first RPC',late.storage,2);
+ verify('equal-input late storage run issues no second old RPC',late.monthly,1);
+ verify('equal-input late storage run cannot overwrite current result',late.stillCurrent,true);
+ verify('equal-input late storage run keeps current signature',late.signature===race,true);
+ verify('equal-input late storage run leaves current status clean',late.error,null);
  await route('reports','report-generation');
  const builder=page.locator('#pwReportBuilderSurface');
  await builder.getByLabel('Report template',{exact:true}).selectOption('spills');

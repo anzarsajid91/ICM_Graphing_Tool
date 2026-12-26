@@ -380,6 +380,7 @@
     chartExportState.busy=true;chartExportState.cancelled=false;startButton.disabled=true;scope.disabled=true;cancel.textContent='Cancel export';
     const chunks=[exportRow(chartExportHeaders)];let completed=0,bytes=new TextEncoder().encode(chunks[0]).length,scopeMismatch=false;
     try{
+      const workspaceGeneration=await beginWorkspacePublication();
       const stillCurrent=()=>{if(chartExportState.cancelled)throw Error('Export cancelled. No file created.');if(chartExportReason()||plan.signature!==chartExportBasis())throw Error('Source, mapping or graph scope changed. No file created.');};
       for(const part of plan.parts){
         let offset=0,previousClock=null,previousIndex=null,actualCount=0;while(offset!==null){
@@ -412,7 +413,8 @@
         if(actualCount!==part.profile.count)throw chartScopeMismatch(plan,part,'generated '+actualCount+' rows');
       }
       stillCurrent();if(completed!==plan.rows)throw new NativeExportReceiptError('scope-mismatch','The total generated count does not match the promised count.');
-      const filename='hydra-chart-native-records-'+plan.scope+'-'+completed+'rows.csv';downloadBlob(filename,new Blob(chunks,{type:'text/csv;charset=utf-8'}),'text/csv;charset=utf-8');
+      const filename='hydra-chart-native-records-'+plan.scope+'-'+completed+'rows.csv';
+      await publishWorkspaceBlob(workspaceGeneration,filename,new Blob(chunks,{type:'text/csv;charset=utf-8'}),'text/csv;charset=utf-8',stillCurrent);
       status.textContent='Download requested: '+filename+' · '+completed.toLocaleString('en-GB')+' records · '+plan.scope+' scope.';
     }catch(error){status.textContent=String(error?.message||error);scopeMismatch=error instanceof NativeExportReceiptError;if(scopeMismatch)renderChartMismatch(error);}
     finally{
@@ -518,6 +520,8 @@
   }
 
   async function withBusy(button, target, runningText, fn) {
+    if(button.disabled||window.HBWorkspaceSession?.locked()||cancellingOperation||document.body.classList.contains('operation-restoring'))return;
+    const view=workspaceViewAuthority({transport:false});
     const old = button.textContent;
     button.disabled = true;
     button.classList.add('is-busy');
@@ -538,15 +542,17 @@
     operationUpdate(operationLabel(target), null, runningText);
     await nextPaint();
     try {
+      if(!view.current())return;
       return await fn();
     } catch (err) {
+      if(!view.current())return;
       const message = String(err?.message || err);
       if (target === 'spillRunStatus') setOperationStatus(`Calculation failed: ${message}`, 'error');
       else showError(target, message);
       return null;
     } finally {
       operationEnd();
-      button.disabled = false;
+      finishNativeRunControl(button);
       button.classList.remove('is-busy');
       button.textContent = old;
       if(graphAction){
@@ -1322,6 +1328,14 @@
     if(detail.workspace==='data'&&detail.page==='time-series')refreshTimeSeriesComparisonMetrics();
     else cancelTimeSeriesComparisonTimer(true);
   });
+
+  diagnostic.invalidateWorkspaceGraph=()=>{
+    clearTimeout(ui.graphTimer);ui.graphTimer=null;
+    ui.graphGeneration++;ui.graphRefreshing=false;ui.graphRange=null;
+    ui.pointGeneration=(ui.pointGeneration||0)+1;
+    cancelTimeSeriesComparisonTimer(true);
+    ui.timeSeriesComparisonSignature=null;
+  };
 
   async function v2DrawGraph(range=ui.graphRange,options={}) {
     window.ICMFastPath?.disconnectPreviewHover?.();
@@ -2138,6 +2152,7 @@
     return {basis,scopeHash,previewHash,development};
   }
   async function exportMatrixCsv(){
+    const workspaceGeneration=await beginWorkspacePublication();
     const stamp=await matrixPublicationStamp(),{sources,analysis,draft,physical}=publicationContext(),generated=new Date().toISOString();
     const rows=[['metric','year','month','role','value','count_status','period_start','period_end','source_name','asset','column','sha256',
       'threshold','unit','datum','valid_hours','unknown_hours','excluded_hours','requested_hours','period_support','model_minus_observed',
@@ -2160,9 +2175,10 @@
         }
       }
     }
-    downloadBlob('hydra-spill-assessment'+(draft?'-DRAFT':'')+'.csv',rows.map(row=>row.map(ICMSafeCSV.cell).join(',')).join('\r\n'),'text/csv;charset=utf-8');
+    await publishWorkspaceBlob(workspaceGeneration,'hydra-spill-assessment'+(draft?'-DRAFT':'')+'.csv',rows.map(row=>row.map(ICMSafeCSV.cell).join(',')).join('\r\n'),'text/csv;charset=utf-8');
   }
-  function exportMatrixPng(){
+  async function exportMatrixPng(){
+    const workspaceGeneration=await beginWorkspacePublication();
     const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d'),width=1800,column=125;
     if(!ctx)return;
     const wrap=(text,limit)=>{
@@ -2213,11 +2229,13 @@
         y+=rowHeight;
       }
     }
-    canvas.toBlob(blob=>{if(blob)downloadBlob('hydra-spill-assessment'+(publication.draft?'-DRAFT':'')+'.png',blob,'image/png');},'image/png');
+    const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+    if(blob)await publishWorkspaceBlob(workspaceGeneration,'hydra-spill-assessment'+(publication.draft?'-DRAFT':'')+'.png',blob,'image/png');
   }
   async function printMatrix(){
+    const workspaceGeneration=await beginWorkspacePublication();
     const matrix=$('spillComparison'),status=$('spillMatrixStatus'),context=publicationContext();
-    const mode=spillMatrix.mode,{scopeHash,previewHash,development}=await matrixPublicationStamp();
+    const mode=spillMatrix.mode,{basis,scopeHash,previewHash,development}=await matrixPublicationStamp();
     if(mode!==spillMatrix.mode||matrix!==$('spillComparison')){status.textContent='Assessment changed before print. Re-open Print / PDF.';return;}
     const publication=document.createElement('article');publication.id='spillMatrixPrintDocument';
     if(context.draft){const watermark=document.createElement('div');watermark.className='spill-draft-repeat';watermark.setAttribute('aria-hidden','true');watermark.textContent='DRAFT / UNREVIEWED';publication.append(watermark);}
@@ -2260,12 +2278,25 @@
     // Full build and generation provenance remain in the printed title block
     // on every browser, so a missing optional margin box never loses basis.
     const printStyle=document.createElement('style');
+    const receipt=document.createElement('p');
     const footerText='Hydra Bench · '+generatedAt+' UTC · '+(development?'Baseline ':'Build ')+buildToken.slice(0,12)+(context.draft?' · DRAFT / UNREVIEWED':'');
     printStyle.textContent='@page spillMatrix{@bottom-left{content:'+JSON.stringify(footerText)+';font:7pt system-ui,sans-serif;color:#334657;vertical-align:top;padding-top:1mm}}';
-    document.head.append(printStyle);document.body.append(publication);document.body.classList.add('spill-matrix-printing');
-    const cleanup=()=>{document.body.classList.remove('spill-matrix-printing');publication.remove();printStyle.remove();};
-    window.addEventListener('afterprint',cleanup,{once:true});
-    try{window.print();}catch(error){cleanup();throw error;}
+    const current=()=>matrixFresh()&&basis===matrixPublicationBasis()&&mode===spillMatrix.mode&&matrix===$('spillComparison');
+    await window.HBWorkspaceSession.publish(workspaceGeneration,()=>{
+      if(!current())throw Error('Assessment changed before print. Re-open Print / PDF.');
+      const issue=workspacePrintReceipt(workspaceGeneration,'Spill assessment · Scope SHA-256 '+scopeHash);
+      receipt.textContent=issue.text;header.append(receipt);
+      const cleanup=()=>{document.body.classList.remove('spill-matrix-printing');publication.remove();printStyle.remove();};
+      const verify=()=>{if(!current())cleanup();};
+      document.head.append(printStyle);document.body.append(publication);document.body.classList.add('spill-matrix-printing');
+      window.addEventListener('afterprint',cleanup,{once:true});
+      window.addEventListener('beforeprint',verify,{once:true});
+      try{window.print();}
+      finally{
+        window.removeEventListener('afterprint',cleanup);window.removeEventListener('beforeprint',verify);
+        cleanup();
+      }
+    });
   }
   function matrixKeyNavigation(event){
     const button=event.target.closest('[data-matrix-field]');
@@ -2413,6 +2444,7 @@
 
   diagnostic.renderSpillsV2=renderSpillsV2;
 
+  const spillJobs=workspaceJobSlot();
   async function v2RunSpills() {
     const observed = observedThresholdSelection(state.spillObservedKey??state.mapping.observed);
     const activeModelKey=$('spillModelSelect').value;
@@ -2435,6 +2467,10 @@
     const gap = Number($('gapInput').value || 900);
     const results={};
     const started = performance.now();
+    const view=workspaceViewAuthority({transport:false}), job=spillJobs.start(view);
+    let workerView=view;
+    const current=()=>job.current()&&workerView.current()&&signature===spillInputSignature();
+    try{
 
     // Spill assessment is an explicit action. Do not leave it queued behind a
     // lower-priority automatic comparison of every observed/modelled pair.
@@ -2442,18 +2478,24 @@
       setOperationStatus('Preparing spill calculation…','running');
       await window.__ICM_WORKBENCH__.interruptBackgroundComparison('Spill calculation');
     }
+    if(!current())return;
+    // Interrupting a background comparison can deliberately replace the transport.
+    workerView=workspaceViewAuthority();
 
     if (observed && observedThreshold !== null) {
       setOperationStatus('Calculating observed EDM spills…', 'running');
       await nextPaint();
-      results.observed = await engine.call('spill_result',{path:observed.item.virtualPath,column:observed.col,threshold:observedThreshold,exclusions_json:JSON.stringify(observedExclusions),max_gap_seconds:gap,...bounds});
+      if(!current())return;
+      results.observed = await job.worker.call('spill_result',{path:observed.item.virtualPath,column:observed.col,threshold:observedThreshold,exclusions_json:JSON.stringify(observedExclusions),max_gap_seconds:gap,...bounds});
     }
+    if(!current())return;
     if (model && modelThreshold !== null) {
       setOperationStatus('Calculating modelled spills…', 'running');
       await nextPaint();
-      results.model = await engine.call('spill_result',{path:model.item.virtualPath,column:model.col,threshold:modelThreshold,exclusions_json:JSON.stringify(modelExclusions),max_gap_seconds:gap,...bounds});
+      if(!current())return;
+      results.model = await job.worker.call('spill_result',{path:model.item.virtualPath,column:model.col,threshold:modelThreshold,exclusions_json:JSON.stringify(modelExclusions),max_gap_seconds:gap,...bounds});
     }
-    if(signature!==spillInputSignature())throw new Error('Spill inputs changed while calculation was running. The late result was discarded.');
+    if(!current())return;
     const evidenceSources={
       observed:results.observed?sourceKey(observed.item.id,observed.col):null,
       model:results.model?sourceKey(model.item.id,model.col):null,
@@ -2470,6 +2512,11 @@
     ].filter(Boolean).join(' · ');
     const rawDuplicate=publicationContext().sources.some(source=>source.bounds&&source.duplicateTimestamps>0);
     setOperationStatus(`Completed in ${elapsed.toFixed(1)} s. ${exclusionAudit}. ${rawDuplicate?'DRAFT / UNREVIEWED: source timestamp duplicates require review. Raw results retained.':'Review count, duration and qualification in the assessment matrices.'}`,rawDuplicate?'warn':'done');
+    }catch(error){if(current())throw error;}
+    finally{
+      if(job.finish()&&$('spillRunStatus')?.classList.contains('running'))
+        setOperationStatus('Run spills to calculate for the current workspace and inputs.');
+    }
   }
 
   function installHijacks() {

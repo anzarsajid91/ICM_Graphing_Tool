@@ -20,6 +20,7 @@
   survey.reviewContext.zoom = survey.reviewContext.zoom || {fdv:1,rain:1};
 
   const weeklyDrafts = new Map();
+  wb.weeklyWorkspaceDraftSnapshot=()=>structuredClone([...weeklyDrafts]);
   const draftKey = (kind,key) => JSON.stringify([survey.batchSignature||null,kind,key]);
 
   const $ = id => document.getElementById(id);
@@ -331,6 +332,18 @@
     rebuildReviewSnapshot();
     return reviewFor(event.kind, event.subject);
   }
+
+  wb.stageWeeklyWorkspace = saved=>{
+    const clean=saved?structuredClone(saved):{};
+    const reviewContext={kind:'monitor-week',name:null,weekKey:null,drawerTab:'overview',exceptionsOnly:false,
+      search:'',...clean.review_context};
+    reviewContext.zoom=reviewContext.zoom||{fdv:1,rain:1};
+    return {
+      reviewLedger:clean.review_ledger||migrateLegacyReviews(clean.engineer_reviews),
+      commentLedger:clean.comment_ledger||migrateLegacyComments(clean.monitor_comments),
+      reviewContext,
+    };
+  };
 
   if (!survey.reviewLedger.length && Object.keys(survey.reviews || {}).length) {
     survey.reviewLedger = migrateLegacyReviews(survey.reviews);
@@ -841,7 +854,10 @@
       try {
         const qualification=monthlyReportQualification();
         if(qualification.status==='draft'&&!supportsDraftPageMark()){
-          downloadBlob('hydra-flow-survey-monthly-DRAFT.html',monthlyReportHtml({screenOnlyDraft:true}),'text/html');
+          const workspaceGeneration=await beginWorkspacePublication(),stamp=monthlyExportStamp();
+          await publishWorkspaceBlob(workspaceGeneration,'hydra-flow-survey-monthly-DRAFT.html',monthlyReportHtml({screenOnlyDraft:true}),'text/html',()=>{
+            if(stamp!==monthlyExportStamp())throw Error('Survey scope changed before download.');
+          });
           const status=$('completeSurveyStatus');
           if(status)status.textContent='DRAFT monthly HTML downloaded locally for on-screen review. Printing this fallback is blocked; return to the workbench in a supported browser for a marked PDF.';
         }else await exportMonthlyPdf();
@@ -1858,6 +1874,7 @@
     const chunks=[csvEvidenceLine(surveyCsvHeaders)],hashes=new Map();let bytes=0,processed=0;
     const valid=()=>{if(surveyCsvState.cancelled)throw Error('Export cancelled. No file created.');const q=surveyCsvQualification(plan.scope);if(q.status==='blocked'||surveyCsvSignature(plan.scope,q,surveyCsvSources(plan.scope,q))!==plan.signature)throw Error('Assessment or review scope changed. No file created.');};
     try{
+      const workspaceGeneration=await beginWorkspacePublication();
       for(let i=0;i<plan.rows.length;i+=300){
         valid();const lines=[];
         for(const row of plan.rows.slice(i,i+300)){
@@ -1869,7 +1886,7 @@
         await new Promise(resolve=>requestAnimationFrame(resolve));
       }
       valid();const filename='hydra-flow-survey-'+plan.scope+(plan.q.status==='draft'?'-DRAFT':'')+'.csv';
-      downloadBlob(filename,new Blob(chunks,{type:'text/csv;charset=utf-8'}),'text/csv;charset=utf-8');
+      await publishWorkspaceBlob(workspaceGeneration,filename,new Blob(chunks,{type:'text/csv;charset=utf-8'}),'text/csv;charset=utf-8',valid);
       status.textContent='Download requested: '+filename+' · '+processed.toLocaleString('en-GB')+' audit rows.';
     }catch(error){status.textContent=String(error?.message||error);}
     finally{
@@ -2000,18 +2017,22 @@
     const win = window.open('', '_blank');
     if (!win) throw new Error('The browser blocked the monthly PDF window. Allow pop-ups for this site and retry.');
     try {
+      const workspaceGeneration=await beginWorkspacePublication();
       await window.HydraDesign.prepareReportFont();
-      if(monthlyReportQualification().status==='blocked'||stamp!==monthlyExportStamp())
-        throw new Error('Assessment or review changed before printing. Recheck the current qualification and export again.');
-    } catch (error) { win.close(); throw error; }
-    const html = snapshotHtml.replace('</head>', '<style>'+window.HydraDesign.reportFontCss()+'</style></head>');
-    const printable = html.replace(
-      '</body>',
-      '<script>window.addEventListener("load",function(){document.fonts.ready.then(function(){window.focus();window.print();});});<\/script></body>'
-    );
-    win.document.open();
-    win.document.write(printable);
-    win.document.close();
+      const assertCurrent=()=>{
+        if(monthlyReportQualification().status==='blocked'||stamp!==monthlyExportStamp())
+          throw new Error('Assessment or review changed before printing. Recheck the current qualification and export again.');
+      };
+      const scope='Survey monthly review · Scope SHA-256 '+await sha256Bytes(new TextEncoder().encode(stamp));
+      const html=snapshotHtml.replace('</head>','<style>'+window.HydraDesign.reportFontCss()+'</style></head>');
+      let preview;
+      await window.HBWorkspaceSession.publish(workspaceGeneration,()=>{
+        assertCurrent();win.document.open();win.document.write(html);win.document.close();
+        preview=guardWorkspacePrintPreview(win,assertCurrent);
+      });
+      await win.document.fonts.ready;
+      await window.HBWorkspaceSession.publish(workspaceGeneration,()=>{win.focus();preview.print(workspaceGeneration,scope);});
+    } catch(error) { win.close(); throw error; }
     const status = $('completeSurveyStatus');
     if (status) status.textContent = (monthlyReportQualification().status==='draft'?'DRAFT / UNREVIEWED monthly assessment':'Current, reviewed monthly assessment')+' opened in the print dialog. Choose Save as PDF.';
     return true;
@@ -2091,39 +2112,16 @@
         return value;
       };
     }
-    if (typeof applyWorkspace === 'function') {
-      const coreApplyWorkspace = applyWorkspace;
-      applyWorkspace = async function(value) {
-        weeklyDrafts.clear();
-        const result = await coreApplyWorkspace(value);
-        const legacyReviews = value?.survey?.engineer_reviews && typeof value.survey.engineer_reviews === 'object'
-          ? JSON.parse(JSON.stringify(value.survey.engineer_reviews))
-          : {};
-        survey.reviewLedger = Array.isArray(value?.survey?.review_ledger)
-          ? JSON.parse(JSON.stringify(value.survey.review_ledger))
-          : migrateLegacyReviews(legacyReviews);
-        rebuildReviewSnapshot();
-
-        const legacyComments = value?.survey?.monitor_comments && typeof value.survey.monitor_comments === 'object'
-          ? JSON.parse(JSON.stringify(value.survey.monitor_comments))
-          : {};
-        survey.commentLedger = Array.isArray(value?.survey?.comment_ledger)
-          ? JSON.parse(JSON.stringify(value.survey.comment_ledger))
-          : migrateLegacyComments(legacyComments);
-        rebuildCommentSnapshot();
-        survey.reviewContext = value?.survey?.review_context && typeof value.survey.review_context === 'object'
-          ? {...survey.reviewContext,...JSON.parse(JSON.stringify(value.survey.review_context))}
-          : survey.reviewContext;
-        survey.reviewContext.zoom = survey.reviewContext.zoom || {fdv:1,rain:1};
-        survey.selectedWeeks = {};
-        survey.selectedMonitor = null;
-        survey.selectedGauge = null;
-        survey.selectedBalanceKey = null;
-        renderAll();
-        return result;
-      };
-    }
   }
+
+  wb.installWeeklyWorkspace=staged=>{
+    weeklyDrafts.clear();
+    Object.assign(survey,{reviewLedger:staged.reviewLedger,commentLedger:staged.commentLedger,reviewContext:staged.reviewContext,
+      selectedWeeks:{},selectedMonitor:null,selectedGauge:null,selectedBalanceKey:null});
+    rebuildReviewSnapshot();
+    rebuildCommentSnapshot();
+    renderAll();
+  };
 
   ensureUi();
   installPersistence();

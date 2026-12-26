@@ -49,7 +49,8 @@
   }
 
   class ProjectRegistry{
-    constructor(){
+    constructor({detached=false}={}){
+      this.detached=detached;
       this.sources=new Map();
       this.series=new Map();
       this.assets=new Map();
@@ -135,6 +136,7 @@
       this.notifyDerived();
     }
     notifyDerived(){
+      if(this.detached)return;
       this.render();
       global.dispatchEvent?.(new global.CustomEvent('icm:derived-series-changed'));
     }
@@ -274,6 +276,15 @@
     }
     getSeries(seriesKey){return this.series.get(seriesKey)||null;}
     source(sourceId){return this.sources.get(sourceId)||null;}
+    stageWorkspace(files, saved){
+      const candidate=new ProjectRegistry({detached:true});
+      for(const item of files.values()){
+        if(item.status==='ready'&&item.parsed?.metadata?.source_kind!=='detriment_report')candidate.registerSource(item);
+      }
+      candidate.restoreDerived(saved?.derived);
+      candidate.restoreSourceReviews(saved?.source_quality_reviews);
+      return candidate;
+    }
     snapshot(){
       return {
         schema:'icm-project-registry-v1',
@@ -298,6 +309,7 @@
       this.render();
     }
     render(){
+      if(this.detached)return;
       const summary=document.getElementById('domainRegistrySummary');
       const metrics=document.getElementById('domainRegistryMetrics');
       const body=document.getElementById('domainRegistryBody');

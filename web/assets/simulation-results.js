@@ -497,8 +497,11 @@ function mount() {
     const {dataset}=selection();if(!dataset)return;
     exportPackage.disabled=true;review.textContent="Preparing the portable package locally…";
     try{
+      const workspaceGeneration=await beginWorkspacePublication();
       const blob=await client.request("export-package",{sourceId:dataset.sourceId}).result;
-      downloadBlob("hydra-simulation-results.hbresults",blob);
+      await publishWorkspaceBlob(workspaceGeneration,"hydra-simulation-results.hbresults",blob,undefined,()=>{
+        if(selection().dataset!==dataset)throw Error("Selected results source changed before download.");
+      });
       if(selection().dataset===dataset)review.textContent="Portable results package downloaded.";
     }catch(error){review.textContent=error.message;}
     finally{exportPackage.disabled=false;}

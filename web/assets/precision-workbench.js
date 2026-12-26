@@ -526,7 +526,10 @@ function mountReportLayout(options){
     const row=document.createElement('li'),label=document.createElement('label'),input=document.createElement('input');
     const actions=makeActionGroup('pw-report-section-moves');
     input.type='checkbox';input.id=id;input.checked=presets.general.includes(key);
-    input.onchange=()=>{template.value='';};
+    input.onchange=()=>{
+      input.dataset.reportOmitted=String(!input.checked);
+      template.value='';
+    };
     label.append(input,document.createTextNode(caption));row.dataset.reportSection=key;row.append(label,actions);
     for(const [offset,arrow,phrase] of [[-1,'↑',' earlier'],[1,'↓',' later']]){
       const button=document.createElement('button');button.type='button';button.textContent=arrow;
@@ -554,7 +557,7 @@ function mountReportLayout(options){
   list.after(profileHint,forget);
   const emptyHint=profileHint.textContent;
   window.__ICM_WORKBENCH__.showReportProfile=profile=>{
-    profileHint.textContent=profile?profile.title+' · Session only':emptyHint;
+    profileHint.textContent=profile?profile.title+(profile.standaloneDiagnostic?' · Independent diagnostic · Session only':' · Session only'):emptyHint;
     forget.hidden=!profile;
     if(profile||profileInput.checked){profileInput.checked=Boolean(profile);template.value='';}
   };
@@ -585,29 +588,70 @@ function mountAssessmentPreview(actions,builder){
   const controls=makeActionGroup(),close=document.createElement('button'),save=document.createElement('button');
   close.type=save.type='button';close.textContent='Close';save.textContent='Download preview';
   const frame=document.createElement('iframe');frame.title='Assessment report document';frame.setAttribute('sandbox','allow-scripts');
-  let packet=null;
+  let packet=null,preparation=null;
   const previewStatus=document.createElement('p');previewStatus.setAttribute('role','status');
+  previewStatus.tabIndex=-1;
+  const sectionActions=makeActionGroup();
   close.onclick=()=>dialog.close();
-  save.onclick=()=>{
-    if(!packet)return;
-    try{downloadAssessmentReport(packet);previewStatus.textContent='Report downloaded.';}
-    catch(error){previewStatus.textContent=String(error?.message||error);$('workspaceStatus').textContent=previewStatus.textContent;save.disabled=true;packet=null;}
+  save.onclick=async()=>{
+    const issuing=packet;
+    if(!issuing)return;
+    const ownsPreview=()=>packet===issuing&&dialog.open;
+    save.disabled=true;
+    try{
+      await downloadAssessmentReport(issuing,ownsPreview);
+      if(ownsPreview()){previewStatus.textContent='Report downloaded.';save.disabled=false;}
+    }catch(error){
+      if(ownsPreview()){
+        previewStatus.textContent=String(error?.message||error);
+        $('workspaceStatus').textContent=previewStatus.textContent;
+        packet=null;
+      }
+    }
   };
   dialog.addEventListener('close',()=>{
-    packet=null;frame.remove();frame.removeAttribute('srcdoc');preview.focus();
+    preparation=null;packet=null;preview.disabled=false;
+    frame.remove();frame.removeAttribute('srcdoc');preview.focus();
   });
-  preview.onclick=()=>guarded('workspaceStatus',async()=>{
+  const generatePreview=()=>guarded('workspaceStatus',async()=>{
+    const owner=Symbol();
+    preparation=owner;
     preview.disabled=true;$('workspaceStatus').textContent='Preparing the report preview…';
+    save.disabled=true;packet=null;sectionActions.replaceChildren();
     try{
-      packet=await compileAssessmentReport();
-      save.disabled=false;previewStatus.textContent='';
-      if(!preview.getClientRects().length){packet=null;return;}
-      frame.srcdoc=packet.html;
-      dialog.append(frame);
-      dialog.showModal();$('workspaceStatus').textContent='Report preview ready.';
-    }finally{preview.disabled=false;}
+      const candidate=await compileAssessmentReport();
+      await window.HBWorkspaceSession.publish(candidate.workspaceGeneration,()=>{
+        if(preparation!==owner||!preview.getClientRects().length)return;
+        candidate.assertCurrent();
+        packet=candidate;
+        save.disabled=false;previewStatus.textContent='Suggested filename: '+packet.filename;
+        for(const item of packet.withheld){
+          const omit=document.createElement('button');
+          omit.type='button';omit.textContent='Omit '+item.label+' and refresh';
+          omit.onclick=()=>{
+            const input=$(item.id);
+            if(!input)return;
+            input.checked=false;input.dispatchEvent(new Event('change',{bubbles:true}));
+            previewStatus.focus();
+            void generatePreview();
+          };
+          sectionActions.append(omit);
+        }
+        frame.srcdoc=packet.html;
+        if(!frame.isConnected)dialog.append(frame);
+        if(!dialog.open)dialog.showModal();
+        $('workspaceStatus').textContent='Report preview ready.';
+      });
+    }catch(error){
+      if(preparation!==owner)return;
+      if(dialog.open){frame.removeAttribute('srcdoc');previewStatus.textContent=String(error?.message||error);}
+      throw error;
+    }finally{
+      if(preparation===owner){preparation=null;preview.disabled=false;}
+    }
   });
-  controls.append(save,close);dialog.append(controls,previewStatus);
+  preview.onclick=generatePreview;
+  controls.append(save,close);dialog.append(controls,previewStatus,sectionActions);
   actions.prepend(preview);builder.append(dialog);
 }
 function ensureReportSurfaces(){

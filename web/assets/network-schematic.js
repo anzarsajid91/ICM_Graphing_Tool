@@ -2,11 +2,12 @@
  * SPDX-License-Identifier: AGPL-3.0-only */
 /* Network overview: own state, local source bindings and calendar spill results. */
 (()=>{'use strict';
-const C=ICMNetworkCore,R=ICMNetworkReviewCore,D=ICMNetworkDiagram,NS='http://www.w3.org/2000/svg',STORE='hydra-network-schematic-v1';
+const C=ICMNetworkCore,R=ICMNetworkReviewCore,D=ICMNetworkDiagram,NS='http://www.w3.org/2000/svg';
 const $=id=>document.getElementById(id),uid=()=>crypto.randomUUID();
 // Keep escaping explicit in this module so static analysis resolves every sink.
 function html(value){return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 let network=C.empty(),selected=null,editing=false,tool='select',colour='red',connectFrom=null,drag=null,busy=false,history=[],mounted=false,popupVisible=false,observer=null,saveTimer=null;
+const calculationJobs=workspaceJobSlot();
 let inspectorTab='evidence',selectionKind='node';
 let redo=[],multi=new Set(),highlight=null,hoverTimer=null,frame=null,analysisGeneration=0,analysisContext=null,analysisTimer=null,analysisReturnFocus=null,pickerReturnFocus=null;
 const freshness=new Map();
@@ -237,13 +238,35 @@ function signature(n){return JSON.stringify({methodVersion:4,bindings:n.bindings
 function isFresh(n){if(!freshness.has(n.id))freshness.set(n.id,Boolean(n.applied&&n.applied.signature===signature(n)));return freshness.get(n.id);}
 function checkpoint(){resetReviewCaches();redo=[];history.push(JSON.stringify(network));if(history.length>30)history.shift();}
 function snapshot(){return JSON.parse(JSON.stringify(network));}
-function flushSave(){clearTimeout(saveTimer);try{localStorage.setItem(STORE,JSON.stringify(network));}catch(error){status('Browser save unavailable; use Save network to keep this layout.');}}
-function persist(){state.networkSchematicWorkspace=snapshot();clearTimeout(saveTimer);saveTimer=setTimeout(flushSave,250);}
+let pendingNetworkSave=null, savingNetwork=Promise.resolve(true);
+function flushSave(){
+  clearTimeout(saveTimer);
+  if(!pendingNetworkSave)return savingNetwork;
+  const save=pendingNetworkSave, graph=network, session=window.HBWorkspaceSession;
+  pendingNetworkSave=null;
+  savingNetwork=savingNetwork.then(async()=>{
+    if(!session||network!==graph)return false;
+    await session.saveNetwork(save);
+    return true;
+  }).catch(error=>{
+    if(network===graph)status(error.message);
+    return false;
+  });
+  return savingNetwork;
+}
+function persist(){
+  state.networkSchematicWorkspace=snapshot();
+  pendingNetworkSave=state.networkSchematicWorkspace;
+  clearTimeout(saveTimer);
+  saveTimer=setTimeout(flushSave,250);
+}
 function status(message){if($('nsStatus'))$('nsStatus').textContent=message;}
 function changed(geometry=false){if(!geometry)freshness.clear();persist();renderCanvas();if(!geometry)renderFilters();renderReview();}
-function restore(value){
+function restore(value,{save=true}={}){
+  calculationJobs.clear();busy=false;
+  clearTimeout(saveTimer);pendingNetworkSave=null;savingNetwork=Promise.resolve(true);
   resetReviewCaches();resetRouteDraft();diagramEditing=false;diagramWaypoint=null;network=value?C.validateNetwork(value):C.empty();branchIsolated=false;selected=null;popupVisible=false;history=[];redo=[];multi.clear();highlight=null;freshness.clear();
-  state.networkSchematicWorkspace=snapshot();if(mounted){simulationView?.refreshSources();render();persist();}
+  state.networkSchematicWorkspace=snapshot();if(mounted){simulationView?.refreshSources();render();if(save)persist();}
 }
 function point(x,y){return {x:x*network.camera.zoom+Number(network.camera.x),y:y*network.camera.zoom+Number(network.camera.y)};}
 function world(x,y){return {x:(x-network.camera.x)/network.camera.zoom,y:(y-network.camera.y)/network.camera.zoom};}
@@ -1561,21 +1584,39 @@ function calculationRows(n){
   });
 }
 async function calculate(){
-  const n=node();if(!n||busy)return;
+  const n=node();if(!n||busy||window.HBWorkspaceSession?.locked())return;
   if(root().querySelector('[aria-invalid="true"]')){status('Correct the invalid asset settings before calculating.');return;}
   let assignments;try{assignments=calculationRows(n);if(!Number.isFinite(n.gap)||n.gap<=0)throw new Error('Maximum valid gap must be positive.');}catch(error){status(error.message);return;}
-  busy=true;const sig=signature(n),rows=[];renderDrawer();
+  const original=network,job=calculationJobs.start(),sig=signature(n),rows=[];
+  const sameScope=()=>job.owns()&&!window.HBWorkspaceSession?.locked()&&original===network&&node()===n&&sig===signature(n);
+  let authority;
+  const current=()=>sameScope()&&authority?.current();
+  busy=true;renderDrawer();
   try{
-    for(let i=0;i<assignments.length;i++){
-      const {binding:b,source,threshold,comparison}=assignments[i];status('Calculating '+(i+1)+'/'+assignments.length+' · '+source.displayName);await new Promise(resolve=>requestAnimationFrame(resolve));
-      const result=await engine.call('network_spill_result',{path:source.virtualPath,column:b.column,threshold,comparison,years_json:JSON.stringify(b.years),exclusions_json:JSON.stringify(n.exclusions),max_gap_seconds:n.gap});
-      const scale=C.valueScale(b.quantity,contract(b).unit,b.unit);
-      rows.push(...result.rows.map(row=>({...row,threshold:threshold*scale,value_min:row.value_min==null?row.value_min:row.value_min*scale,value_max:row.value_max==null?row.value_max:row.value_max*scale,role:b.role,scenario:b.scenario,comparison,source_sha256:b.sha256,source_name:b.sourceName,...(source.duplicateReview?{duplicate_review:source.duplicateReview}:{}),column:b.column,quantity:b.quantity,unit:b.unit,datum:b.datum,exclusions:n.exclusions,context_start:result.context_start})));
+    // Settle the edit's debounced save before capturing its generation.
+    if(!await flushSave()||!sameScope())return;
+    authority=workspaceViewAuthority();
+    if(!current())return;
+    const exclusions=structuredClone(n.exclusions);
+    const requests=assignments.map(({binding,source,threshold,comparison})=>({
+      b:structuredClone(binding), name:source.displayName, duplicateReview:structuredClone(source.duplicateReview),
+      scale:C.valueScale(binding.quantity,contract(binding).unit,binding.unit),
+      args:{path:source.virtualPath,column:binding.column,threshold,comparison,years_json:JSON.stringify(binding.years),exclusions_json:JSON.stringify(exclusions),max_gap_seconds:n.gap}
+    }));
+    for(let i=0;i<requests.length;i++){
+      if(!current())return;
+      const {b,name,duplicateReview,scale,args}=requests[i];
+      status('Calculating '+(i+1)+'/'+requests.length+' · '+name);
+      await new Promise(resolve=>requestAnimationFrame(resolve));
+      if(!current())return;
+      const result=await authority.worker.call('network_spill_result',args);
+      if(!current())return;
+      rows.push(...result.rows.map(row=>({...row,threshold:args.threshold*scale,value_min:row.value_min==null?row.value_min:row.value_min*scale,value_max:row.value_max==null?row.value_max:row.value_max*scale,role:b.role,scenario:b.scenario,comparison:args.comparison,source_sha256:b.sha256,source_name:b.sourceName,...(duplicateReview?{duplicate_review:duplicateReview}:{}),column:b.column,quantity:b.quantity,unit:b.unit,datum:b.datum,exclusions,context_start:result.context_start})));
     }
-    if(sig!==signature(n))throw new Error('Asset inputs changed while calculating. Reapply the settings.');
+    if(!current())return;
     freshness.clear();n.applied={signature:sig,rows,settings:{gap:n.gap,confirmed:n.confirmed},calculated_at:new Date().toISOString()};persist();status('Applied '+assignments.length+' sources. Spill results are frozen to these settings.');
-  }catch(error){status(String(error.message||error).split('\n').filter(x=>x.trim()).at(-1));}
-  finally{busy=false;render();}
+  }catch(error){if(current())status(String(error.message||error).split('\n').filter(x=>x.trim()).at(-1));}
+  finally{if(job.finish()){busy=false;render();}}
 }
 function updateField(target){
   if(target.id==='nsTopologyDirection'){
@@ -1800,7 +1841,16 @@ function exportPopupSvg(){
   }
   return output+'</g>';
 }
-async function capture(){
+let viewportCaptureOwner=0;
+async function capture(owner=++viewportCaptureOwner){
+  const captureBasis=()=>JSON.stringify([diagramIssueScope(),dimensions(),popupVisible,editing,selectionKind,simulationView?.captureState()]);
+  const basis=captureBasis();
+  const assertScope=()=>{
+    if(owner!==viewportCaptureOwner||basis!==captureBasis())
+      throw Error('Viewport changed. Capture the current view again.');
+  };
+  const workspaceGeneration=await beginWorkspacePublication();
+  assertScope();
   const simulation=simulationView?.captureState();
   if(simulation){
     const d=dimensions(),live=$('nsSvg'),scene=live.cloneNode(true);
@@ -1901,8 +1951,8 @@ async function capture(){
       const canvas=document.createElement('canvas');canvas.width=d.width*2;canvas.height=height*2;
       const ctx=canvas.getContext('2d');ctx.scale(2,2);ctx.drawImage(image,0,0);
       const png=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));if(!png)throw new Error('Could not create screenshot.');
-      const link=document.createElement('a'),pngUrl=URL.createObjectURL(png);link.href=pngUrl;link.download='hydra-simulation-capture'+(overlayInfo.draft?'-DRAFT':'')+'.png';link.click();
-      setTimeout(()=>URL.revokeObjectURL(pngUrl),1000);status('Simulation PNG captured.');
+      await publishWorkspaceBlob(workspaceGeneration,'hydra-simulation-capture'+(overlayInfo.draft?'-DRAFT':'')+'.png',png,'image/png',assertScope);
+      status('Simulation PNG captured.');
     }finally{URL.revokeObjectURL(url);}
     return;
   }
@@ -1919,7 +1969,7 @@ async function capture(){
   await window.HydraDesign.prepareReportFont();
   const embedded=text.replace('<rect','<defs><style>'+window.HydraDesign.reportFontCss()+'</style></defs><rect');
   const blob=new Blob([embedded],{type:'image/svg+xml'}),url=URL.createObjectURL(blob);
-  try{await document.fonts?.ready;const image=new Image();image.src=url;await image.decode();const canvas=document.createElement('canvas');canvas.width=width*2;canvas.height=height*2;const ctx=canvas.getContext('2d');ctx.scale(2,2);ctx.drawImage(image,0,0);const png=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));if(!png)throw new Error('Could not create screenshot.');const link=document.createElement('a'),pngUrl=URL.createObjectURL(png);link.href=pngUrl;link.download='hydra-'+viewMode()+'-capture'+(overlayInfo.draft?'-DRAFT':'')+'.png';link.click();setTimeout(()=>URL.revokeObjectURL(pngUrl),1000);status('Network PNG captured with the open evidence table.');}
+  try{await document.fonts?.ready;const image=new Image();image.src=url;await image.decode();const canvas=document.createElement('canvas');canvas.width=width*2;canvas.height=height*2;const ctx=canvas.getContext('2d');ctx.scale(2,2);ctx.drawImage(image,0,0);const png=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));if(!png)throw new Error('Could not create screenshot.');await publishWorkspaceBlob(workspaceGeneration,'hydra-'+viewMode()+'-capture'+(overlayInfo.draft?'-DRAFT':'')+'.png',png,'image/png',assertScope);status('Network PNG captured with the open evidence table.');}
   finally{URL.revokeObjectURL(url);}
 }
 function reviewFields(object){
@@ -2570,13 +2620,18 @@ function confirmPublicationDensity(figure){
   return !figure.hasAttribute('data-ns-publication-crowded')||window.confirm('Labels or legend text may be crowded or too small on the selected page. Choose a larger page, trace a branch, or zoom and pan to export overlapping visible areas. Keep the scope captions to follow the route between sheets. Continue with this export?');
 }
 async function diagramDownload(format){
-  const figure=publicationSvg(publicationOptions());
+  const options=publicationOptions(),scope=diagramIssueScope();
+  const assertScope=()=>{if(scope!==diagramIssueScope())throw Error('Diagram changed. Export the current view again.');};
+  const workspaceGeneration=await beginWorkspacePublication();
+  assertScope();
+  const figure=publicationSvg(options);
   if(!confirmPublicationDensity(figure))return;
   await window.HydraDesign.prepareReportFont();
+  assertScope();
   const defs=svgElement('defs');defs.append(svgElement('style',{},window.HydraDesign.reportFontCss()));figure.prepend(defs);
   const data=new XMLSerializer().serializeToString(figure);
-  const filename='hydra-'+viewMode()+'-'+publicationOptions().scope+(figure.getAttribute('data-ns-overlay-qualification')==='DRAFT / UNREVIEWED'?'-DRAFT':'');
-  if(format==='svg'){downloadBlob(filename+'.svg',data,'image/svg+xml');return;}
+  const filename='hydra-'+viewMode()+'-'+options.scope+(figure.getAttribute('data-ns-overlay-qualification')==='DRAFT / UNREVIEWED'?'-DRAFT':'');
+  if(format==='svg')return publishWorkspaceBlob(workspaceGeneration,filename+'.svg',data,'image/svg+xml',assertScope);
   const width=Number(figure.getAttribute('width')),height=Number(figure.getAttribute('height'));
   // Bound both canvas dimensions and total pixels across browser implementations.
   const ratio=Math.min(3,4800/Math.max(width,height),Math.sqrt(16000000/(width*height)));
@@ -2585,28 +2640,52 @@ async function diagramDownload(format){
   try{
     const image=new Image();
     await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=()=>reject(new Error('The diagram could not be rendered locally.'));image.src=url;});
+    assertScope();
     const canvas=document.createElement('canvas');canvas.width=Math.ceil(width*ratio);canvas.height=Math.ceil(height*ratio);
     canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);
     const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
     if(!blob)throw new Error('The browser could not create the diagram PNG.');
-    const link=document.createElement('a');const png=URL.createObjectURL(blob);
-    link.href=png;link.download=filename+'.png';link.click();setTimeout(()=>URL.revokeObjectURL(png),1000);
+    await publishWorkspaceBlob(workspaceGeneration,filename+'.png',blob,'image/png',assertScope);
   }finally{URL.revokeObjectURL(url);}
 }
-function printDiagram(){
-  const options=publicationOptions();
+function diagramIssueScope(){
+  const trace=highlight&&{nodes:[...highlight.ids],links:[...highlight.wires]};
+  return JSON.stringify([reportEvidenceSignature(),publicationOptions(),network.camera,[...multi],selected,trace,branchIsolated]);
+}
+function mountPrintIssue(report,button,workspaceGeneration,scope,isCurrent){
+  const preview=guardWorkspacePrintPreview(report,()=>{
+    if(!isCurrent())throw Error('Print withheld. Open a fresh preview for the current view.');
+  });
+  button.onclick=async()=>{
+    if(button.disabled)return;
+    button.disabled=true;
+    try{await window.HBWorkspaceSession.publish(workspaceGeneration,()=>preview.print(workspaceGeneration,scope));}
+    catch(error){const reason=String(error.message||error);preview.withheld(reason);status(reason);}
+    finally{button.disabled=false;}
+  };
+}
+
+async function printDiagram(){
+  const options=publicationOptions(),scope=diagramIssueScope(),view=workspaceViewAuthority({transport:false});
+  const isCurrent=()=>view.current()&&scope===diagramIssueScope();
   const figure=publicationSvg(options);
   if(!confirmPublicationDensity(figure))return;
   const report=window.open('','_blank');
   if(!report)throw new Error('Allow the diagram print window to open.');
+  let workspaceGeneration;
+  try{workspaceGeneration=await beginWorkspacePublication();}catch(error){report.close();throw error;}
   const doc=report.document,style=doc.createElement('style'),button=doc.createElement('button');
   doc.title=figure.getAttribute('aria-label');
   const size=['A4','A3','Letter'].includes(options.paper)?options.paper:'A4';
   const orientation=options.orientation==='portrait'?'portrait':'landscape';
   const [width,height]=publicationPageDimensions(options);
   style.textContent='body{margin:18px;font:14px system-ui}button{margin-bottom:12px}body>svg{width:100%;height:auto;max-height:85vh;display:block}@page{size:'+size+' '+orientation+';margin:10mm}@media print{body{margin:0}button{display:none}body>svg{width:'+width+'mm;height:'+height+'mm;max-height:none;object-fit:contain}}';
-  button.type='button';button.textContent='Print / save PDF';button.onclick=()=>report.print();
-  doc.head.append(style);doc.body.replaceChildren(button,doc.importNode(figure,true));
+  button.type='button';button.textContent='Print / save PDF';
+  try{await window.HBWorkspaceSession.publish(workspaceGeneration,()=>{
+    if(!isCurrent())throw Error('Diagram changed. Open a fresh print preview.');
+    doc.head.append(style);doc.body.replaceChildren(button,doc.importNode(figure,true));
+    mountPrintIssue(report,button,workspaceGeneration,diagramModeName()+' · '+options.scope,isCurrent);
+  });}catch(error){report.close();throw error;}
 }
 function reportEvidenceSignature(){
   const view=prefs().detriment===true?detrimentView():null;
@@ -2628,15 +2707,18 @@ function reportGeometry(){
     overlayQualification:figure.getAttribute('data-ns-overlay-qualification'),overlayEvidence:JSON.parse(figure.querySelector('metadata[data-ns-detriment-overlay]')?.textContent||'{"detriment_overlay":[]}').detriment_overlay,signature:reportEvidenceSignature()};
 }
 async function exportReport(){
+  const scope=reportEvidenceSignature(),view=workspaceViewAuthority({transport:false});
+  const isCurrent=()=>view.current()&&scope===reportEvidenceSignature();
   let figure;try{figure=wholeSceneSvg();}catch(error){status(error.message);return;}
   const draftOverlay=figure.getAttribute('data-ns-overlay-qualification')==='DRAFT / UNREVIEWED';
   const report=window.open('','_blank');
   if(!report){status('Allow this report window to open.');return;}
+  let workspaceGeneration;
+  try{workspaceGeneration=await beginWorkspacePublication();}catch(error){report.close();status(error.message);return;}
   const css='h1,h2,strong,button{font-weight:600}th{font-weight:500}body{font-variant-numeric:tabular-nums}body{font:12px Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#202221;margin:24px}h1{font-size:21px}h2{font-size:16px}table{border-collapse:collapse;width:100%;margin:12px 0}th,td{padding:7px;border-bottom:1px solid #e4e5e3;text-align:right}th:nth-child(2),td:nth-child(2){text-align:left}th{background:#f5f5f3}small,details{color:#626660}.ns-rag-green{background:#eaf6ed}.ns-rag-amber{background:#fff4d9}.ns-rag-red{background:#fdebec}svg{width:100%;height:auto;max-height:80vh}section{break-inside:avoid;margin:24px 0}@page{size:A4 landscape;margin:12mm}@media print{button{display:none}svg{max-height:160mm}details:not([open])>*:not(summary){display:block!important}}';
   const title=(draftOverlay?'DRAFT / UNREVIEWED — ':'')+'Network annual spill review';
   const print=textElement('button','Print / save PDF');
   print.id='printReport';
-  print.onclick=()=>report.print();
   const content=document.createDocumentFragment();
   content.append(print,textElement('h1',title),textElement('small',
     new Date().toISOString()+' · build '+buildToken+' · counts: occupied 12/24 blocks · duration: hours · Δ = model − observed'),
@@ -2666,11 +2748,16 @@ async function exportReport(){
     textElement('footer','Hydra Bench · Anzar Sajid'));
   try{await window.HydraDesign.prepareReportFont();}catch(error){report.close();status(error.message);return;}
   if(report.closed)return;
-  report.document.title=title;
-  const draftCss=draftOverlay?'@page{@top-right{content:"DRAFT / UNREVIEWED";font:700 11pt system-ui;color:#873b24}}.hb-draft-repeat{display:none}@media print{.hb-draft-repeat{display:block;position:fixed;z-index:10000;top:50%;left:50%;transform:translate(-50%,-50%) rotate(-25deg);color:#873b24;opacity:.26;font:800 27pt system-ui;white-space:nowrap;pointer-events:none}}':'';
-  report.document.head.append(textElement('style',css+draftCss),textElement('style',window.HydraDesign.reportFontCss()));
-  report.document.body.replaceChildren(content);
-  if(draftOverlay){const watermark=textElement('div','DRAFT / UNREVIEWED');watermark.className='hb-draft-repeat';watermark.setAttribute('aria-hidden','true');report.document.body.append(watermark);}
+  try{await window.HBWorkspaceSession.publish(workspaceGeneration,()=>{
+    if(!isCurrent())throw Error('Report changed. Open a fresh annual review.');
+    report.document.title=title;
+    const draftCss=draftOverlay?'@page{@top-right{content:"DRAFT / UNREVIEWED";font:700 11pt system-ui;color:#873b24}}.hb-draft-repeat{display:none}@media print{.hb-draft-repeat{display:block;position:fixed;z-index:10000;top:50%;left:50%;transform:translate(-50%,-50%) rotate(-25deg);color:#873b24;opacity:.26;font:800 27pt system-ui;white-space:nowrap;pointer-events:none}}':'';
+    report.document.head.append(textElement('style',css+draftCss),textElement('style',window.HydraDesign.reportFontCss()));
+    report.document.body.replaceChildren(content);
+    mountPrintIssue(report,print,workspaceGeneration,'Network annual spill review',isCurrent);
+    if(draftOverlay){const watermark=textElement('div','DRAFT / UNREVIEWED');watermark.className='hb-draft-repeat';watermark.setAttribute('aria-hidden','true');report.document.body.append(watermark);}
+  });}catch(error){report.close();status(error.message);return;}
+
   report.focus();
   status('Report opened. Use Print / Save PDF.');
 }
@@ -2793,7 +2880,7 @@ function resetCommon(){
   $('nsCommonMessage').textContent='';
 }
 async function calculateCommon(){
-  const n=network.nodes.find(n=>n.id===analysisContext?.id);if(!n||busy)return;
+  const n=network.nodes.find(n=>n.id===analysisContext?.id);if(!n||busy||window.HBWorkspaceSession?.locked())return;
   resetCommon();
   const generation=commonGeneration;
   const year=Number($('nsCommonYear').value),scenario=$('nsCommonScenario').value,rows=n.applied?.rows||[],o=rows.find(r=>r.year===year&&r.role==='observed'),m=rows.find(r=>r.year===year&&r.role==='model'&&r.scenario===scenario);
@@ -2805,15 +2892,34 @@ async function calculateCommon(){
   }
   const start=o.analysis_start>m.analysis_start?o.analysis_start:m.analysis_start,end=o.analysis_end<m.analysis_end?o.analysis_end:m.analysis_end;
   if(start>=end){$('nsCommonMessage').textContent='No overlapping period in this year.';return;}
-  const sig=signature(n);busy=true;$('nsCommonCalculate').disabled=true;
+  const job=calculationJobs.start(), graph=network, sig=signature(n);
+  const sameScope=()=>job.owns()&&!window.HBWorkspaceSession?.locked()&&graph===network&&generation===commonGeneration&&sig===signature(n)&&isFresh(n);
+  let authority;
+  const current=()=>sameScope()&&authority?.current();
+  busy=true;$('nsCommonCalculate').disabled=true;
   try{
-    const output=[];for(const r of [o,m]){if(generation!==commonGeneration)return;const b=n.bindings.find(b=>b.sha256===r.source_sha256&&b.sourceName===r.source_name&&b.column===r.column&&b.role===r.role&&b.scenario===r.scenario&&b.years.includes(year)&&JSON.stringify(sourceFor(b)?.duplicateReview||null)===JSON.stringify(r.duplicate_review||null)),source=b&&sourceFor(b);if(!source)throw new Error('Reload matching evidence sources.');const scale=C.valueScale(b.quantity,contract(b).unit,b.unit),value=await engine.call('network_common_spill_result',{path:source.virtualPath,column:b.column,threshold:r.threshold/scale,start,end,max_gap_seconds:n.gap,comparison:C.thresholdRule(r),exclusions_json:JSON.stringify(n.exclusions)});output.push({...r,...value,threshold:r.threshold,value_min:value.value_min==null?value.value_min:value.value_min*scale,value_max:value.value_max==null?value.value_max:value.value_max*scale,exclusions:n.exclusions});}
-    if(generation!==commonGeneration)return;
-    if(sig!==signature(n)||!isFresh(n))throw new Error('Settings changed. Recalculate.');
+    // Settle the edit's debounced save before capturing its generation.
+    if(!await flushSave()||!sameScope())return;
+    authority=workspaceViewAuthority();
+    if(!current())return;
+    const exclusions=structuredClone(n.exclusions);
+    const requests=[o,m].map(r=>{
+      const b=n.bindings.find(b=>b.sha256===r.source_sha256&&b.sourceName===r.source_name&&b.column===r.column&&b.role===r.role&&b.scenario===r.scenario&&b.years.includes(year)&&JSON.stringify(sourceFor(b)?.duplicateReview||null)===JSON.stringify(r.duplicate_review||null)),source=b&&sourceFor(b);
+      if(!source)throw new Error('Reload matching evidence sources.');
+      const scale=C.valueScale(b.quantity,contract(b).unit,b.unit);
+      return {r:structuredClone(r),scale,args:{path:source.virtualPath,column:b.column,threshold:r.threshold/scale,start,end,max_gap_seconds:n.gap,comparison:C.thresholdRule(r),exclusions_json:JSON.stringify(exclusions)}};
+    });
+    const output=[];
+    for(const {r,scale,args} of requests){
+      if(!current())return;
+      const value=await authority.worker.call('network_common_spill_result',args);
+      if(!current())return;
+      output.push({...r,...value,threshold:r.threshold,value_min:value.value_min==null?value.value_min:value.value_min*scale,value_max:value.value_max==null?value.value_max:value.value_max*scale,exclusions});
+    }
     n.common={signature:sig,rows:output,calculated_at:new Date().toISOString()};persist();const proxy={...n,applied:{...n.applied,rows:output},bindings:n.bindings.filter(b=>b.years.includes(year)&&(b.role==='observed'||b.scenario===scenario))};
     $('nsCommonResult').hidden=false;$('nsCommonResult').replaceChildren(textElement('strong','Common period · '+year),annualTable(proxy,true,[scenario]),textElement('small',start+' to '+end));const reason=C.comparable(output[0],output[1],n.confirmed);$('nsCommonMessage').textContent=reason||'Comparable common-period evidence.';
-  }catch(error){if(generation===commonGeneration)$('nsCommonMessage').textContent=String(error.message||error);}
-  finally{busy=false;$('nsCommonCalculate').disabled=false;renderReview();}
+  }catch(error){if(current())$('nsCommonMessage').textContent=String(error.message||error);}
+  finally{if(job.finish()){busy=false;$('nsCommonCalculate').disabled=false;renderReview();}}
 }
 function mountReview(){
   $('nsWorkbench').querySelector('.ns-file-actions').insertAdjacentHTML('afterend','<input id="nsAssetSearch" type="search" placeholder="Find asset" aria-label="Find asset" list="nsAssetNames" hidden><datalist id="nsAssetNames"></datalist>');
@@ -4440,7 +4546,7 @@ function mountSimulationView(){
       throw new Error('Wait for simulation results to finish loading before capturing.');
     const sourceLine=(role,source)=>role+' · '+source.scenario+' · Simulation '+source.simulation+
       ' · Revision '+source.modelRevision+' · Event '+source.event;
-    return {lines:[sourceLine('Baseline',layer.source),...(layer.proposal?[sourceLine('Proposal',layer.proposal.source)]:[]),
+    return {generation,lines:[sourceLine('Baseline',layer.source),...(layer.proposal?[sourceLine('Proposal',layer.proposal.source)]:[]),
       'Viewport scope · Connections and assets may be clipped at the edges.',
       ...($('nsSvg').querySelector('[data-ns-compact]')?['Grey compact geometry summarizes the network and does not represent individual readings.']:[]),
       'Displayed layer · '+(display.value==='sample'?(layer.proposal?shade.selectedOptions[0].textContent:'Baseline')+' · Instantaneous sample':
@@ -5157,6 +5263,7 @@ function mountCoordinateExport(container){
     download.disabled=true;
     let worker;
     try{
+      const workspaceGeneration=await beginWorkspacePublication();
       const {nodes:retained,edges,excluded}=importedGeometry();
       const lookup=(asset,key)=>asset.sourceAttributes.fields.find(field=>field.name.toLowerCase()===key)?.value;
       const point=(a,b)=>[a,b].map(value=>{
@@ -5207,7 +5314,9 @@ function mountCoordinateExport(container){
         units:{source:'metres',target:'degrees'},excluded,
         nodes:nodes.map(({id,index})=>({id,...derived[index]})),
         links:links.map(({id,from,to,indices})=>({id,from,to,originalVertices:indices.map(index=>derived[index])}))};
-      downloadBlob('hydra-network-etrs89-coordinates.json',JSON.stringify(report), 'application/json');
+      await publishWorkspaceBlob(workspaceGeneration,'hydra-network-etrs89-coordinates.json',JSON.stringify(report),'application/json',()=>{
+        if(job.signal.aborted||job!==active)throw Error('Coordinate export was cancelled.');
+      });
       dialog.close();
       status('Exported ETRS89 coordinates for '+nodes.length+' imported nodes and '+links.length+' imported links.');
     }catch(error){
@@ -5237,7 +5346,7 @@ function mount(){
   for(const [id,key] of [['nsYear','year'],['nsMetric','metric']])$(id).onchange=()=>{network[key]=$(id).value;changed(true);};
   $('nsScenario').onchange=()=>{const value=$('nsScenario').value;network.evidenceMode=value==='combined'?'combined':'single';if(value!=='combined')network.scenario=value==='observed'?'observed':value.slice(6);changed(true);};
   const openNetworkFile=()=>$('nsLoadInput').click();
-  const saveNetworkFile=()=>downloadBlob('hydra-network-schematic.json',JSON.stringify(snapshot(),null,2),'application/json');
+  const saveNetworkFile=()=>issueLocalDownload('hydra-network-schematic.json',JSON.stringify(snapshot(),null,2),'application/json');
   $('nsStartImport').onclick=openNetworkFile;
   $('nsSimulate').onclick=async function(){
     // Keep the trigger focusable while the local module loads. Native dialog
@@ -5349,7 +5458,12 @@ function mount(){
   };
   document.addEventListener('click',event=>{const menu=root()?.querySelector('.ns-export-menu');if(menu&&!menu.contains(event.target))menu.open=false;});
   root().addEventListener('keydown',event=>{if(event.key==='Escape'){const menu=root().querySelector('.ns-export-menu');if(menu?.open){menu.open=false;menu.querySelector('summary').focus();}}});
-  $('nsCsv').onclick=()=>{root().querySelector('.ns-export-menu').open=false;exportRows();};$('nsCapture').onclick=()=>capture().catch(error=>status(error.message));
+  $('nsCsv').onclick=()=>{root().querySelector('.ns-export-menu').open=false;exportRows();};
+  $('nsCapture').onclick=async()=>{
+    const owner=++viewportCaptureOwner;
+    try{await capture(owner);}
+    catch(error){if(owner===viewportCaptureOwner)status(error.message);}
+  };
   const canvas=$('nsCanvas');canvas.addEventListener('pointerdown',onPointerDown);canvas.addEventListener('pointermove',onPointerMove);canvas.addEventListener('pointerup',onPointerUp);canvas.addEventListener('pointercancel',onPointerUp);
   canvas.addEventListener('lostpointercapture',onPointerUp);
   const svg=$('nsSvg');
@@ -5405,7 +5519,7 @@ function mount(){
   mountReview();mountRouteReview();mountGeometryView();mountSimulationView();mountHotspots();render();
 }
 async function open(){
-  if(!mounted){let value=state.networkSchematicWorkspace;if(!value){try{value=JSON.parse(localStorage.getItem(STORE)||'null');}catch{}}
+  if(!mounted){const value=state.networkSchematicWorkspace;
     if(value){try{network=C.validateNetwork(value);}catch(error){network=C.empty();}}
     mount();
     if(inOverview())fit();

@@ -1,3 +1,4 @@
+import {captureSpillPrint,disposeSpillPrint} from './spill-print-fixture.mjs';
 // Synthetic different asset identities + same declared clock. Independent raw
 // spill counts are useful, but physical site/trigger equivalence is not proven.
 import assert from 'node:assert/strict';
@@ -137,12 +138,11 @@ try{
   verify('publication distinguishes threshold settings from unreviewed trigger equivalence',/Threshold settings valid/.test(physicalPublication)&&/Trigger equivalence unreviewed/.test(physicalPublication),true);
 
   if(browserName==='chromium'){
-    await page.evaluate(()=>{window.__hbOriginalPrint=window.print;window.print=()=>{};});
-    await page.locator('#spillMatrixPrint').click();
+    await captureSpillPrint(page);
     await page.locator('#spillMatrixPrintDocument').waitFor({state:'attached'});
     verify('draft print has repeated watermark element',await page.locator('#spillMatrixPrintDocument .spill-draft-repeat').count(),1);
     await page.emulateMedia({media:'print'});await page.pdf({path:root+'/changed-trigger-DRAFT.pdf',preferCSSPageSize:true,printBackground:true});await page.emulateMedia({media:'screen'});
-    await page.evaluate(()=>{window.print=window.__hbOriginalPrint;delete window.__hbOriginalPrint;window.dispatchEvent(new Event('afterprint'));});
+    await disposeSpillPrint(page);
   }
   await fs.writeFile(root+'/actual-physical-declarations.json',JSON.stringify({afterSite,afterTrigger,changed},null,2));
   assert.deepEqual(errors,[]);guard.assertClean();assert.deepEqual(failures,[],'Physical site and trigger qualification');

@@ -246,19 +246,39 @@ try {
   }
   await page.evaluate(()=>{window.CSSStyleSheet=window.__originalCSSSheet;delete window.__originalCSSSheet;window.__ICM_WORKBENCH__.workflow26.render();});
   if(draft.watermark&&draftPdfSupported&&browserName==='chromium'){
+    await page.evaluate(()=>{
+      const original=window.open;
+      window.open=function(...args){
+        window.open=original;
+        const popup=original.apply(this,args);
+        popup.print=()=>{
+          popup.dispatchEvent(new Event('beforeprint'));
+          popup.monthlyIssued={armed:popup.document.body.hasAttribute('data-hb-print-issued'),
+            receipt:popup.document.getElementById('hbPrintReceipt').textContent,
+            watermark:Boolean(popup.document.querySelector('.monthly-draft-watermark'))};
+          popup.dispatchEvent(new Event('afterprint'));
+        };
+        return popup;
+      };
+    });
     const opened=context.waitForEvent('page');
     await page.evaluate(()=>window.__ICM_WORKBENCH__.workflow26.exportMonthlyPdf());
-    const popup=await opened;await popup.waitForLoadState();await popup.locator('.monthly-draft-watermark').waitFor();
-    await popup.emulateMedia({media:'print'});await popup.pdf({path:fsPath+'.pdf',preferCSSPageSize:true,printBackground:true});
+    const popup=await opened;
+    const issued=await popup.evaluate(()=>window.monthlyIssued);
+    verify('monthly app print armed with draft watermark and frozen scope',Boolean(issued?.armed&&issued.watermark&&/Scope SHA-256 [a-f0-9]{64} · Basis frozen at issue/.test(issued.receipt)),true);
+    await popup.emulateMedia({media:'print'});
+    verify('unarmed monthly popup withholds evidence at subsequent native print',await popup.locator('#hbPrintWithheld').isVisible(),true);
     await popup.close();
   }
   const racePrint=async(value)=>page.evaluate(async(value)=>{
     // Test the actual late gate with a deliberately deferred font preparation.
-    const originalDesign=window.HydraDesign,originalOpen=window.open;let release,opened;
-    window.HydraDesign={...originalDesign,prepareReportFont:()=>new Promise(resolve=>{release=resolve})};
+    const originalDesign=window.HydraDesign,originalOpen=window.open;let release,opened,entered;
+    const atFont=new Promise(resolve=>{entered=resolve;});
+    window.HydraDesign={...originalDesign,prepareReportFont:()=>new Promise(resolve=>{release=resolve;entered();})};
     window.open=function(...args){opened=originalOpen.apply(this,args);return opened;};
     try{
       const pending=window.__ICM_WORKBENCH__.workflow26.exportMonthlyPdf();
+      await Promise.race([atFont,pending]);
       const field=document.getElementById('surveyBalanceTolerance');field.value=value;
       field.dispatchEvent(new Event('input',{bubbles:true}));field.dispatchEvent(new Event('change',{bubbles:true}));
       release?.();
@@ -363,7 +383,9 @@ try {
   if(browserName==='chromium'&& !/DRAFT/.test(reviewed.title)){
     const opened=context.waitForEvent('page');await page.evaluate(()=>window.__ICM_WORKBENCH__.workflow26.exportMonthlyPdf());
     const popup=await opened;await popup.waitForLoadState();await popup.locator('h1').waitFor();
-    await popup.pdf({path:evidenceDir+'/monthly-reviewed-'+browserName+'.pdf',preferCSSPageSize:true,printBackground:true});await popup.close();
+    await popup.emulateMedia({media:'print'});
+    verify('unarmed reviewed popup withholds evidence at subsequent native print',await popup.locator('#hbPrintWithheld').isVisible(),true);
+    await popup.close();
   }
   if(!draftPdfSupported){
     // Qualified reports can enter the print path even on browsers unable

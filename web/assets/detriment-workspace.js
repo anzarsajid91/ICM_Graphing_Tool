@@ -4,6 +4,8 @@ const $=id=>document.getElementById(id);
 const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const forced=new WeakMap(),configs={},results={};
 let kind='flooding',generation=0,busy=false,selected=null,poolSignature='',drawerReturnFocus=null;
+const assessmentJobs=workspaceJobSlot();
+const htmlExportJobs=[workspaceJobSlot(),workspaceJobSlot()];
 const RESULT_PAGE_SIZE=75;
 let resultPage=0;
 const titles={flooding:'Flooding detriment',level:'Level detriment',spill:'Spill detriment'};
@@ -245,12 +247,21 @@ function renderExportActions(){
     }
   }
 }
-function exportCsv(currentView=false){
+async function exportCsv(currentView=false){
+  const authority=workspaceViewAuthority({transport:false});
   const r=results[kind],q=currentExportQualification(currentView);
   if(!r||q.status==='BLOCKED'){if($('dtStatus'))$('dtStatus').textContent=q.reasons[0];return;}
   const rows=currentView?visibleRows():scopedRows(),suffix=q.status==='DRAFT / UNREVIEWED'?'-DRAFT':'';
-  downloadBlob('icm-'+kind+'-detriment'+(currentView?'-current-view':'-full')+suffix+'.csv',
-    csv({...r,asset_selection:idSelectionEvidence(),export_qualification:q},rows),'text/csv');
+  const view=exportViewSignature(),exportKind=kind;
+  const current=()=>authority.current()&&!window.HBWorkspaceSession?.locked()&&kind===exportKind&&results[kind]===r&&exportViewSignature()===view;
+  try{
+    const workspaceGeneration=await beginWorkspacePublication();
+    if(!current())return;
+    await publishWorkspaceBlob(workspaceGeneration,'icm-'+exportKind+'-detriment'+(currentView?'-current-view':'-full')+suffix+'.csv',
+    csv({...r,asset_selection:idSelectionEvidence(),export_qualification:q},rows),'text/csv',()=>{
+      if(!current())throw Error('Assessment or view changed before download.');
+    });
+  }catch(error){if(current())$('dtStatus').textContent=assessmentErrorMessage(error);}
 }
 function renderResults(){
   if(!$('dtResults'))return;const r=results[kind],c=config();renderExportActions();
@@ -427,19 +438,24 @@ function assessmentErrorMessage(error){
   return message.includes('Traceback (most recent call last)')?'The assessment could not be completed. Check the report mappings and assessment criteria, then retry.':message;
 }
 async function calculate(){
-  if(busy)return;const c=config(),runKind=kind,runGeneration=++generation;busy=true;results[runKind]=null;renderResults();$('runDetrimentBtn').disabled=true;$('dtStatus').textContent='Comparing authoritative report values…';
+  if(busy||window.HBWorkspaceSession?.locked())return;
+  const c=config(),runKind=kind,runGeneration=++generation,job=assessmentJobs.start();
+  const current=()=>job.current()&&!window.HBWorkspaceSession?.locked()&&runGeneration===generation&&runKind===kind;
+  busy=true;results[runKind]=null;renderResults();$('runDetrimentBtn').disabled=true;$('dtStatus').textContent='Comparing authoritative report values…';
   try{
     if(!c.scope_confirmed)setupError('scope_confirmed','Confirm matching assessment scope and completed ICM runs.');
     if(kind==='level'&&!c.elevation_confirmed)setupError('elevation_confirmed','Confirm water-level elevations and the common vertical datum.');
     const a=sourceConfig('a'),b=sourceConfig('b');if(a.path===b.path)throw Error('Select separate baseline and proposed reports.');
     const criteria=assessmentCriteria(kind,c);
-    const result=await engine.call('detriment_result',{kind,scenario_a_json:JSON.stringify(a),scenario_b_json:JSON.stringify(b),criteria_json:JSON.stringify(criteria),ground_json:JSON.stringify(kind==='level'?sourceConfig('ground'):null),detail_a_json:JSON.stringify(kind==='spill'?sourceConfig('detail_a'):null),detail_b_json:JSON.stringify(kind==='spill'?sourceConfig('detail_b'):null)},'advanced_bridge');
+    const result=await job.worker.call('detriment_result',{kind,scenario_a_json:JSON.stringify(a),scenario_b_json:JSON.stringify(b),criteria_json:JSON.stringify(criteria),ground_json:JSON.stringify(kind==='level'?sourceConfig('ground'):null),detail_a_json:JSON.stringify(kind==='spill'?sourceConfig('detail_a'):null),detail_b_json:JSON.stringify(kind==='spill'?sourceConfig('detail_b'):null)},'advanced_bridge');
+    if(!current())return;
     let chartError=null;
     try{await loadVendorScript('Plotly');}catch(error){chartError=error;}
-    if(runGeneration!==generation||runKind!==kind)return;
+    if(!current())return;
     results[kind]=result;selected=null;resultPage=0;renderIdPreview();renderResults();
     if(chartError)$('dtStatus').textContent+=' '+assessmentErrorMessage(chartError);
-  }catch(err){if(runGeneration===generation&&runKind===kind){results[kind]=null;renderResults();$('dtStatus').textContent=assessmentErrorMessage(err);}}finally{busy=false;$('runDetrimentBtn').disabled=false;}
+  }catch(err){if(current()){results[kind]=null;renderResults();$('dtStatus').textContent=assessmentErrorMessage(err);}}
+  finally{if(job.finish()){busy=false;finishNativeRunControl($('runDetrimentBtn'));}}
 }
 async function exportHtml(currentView=false){
   const r=results[kind],qualification=currentExportQualification(currentView);
@@ -451,9 +467,14 @@ async function exportHtml(currentView=false){
   const charts=chartFigures({...r,rows});
   if(selectedRow)charts.push(...assetFigures(r,selectedRow));
   const evidence={...reportBuildBasis(),qualification,source_scope_review:r.qualification,provenance:r.provenance,criteria:r.criteria,scenario_a:r.scenario_a,scenario_b:r.scenario_b,ground_source:r.ground_source,detail_source_a:r.detail_source_a,detail_source_b:r.detail_source_b,date_convention:r.date_convention,boundary_policy:r.boundary_policy,counting_mode:r.counting_mode,asset_selection:selection};
+  const job=htmlExportJobs[Number(currentView)].start(workspaceViewAuthority({transport:false}));
+  const current=()=>job.current()&&!window.HBWorkspaceSession?.locked()&&exportGeneration===generation&&exportKind===kind&&results[kind]===r&&exportView===exportViewSignature();
   const button=$(currentView?'dtExportViewHtml':'dtExportHtml');button.disabled=true;
   try{
+    const workspaceGeneration=await beginWorkspacePublication();
+    if(!current())return;
     await loadVendorScript('Plotly');
+    if(!current())return;
     const figures=[];
     const chartNames={dtChart:'Change by asset',dtPairedChart:'Scenario A / B',dtDurationChart:'Actual duration change',
       dtSectionChart:'Selected asset · elevation section',dtTimelineChart:'Selected asset · exported event spans'};
@@ -468,12 +489,14 @@ async function exportHtml(currentView=false){
         const caption=assetFigure?selectedRow.asset_id:
           'Largest '+plotted+' comparable changes from '+rows.length+' exported rows (maximum 20). Rows without a comparable value for this figure remain in the table.';
         await Plotly.newPlot(host,data,{...layout,autosize:false,width:1100},{staticPlot:true,displaylogo:false});
+        if(!current())return;
         const src=await Plotly.toImage(host,{format:'png',width:1100,height:layout.height,scale:1.5});
+        if(!current())return;
         figures.push('<figure><h3>'+escape(title)+'</h3><img alt="'+escape(title)+'" src="'+src+'"><figcaption>'+escape(caption)+'</figcaption></figure>');
         Plotly.purge(host);
       }
     }finally{Plotly.purge(host);host.remove();}
-    if(exportGeneration!==generation||exportKind!==kind||results[kind]!==r||exportView!==exportViewSignature())throw Error('Assessment changed during export. Recalculate and export the current evidence.');
+    if(!current())return;
     const unit=r.rows[0]?.unit||'',level=exportKind==='level',spill=exportKind==='spill',exportStatus=(currentView||selection.ids.length)?(rows.length?(summariseRows(rows).unresolved?'partial':'complete'):'unavailable'):r.status;
     const draftStyle=draft?'@page{size:A4 landscape;margin:16mm 12mm 12mm;@top-right{content:"DRAFT / UNREVIEWED";font:700 11pt system-ui;color:#873b24;vertical-align:middle}}':'';
     const body='<style>'+draftStyle+'.dt-report img{width:100%;height:auto}.dt-report figure{margin:20px 0;break-inside:avoid}.dt-report pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:10px}.dt-report table{font-variant-numeric:tabular-nums}.dt-report .dt-detriment{color:#a02d3e}.dt-report .dt-risk{color:#8c5e17}.dt-report .dt-improvement{color:#0c7266}</style><article class="dt-report">'+
@@ -487,22 +510,48 @@ async function exportHtml(currentView=false){
         (level?'<td>'+number(x.ground_a)+' / '+number(x.ground_b)+'</td><td>'+number(x.freeboard_a)+' / '+number(x.freeboard_b)+'</td>':spill?'<td>'+number(x.duration_a_hours)+' / '+number(x.duration_b_hours)+'</td><td>'+number(x.duration_delta_hours,true)+'</td>':'')+
         '<td>'+spillCriteriaText(x)+escape(x.flags.join('; '))+'</td></tr>').join('')+'</tbody></table></div><h2>Assessment criteria and source provenance</h2><pre>'+escape(JSON.stringify(evidence,null,2))+'</pre><h2>Asset evidence · full calculation precision</h2><pre>'+escape(JSON.stringify(rows,null,2))+'</pre></article>';
     await window.HydraDesign.prepareReportFont();
-    if(exportGeneration!==generation||exportKind!==kind||exportView!==exportViewSignature())throw new Error('Inputs changed during report generation. Retry export.');
+    if(!current())return;
     let report=reportShell((draft?'DRAFT / UNREVIEWED — ':'')+'Hydra Bench · '+titles[exportKind],'Baseline A compared with proposed B · '+r.scenario_a.scope,body,true);
     // Independent body-level repeating mark survives Chromium print when
     // margin-box CSS is removed. Other print engines must be qualified.
     if(draft)report=report.replace('</head>','<style>.hb-draft-repeat{display:none}@media print{.hb-draft-repeat{display:block;position:fixed;z-index:10000;top:50%;left:50%;transform:translate(-50%,-50%) rotate(-25deg);color:#873b24;opacity:.26;font:800 27pt system-ui;white-space:nowrap;pointer-events:none}}</style></head>')
       .replace('</body>','<div class="hb-draft-repeat" aria-hidden="true">DRAFT / UNREVIEWED</div></body>');
-    downloadBlob('icm-'+exportKind+'-detriment'+(currentView?'-current-view':'-full')+(draft?'-DRAFT':'')+'.html',report,'text/html');
-  }catch(error){$('dtStatus').textContent='Report export failed: '+assessmentErrorMessage(error);}
-  finally{renderExportActions();}
+    await publishWorkspaceBlob(workspaceGeneration,'icm-'+exportKind+'-detriment'+(currentView?'-current-view':'-full')+(draft?'-DRAFT':'')+'.html',report,'text/html',()=>{
+      if(!current())throw Error('Assessment or view changed before download.');
+    });
+  }catch(error){if(current())$('dtStatus').textContent='Report export failed: '+assessmentErrorMessage(error);}
+  finally{const owned=current();if(job.finish()&&owned)renderExportActions();}
 }
 function refresh(){const list=reports(),signature=list.map(x=>x.id+':'+x.hash).sort().join('|');if(signature===poolSignature)return;poolSignature=signature;generation++;for(const k of Object.keys(configs)){results[k]=null;for(const slot of ['a','b','ground','detail_a','detail_b']){const c=configs[k][slot];if(!state.files.has(c.id)){const hadSource=Boolean(c.id),match=relinkSource(c.reference,list);c.id=match?.id||'';if(match)c.reference=sourceReference(match);if(hadSource&&!match)resetScopeConfirmations(configs[k]);}else if(c.id&&c.reference?.sha256!==state.files.get(c.id)?.hash){resetScopeConfirmations(configs[k]);}}}if($('dtForm')){renderForm();renderResults();$('dtStatus').textContent='Report sources changed. Verify selection and recalculate.';}}
 function persist(){return JSON.parse(JSON.stringify(configs,(_key,value)=>value));}
+function stageWorkspace(saved,files){
+  const list=[...files.values()].filter(isReport);
+  return Object.fromEntries(['flooding','level','spill'].map(category=>{
+    const config=Object.assign(defaults(),structuredClone(saved?.[category]||{}));
+    resetScopeConfirmations(config);
+    for(const slot of ['a','b','ground','detail_a','detail_b']){
+      const entry=config[slot],match=relinkSource(entry.reference,list);
+      entry.id=match?.id||'';
+      if(match)entry.reference=sourceReference(match);
+      entry.mapping=entry.mapping||{};
+    }
+    return [category,config];
+  }));
+}
 function installPersistence(){
   const originalSave=workspaceObject;workspaceObject=function(...args){const w=originalSave(...args);w.detriment=persist();for(const c of Object.values(w.detriment))for(const slot of ['a','b','ground','detail_a','detail_b']){delete c[slot].id;}return w;};
-  const originalRestore=applyWorkspace;applyWorkspace=async function(w){await originalRestore(w);generation++;for(const k of ['flooding','level','spill']){configs[k]=Object.assign(defaults(),w.detriment?.[k]||{});resetScopeConfirmations(configs[k]);results[k]=null;for(const slot of ['a','b','ground','detail_a','detail_b']){const c=configs[k][slot];const match=relinkSource(c.reference,reports());c.id=match?.id||'';if(match)c.reference=sourceReference(match);c.mapping=c.mapping||{};}}if($('dtForm')){renderForm();renderResults();$('dtStatus').textContent='Configuration restored. Recalculate to create current evidence.';}};
 }
+
+function installWorkspace(staged){
+  generation++;
+  assessmentJobs.clear();busy=false;finishNativeRunControl($('runDetrimentBtn'));
+  for(const category of ['flooding','level','spill']){
+    configs[category]=staged[category];
+    results[category]=null;
+  }
+  if($('dtForm')){renderForm();renderResults();$('dtStatus').textContent='Configuration restored. Recalculate to create current evidence.';}
+}
+
 function mount(){
   const panel=document.createElement('section');panel.id='tab-detriment';panel.className='tab-panel';panel.hidden=true;
   panel.innerHTML='<div class="panel dt-workspace"><div class="dt-top"><div><small>Scenario comparison</small><h2 id="dtTitle">Flooding detriment</h2></div><div class="dt-actions"><button id="dtExportCsv" type="button" disabled title="All assessed assets in the applied ID scope">Assessment CSV</button><button id="dtExportHtml" type="button" disabled title="All assessed assets in the applied ID scope">Assessment HTML</button><button id="dtExportViewCsv" type="button" disabled title="Only rows matching the table filters and search">Filtered CSV</button><button id="dtExportViewHtml" type="button" disabled title="Only rows matching the table filters and search">Filtered HTML</button><button id="runDetrimentBtn" type="button" class="primary">Calculate detriment</button></div></div><p id="dtStatus" class="dt-status" role="status">Upload ICM reports in Data Sources to begin.</p><div class="dt-layout"><aside id="dtForm" aria-label="Comparison setup"></aside><div id="dtResults"></div><aside id="dtDrawer" class="dt-drawer" hidden tabindex="0" aria-label="Asset evidence"></aside></div></div>';
@@ -513,8 +562,9 @@ function mount(){
   $('dtUploadBtn').onclick=()=>$('dtFileInput').click();$('dtFileInput').onchange=async e=>{await addFiles([...e.target.files]);e.target.value='';};
   $('dtPasteBtn').onclick=async()=>{const name=$('dtPasteName').value.trim(),text=$('dtPasteGrid').value;if(!name||!text.trim()){$('dtUploadStatus').textContent='Enter a report name and paste a grid with headings.';return;}await addFiles([new File([text],name.replace(/\.(csv|tsv|txt)$/i,'')+'.csv',{type:'text/csv'})]);};
   $('runDetrimentBtn').onclick=calculate;
-  $('dtExportCsv').onclick=()=>exportCsv(false);
-  $('dtExportViewCsv').onclick=()=>exportCsv(true);
+  const saveCsv=currentView=>()=>void exportCsv(currentView);
+  $('dtExportCsv').onclick=saveCsv(false);
+  $('dtExportViewCsv').onclick=saveCsv(true);
   $('dtExportHtml').onclick=()=>exportHtml(false);$('dtExportViewHtml').onclick=()=>exportHtml(true);
   renderForm();renderResults();installPersistence();refresh();
 }
@@ -585,7 +635,7 @@ function assessmentPairs(){
   return Object.entries(results).filter(([page,result])=>result&&result.scenario_a.sha256&&result.scenario_b.sha256)
     .map(([page,result])=>({result,assetIds:configs[page]?.asset_ids||[]}));
 }
-window.ICMDetriment={scopeAttestation,exportQualification,publicationSourceBasis,schematicEvidence,openSchematicEvidence,assessmentPairs,escape,csvCell,csv,sectionData,timelineData,pairedData,relinkSource,reportOnlyWorkspace,filterRows,parseIdList,selectIdRows,idMatchSummary,summariseRows,idSelectionEvidence,visibleRows,scopedRows,isReport,detectReport,reportKind,assessmentErrorMessage,refresh,batchContext,batchArguments,calculateBatch,currentCategory:()=>kind,result:()=>results[kind],config:()=>config(),routes:{label:'Detriment Assessment',icon:'verify',pages:Object.fromEntries(Object.entries(titles).map(([k,t])=>[k,{label:t,title:t,description:'Compare baseline A with proposed B using ICM report evidence, explicit criteria and auditable asset-level results.',tab:'detriment',root:()=>$('tab-detriment')}]))}};
+window.ICMDetriment={stageWorkspace,installWorkspace,scopeAttestation,exportQualification,publicationSourceBasis,schematicEvidence,openSchematicEvidence,assessmentPairs,escape,csvCell,csv,sectionData,timelineData,pairedData,relinkSource,reportOnlyWorkspace,filterRows,parseIdList,selectIdRows,idMatchSummary,summariseRows,idSelectionEvidence,visibleRows,scopedRows,isReport,detectReport,reportKind,assessmentErrorMessage,refresh,batchContext,batchArguments,calculateBatch,currentCategory:()=>kind,result:()=>results[kind],config:()=>config(),routes:{label:'Detriment Assessment',icon:'verify',pages:Object.fromEntries(Object.entries(titles).map(([k,t])=>[k,{label:t,title:t,description:'Compare baseline A with proposed B using ICM report evidence, explicit criteria and auditable asset-level results.',tab:'detriment',root:()=>$('tab-detriment')}]))}};
 window.addEventListener('icm:source-pool-changed',refresh);
 window.addEventListener('icm:route-changed',e=>{if(e.detail.workspace==='detriment'&&Object.hasOwn(titles,e.detail.page)){if(kind!==e.detail.page){kind=e.detail.page;generation++;selected=null;resultPage=0;if($('dtStatus'))$('dtStatus').textContent='Review the selected report sources and assessment basis.';}renderForm();renderResults();$('dtTitle').textContent=titles[kind];}});
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount);else mount();

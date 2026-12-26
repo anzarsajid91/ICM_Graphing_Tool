@@ -2,7 +2,7 @@
 const suffix=new URL(import.meta.url).search;
 let sequence=0;
 
-function profileSvg(graph,lines,description){
+function profileSvg(graph,lines,description,basis){
   const svg=document.createElementNS(graph.namespaceURI,'svg');
   // Reserve width for long source IDs and arbitrary named vertical datums.
   // Keep each endpoint and the complete datum together in the exported text.
@@ -22,6 +22,7 @@ function profileSvg(graph,lines,description){
     svg.append(el);
   }
   add('desc',{},description);
+  add('metadata',{},JSON.stringify(basis));
   add('rect',{width:'100%',height:'100%',fill:'white'});
   lines.forEach((line,i)=>add('text',{x:20,y:28+i*23,'font-size':i?14:18,fill:'#173549',textLength:lengths[i],lengthAdjust:'spacingAndGlyphs'},line));
   const copy=graph.cloneNode(true);
@@ -131,7 +132,7 @@ export function openSetup({drawProfile,longSection,settings}){
     <button disabled>Open long section</button><button>Close</button></div>
     <section hidden><h3></h3><p></p><div class="sim-row"><label><span class="sim-times" aria-hidden="true"><span></span><strong></strong><span></span></span>
     <input aria-label="Saved frame" type="range"  min="0" step="1"></label>
-    <button>Download SVG</button><button>Use in report</button><small aria-live="polite"></small></div>
+    <button>Download SVG</button><button aria-describedby="sim-issue-status">Use in report</button><small id="sim-issue-status" aria-live="polite"></small></div>
     <div class="sim-scroll" tabindex="0" role="region" aria-label="Route profile"></div>
     <p>Solid invert · Dashed soffit · Squares show node heads only. Flow is signed from → to. No internal water surface inferred.</p>
     <div class="sim-scroll" tabindex="0" role="region" aria-label="Saved hydraulic results">
@@ -148,10 +149,12 @@ export function openSetup({drawProfile,longSection,settings}){
   const pathControl=document.createElement('label');
   const pathLabel=document.createTextNode('');
   pathControl.append(pathLabel,destination);
-  let revision=0,source,result,worker,timer;
+  const session=window.HBWorkspaceSession;
+  let revision=0,source,result,worker,timer,runScope,attachment,activeFrame,issuing=false;
   const receipt=panel.querySelector('small');
   function clearAttachment(){
-    window.__ICM_WORKBENCH__.setProfileSnapshot(null);
+    if(attachment)window.__ICM_WORKBENCH__.clearProfileSnapshot(attachment);
+    attachment=null;
     receipt.textContent='';
   }
   function stop(){
@@ -160,11 +163,16 @@ export function openSetup({drawProfile,longSection,settings}){
   }
   function reset(){
     revision++;stop();result=null;open.disabled=true;panel.hidden=true;
+    runScope=null;activeFrame=null;
     pathControl.remove();destination.replaceChildren();
     plot.replaceChildren();body.replaceChildren();save.onclick=attach.onclick=null;
   }
   close.onclick=()=>dialog.close();
-  dialog.onclose=()=>{source=null;reset();dialog.remove();};
+  dialog.onclose=()=>{
+    window.removeEventListener('icm:workspace-authority-changed',syncActions);
+    source=null;reset();dialog.remove();
+  };
+  window.addEventListener('icm:workspace-authority-changed',syncActions);
   engine.onchange=()=>{
     help.lastChild.textContent=engine.value==='epanet'?epsHelp:swmmHelp;
     file.onchange();
@@ -207,8 +215,11 @@ export function openSetup({drawProfile,longSection,settings}){
   };
   cancel.onclick=()=>{reset();status.textContent='Run cancelled. Ready to run again.';run.focus();};
   run.onclick=()=>{
+    if(!source||run.disabled)return;
     clearAttachment();reset();
     const current=revision,id=++sequence;
+    const generation=session?.currentView()&&!session.locked()?session.generation():null;
+    runScope=Object.freeze({generation,revision:current,source});
     const {core,bytes,source:model,sourceHash:hash,solverHash}=source;
     function fail(){
       if(current!==revision)return;
@@ -248,6 +259,28 @@ export function openSetup({drawProfile,longSection,settings}){
       worker.postMessage({engine:model.eps?'epanet':'swmm',bytes:copy,run:id,datum:model.datum,hash,solverHash},[copy.buffer]);
     }catch{fail();}
   };
+  function workspaceMatches(scope){
+    return scope.generation!==null&&session.currentView()&&!session.locked()&&scope.generation===session.generation();
+  }
+  function frameMatches(frame){
+    return dialog.open&&activeFrame===frame&&runScope===frame.scope&&source===frame.scope.source&&result===frame.result&&
+      revision===frame.scope.revision&&Number(slider.value)===frame.index&&destination.selectedIndex===frame.route;
+  }
+  function syncActions(){
+    if(!activeFrame)return;
+    const scope=activeFrame.scope;
+    const attachable=workspaceMatches(scope);
+    save.disabled=issuing;
+    attach.disabled=issuing||!attachable;
+    if(!attachable){
+      if(attachment)clearAttachment();
+      receipt.textContent=scope.generation===null?
+        'Independent diagnostic. Restore workspace access and rerun to attach this profile.':
+        'Workspace changed. Download the frozen independent SVG, or reload the workspace and rerun to attach.';
+    }else if(!attachment){
+      receipt.textContent='Independent diagnostic. The selected frame can be attached as supporting material.';
+    }
+  }
   function draw(){
     if(!result||panel.hidden)return;
     clearAttachment();save.onclick=attach.onclick=null;
@@ -278,7 +311,8 @@ export function openSetup({drawProfile,longSection,settings}){
     const coverage='Saved '+start.textContent+' to '+end.textContent+timeBasis+' · every '+model.step/1000+' s';
     const requestedEnd=hhmmss(model.first+(model.count-1)*model.step);
     const support=coverage+(result.count<model.count?' · No saved frame at model end '+requestedEnd:'');
-    const lines=[title,basis,status.textContent,support,legend.textContent];
+    const lines=[title,'Standalone diagnostic · independent of workspace scenarios',basis,
+      'Saved frame '+(+slider.value+1)+' of '+result.count,status.textContent,support,legend.textContent];
     legend.textContent+=' '+support;
     if(source.dryLoads?.length){
       const inputs=[],patterns=new Set();
@@ -397,14 +431,41 @@ export function openSetup({drawProfile,longSection,settings}){
     }
     plot.replaceChildren(graph);
     const provenance='Source SHA-256 '+result.hash+(eps?'':' · Normalized SHA-256 '+source.solverHash);
-    const serialize=()=>profileSvg(graph,lines,provenance);
-    save.onclick=()=>download(serialize(),eps);
-    attach.onclick=()=>{
-      window.__ICM_WORKBENCH__.setProfileSnapshot(Object.freeze({
-        title,provenance,description:lines.join(' · '),svg:serialize()
-      }));
-      receipt.textContent='Selected in Reports for this session. Changing the frame or inputs clears it.';
+    const issueBasis=Object.freeze({qualification:'INDEPENDENT DIAGNOSTIC',engine:eps?'EPANET 2.2':'SWMM 5.2.4',run:result.run,
+      frame:Number(slider.value)+1,frame_count:result.count,clock,basis:timeBasis.trim(),datum:model.datum,
+      route_from:pipes[0].from,route_to:pipes.at(-1).to,source_sha256:result.hash,normalized_sha256:source.solverHash??null,
+      run_workspace_generation:runScope.generation,scenario:null,role:null});
+    const serialize=()=>profileSvg(graph,lines,provenance,issueBasis);
+    const frame=activeFrame=Object.freeze({scope:runScope,result,index:Number(slider.value),route:destination.selectedIndex});
+    const issue=async forReport=>{
+      if(issuing||!frameMatches(frame))return;
+      const {scope}=frame;
+      const bound=workspaceMatches(scope);
+      if(forReport&&!bound)return;
+      issuing=true;syncActions();
+      try{
+        const svg=serialize();
+        const publish=()=>{
+          if(!frameMatches(frame)||(bound&&!workspaceMatches(scope)))throw Error();
+          if(!forReport){download(svg,eps);return;}
+          const attachedAt=new Date().toISOString();
+          attachment=Object.freeze({title,provenance,description:lines.join(' · '),svg,basis:issueBasis,standaloneDiagnostic:true,
+            attachmentGeneration:scope.generation,attachedAt,current:()=>workspaceMatches(scope)});
+          window.__ICM_WORKBENCH__.setProfileSnapshot(attachment);
+          receipt.textContent='Attached in Reports as an independent diagnostic. Changing the frame or inputs clears it.';
+        };
+        if(bound)await session.publish(scope.generation,publish);
+        else if(!forReport)publish();
+      }catch{
+        if(frameMatches(frame)){
+          syncActions();
+          if(workspaceMatches(scope))receipt.textContent='Profile issue could not be verified. Refresh the workspace and try again.';
+        }
+      }finally{issuing=false;syncActions();}
     };
+    save.onclick=()=>void issue(false);
+    attach.onclick=()=>void issue(true);
+    syncActions();
   }
   open.onclick=()=>{
     const paths=source.source.routes;
